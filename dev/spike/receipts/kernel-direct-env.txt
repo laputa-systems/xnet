@@ -1,0 +1,24 @@
+label=kernel-direct
+date=2026-12-27T07:40:49Z
+hostname=84556a941709
+kernel=7.3.9-0-stable
+arch=x86_64
+nproc=32
+loadavg=19.09 18.40 18.18 15/1635 142
+cpu_max=max 100000
+cpuset=0-31
+client_cpus=8,9 server_cpus=10,11 adapter_a_cpu=12 adapter_b_cpu=13 relay_cpus=14,15
+wg_mtu=1420 underlay_veth_mtu=1500
+== kernel WireGuard direct baseline ==
+trials=3 duration_s=4 tcp_streams=4 udp_offered=500M udp_len=1200 rtt_samples=500 rtt_payload=64 rtt_interval_us=1000
+wg_init: interface: wg0
+  public key: woWacrP2fdfR0AqIjMNejHcmD14L/R51g7C4nahLwmQ=
+  private key: (hidden)
+  listening port: 51820
+
+peer: 1oSJXD4gMOic19Mxohww9mbmGM7bf/Vm9BYyxaT0d2A=
+  endpoint: 10.99.1.2:51820
+  allowed ips: 10.77.0.2/32
+  latest handshake: Now
+  transfer: 220 B received, 276 B sent
+23.43 19.60 18.60 17/1727 204

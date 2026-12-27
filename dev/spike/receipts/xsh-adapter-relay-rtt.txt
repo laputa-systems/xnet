@@ -1,0 +1,1 @@
+rtt proto=udp samples=100 received=100 failed=0 timeout=0 payload=64 interval_us=5000 min_us=1157.53 p50_us=3304.93 p95_us=5728.89 p99_us=7283.60 max_us=7643.00 mean_us=3004.83

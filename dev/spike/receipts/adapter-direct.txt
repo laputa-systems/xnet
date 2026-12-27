@@ -1,0 +1,67 @@
+== kernel WG + local UDP adapter direct ==
+trials=3 duration_s=4 tcp_streams=4 udp_offered=500M udp_len=1200 rtt_samples=500 rtt_payload=64
+label=adapter-direct
+date=2026-12-27T07:43:03Z
+hostname=cc76aebddde3
+kernel=7.3.9-0-stable
+arch=x86_64
+nproc=32
+loadavg=19.90 19.13 18.51 20/1697 151
+cpu_max=max 100000
+cpuset=0-31
+client_cpus=8,9 server_cpus=10,11 adapter_a_cpu=12 adapter_b_cpu=13 relay_cpus=14,15
+wg_mtu=1420 underlay_veth_mtu=1500
+--- wg show a ---
+interface: wg0
+  public key: YwIHjAkbbg6OPEKX0FCyM8XSZN1nW7CvtAn5OEqeWT4=
+  private key: (hidden)
+  listening port: 51820
+
+peer: 8dXGmUAPowyINbpYkiytBlNoUyCltLH1O63Gv45unWc=
+  endpoint: 127.0.0.1:51901
+  allowed ips: 10.77.0.2/32
+  latest handshake: 33 seconds ago
+  transfer: 55.03 MiB received, 2.89 GiB sent
+--- adapter a before/after ---
+reason=signal mode=direct switches=0 relay_connected=0
+from_wg_pkts=2 from_wg_bytes=276
+direct_tx_pkts=2 direct_tx_bytes=276
+direct_rx_pkts=2 direct_rx_bytes=220
+relay_tx_frames=0 relay_tx_bytes=0
+relay_rx_frames=0 relay_rx_bytes=0
+to_wg_pkts=2 to_wg_bytes=220
+wg_init_seen=1 wg_response_seen=0 wg_transport_seen=1 wg_other_seen=0
+drops=0 marker_hits=0 utime_ms=0 stime_ms=0 rchar=12493 wchar=429
+reason=signal mode=direct switches=0 relay_connected=0
+from_wg_pkts=2217808 from_wg_bytes=3098334244
+direct_tx_pkts=2217808 direct_tx_bytes=3098334244
+direct_rx_pkts=599138 direct_rx_bytes=57632076
+relay_tx_frames=0 relay_tx_bytes=0
+relay_rx_frames=0 relay_rx_bytes=0
+to_wg_pkts=599138 to_wg_bytes=57632076
+wg_init_seen=1 wg_response_seen=0 wg_transport_seen=2217807 wg_other_seen=0
+drops=0 marker_hits=0 utime_ms=7520 stime_ms=5200 rchar=12900 wchar=826
+--- adapter b after ---
+reason=signal mode=direct switches=0 relay_connected=0
+from_wg_pkts=599138 from_wg_bytes=57632076
+direct_tx_pkts=599138 direct_tx_bytes=57632076
+direct_rx_pkts=2217808 direct_rx_bytes=3098334244
+relay_tx_frames=0 relay_tx_bytes=0
+relay_rx_frames=0 relay_rx_bytes=0
+to_wg_pkts=2217808 to_wg_bytes=3098334244
+wg_init_seen=0 wg_response_seen=1 wg_transport_seen=599137 wg_other_seen=0
+drops=0 marker_hits=0 utime_ms=7360 stime_ms=5910 rchar=12900 wchar=826
+--- strace attach log ---
+strace: Process 127 attached
+strace: Process 127 detached
+--- strace summary adapter a ---
+% time     seconds  usecs/call     calls    errors syscall
+------ ----------- ----------- --------- --------- ----------------
+ 37.30    0.003471           3      1045           poll
+ 33.81    0.003146           3      1040           sendto
+ 28.86    0.002686           1      2080      1040 recvfrom
+  0.03    0.000003           3         1           restart_syscall
+------ ----------- ----------- --------- --------- ----------------
+100.00    0.009306           2      4166      1040 total
+--- strace run rtt ---
+rtt proto=udp samples=500 received=500 failed=0 timeout=0 payload=64 interval_us=500 min_us=123.16 p50_us=190.99 p95_us=2067.93 p99_us=3323.55 max_us=4525.91 mean_us=482.10

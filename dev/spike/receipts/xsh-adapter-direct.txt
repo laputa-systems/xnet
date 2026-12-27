@@ -1,0 +1,32 @@
+== xsh-adapter-direct ==
+label=xsh-adapter-direct
+date=2026-12-27T07:54:26Z
+hostname=0fb42a7da787
+kernel=7.3.9-0-stable
+arch=x86_64
+nproc=32
+loadavg=23.88 23.77 21.60 16/1686 320
+cpu_max=max 100000
+cpuset=0-31
+client_cpus=8,9 server_cpus=10,11 adapter_a_cpu=12 adapter_b_cpu=13 relay_cpus=14,15
+wg_mtu=1420 underlay_veth_mtu=1500
+--- rtt ---
+rtt proto=udp samples=100 received=100 failed=0 timeout=0 payload=64 interval_us=5000 min_us=163.65 p50_us=364.95 p95_us=3139.88 p99_us=4374.57 max_us=4691.48 mean_us=1031.47
+--- marker ---
+once proto=tcp sent=30 received=30 match=1 text=XNET-PLAINTEXT-MARKER-2f6a9c1d
+once proto=udp sent=30 received=30 match=1 text=XNET-PLAINTEXT-MARKER-2f6a9c1d
+--- wg show ---
+interface: wg0
+  public key: PzHcqJodPI2iFfPrXAzYCs5OM2rbPWsHT3IOrwTr5GI=
+  private key: (hidden)
+  listening port: 51820
+
+peer: V4fzoMdVz/z/OBxuH6wvt4mmydgujHs3zcLwDcbPsVs=
+  endpoint: 127.0.0.1:51901
+  allowed ips: 10.77.0.2/32
+  latest handshake: 3 seconds ago
+  transfer: 186.03 KiB received, 4.68 MiB sent
+--- adapter logs ---
+==> /spike/out/adapter-a.log <==
+
+==> /spike/out/adapter-b.log <==

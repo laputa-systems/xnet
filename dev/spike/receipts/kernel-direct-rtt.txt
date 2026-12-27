@@ -1,0 +1,6 @@
+rtt proto=udp samples=500 received=500 failed=0 timeout=0 payload=64 interval_us=1000 min_us=63.44 p50_us=156.27 p95_us=1800.77 p99_us=3112.42 max_us=5658.24 mean_us=467.15
+rtt proto=udp samples=500 received=500 failed=0 timeout=0 payload=64 interval_us=1000 min_us=60.38 p50_us=99.96 p95_us=1490.64 p99_us=2657.86 max_us=4069.80 mean_us=319.08
+rtt proto=udp samples=500 received=500 failed=0 timeout=0 payload=64 interval_us=1000 min_us=71.29 p50_us=129.43 p95_us=1551.32 p99_us=2678.66 max_us=3149.77 mean_us=401.53
+rtt proto=tcp samples=500 received=500 failed=0 timeout=0 payload=64 interval_us=1000 min_us=68.44 p50_us=115.26 p95_us=1783.18 p99_us=2674.06 max_us=4506.80 mean_us=399.68
+rtt proto=tcp samples=500 received=500 failed=0 timeout=0 payload=64 interval_us=1000 min_us=62.43 p50_us=136.50 p95_us=1972.42 p99_us=2919.20 max_us=4110.91 mean_us=501.34
+rtt proto=tcp samples=500 received=500 failed=0 timeout=0 payload=64 interval_us=1000 min_us=77.86 p50_us=158.62 p95_us=1905.97 p99_us=2782.21 max_us=4175.14 mean_us=511.27

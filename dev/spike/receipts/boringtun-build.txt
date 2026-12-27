@@ -1,0 +1,14 @@
+== boringtun build receipt ==
+commit=6dcc889a95ad82400932f785d874421d70308195
+url=https://github.com/cloudflare/boringtun/archive/6dcc889a95ad82400932f785d874421d70308195.tar.gz
+tarball_sha256=78e479f0e494e77220921ff778a5e26e63f19d6d1af42d2363f8e9f522322cb4
+cargo_lock_sha256=e4ef9221cc68b8f0a95a5e24d3ad59f67cd8622fdfb1e90de96ea095ca10583b
+rustc=rustc 1.100.1 (20ddd0171 2026-11-25) (Alpine Linux Rust 1.100.1-r0)
+cargo=cargo 1.100.1 (3acc79c0c 2026-11-05) (Alpine Linux Rust 1.100.1-r0)
+target=x86_64-alpine-linux-musl
+binary_sha256=03cae4f5f27d090d0f7f94097141105cc53cbb020c5adbb2c562b8a39670b72e
+binary_bytes=1598896
+cargo-1.100.1-r0
+gcc-15.2.0-r9
+musl-dev-1.2.6-r7
+rust-1.100.1-r0

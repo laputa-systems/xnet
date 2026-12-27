@@ -236,8 +236,8 @@ start_relay admission 18442 60000 1048576 1048576
 stop_relay admission
 grep '^PASS ' "$WORK/admission.log" >> "$TLS_RECEIPT"
 grep 'relay summary ' "$WORK/relay-admission.log" >> "$TLS_RECEIPT"
-grep -q 'accepted=9 binds=4 rejections=5 forwarded_frames=1 forwarded_bytes=27 backpressure=0' "$WORK/relay-admission.log" || fail "unexpected admission summary"
-echo "PASS relay-admission relay-summary accepted=9 binds=4 rejections=5 forwarded_frames=1" >> "$TLS_RECEIPT"
+grep -q 'accepted=11 binds=4 rejections=7 forwarded_frames=1 forwarded_bytes=27 backpressure=0' "$WORK/relay-admission.log" || { cat "$WORK/relay-admission.log" "$WORK/admission.log" >&2; fail "unexpected admission summary"; }
+echo "PASS relay-admission relay-summary accepted=11 binds=4 rejections=7 forwarded_frames=1" >> "$TLS_RECEIPT"
 
 start_relay expiry 18443 150 1048576 1048576
 "$XSH" "$N3/dev/n3/relay/scenarios.xsh" binding-expiry 18443 "$CERT_DIR/ca.pem" "$GRANT_KEY" > "$WORK/expiry.log" 2>&1

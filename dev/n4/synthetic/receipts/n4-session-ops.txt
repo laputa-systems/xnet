@@ -1,8 +1,8 @@
 == xnet N4 synthetic receipt: N4-F-UNIT-002 session operations, reconnect, continuation ==
 case: N4-F-UNIT-002
-date: 2026-12-27T16:44:24Z
-source_commit: 73c6ff1ad6c1783ceecbd99f414f70c892143d21
-source_merge_base: 463c35e6ffe886db90bfd496d4c7c4641a758dca
+date: 2026-12-27T17:19:30Z
+source_commit: f3931e94c26a969bc69c07a12251b7d1b7340698
+source_merge_base: 8ffd7fe5aab22657dd95bd32d934073373fdd5ee
 container_image: xnet-netns:alpine3.25-n3
 container_image_id: sha256:4832509d6c51bc3d3d858985ce643d9f650e3c76f3dc59cb9e62baf2f7e2f97c
 host_kernel: Linux 7.3.9-0-stable x86_64
@@ -14,88 +14,150 @@ xsht_sha256: 336db172ccc3372d82c4def41620b7ddf20690861082f83c8165a16279150f36
 keytool_sha256: 2c8930406771775cb215cb4c869db5fffb7d8c8b0e8f9c50630a1713aa5f6a77
 openssl_version: OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)
 cc_version: cc (Alpine 15.2.0) 15.2.0
-container_privileged: no
-container_network: none
 container_uid: 0
-repo_mount: /xnet:ro
+container_caps_effective: 0000000000000000
+container_no_new_privs: 1
+container_network: none (measured links: lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> ;)
+repo_mount: /xnet ro,relatime,discard
+out_mount: /out rw,relatime,discard
+container_docker_args: --rm --network none --cap-drop ALL --security-opt no-new-privileges -v /home/josh/repos/boss/.work/tmp/xnet-n4-e/repo:/xnet:ro -v /home/josh/repos/boss/.work/tmp/xnet-n4-e/out:/out -v /home/josh/repos/boss/.work/tools/release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd/xsh:/xsh:ro -v /home/josh/repos/boss/.work/tools/release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd/xsht:/xsht:ro
 package_openssl_dev: openssl-dev
 package_openssl_libs_static: openssl-libs-static
 package_build_base: build-base
 note: keys, nonces, ticket ids and session ids are generated at run time; integration scenarios assert protocol behavior
 
 + /xsh /xnet/dev/n4/synthetic/mkregistry.xsh setup --registry /run/n4/session/registry.sqlite --state /run/n4/session/state --keytool /run/n4/bin/xnet-keytool --devices svc,alpha,beta --leases svc=900000,alpha=900000,beta=900000
-device=svc seed=/run/n4/session/state/keys/svc.ed_seed lease_expires_ms=1798390764431 v4=100.64.0.1 v6=fd00::1
-device=alpha seed=/run/n4/session/state/keys/alpha.ed_seed lease_expires_ms=1798390764431 v4=100.64.0.2 v6=fd00::2
-device=beta seed=/run/n4/session/state/keys/beta.ed_seed lease_expires_ms=1798390764431 v4=100.64.0.3 v6=fd00::3
+device=svc seed=/run/n4/session/state/keys/svc.ed_seed lease_expires_ms=1798392870598 v4=100.64.0.1 v6=fd00::1
+device=alpha seed=/run/n4/session/state/keys/alpha.ed_seed lease_expires_ms=1798392870598 v4=100.64.0.2 v6=fd00::2
+device=beta seed=/run/n4/session/state/keys/beta.ed_seed lease_expires_ms=1798392870598 v4=100.64.0.3 v6=fd00::3
 setup ok devices=3 registry=/run/n4/session/registry.sqlite state=/run/n4/session/state
 PASS fixture: keytool ed-keygen/wg-keygen wrote svc/alpha/beta seeds mode 0600 under --state
-host-start: ready=127.0.0.1:36619 pid=474
-host-addr: 127.0.0.1:36619
+host-start: ready=127.0.0.1:44495 pid=566
+host-addr: 127.0.0.1:44495
 + /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/session/state --registry /run/n4/session/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/session/state/keys/svc.ed_seed --subject alpha --out /run/n4/session/t-files.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --ttl-ms 60000
-ticket id=pair-f7823fcaabecf450 expires_ms=1798389924558 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
-PASS ticket-create alpha for files scenario (id=pair-f7823fcaabecf450 mode=600)
-+ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/session/state --registry /run/n4/session/registry.sqlite --device alpha --seed-file /run/n4/session/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:36619 --ticket /run/n4/session/t-files.bin --scenario files --workdir /run/n4/session/work/files
-files bytes=17 entries=2 escape_code=5
+ticket id=pair-7cdd36b1f22b96cd expires_ms=1798392030896 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for files scenario (id=pair-7cdd36b1f22b96cd mode=600)
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/session/state --registry /run/n4/session/registry.sqlite --device alpha --seed-file /run/n4/session/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:44495 --ticket /run/n4/session/t-files.bin --scenario files --workdir /run/n4/session/work/files
+files bytes=17 entries=1 escape_code=5
 scenario=files ok
 PASS files scenario: FileList root/nested, FilePut/FileGet sha256 roundtrip, bad sha, traversal/absolute/symlink, missing refused
-evidence: files: files bytes=17 entries=2 escape_code=5
+evidence: files: files bytes=17 entries=1 escape_code=5
 + /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/session/state --registry /run/n4/session/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/session/state/keys/svc.ed_seed --subject alpha --out /run/n4/session/t-terminal.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --ttl-ms 60000
-ticket id=pair-81c2b457b6136149 expires_ms=1798389924623 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
-PASS ticket-create alpha for terminal scenario (id=pair-81c2b457b6136149 mode=600)
-+ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/session/state --registry /run/n4/session/registry.sqlite --device alpha --seed-file /run/n4/session/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:36619 --ticket /run/n4/session/t-terminal.bin --scenario terminal --workdir /run/n4/session/work/terminal
-terminal term=term-sess-86105795ca974d63 cursor=2 resize=40x100
+ticket id=pair-860f3460834dacb1 expires_ms=1798392031185 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for terminal scenario (id=pair-860f3460834dacb1 mode=600)
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/session/state --registry /run/n4/session/registry.sqlite --device alpha --seed-file /run/n4/session/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:44495 --ticket /run/n4/session/t-terminal.bin --scenario terminal --workdir /run/n4/session/work/terminal
+terminal term=term-sess-0f408b134d4111fb cursor=2 resize=40x100
 scenario=terminal ok
 PASS terminal scenario: attach, sequenced input/output from_seq, resize ack, detach and reattach history
-evidence: terminal: terminal term=term-sess-86105795ca974d63 cursor=2 resize=40x100
+evidence: terminal: terminal term=term-sess-0f408b134d4111fb cursor=2 resize=40x100
 + /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/session/state --registry /run/n4/session/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/session/state/keys/svc.ed_seed --subject alpha --out /run/n4/session/t-reconnect.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --ttl-ms 60000
-ticket id=pair-edb2eb3f90097c3b expires_ms=1798389924688 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
-PASS ticket-create alpha for reconnect scenario (id=pair-edb2eb3f90097c3b mode=600)
-+ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/session/state --registry /run/n4/session/registry.sqlite --device alpha --seed-file /run/n4/session/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:36619 --ticket /run/n4/session/t-reconnect.bin --scenario reconnect --workdir /run/n4/session/work/reconnect
-path=direct->relay pending=0 once_echoes=1 session=sess-5d0f5793587affcc
+ticket id=pair-fec12c30ebf6c1ab expires_ms=1798392031434 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for reconnect scenario (id=pair-fec12c30ebf6c1ab mode=600)
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/session/state --registry /run/n4/session/registry.sqlite --device alpha --seed-file /run/n4/session/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:44495 --ticket /run/n4/session/t-reconnect.bin --scenario reconnect --workdir /run/n4/session/work/reconnect
+path=direct->relay pending=0 once_echoes=1 session=sess-310255132bdbd625
 scenario=reconnect ok
 PASS reconnect scenario: direct to relay reauth, cursor resume, single once echo
-evidence: reconnect: path=direct->relay pending=0 once_echoes=1 session=sess-5d0f5793587affcc
+evidence: reconnect: path=direct->relay pending=0 once_echoes=1 session=sess-310255132bdbd625
++ /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/session/state --registry /run/n4/session/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/session/state/keys/svc.ed_seed --subject alpha --out /run/n4/session/t-idempotent.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --ttl-ms 60000
+ticket id=pair-9cc02e491cbead2f expires_ms=1798392031708 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for idempotent scenario (id=pair-9cc02e491cbead2f mode=600)
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/session/state --registry /run/n4/session/registry.sqlite --device alpha --seed-file /run/n4/session/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:44495 --ticket /run/n4/session/t-idempotent.bin --scenario idempotent --workdir /run/n4/session/work/idempotent
+duplicate_attach=1 duplicate_put=1 duplicate_input=1 echoes=1
+scenario=idempotent ok
+PASS idempotent scenario: duplicate attach/file-put/terminal-input answered from processed cache
+evidence: idempotent: duplicate_attach=1 duplicate_put=1 duplicate_input=1 echoes=1
++ /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/session/state --registry /run/n4/session/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/session/state/keys/svc.ed_seed --subject alpha --out /run/n4/session/t-bounds.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --ttl-ms 60000
+ticket id=pair-8332c2d19db22769 expires_ms=1798392031958 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for file-bounds probe (id=pair-8332c2d19db22769 mode=600)
++ /xsh /xnet/dev/n4/synthetic/boundary.xsh file-bounds --state /run/n4/session/state --device alpha --seed-file /run/n4/session/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:44495 --ticket /run/n4/session/t-bounds.bin
+file_put_60000=ok file_get_60000=ok over_put_code=7 over_get_code=7 list_over_code=7 alive_after_errors=1
+scenario=file-bounds ok
+PASS file-bounds probe: MAX_FILE_BYTES and MAX_LIST_ENTRIES enforced
+evidence: file-bounds: file_put_60000=ok file_get_60000=ok over_put_code=7 over_get_code=7 list_over_code=7 alive_after_errors=1
+PASS FilePut/FileGet of 60000 bytes (MAX_FILE_BYTES boundary) ok
+PASS FilePut 60001 bytes and oversize FileGet refused with Error 7 without dropping the connection
+PASS FileList with 65 entries refused with Error 7
++ /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/session/state --registry /run/n4/session/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/session/state/keys/svc.ed_seed --subject alpha --out /run/n4/session/t-preplant.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --ttl-ms 60000
+ticket id=pair-abf9662b030c4983 expires_ms=1798392033667 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for preplant-marker probe (id=pair-abf9662b030c4983 mode=600)
++ /xsh /xnet/dev/n4/synthetic/boundary.xsh preplant-marker --state /run/n4/session/state --device alpha --seed-file /run/n4/session/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:44495 --ticket /run/n4/session/t-preplant.bin
+preplant_workdir_ignored=1 marker_count=1 marker_digest_match=1 phase=2
+scenario=preplant ok
+PASS preplant-marker probe: pre-planted workdir marker ignored, host-only marker matches
+evidence: preplant-marker: preplant_workdir_ignored=1 marker_count=1 marker_digest_match=1 phase=2
+PASS pre-planted session-workdir marker ignored; host-only marker written with expected content and digest
++ /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/session/state --registry /run/n4/session/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/session/state/keys/svc.ed_seed --subject alpha --out /run/n4/session/t-pending.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --ttl-ms 60000
+ticket id=pair-3f51befbef865bcc expires_ms=1798392033840 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for pending-reconnect probe (id=pair-3f51befbef865bcc mode=600)
++ /xsh /xnet/dev/n4/synthetic/boundary.xsh pending-reconnect --state /run/n4/session/state --device alpha --seed-file /run/n4/session/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:44495 --ticket /run/n4/session/t-pending.bin
+path=direct->relay->direct pending_initial=1 pending_second=0 once_echoes=1 session=sess-abdd7e6b7f3a56df
+scenario=pending-reconnect ok
+PASS pending-reconnect probe: relay to direct reattach and SessionResume with single once echo
+evidence: pending-reconnect: path=direct->relay->direct pending_initial=1 pending_second=0 once_echoes=1 session=sess-abdd7e6b7f3a56df
+PASS SessionResume delivered 1 pending frame(s) after reconnect with 0 remaining on direct resume
 + host log (tail)
-host listening=127.0.0.1 port=36619
+host listening=127.0.0.1 port=44495
+PASS host log records host listening=<addr> port=<n> after exit
++ /xsh /xnet/dev/n4/synthetic/mkregistry.xsh setup --registry /run/n4/idle/registry.sqlite --state /run/n4/idle/state --keytool /run/n4/bin/xnet-keytool --devices svc,alpha,beta --leases svc=900000,alpha=900000,beta=900000
+device=svc seed=/run/n4/idle/state/keys/svc.ed_seed lease_expires_ms=1798392874350 v4=100.64.0.1 v6=fd00::1
+device=alpha seed=/run/n4/idle/state/keys/alpha.ed_seed lease_expires_ms=1798392874350 v4=100.64.0.2 v6=fd00::2
+device=beta seed=/run/n4/idle/state/keys/beta.ed_seed lease_expires_ms=1798392874350 v4=100.64.0.3 v6=fd00::3
+setup ok devices=3 registry=/run/n4/idle/registry.sqlite state=/run/n4/idle/state
+PASS fixture: keytool ed-keygen/wg-keygen wrote svc/alpha/beta seeds mode 0600 under --state
+host-start: ready=127.0.0.1:41037 pid=804
+host-addr: 127.0.0.1:41037
++ /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/idle/state --registry /run/n4/idle/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/idle/state/keys/svc.ed_seed --subject alpha --out /run/n4/idle/t-idle.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --ttl-ms 60000
+ticket id=pair-2139343d8056eebe expires_ms=1798392034654 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for idle scenario (id=pair-2139343d8056eebe mode=600)
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/idle/state --registry /run/n4/idle/registry.sqlite --device alpha --seed-file /run/n4/idle/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:41037 --ticket /run/n4/idle/t-idle.bin --scenario idle --workdir /run/n4/idle/work/idle
+idle_bye=1 reason=1
+scenario=idle ok
+PASS idle scenario: host closes an idle connection with Bye reason 1
+evidence: idle: idle_bye=1 reason=1
++ host log (tail)
+host listening=127.0.0.1 port=41037
 PASS host log records host listening=<addr> port=<n> after exit
 + /xsh /xnet/dev/n4/synthetic/mkregistry.xsh setup --registry /run/n4/continuation/registry.sqlite --state /run/n4/continuation/state --keytool /run/n4/bin/xnet-keytool --devices svc,alpha,beta --leases svc=900000,alpha=900000,beta=900000
-device=svc seed=/run/n4/continuation/state/keys/svc.ed_seed lease_expires_ms=1798390764889 v4=100.64.0.1 v6=fd00::1
-device=alpha seed=/run/n4/continuation/state/keys/alpha.ed_seed lease_expires_ms=1798390764889 v4=100.64.0.2 v6=fd00::2
-device=beta seed=/run/n4/continuation/state/keys/beta.ed_seed lease_expires_ms=1798390764889 v4=100.64.0.3 v6=fd00::3
+device=svc seed=/run/n4/continuation/state/keys/svc.ed_seed lease_expires_ms=1798392875036 v4=100.64.0.1 v6=fd00::1
+device=alpha seed=/run/n4/continuation/state/keys/alpha.ed_seed lease_expires_ms=1798392875036 v4=100.64.0.2 v6=fd00::2
+device=beta seed=/run/n4/continuation/state/keys/beta.ed_seed lease_expires_ms=1798392875036 v4=100.64.0.3 v6=fd00::3
 setup ok devices=3 registry=/run/n4/continuation/registry.sqlite state=/run/n4/continuation/state
 PASS fixture: keytool ed-keygen/wg-keygen wrote svc/alpha/beta seeds mode 0600 under --state
-host-start: ready=127.0.0.1:36919 pid=593
-host-addr: 127.0.0.1:36919
+host-start: ready=127.0.0.1:37315 pid=865
+host-addr: 127.0.0.1:37315
 + /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/continuation/state --registry /run/n4/continuation/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/continuation/state/keys/svc.ed_seed --subject alpha --out /run/n4/continuation/t-crash.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --ttl-ms 60000
-ticket id=pair-6e3dc17640579f30 expires_ms=1798389925019 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
-PASS ticket-create alpha for continuation-crash (id=pair-6e3dc17640579f30 mode=600)
-+ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/continuation/state --registry /run/n4/continuation/registry.sqlite --device alpha --seed-file /run/n4/continuation/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:36919 --ticket /run/n4/continuation/t-crash.bin --scenario continuation-crash --workdir /run/n4/continuation/work/continuation
-crash=1 marker_count=1 session=sess-fde3750856480c60
+ticket id=pair-af64ff5d9ce803f4 expires_ms=1798392035323 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for continuation-crash (id=pair-af64ff5d9ce803f4 mode=600)
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/continuation/state --registry /run/n4/continuation/registry.sqlite --device alpha --seed-file /run/n4/continuation/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:37315 --ticket /run/n4/continuation/t-crash.bin --scenario continuation-crash --workdir /run/n4/continuation/work/continuation
+crash=1 marker_count=1 session=sess-1404d4bc53cc74b9
 scenario=continuation-crash ok
 PASS continuation-crash: client observes host exit after marker write and reports one marker
-evidence: continuation-crash: crash=1 marker_count=1 session=sess-fde3750856480c60
+evidence: continuation-crash: crash=1 marker_count=1 session=sess-1404d4bc53cc74b9
 evidence: crash_host_exit_status=70
 PASS crash host exited with status 70 after writing marker before settle
-PASS marker file count in session workdir after crash is exactly 1
-evidence: marker_files_after_crash=1
-host-start: ready=127.0.0.1:41601 pid=632
-host-addr: 127.0.0.1:41601
+PASS host-only marker count after crash is exactly 1
+PASS session workdirs have no marker files after crash (markers are host-only)
+evidence: marker_files_after_crash=1 workdir_marker_files=0
+host-start: ready=127.0.0.1:32985 pid=906
+host-addr: 127.0.0.1:32985
 + /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/continuation/state --registry /run/n4/continuation/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/continuation/state/keys/svc.ed_seed --subject alpha --out /run/n4/continuation/t-resume.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --ttl-ms 60000
-ticket id=pair-dbd82c0e6d6fa799 expires_ms=1798389925122 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
-PASS ticket-create alpha for continuation-resume (id=pair-dbd82c0e6d6fa799 mode=600)
-+ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/continuation/state --registry /run/n4/continuation/registry.sqlite --device alpha --seed-file /run/n4/continuation/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:41601 --ticket /run/n4/continuation/t-resume.bin --scenario continuation-resume --workdir /run/n4/continuation/work/continuation
-doubt_resolved=applied marker_count=1 phase=2 session=sess-fde3750856480c60
+ticket id=pair-7788b125ac26f97f expires_ms=1798392035564 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for continuation-resume (id=pair-7788b125ac26f97f mode=600)
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/continuation/state --registry /run/n4/continuation/registry.sqlite --device alpha --seed-file /run/n4/continuation/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:32985 --ticket /run/n4/continuation/t-resume.bin --scenario continuation-resume --workdir /run/n4/continuation/work/continuation
+doubt_resolved=applied marker_count=1 phase=2 session=sess-1404d4bc53cc74b9
 scenario=continuation-resume ok
 PASS continuation-resume: pending effect resolved to applied after marker verification
-evidence: continuation-resume: doubt_resolved=applied marker_count=1 phase=2 session=sess-fde3750856480c60
-PASS marker file count in session workdir after resume is exactly 1 (no blind replay)
-evidence: marker_files_after_resume=1
+evidence: continuation-resume: doubt_resolved=applied marker_count=1 phase=2 session=sess-1404d4bc53cc74b9
+PASS host-only marker count after resume is exactly 1 (no blind replay)
+PASS session workdirs have no marker files after resume (markers are host-only)
+evidence: marker_files_after_resume=1 workdir_marker_files=0
+PASS continuation-resume: host-only marker content and digest match key|input|derived (key=sess-1404d4bc53cc74b9-effect)
 + continuation.json
-{"effects":{"sess-fde3750856480c60-effect":{"attempts":1,"input_sha256":"fd83f1abcded35ab5534d97ecdef062a366b16f79a233d1f258cfbf2080ed9d7","replay":"once","result_sha256":"fd83f1abcded35ab5534d97ecdef062a366b16f79a233d1f258cfbf2080ed9d7","state":"applied"}},"next_seq":4,"tasks":[{"effects":[{"input_sha256":"fd83f1abcded35ab5534d97ecdef062a366b16f79a233d1f258cfbf2080ed9d7","key":"sess-fde3750856480c60-effect","replay":"once"}],"id":"task-sess-fde3750856480c60","input_sha256":"fd83f1abcded35ab5534d97ecdef062a366b16f79a233d1f258cfbf2080ed9d7","kind":"session","phase":"done","steps_completed":1}],"version":1}
+{"effects":{"sess-1404d4bc53cc74b9-effect":{"attempts":1,"input_sha256":"ba6931a5c57685ef43d8272173e60cf7ac8ba43ec0a2186fac3621e68b059414","replay":"once","result_sha256":"04856db4efe579f2bdea6929da7392689c54b55d04fece1400900e6a6f5515d7","state":"applied"}},"next_seq":4,"tasks":[{"effects":[{"input_sha256":"ba6931a5c57685ef43d8272173e60cf7ac8ba43ec0a2186fac3621e68b059414","key":"sess-1404d4bc53cc74b9-effect","replay":"once"}],"id":"task-sess-1404d4bc53cc74b9","input_sha256":"ba6931a5c57685ef43d8272173e60cf7ac8ba43ec0a2186fac3621e68b059414","kind":"session","phase":"done","steps_completed":1}],"version":1}
 
 PASS continuation.json records effect state applied and task phase done with no pending effect
 evidence: continuation_effect_state=applied task_phase=done
 + host log (tail)
-host listening=127.0.0.1 port=41601
+host listening=127.0.0.1 port=32985
 PASS host log records host listening=<addr> port=<n> after exit
-PASS_COUNT=18 FAIL_COUNT=0
+PASS_COUNT=38 FAIL_COUNT=0

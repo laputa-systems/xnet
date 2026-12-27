@@ -1,8 +1,8 @@
 == xnet N4 synthetic receipt: N4-F-NEG-001 execution privileges and admission ==
 case: N4-F-NEG-001
-date: 2026-12-27T16:44:25Z
-source_commit: 73c6ff1ad6c1783ceecbd99f414f70c892143d21
-source_merge_base: 463c35e6ffe886db90bfd496d4c7c4641a758dca
+date: 2026-12-27T17:19:35Z
+source_commit: f3931e94c26a969bc69c07a12251b7d1b7340698
+source_merge_base: 8ffd7fe5aab22657dd95bd32d934073373fdd5ee
 container_image: xnet-netns:alpine3.25-n3
 container_image_id: sha256:4832509d6c51bc3d3d858985ce643d9f650e3c76f3dc59cb9e62baf2f7e2f97c
 host_kernel: Linux 7.3.9-0-stable x86_64
@@ -14,55 +14,149 @@ xsht_sha256: 336db172ccc3372d82c4def41620b7ddf20690861082f83c8165a16279150f36
 keytool_sha256: 2c8930406771775cb215cb4c869db5fffb7d8c8b0e8f9c50630a1713aa5f6a77
 openssl_version: OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)
 cc_version: cc (Alpine 15.2.0) 15.2.0
-container_privileged: no
-container_network: none
 container_uid: 0
-repo_mount: /xnet:ro
+container_caps_effective: 0000000000000000
+container_no_new_privs: 1
+container_network: none (measured links: lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> ;)
+repo_mount: /xnet ro,relatime,discard
+out_mount: /out rw,relatime,discard
+container_docker_args: --rm --network none --cap-drop ALL --security-opt no-new-privileges -v /home/josh/repos/boss/.work/tmp/xnet-n4-e/repo:/xnet:ro -v /home/josh/repos/boss/.work/tmp/xnet-n4-e/out:/out -v /home/josh/repos/boss/.work/tools/release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd/xsh:/xsh:ro -v /home/josh/repos/boss/.work/tools/release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd/xsht:/xsht:ro
 package_openssl_dev: openssl-dev
 package_openssl_libs_static: openssl-libs-static
 package_build_base: build-base
 note: keys, nonces, ticket ids and session ids are generated at run time; integration scenarios assert protocol behavior
 
 + /xsh /xnet/dev/n4/synthetic/mkregistry.xsh setup --registry /run/n4/privileges/registry.sqlite --state /run/n4/privileges/state --keytool /run/n4/bin/xnet-keytool --devices svc,alpha,beta --leases svc=900000,alpha=900000,beta=12000
-device=svc seed=/run/n4/privileges/state/keys/svc.ed_seed lease_expires_ms=1798390765286 v4=100.64.0.1 v6=fd00::1
-device=alpha seed=/run/n4/privileges/state/keys/alpha.ed_seed lease_expires_ms=1798390765286 v4=100.64.0.2 v6=fd00::2
-device=beta seed=/run/n4/privileges/state/keys/beta.ed_seed lease_expires_ms=1798389877286 v4=100.64.0.3 v6=fd00::3
+device=svc seed=/run/n4/privileges/state/keys/svc.ed_seed lease_expires_ms=1798392875896 v4=100.64.0.1 v6=fd00::1
+device=alpha seed=/run/n4/privileges/state/keys/alpha.ed_seed lease_expires_ms=1798392875896 v4=100.64.0.2 v6=fd00::2
+device=beta seed=/run/n4/privileges/state/keys/beta.ed_seed lease_expires_ms=1798391987896 v4=100.64.0.3 v6=fd00::3
 setup ok devices=3 registry=/run/n4/privileges/registry.sqlite state=/run/n4/privileges/state
 PASS fixture: keytool ed-keygen/wg-keygen wrote svc/alpha/beta seeds mode 0600 under --state
-host-start: ready=127.0.0.1:36627 pid=724
-host-addr: 127.0.0.1:36627
+host-start: ready=127.0.0.1:41783 pid=1036
+host-addr: 127.0.0.1:41783
 + /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/privileges/state --registry /run/n4/privileges/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/privileges/state/keys/svc.ed_seed --subject alpha --out /run/n4/privileges/t-priv.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --ttl-ms 60000
-ticket id=pair-7ead7100bff37044 expires_ms=1798389925412 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
-PASS ticket-create alpha for privileges scenario (id=pair-7ead7100bff37044 mode=600)
+ticket id=pair-e0590d4583e7a5d8 expires_ms=1798392036300 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for privileges scenario (id=pair-e0590d4583e7a5d8 mode=600)
 + /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/privileges/state --registry /run/n4/privileges/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/privileges/state/keys/svc.ed_seed --subject beta --out /run/n4/privileges/t-beta-priv.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --ttl-ms 60000
-ticket id=pair-b8073505b5c59da9 expires_ms=1798389877286 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
-PASS ticket-create beta before lease expiry for privileges check (id=pair-b8073505b5c59da9 mode=600)
+ticket id=pair-a8bf8aeddfb45615 expires_ms=1798391987896 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create beta before lease expiry for privileges check (id=pair-a8bf8aeddfb45615 mode=600)
 + /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/privileges/state --registry /run/n4/privileges/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/privileges/state/keys/svc.ed_seed --subject alpha --out /run/n4/privileges/t-alpha-revoked.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --ttl-ms 60000
-ticket id=pair-314160125291eced expires_ms=1798389925452 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
-PASS ticket-create alpha before revocation for privileges check (id=pair-314160125291eced mode=600)
-+ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/privileges/state --registry /run/n4/privileges/registry.sqlite --device alpha --seed-file /run/n4/privileges/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:36627 --ticket /run/n4/privileges/t-priv.bin --scenario privileges --workdir /run/n4/privileges/work/privileges
+ticket id=pair-4000bde83313e2b1 expires_ms=1798392036441 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha before revocation for privileges check (id=pair-4000bde83313e2b1 mode=600)
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/privileges/state --registry /run/n4/privileges/registry.sqlite --device alpha --seed-file /run/n4/privileges/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:41783 --ticket /run/n4/privileges/t-priv.bin --scenario privileges --workdir /run/n4/privileges/work/privileges
 over_host=69 budget_full=75 invalid_limits=78 account_conflict=78 unauth=1 lease_bounded=1
 scenario=privileges ok
 PASS privileges scenario: admission refusals 69/75/78, account separation, lease bounded, unauth refused
 evidence: privileges: over_host=69 budget_full=75 invalid_limits=78 account_conflict=78 unauth=1 lease_bounded=1
 + /xsh /xnet/dev/n4/synthetic/mkregistry.xsh revoke --registry /run/n4/privileges/registry.sqlite --device alpha
-revoked device=alpha revoked_at_ms=1798389865502 active=false generation=4
+revoked device=alpha revoked_at_ms=1798391976665 active=false generation=4
 PASS controller revokes alpha for execution refusal
-+ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/privileges/state --registry /run/n4/privileges/registry.sqlite --device alpha --seed-file /run/n4/privileges/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:36627 --ticket /run/n4/privileges/t-alpha-revoked.bin --scenario privileges --workdir /run/n4/privileges/work/privileges-revoked
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/privileges/state --registry /run/n4/privileges/registry.sqlite --device alpha --seed-file /run/n4/privileges/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:41783 --ticket /run/n4/privileges/t-alpha-revoked.bin --scenario privileges --workdir /run/n4/privileges/work/privileges-revoked
 n4 consumer client failed: pair: remote error 4 device alpha is revoked
 PASS revoked device cannot execute (pair refused with revoked error)
 waiting 14s for beta short lease to expire
 + /xsh /xnet/dev/n4/synthetic/mkregistry.xsh show --registry /run/n4/privileges/registry.sqlite --device beta
-device=beta active=true revoked_at_ms=-1 lease_issued_ms=1798389865286 lease_expires_ms=1798389877286 generation=4 now_ms=1798389879532
-evidence: beta-privileges-lease-expired: device=beta active=true revoked_at_ms=-1 lease_issued_ms=1798389865286 lease_expires_ms=1798389877286 generation=4 now_ms=1798389879532
-PASS beta lease is expired in the registry (now_ms=1798389879532 >= expires_ms=1798389877286)
-+ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/privileges/state --registry /run/n4/privileges/registry.sqlite --device beta --seed-file /run/n4/privileges/state/keys/beta.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:36627 --ticket /run/n4/privileges/t-beta-priv.bin --scenario privileges --workdir /run/n4/privileges/work/privileges-expired
-n4 consumer client failed: pair: remote error 3 authority expired at 1798389877286 before 1798389879562
+device=beta active=true revoked_at_ms=-1 lease_issued_ms=1798391975896 lease_expires_ms=1798391987896 generation=4 now_ms=1798391990746
+evidence: beta-privileges-lease-expired: device=beta active=true revoked_at_ms=-1 lease_issued_ms=1798391975896 lease_expires_ms=1798391987896 generation=4 now_ms=1798391990746
+PASS beta lease is expired in the registry (now_ms=1798391990746 >= expires_ms=1798391987896)
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/privileges/state --registry /run/n4/privileges/registry.sqlite --device beta --seed-file /run/n4/privileges/state/keys/beta.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:41783 --ticket /run/n4/privileges/t-beta-priv.bin --scenario privileges --workdir /run/n4/privileges/work/privileges-expired
+n4 consumer client failed: pair: remote error 3 authority expired at 1798391987896 before 1798391990795
 PASS expired lease cannot execute (pair refused with expired/lease error)
++ host log (tail)
+host listening=127.0.0.1 port=41783
+PASS host log records host listening=<addr> port=<n> after exit
++ /xsh /xnet/dev/n4/synthetic/mkregistry.xsh setup --registry /run/n4/admission-69/registry.sqlite --state /run/n4/admission-69/state --keytool /run/n4/bin/xnet-keytool --devices svc,alpha,beta --leases svc=600000,alpha=600000,beta=600000
+device=svc seed=/run/n4/admission-69/state/keys/svc.ed_seed lease_expires_ms=1798392590933 v4=100.64.0.1 v6=fd00::1
+device=alpha seed=/run/n4/admission-69/state/keys/alpha.ed_seed lease_expires_ms=1798392590933 v4=100.64.0.2 v6=fd00::2
+device=beta seed=/run/n4/admission-69/state/keys/beta.ed_seed lease_expires_ms=1798392590933 v4=100.64.0.3 v6=fd00::3
+setup ok devices=3 registry=/run/n4/admission-69/registry.sqlite state=/run/n4/admission-69/state
+PASS fixture: keytool ed-keygen/wg-keygen wrote svc/alpha/beta seeds mode 0600 under --state
+host-start: ready=127.0.0.1:46765 pid=1171
+host-addr: 127.0.0.1:46765
++ /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/admission-69/state --registry /run/n4/admission-69/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/admission-69/state/keys/svc.ed_seed --subject alpha --out /run/n4/admission-69/t.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --ttl-ms 60000
+ticket id=pair-0346d42d714198eb expires_ms=1798392051242 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for admission-69 host (id=pair-0346d42d714198eb mode=600)
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/admission-69/state --registry /run/n4/admission-69/registry.sqlite --device alpha --seed-file /run/n4/admission-69/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:46765 --ticket /run/n4/admission-69/t.bin --scenario admission --workdir /run/n4/admission-69/work/adm69 --expect-admission 69
+admission_refused code=9 text=admission refused: 69 over-host memory=16777216 memory_max=1048576 pids=16 pids_max=4096
+scenario=admission ok
+PASS end-to-end admission: host --memory-max 1M refuses SessionAttach with Error 9/69
+evidence: admission-69: admission_refused code=9 text=admission refused: 69 over-host memory=16777216 memory_max=1048576 pids=16 pids_max=4096
++ host log (tail)
+host listening=127.0.0.1 port=46765
+PASS host log records host listening=<addr> port=<n> after exit
++ /xsh /xnet/dev/n4/synthetic/mkregistry.xsh setup --registry /run/n4/admission-75-memory/registry.sqlite --state /run/n4/admission-75-memory/state --keytool /run/n4/bin/xnet-keytool --devices svc,alpha,beta --leases svc=600000,alpha=600000,beta=600000
+device=svc seed=/run/n4/admission-75-memory/state/keys/svc.ed_seed lease_expires_ms=1798392591497 v4=100.64.0.1 v6=fd00::1
+device=alpha seed=/run/n4/admission-75-memory/state/keys/alpha.ed_seed lease_expires_ms=1798392591497 v4=100.64.0.2 v6=fd00::2
+device=beta seed=/run/n4/admission-75-memory/state/keys/beta.ed_seed lease_expires_ms=1798392591497 v4=100.64.0.3 v6=fd00::3
+setup ok devices=3 registry=/run/n4/admission-75-memory/registry.sqlite state=/run/n4/admission-75-memory/state
+PASS fixture: keytool ed-keygen/wg-keygen wrote svc/alpha/beta seeds mode 0600 under --state
+host-start: ready=127.0.0.1:46681 pid=1235
+host-addr: 127.0.0.1:46681
++ /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/admission-75-memory/state --registry /run/n4/admission-75-memory/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/admission-75-memory/state/keys/svc.ed_seed --subject alpha --out /run/n4/admission-75-memory/t.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --ttl-ms 60000
+ticket id=pair-39013fda264ee77f expires_ms=1798392051814 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for admission-75-memory host (id=pair-39013fda264ee77f mode=600)
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/admission-75-memory/state --registry /run/n4/admission-75-memory/registry.sqlite --device alpha --seed-file /run/n4/admission-75-memory/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:46681 --ticket /run/n4/admission-75-memory/t.bin --scenario admission --workdir /run/n4/admission-75-memory/work/adm75m --expect-admission 75
+admission_refused code=9 text=admission refused: 75 budget-full committed_memory=2147483648 requested_memory=16777216 committed_pids=0 requested_pids=16
+scenario=admission ok
+PASS end-to-end admission: host --memory-max 2G --committed-memory 2G refuses SessionAttach with Error 9/75
+evidence: admission-75-memory: admission_refused code=9 text=admission refused: 75 budget-full committed_memory=2147483648 requested_memory=16777216 committed_pids=0 requested_pids=16
++ host log (tail)
+host listening=127.0.0.1 port=46681
+PASS host log records host listening=<addr> port=<n> after exit
++ /xsh /xnet/dev/n4/synthetic/mkregistry.xsh setup --registry /run/n4/admission-75-pids/registry.sqlite --state /run/n4/admission-75-pids/state --keytool /run/n4/bin/xnet-keytool --devices svc,alpha,beta --leases svc=600000,alpha=600000,beta=600000
+device=svc seed=/run/n4/admission-75-pids/state/keys/svc.ed_seed lease_expires_ms=1798392592045 v4=100.64.0.1 v6=fd00::1
+device=alpha seed=/run/n4/admission-75-pids/state/keys/alpha.ed_seed lease_expires_ms=1798392592045 v4=100.64.0.2 v6=fd00::2
+device=beta seed=/run/n4/admission-75-pids/state/keys/beta.ed_seed lease_expires_ms=1798392592045 v4=100.64.0.3 v6=fd00::3
+setup ok devices=3 registry=/run/n4/admission-75-pids/registry.sqlite state=/run/n4/admission-75-pids/state
+PASS fixture: keytool ed-keygen/wg-keygen wrote svc/alpha/beta seeds mode 0600 under --state
+host-start: ready=127.0.0.1:45749 pid=1299
+host-addr: 127.0.0.1:45749
++ /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/admission-75-pids/state --registry /run/n4/admission-75-pids/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/admission-75-pids/state/keys/svc.ed_seed --subject alpha --out /run/n4/admission-75-pids/t.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --ttl-ms 60000
+ticket id=pair-4c9a327ae7313251 expires_ms=1798392052365 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for admission-75-pids host (id=pair-4c9a327ae7313251 mode=600)
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/admission-75-pids/state --registry /run/n4/admission-75-pids/registry.sqlite --device alpha --seed-file /run/n4/admission-75-pids/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:45749 --ticket /run/n4/admission-75-pids/t.bin --scenario admission --workdir /run/n4/admission-75-pids/work/adm75p --expect-admission 75
+admission_refused code=9 text=admission refused: 75 budget-full committed_memory=0 requested_memory=16777216 committed_pids=4096 requested_pids=16
+scenario=admission ok
+PASS end-to-end admission: host --pids-max 4096 --committed-pids 4096 refuses SessionAttach with Error 9/75
+evidence: admission-75-pids: admission_refused code=9 text=admission refused: 75 budget-full committed_memory=0 requested_memory=16777216 committed_pids=4096 requested_pids=16
++ host log (tail)
+host listening=127.0.0.1 port=45749
+PASS host log records host listening=<addr> port=<n> after exit
++ /xsh /xnet/dev/n4/synthetic/mkregistry.xsh setup --registry /run/n4/admission-lease/registry.sqlite --state /run/n4/admission-lease/state --keytool /run/n4/bin/xnet-keytool --devices svc,alpha,beta --leases svc=600000,alpha=600000,beta=600000
+device=svc seed=/run/n4/admission-lease/state/keys/svc.ed_seed lease_expires_ms=1798392592603 v4=100.64.0.1 v6=fd00::1
+device=alpha seed=/run/n4/admission-lease/state/keys/alpha.ed_seed lease_expires_ms=1798392592603 v4=100.64.0.2 v6=fd00::2
+device=beta seed=/run/n4/admission-lease/state/keys/beta.ed_seed lease_expires_ms=1798392592603 v4=100.64.0.3 v6=fd00::3
+setup ok devices=3 registry=/run/n4/admission-lease/registry.sqlite state=/run/n4/admission-lease/state
+PASS fixture: keytool ed-keygen/wg-keygen wrote svc/alpha/beta seeds mode 0600 under --state
+host-start: ready=127.0.0.1:38109 pid=1363
+host-addr: 127.0.0.1:38109
++ /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/admission-lease/state --registry /run/n4/admission-lease/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/admission-lease/state/keys/svc.ed_seed --subject alpha --out /run/n4/admission-lease/t.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --ttl-ms 60000
+ticket id=pair-3b46db71a21b74de expires_ms=1798392052921 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for admission-lease host (id=pair-3b46db71a21b74de mode=600)
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/admission-lease/state --registry /run/n4/admission-lease/registry.sqlite --device alpha --seed-file /run/n4/admission-lease/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:38109 --ticket /run/n4/admission-lease/t.bin --scenario lease-expiry --workdir /run/n4/admission-lease/work/lease
+lease_refused code=9 text=admission refused: 78 execution lease expired
+scenario=lease-expiry ok
+PASS end-to-end admission: host --lease-ms 200 refuses expired execution lease with Error 9/78
+evidence: admission-lease: lease_refused code=9 text=admission refused: 78 execution lease expired
++ host log (tail)
+host listening=127.0.0.1 port=38109
+PASS host log records host listening=<addr> port=<n> after exit
++ /xsh /xnet/dev/n4/synthetic/mkregistry.xsh setup --registry /run/n4/admission-invalid/registry.sqlite --state /run/n4/admission-invalid/state --keytool /run/n4/bin/xnet-keytool --devices svc,alpha,beta --leases svc=600000,alpha=600000,beta=600000
+device=svc seed=/run/n4/admission-invalid/state/keys/svc.ed_seed lease_expires_ms=1798392593449 v4=100.64.0.1 v6=fd00::1
+device=alpha seed=/run/n4/admission-invalid/state/keys/alpha.ed_seed lease_expires_ms=1798392593449 v4=100.64.0.2 v6=fd00::2
+device=beta seed=/run/n4/admission-invalid/state/keys/beta.ed_seed lease_expires_ms=1798392593449 v4=100.64.0.3 v6=fd00::3
+setup ok devices=3 registry=/run/n4/admission-invalid/registry.sqlite state=/run/n4/admission-invalid/state
+PASS fixture: keytool ed-keygen/wg-keygen wrote svc/alpha/beta seeds mode 0600 under --state
++ /xsh /xnet/integrations/n4/consumer.xsh host --state /run/n4/admission-invalid/state --registry /run/n4/admission-invalid/registry.sqlite --host-device svc --host-seed-file /run/n4/admission-invalid/state/keys/svc.ed_seed --keytool /run/n4/bin/xnet-keytool --listen 127.0.0.1:0 --memory-max 0
+host refused: 78 invalid --memory-max: size must be positive: 0
+PASS host with invalid --memory-max 0 exits 78 with diagnostic
++ /xsh /xnet/integrations/n4/consumer.xsh host --state /run/n4/admission-invalid/state --registry /run/n4/admission-invalid/registry.sqlite --host-device svc --host-seed-file /run/n4/admission-invalid/state/keys/svc.ed_seed --keytool /run/n4/bin/xnet-keytool --listen 127.0.0.1:0 --pids-max 0
+host refused: 78 invalid --pids-max: 0
+PASS host with invalid --pids-max 0 exits 78
++ /xsh /xnet/integrations/n4/consumer.xsh host --state /run/n4/admission-invalid/state --registry /run/n4/admission-invalid/registry.sqlite --host-device svc --host-seed-file /run/n4/admission-invalid/state/keys/svc.ed_seed --keytool /run/n4/bin/xnet-keytool --listen 0.0.0.0:0
+host refused: --listen host must be 127.0.0.1
+PASS host with non-loopback --listen 0.0.0.0:0 exits 2
 PASS repo mount is read-only; no source or host state is written
 PASS no files created outside --state/--workdir under /root /home /etc /usr /opt
 evidence: state_dir=/run/n4/privileges/state workdir=/run/n4/privileges/work
-+ host log (tail)
-host listening=127.0.0.1 port=36627
-PASS host log records host listening=<addr> port=<n> after exit
-PASS_COUNT=12 FAIL_COUNT=0
+PASS_COUNT=32 FAIL_COUNT=0

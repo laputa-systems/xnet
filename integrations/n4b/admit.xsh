@@ -164,4 +164,3 @@ export pure error_text(failure: Error) -> Str {
     else => failure.message
   }
 }
-

@@ -34,6 +34,13 @@ cp "$KEYTOOL_SOURCE" "$AWORK/xnet-keytool"
 chmod 755 "$AWORK/xnet-adapter" "$AWORK/xnet-keytool"
 ADAPTER=$AWORK/xnet-adapter
 KEYTOOL=$AWORK/xnet-keytool
+"$KEYTOOL" ed-keygen > "$AWORK/ed-alpha.txt"
+"$KEYTOOL" ed-keygen > "$AWORK/ed-beta.txt"
+ALPHA_SEED=$(sed -n 's/^ed_seed=//p' "$AWORK/ed-alpha.txt")
+ALPHA_PUB=$(sed -n 's/^ed_public=//p' "$AWORK/ed-alpha.txt")
+BETA_SEED=$(sed -n 's/^ed_seed=//p' "$AWORK/ed-beta.txt")
+BETA_PUB=$(sed -n 's/^ed_public=//p' "$AWORK/ed-beta.txt")
+[ -n "$ALPHA_SEED" ] && [ -n "$BETA_SEED" ] || fail "keytool produced no ed25519 seeds"
 
 fail() {
   printf 'FAIL adapter-receipt: %s\n' "$*" >&2
@@ -304,7 +311,7 @@ done
 
 # Relay service with synthetic endpoints for both devices.
 cat > "$AWORK/relay.json" <<EOF
-{"relay":"relay-a","listen_host":"0.0.0.0","listen_port":18443,"cert_chain":"$CERT_DIR/server.pem","key":"$CERT_DIR/server.key","grant_key":"$GRANT_KEY","quota_capacity":1048576,"quota_per_second":1048576,"binding_ms":600000,"endpoints":{"alpha":"192.0.2.10:51820","beta":"192.0.2.11:51821"}}
+{"relay":"relay-a","listen_host":"0.0.0.0","listen_port":18443,"cert_chain":"$CERT_DIR/server.pem","key":"$CERT_DIR/server.key","grant_key":"$GRANT_KEY","quota_capacity":1048576,"quota_per_second":1048576,"binding_ms":600000,"max_connections":64,"handshake_timeout_ms":5000,"idle_timeout_ms":120000,"endpoints":{"alpha":"192.0.2.10:51820","beta":"192.0.2.11:51821"}}
 EOF
 chmod 600 "$AWORK/relay.json"
 rm -f "$AWORK/relay.stop" "$AWORK/relay.log"
@@ -362,10 +369,10 @@ ip netns exec nb sleep 300 &
 ANCHOR_B_PID=$!
 PIDS="$PIDS $ANCHOR_B_PID"
 cat > "$AWORK/path-a.json" <<EOF
-{"device":"alpha","peer":"beta","adapter_pid":$ANCHOR_A_PID,"path_file":"$AWORK/path-a","candidates":["10.90.0.2:52900"],"relay_ready":true,"probe_interval_ms":100,"direct_peer":"10.90.0.2:51900"}
+{"device":"alpha","peer":"beta","adapter_pid":$ANCHOR_A_PID,"path_file":"$AWORK/path-a","candidates":["10.90.0.2:52900"],"relay_ready":true,"probe_interval_ms":300,"control_seed":"$ALPHA_SEED","peer_control_key":"$BETA_PUB","keytool_binary":"$KEYTOOL","fallback_mode":"relay","direct_peer":"10.90.0.2:51900"}
 EOF
 cat > "$AWORK/path-b.json" <<EOF
-{"device":"beta","peer":"alpha","adapter_pid":$ANCHOR_B_PID,"path_file":"$AWORK/path-b","candidates":["10.90.0.1:52900"],"relay_ready":true,"probe_interval_ms":100,"direct_peer":"10.90.0.1:51900"}
+{"device":"beta","peer":"alpha","adapter_pid":$ANCHOR_B_PID,"path_file":"$AWORK/path-b","candidates":["10.90.0.1:52900"],"relay_ready":true,"probe_interval_ms":300,"control_seed":"$BETA_SEED","peer_control_key":"$ALPHA_PUB","keytool_binary":"$KEYTOOL","fallback_mode":"relay","direct_peer":"10.90.0.1:51900"}
 EOF
 chmod 600 "$AWORK/path-a.json" "$AWORK/path-b.json"
 rm -f "$AWORK/pa.stop" "$AWORK/pb.stop" "$AWORK/path-a" "$AWORK/path-b"

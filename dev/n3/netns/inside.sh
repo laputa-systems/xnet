@@ -141,6 +141,19 @@ openssl x509 -req -in "$CERT_DIR/server.csr" -CA "$CERT_DIR/ca.pem" -CAkey "$CER
 openssl verify -CAfile "$CERT_DIR/ca.pem" -verify_hostname relay.xnet.test "$CERT_DIR/server.pem" >/dev/null
 GRANT_KEY=$(openssl rand -base64 32 | tr -d '\n')
 CERT_INFO=$(openssl x509 -in "$CERT_DIR/server.pem" -noout -subject -issuer -fingerprint -sha256 2>&1)
+ADAPTER="$WORK/xnet-adapter"
+KEYTOOL="$WORK/xnet-keytool"
+sh "$N3/native/adapter/build.sh" "$ADAPTER" > "$WORK/adapter-build.log" 2>&1 || fail "adapter build failed"
+sh "$N3/native/keytool/build.sh" "$KEYTOOL" > "$WORK/keytool-build.log" 2>&1 || fail "keytool build failed"
+[ -x "$ADAPTER" ] || fail "adapter build produced no executable"
+[ -x "$KEYTOOL" ] || fail "keytool build produced no executable"
+"$KEYTOOL" ed-keygen > "$WORK/ed-alpha.txt"
+"$KEYTOOL" ed-keygen > "$WORK/ed-beta.txt"
+ALPHA_SEED=$(sed -n 's/^ed_seed=//p' "$WORK/ed-alpha.txt")
+ALPHA_PUB=$(sed -n 's/^ed_public=//p' "$WORK/ed-alpha.txt")
+BETA_SEED=$(sed -n 's/^ed_seed=//p' "$WORK/ed-beta.txt")
+BETA_PUB=$(sed -n 's/^ed_public=//p' "$WORK/ed-beta.txt")
+[ -n "$ALPHA_SEED" ] && [ -n "$BETA_SEED" ] || fail "keytool produced no ed25519 seeds"
 
 # ============================================================================
 # N3-D-NETNS-002: STUN observation across a masquerading NAT and path agents
@@ -216,10 +229,10 @@ ip netns exec pb sleep 300 &
 ADAPTER_B_PID=$!
 PIDS="$PIDS $ADAPTER_B_PID"
 cat > "$WORK/path-a.json" <<EOF
-{"device":"alpha","peer":"beta","adapter_pid":$ADAPTER_A_PID,"path_file":"$WORK/pa.path","candidates":["10.70.0.2:52900"],"relay_ready":true,"probe_interval_ms":100,"direct_peer":"10.70.0.2:51900"}
+{"device":"alpha","peer":"beta","adapter_pid":$ADAPTER_A_PID,"path_file":"$WORK/pa.path","candidates":["10.70.0.2:52900"],"relay_ready":true,"probe_interval_ms":300,"control_seed":"$ALPHA_SEED","peer_control_key":"$BETA_PUB","keytool_binary":"$KEYTOOL","fallback_mode":"relay","direct_peer":"10.70.0.2:51900"}
 EOF
 cat > "$WORK/path-b.json" <<EOF
-{"device":"beta","peer":"alpha","adapter_pid":$ADAPTER_B_PID,"path_file":"$WORK/pb.path","candidates":["10.70.0.1:52900"],"relay_ready":true,"probe_interval_ms":100,"direct_peer":"10.70.0.1:51900"}
+{"device":"beta","peer":"alpha","adapter_pid":$ADAPTER_B_PID,"path_file":"$WORK/pb.path","candidates":["10.70.0.1:52900"],"relay_ready":true,"probe_interval_ms":300,"control_seed":"$BETA_SEED","peer_control_key":"$ALPHA_PUB","keytool_binary":"$KEYTOOL","fallback_mode":"relay","direct_peer":"10.70.0.1:51900"}
 EOF
 chmod 600 "$WORK/path-a.json" "$WORK/path-b.json"
 rm -f "$WORK/pa.stop" "$WORK/pb.stop" "$WORK/pa.path" "$WORK/pb.path"
@@ -356,8 +369,9 @@ grep -q 'packets [1-9]' "$WORK/ra-nft.txt" || fail "direct UDP block did not dro
 echo "PASS netns-relay direct-udp-blocked nft_drops_observed=yes" >> "$RELAY_RECEIPT"
 
 cat > "$WORK/relay-netns.json" <<EOF
-{"relay":"relay-a","listen_host":"0.0.0.0","listen_port":18443,"cert_chain":"$CERT_DIR/server.pem","key":"$CERT_DIR/server.key","grant_key":"$GRANT_KEY","quota_capacity":1048576,"quota_per_second":1048576,"binding_ms":60000,"endpoints":{"alpha":"192.0.2.10:51820","beta":"192.0.2.11:51821"}}
+{"relay":"relay-a","listen_host":"0.0.0.0","listen_port":18443,"cert_chain":"$CERT_DIR/server.pem","key":"$CERT_DIR/server.key","grant_key":"$GRANT_KEY","quota_capacity":1048576,"quota_per_second":1048576,"binding_ms":60000,"max_connections":64,"handshake_timeout_ms":5000,"idle_timeout_ms":120000,"endpoints":{"alpha":"192.0.2.10:51820","beta":"192.0.2.11:51821"}}
 EOF
+chmod 600 "$WORK/relay-netns.json"
 rm -f "$WORK/rr.stop" "$WORK/rr.log"
 ip netns exec rr "$XSH" "$N3/src/relay/relay.xsh" --config "$WORK/relay-netns.json" --stop-file "$WORK/rr.stop" > "$WORK/rr.log" 2>&1 &
 RR_PID=$!
@@ -388,7 +402,7 @@ RR_RC=$?
 set -e
 [ "$RR_RC" -eq 0 ] || fail "relay service in rr exited $RR_RC"
 relay_summary=$(grep 'relay summary ' "$WORK/rr.log" | tail -1)
-printf '%s' "$relay_summary" | grep -q 'forwarded_frames=4 forwarded_bytes=176' || fail "unexpected netns relay summary: $relay_summary"
+printf '%s' "$relay_summary" | grep -q 'forwarded_frames=4 forwarded_bytes=240' || fail "unexpected netns relay summary: $relay_summary"
 relay_marker_hits=$(grep -a -c -- "$MARKER" "$WORK/rr.log" || true)
 [ "$relay_marker_hits" -eq 0 ] || fail "netns relay log contains marker"
 grep '^PASS ' "$WORK/ra.log" >> "$RELAY_RECEIPT"
@@ -412,10 +426,6 @@ echo "total_pass=$relay_passes" >> "$RELAY_RECEIPT"
 # Adapter-based N3-D-NETNS-001 receipt: kernel WireGuard over xnet-adapter in
 # forced relay mode, then path-file migration to direct.
 # ============================================================================
-ADAPTER="$WORK/xnet-adapter"
-KEYTOOL="$WORK/xnet-keytool"
-sh "$N3/native/adapter/build.sh" "$ADAPTER" > "$WORK/adapter-build.log" 2>&1 || fail "adapter build failed"
-sh "$N3/native/keytool/build.sh" "$KEYTOOL" > "$WORK/keytool-build.log" 2>&1 || fail "keytool build failed"
 [ -x "$ADAPTER" ] || fail "adapter build produced no executable"
 [ -x "$KEYTOOL" ] || fail "keytool build produced no executable"
 ADAPTER_HELP=$("$ADAPTER" --help 2>&1 || true)

@@ -7,9 +7,11 @@
 
 use contracts.error as xerr
 use contracts.identity as id
+use fs
 use io
 use net
 use path.agentlib as agent
+use random
 use unix
 
 proc usage() {
@@ -81,6 +83,25 @@ let listen_parts = match (try { parse_listen(listen_text)? }) {
     exit 2
   }
 }
+let keytool_check = try { agent.validate_keytool_binary(config.keytool_binary)? }
+match keytool_check {
+  Ok(_) => ()
+  Err(problem) => {
+    eprint f"path-agent keytool error: {problem.message}"
+    exit 2
+  }
+}
+let tmp_name = f".xnet-path-{(random.secure_bytes(8)?).hex()}"
+let tmp_dir = config.path_file.parent() / tmp_name
+match (try { tmp_dir.mkdir(parents: false)? }) {
+  Ok(_) => ()
+  Err(problem) => {
+    eprint f"path-agent temp dir failed: {problem.message}"
+    exit 2
+  }
+}
+tmp_dir.chmod(0o700)?
+defer { let _ = tmp_dir.remove() }
 let _ = unix.signal_setup(["INT", "TERM"])?
 let sock = match (try { net.udp_bind(listen_parts.host, listen_parts.port)? }) {
   Ok(bound) => bound
@@ -98,7 +119,7 @@ let listen_port = sock.port
 print f"path-agent listening={listen_parts.host}:{listen_port} device={config.device} peer={config.peer}"
 let _ = io.flush_stdout()
 let outcome = try {
-  agent.run_agent(config, sock, rounds, stop_path, true, true, true)?
+  agent.run_agent(config, sock, tmp_dir, rounds, stop_path, true, true, true)?
 }
 match outcome {
   Ok(summary) => {

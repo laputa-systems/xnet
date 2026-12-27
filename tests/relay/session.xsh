@@ -71,19 +71,20 @@ test admission_and_binding_lifetimes {
   let evicted = session.admit(admitted.core, grant_key, "relay-a", beta_token, ep("192.0.2.12", 51822), 600000)?
   assert evicted.core.table.bindings.len() == 1
   assert "beta" in evicted.core.table.bindings and !("alpha" in evicted.core.table.bindings)
-  assert evicted.core.table.nonces.len() == 1
+  assert evicted.core.table.nonces.len() == 2
   assert evicted.binding.expires_ms == 700000
+  assert session.forward(evicted.core, "alpha", "beta", bytes.zero(1)?, 600000) is Err(_)
 }
 
 test routing_is_opaque_bounded_and_charges_quota {
   let grant_key = key(3)?
-  let base = session.open(100, 1)?
+  let base = session.open(200, 100)?
   let alpha = session.admit(base, grant_key, "relay-a", grant(grant_key, "alpha", 1, 0, 5000)?, ep("192.0.2.10", 51820), 0)?
   let both = session.admit(alpha.core, grant_key, "relay-a", grant(grant_key, "beta", 2, 0, 5000)?, ep("192.0.2.11", 51821), 0)?
   let opaque = bytes.concat([bytes.from_text("OPAQUE-MARKER"), bytes.from_ints([0, 255, 42])?])
   let routed = session.forward(both.core, "alpha", "beta", opaque, 0)?
-  assert routed.target.device == "beta" and routed.charged == opaque.len()
-  assert routed.core.forwarded_bytes == opaque.len()
+  assert routed.target.device == "beta" and routed.charged == opaque.len() + session.CHARGE_OVERHEAD
+  assert routed.core.forwarded_bytes == opaque.len() + session.CHARGE_OVERHEAD
   let delivery = frames.delivery(wire.decode_relay(routed.deliver)?)?
   assert delivery.from == "alpha" and delivery.to == "beta" and delivery.payload == opaque
 
@@ -95,26 +96,32 @@ test routing_is_opaque_bounded_and_charges_quota {
   assert frames.delivery(wire.decode_relay(carried.deliver)?)?.payload == opaque_bind
   assert !("gamma" in carried.core.table.bindings)
 
-  let sixty = session.forward(both.core, "alpha", "beta", bytes.zero(60)?, 0)?
-  assert session.forward(sixty.core, "alpha", "beta", bytes.zero(41)?, 0) is Err(_)
-  let emptied = session.forward(sixty.core, "alpha", "beta", bytes.zero(40)?, 0)?
-  let refilled = session.forward(emptied.core, "alpha", "beta", bytes.zero(10)?, 1000)
-  assert refilled is Err(_)
-  let one = session.forward(emptied.core, "alpha", "beta", bytes.zero(1)?, 1000)?
-  assert session.forward(one.core, "alpha", "beta", bytes.zero(1)?, 1000) is Err(_)
-  assert session.forward(one.core, "alpha", "beta", bytes.zero(1)?, 500) is Err(_)
+  let first = session.forward(both.core, "alpha", "beta", bytes.zero(20)?, 0)?
+  assert first.charged == 20 + session.CHARGE_OVERHEAD
+  assert first.core.quotas.get("alpha")?.available == 164
+  assert session.forward(first.core, "alpha", "beta", bytes.zero(149)?, 0) is Err(_)
+  let second = session.forward(first.core, "alpha", "beta", bytes.zero(139)?, 0)?
+  assert second.charged == 139 + session.CHARGE_OVERHEAD
+  assert second.core.quotas.get("alpha")?.available == 9
+  assert session.forward(second.core, "alpha", "beta", bytes.zero(1)?, 0) is Err(_)
+  let refilled = session.forward(second.core, "alpha", "beta", bytes.zero(1)?, 100)?
+  assert refilled.charged == 1 + session.CHARGE_OVERHEAD
+  assert refilled.core.quotas.get("alpha")?.available == 2
+  assert session.forward(refilled.core, "alpha", "beta", bytes.zero(1)?, 100) is Err(_)
+  assert session.forward(refilled.core, "alpha", "beta", bytes.zero(1)?, 50) is Err(_)
 
   let isolated = session.admit(base, grant_key, "relay-a", grant(grant_key, "alpha", 5, 0, 5000)?, ep("192.0.2.10", 51820), 0)?
   let isolated_both = session.admit(isolated.core, grant_key, "relay-a", grant(grant_key, "beta", 6, 0, 5000)?, ep("192.0.2.11", 51821), 0)?
-  let beta_spent = session.forward(isolated_both.core, "beta", "alpha", bytes.zero(100)?, 0)?
+  let beta_spent = session.forward(isolated_both.core, "beta", "alpha", bytes.zero(184)?, 0)?
+  assert beta_spent.core.quotas.get("beta")?.available == 0
   assert session.forward(beta_spent.core, "beta", "alpha", bytes.zero(1)?, 0) is Err(_)
-  assert session.forward(beta_spent.core, "alpha", "beta", bytes.zero(100)?, 0) is Ok(_)
+  assert session.forward(beta_spent.core, "alpha", "beta", bytes.zero(20)?, 0) is Ok(_)
 
   let giant = session.open(200000, 200000)?
   let giant_a = session.admit(giant, grant_key, "relay-a", grant(grant_key, "alpha", 7, 0, 5000)?, ep("192.0.2.10", 51820), 0)?
   let giant_b = session.admit(giant_a.core, grant_key, "relay-a", grant(grant_key, "beta", 8, 0, 5000)?, ep("192.0.2.11", 51821), 0)?
   let max_ok = session.forward(giant_b.core, "alpha", "beta", bytes.zero(wire.RELAY_BYTES)?, 0)?
-  assert max_ok.charged == wire.RELAY_BYTES
+  assert max_ok.charged == wire.RELAY_BYTES + session.CHARGE_OVERHEAD
 
   let expired_admit = session.admit(base, grant_key, "relay-a", grant(grant_key, "alpha", 10, 1000, 1500)?, ep("192.0.2.10", 51820), 1500)
   assert expired_admit is Err(_)
@@ -176,7 +183,7 @@ test engine_bind_and_send_effects {
   let both = engine.bind(bound.core, null, beta_frame, ep("192.0.2.11", 51821), grant_key, "relay-a", 2000)?
   let send_frame = frame_of(frames.send_frame("alpha", "beta", bytes.from_text("opaque-effect"))?)?
   let sent = engine.send(both.core, "alpha", send_frame, 2100)?
-  assert sent.target == "beta" and sent.charged == bytes.from_text("opaque-effect").len()
+  assert sent.target == "beta" and sent.charged == bytes.from_text("opaque-effect").len() + session.CHARGE_OVERHEAD
   let delivery = frames.delivery(wire.decode_relay(sent.frame)?)?
   assert delivery.from == "alpha" and delivery.to == "beta" and delivery.payload == bytes.from_text("opaque-effect")
   assert engine.send(both.core, null, send_frame, 2100) is Err(_)

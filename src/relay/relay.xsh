@@ -70,7 +70,9 @@ let server_config = server.ServerConfig(
   cert_chain: relay_config.cert_chain,
   key_file: relay_config.key_file,
   connections: 1,
-  handshake_timeout: 5s,
+  max_connections: relay_config.max_connections,
+  handshake_timeout_ms: relay_config.handshake_timeout_ms,
+  idle_timeout_ms: relay_config.idle_timeout_ms,
   deadline_ms: 0,
   binding_ms: relay_config.binding_ms,
 )

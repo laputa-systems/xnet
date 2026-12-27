@@ -8,6 +8,11 @@ use contracts.control as ctl
 use contracts.relay as relay
 use relay.frames as frames
 
+## Per-frame quota overhead charged on top of payload bytes, covering the
+## delivery frame's header and framing so tiny payload floods are metered at a
+## bounded multiple of their bytes.
+export const CHARGE_OVERHEAD = 16
+
 ## Relay state: the active binding table, per-device quotas and quota policy.
 export type Core = {
   table: relay.RelayTable,
@@ -56,14 +61,14 @@ export pure admit_for(core: Core, key: Bytes, relay_name: Str, token: Bytes, end
 }
 
 ## Routes opaque payload bytes from one bound device to another and charges the
-## sender's quota for the payload bytes.
+## sender's quota for the payload bytes plus `CHARGE_OVERHEAD` per frame.
 export pure forward(core: Core, from: Str, to: Str, payload: Bytes, now_ms: Int) -> Result[Forwarded, Error] {
   let target = relay.route(core.table, from, to, payload, now_ms)?
   let current = match core.quotas.get(from) {
     Ok(quota) => quota
     Err(_) => relay.quota(core.capacity, core.per_second, now_ms)?
   }
-  let charged = payload.len()
+  let charged = payload.len() + CHARGE_OVERHEAD
   let quota = relay.charge(current, charged, now_ms)?
   var quotas = core.quotas
   quotas[from] = quota

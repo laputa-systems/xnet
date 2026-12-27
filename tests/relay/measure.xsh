@@ -7,6 +7,7 @@ use contracts.relay as relay
 use net
 use relay.client as client
 use relay.server as server
+use relay.session as session
 use time
 
 pure key(n: Int) -> Result[Bytes] {
@@ -44,14 +45,14 @@ proc measure(payload_size: Int, iterations: Int) -> Result[Str, Error] {
     queue_limit_bytes: 1048576, endpoints: endpoints(),
     cert_chain: p"tests/relay/fixtures/server.pem",
     key_file: p"tests/relay/fixtures/server.key",
-    connections: 2, handshake_timeout: 3s, deadline_ms: 60000, binding_ms: relay.MAX_BINDING_MS,
+    connections: 2, max_connections: 16, handshake_timeout_ms: 500, idle_timeout_ms: 120000, deadline_ms: 60000, binding_ms: relay.MAX_BINDING_MS,
   )
   let payload = bytes.from_ints([i % 251 for i in range(payload_size)])?
   let results = [0, 1, 2] |> par-map(jobs: 3) { |slot|
     if slot == 0 {
       let summary = server.serve(listener, cfg)?
       assert summary.forwarded_frames == iterations * 2
-      assert summary.forwarded_bytes == payload_size * iterations * 2
+      assert summary.forwarded_bytes == (payload_size + session.CHARGE_OVERHEAD) * iterations * 2
       assert summary.rejections == 0
       f"server frames={summary.forwarded_frames}"
     } else if slot == 1 {

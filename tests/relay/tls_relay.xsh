@@ -8,6 +8,7 @@ use contracts.wire as wire
 use net
 use relay.client as client
 use relay.frames as frames
+use relay.session as session
 use relay.server as server
 
 pure key(n: Int) -> Result[Bytes] {
@@ -35,7 +36,7 @@ pure make_config(grant_key: Bytes, now_ms: Int, connections: Int, queue_limit_by
     endpoints: endpoints(),
     cert_chain: p"tests/relay/fixtures/server.pem",
     key_file: p"tests/relay/fixtures/server.key",
-    connections:, handshake_timeout: 3s, deadline_ms: 8000, binding_ms: relay.MAX_BINDING_MS,
+    connections:, max_connections: 16, handshake_timeout_ms: 500, idle_timeout_ms: 120000, deadline_ms: 8000, binding_ms: relay.MAX_BINDING_MS,
   )
 }
 
@@ -70,7 +71,7 @@ test tls_relay_round_trips_opaque_payloads {
   let payload2 = bytes.concat([bytes.from_ints([9, 8, 7])?, bytes.from_text("OPAQUE-B-TO-A")])
   let results = [0, 1, 2] |> par-map(jobs: 3) { |slot|
     if slot == 0 {
-      serve_expect(listener, cfg, 2, 0, 2, payload1.len() + payload2.len(), 0)
+      serve_expect(listener, cfg, 2, 0, 2, payload1.len() + payload2.len() + 2 * session.CHARGE_OVERHEAD, 0)
     } else if slot == 1 {
       let conn = client.connect_tls("127.0.0.1", port, "localhost", ca, 3s)?
       let token = grant(grant_key, "beta", 2, 1000, 5000)?
@@ -142,7 +143,7 @@ test tls_relay_rejects_tampered_grant {
       client.send_frame(conn, bind_kind(), "alpha", null, tampered, 3s)?
       let frame = client.recv_frame(conn, 3s)?
       assert is_rejected(frame.kind)
-      assert frames.rejected_text(frame)? == "relay grant signature does not verify"
+      assert frames.rejected_text(frame)? == "relay bind rejected"
       let _ = conn.close()
       "rejected"
     }
@@ -168,7 +169,7 @@ test tls_relay_rejects_expired_grant {
       let frame = client.recv_frame(conn, 3s)?
       assert is_rejected(frame.kind)
       let reason = frames.rejected_text(frame)?
-      assert reason.find("expire") != null
+      assert reason == "relay bind rejected"
       let _ = conn.close()
       "rejected"
     }
@@ -289,7 +290,7 @@ test tls_relay_rejects_reused_grant {
       client.send_frame(conn, bind_kind(), "alpha", null, token, 3s)?
       let frame = client.recv_frame(conn, 3s)?
       assert is_rejected(frame.kind)
-      assert frames.rejected_text(frame)? == "relay grant was already used"
+      assert frames.rejected_text(frame)? == "relay bind rejected"
       let release_conn = net.connect("127.0.0.1", release_port, timeout: 2s)?
       let _ = release_conn.close()
       let _ = conn.close()
@@ -319,7 +320,7 @@ test tls_relay_enforces_quota {
   let payload2 = bytes.zero(30)?
   let results = [0, 1, 2] |> par-map(jobs: 3) { |slot|
     if slot == 0 {
-      serve_expect(listener, cfg, 2, 1, 1, 80, 0)
+      serve_expect(listener, cfg, 2, 1, 1, 80 + session.CHARGE_OVERHEAD, 0)
     } else if slot == 1 {
       let conn = client.connect_tls("127.0.0.1", port, "localhost", ca, 3s)?
       let token = grant(grant_key, "beta", 2, 1000, 5000)?
@@ -350,7 +351,7 @@ test tls_relay_enforces_quota {
       "alpha"
     }
   }
-  assert results[0].starts_with("server 2/2/1/1/80/0")
+  assert results[0].starts_with("server 2/2/1/1/96/0")
   assert results[1] == "beta" and results[2] == "alpha"
 }
 
@@ -415,7 +416,7 @@ test tls_relay_rejects_endpoint_outside_bound {
     queue_limit_bytes: 4096, endpoints: endpoints_map,
     cert_chain: p"tests/relay/fixtures/server.pem",
     key_file: p"tests/relay/fixtures/server.key",
-    connections: 1, handshake_timeout: 3s, deadline_ms: 5000, binding_ms: relay.MAX_BINDING_MS,
+    connections: 1, max_connections: 16, handshake_timeout_ms: 500, idle_timeout_ms: 120000, deadline_ms: 5000, binding_ms: relay.MAX_BINDING_MS,
   )
   let outcome = server.serve(listener, cfg)
   assert outcome is Err(_)

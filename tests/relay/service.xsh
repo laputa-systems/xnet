@@ -1,4 +1,4 @@
-##! Relay service config validation and live-clock binding expiry over TLS.
+##! Relay service config validation, file policy and live-clock binding expiry over TLS.
 
 use bytes
 use contracts.control as ctl
@@ -42,11 +42,25 @@ pure raw_config(grant_key: Bytes) -> config.RawConfig {
     quota_per_second: 1000,
     binding_ms: 1000,
     endpoints: {alpha: "192.0.2.10:51820", beta: "192.0.2.11:51821"},
+    max_connections: 64,
+    handshake_timeout_ms: 2000,
+    idle_timeout_ms: 30000,
   )
 }
 
 pure encode_raw(raw: config.RawConfig) -> Result[Str, Error] {
   json.encode(raw)
+}
+
+pure with_files(parsed: config.RelayConfig, cert: Path, key_file: Path) -> config.RelayConfig {
+  config.RelayConfig(
+    relay: parsed.relay, listen_host: parsed.listen_host, listen_port: parsed.listen_port,
+    cert_chain: cert, key_file: key_file, grant_key: parsed.grant_key,
+    quota_capacity: parsed.quota_capacity, quota_per_second: parsed.quota_per_second,
+    binding_ms: parsed.binding_ms, endpoints: parsed.endpoints,
+    max_connections: parsed.max_connections, handshake_timeout_ms: parsed.handshake_timeout_ms,
+    idle_timeout_ms: parsed.idle_timeout_ms,
+  )
 }
 
 test config_validates_relay_settings_and_endpoints {
@@ -58,9 +72,23 @@ test config_validates_relay_settings_and_endpoints {
   assert parsed.grant_key == grant_key
   assert parsed.quota_capacity == 1000 and parsed.quota_per_second == 1000
   assert parsed.binding_ms == 1000
+  assert parsed.max_connections == 64
+  assert parsed.handshake_timeout_ms == 2000
+  assert parsed.idle_timeout_ms == 30000
   assert parsed.endpoints.get("alpha")?.address == "192.0.2.10"
   assert parsed.endpoints.get("beta")?.port == 51821
   assert config.parse_config_text(encode_raw(base)?)?.relay == "relay-a"
+
+  let optional = config.RawConfig(
+    relay: "relay-a", listen_host: "127.0.0.1", listen_port: 8443,
+    cert_chain: "/etc/xnet/server.pem", key: "/etc/xnet/server.key",
+    grant_key: grant_key.base64(), quota_capacity: 1000, quota_per_second: 1000,
+    binding_ms: 1000, endpoints: {alpha: "192.0.2.10:51820"},
+  )
+  let defaults = config.parse_config_text(encode_raw(optional)?)?
+  assert defaults.max_connections == config.DEFAULT_MAX_CONNECTIONS
+  assert defaults.handshake_timeout_ms == config.DEFAULT_HANDSHAKE_TIMEOUT_MS
+  assert defaults.idle_timeout_ms == config.DEFAULT_IDLE_TIMEOUT_MS
 
   var bad = base
   bad.relay = "Relay-A"
@@ -144,6 +172,34 @@ test config_validates_relay_settings_and_endpoints {
   assert config.parse_config_text(encode_raw(bad)?) is Ok(_)
 
   bad = base
+  bad.max_connections = 0
+  assert config.parse_config_text(encode_raw(bad)?) is Err(_)
+  bad = base
+  bad.max_connections = relay.MAX_BINDINGS + 1
+  assert config.parse_config_text(encode_raw(bad)?) is Err(_)
+  bad = base
+  bad.max_connections = relay.MAX_BINDINGS
+  assert config.parse_config_text(encode_raw(bad)?) is Ok(_)
+  bad = base
+  bad.handshake_timeout_ms = 0
+  assert config.parse_config_text(encode_raw(bad)?) is Err(_)
+  bad = base
+  bad.handshake_timeout_ms = config.MAX_HANDSHAKE_TIMEOUT_MS + 1
+  assert config.parse_config_text(encode_raw(bad)?) is Err(_)
+  bad = base
+  bad.handshake_timeout_ms = config.MAX_HANDSHAKE_TIMEOUT_MS
+  assert config.parse_config_text(encode_raw(bad)?) is Ok(_)
+  bad = base
+  bad.idle_timeout_ms = 0
+  assert config.parse_config_text(encode_raw(bad)?) is Err(_)
+  bad = base
+  bad.idle_timeout_ms = config.MAX_IDLE_TIMEOUT_MS + 1
+  assert config.parse_config_text(encode_raw(bad)?) is Err(_)
+  bad = base
+  bad.idle_timeout_ms = config.MAX_IDLE_TIMEOUT_MS
+  assert config.parse_config_text(encode_raw(bad)?) is Ok(_)
+
+  bad = base
   bad.endpoints = {}
   assert config.parse_config_text(encode_raw(bad)?) is Err(_)
   bad = base
@@ -182,40 +238,63 @@ test config_validates_relay_settings_and_endpoints {
   assert config.parse_endpoint_text("192.0.2.10:51820")?.family == id.V4
 }
 
-test tls_files_must_be_regular {
+test tls_files_and_config_file_policy { |ctx| {
   let grant_key = key(2)?
   let parsed = config.parse_config_text(encode_raw(raw_config(grant_key)?)?)?
-  let ok = config.RelayConfig(
-    relay: parsed.relay, listen_host: parsed.listen_host, listen_port: parsed.listen_port,
-    cert_chain: p"tests/relay/fixtures/server.pem", key_file: p"tests/relay/fixtures/server.key",
-    grant_key: parsed.grant_key, quota_capacity: parsed.quota_capacity,
-    quota_per_second: parsed.quota_per_second, binding_ms: parsed.binding_ms, endpoints: parsed.endpoints,
-  )
+  let dir = fp"{ctx.temp_root}/relay-cfg"
+  dir.mkdir()?
+  dir.chmod(0o700)?
+  let cert = fp"{dir}/server.pem"
+  cert.write(p"tests/relay/fixtures/server.pem".read_text()?)?
+  cert.chmod(0o644)?
+  let key_file = fp"{dir}/server.key"
+  key_file.write(p"tests/relay/fixtures/server.key".read_text()?)?
+  key_file.chmod(0o600)?
+  let ok = with_files(parsed, cert, key_file)
   assert config.check_tls_files(ok) is Ok(_)
-  let missing_cert = config.RelayConfig(
-    relay: ok.relay, listen_host: ok.listen_host, listen_port: ok.listen_port,
-    cert_chain: p"tests/relay/fixtures/missing.pem", key_file: ok.key_file,
-    grant_key: ok.grant_key, quota_capacity: ok.quota_capacity,
-    quota_per_second: ok.quota_per_second, binding_ms: ok.binding_ms, endpoints: ok.endpoints,
-  )
-  assert config.check_tls_files(missing_cert) is Err(_)
-  let dir_cert = config.RelayConfig(
-    relay: ok.relay, listen_host: ok.listen_host, listen_port: ok.listen_port,
-    cert_chain: p"tests/relay/fixtures", key_file: ok.key_file,
-    grant_key: ok.grant_key, quota_capacity: ok.quota_capacity,
-    quota_per_second: ok.quota_per_second, binding_ms: ok.binding_ms, endpoints: ok.endpoints,
-  )
-  assert config.check_tls_files(dir_cert) is Err(_)
-  let dir_key = config.RelayConfig(
-    relay: ok.relay, listen_host: ok.listen_host, listen_port: ok.listen_port,
-    cert_chain: ok.cert_chain, key_file: p"tests/relay/fixtures",
-    grant_key: ok.grant_key, quota_capacity: ok.quota_capacity,
-    quota_per_second: ok.quota_per_second, binding_ms: ok.binding_ms, endpoints: ok.endpoints,
-  )
-  assert config.check_tls_files(dir_key) is Err(_)
+  assert config.check_tls_files(with_files(parsed, p"tests/relay/fixtures/missing.pem", key_file)) is Err(_)
+  assert config.check_tls_files(with_files(parsed, p"tests/relay/fixtures", key_file)) is Err(_)
+  assert config.check_tls_files(with_files(parsed, cert, p"tests/relay/fixtures")) is Err(_)
+  let wide_key = fp"{dir}/wide.key"
+  wide_key.write(p"tests/relay/fixtures/server.key".read_text()?)?
+  wide_key.chmod(0o644)?
+  assert config.check_tls_files(with_files(parsed, cert, wide_key)) is Err(_)
+  let group_key = fp"{dir}/group.key"
+  group_key.write(p"tests/relay/fixtures/server.key".read_text()?)?
+  group_key.chmod(0o640)?
+  assert config.check_tls_files(with_files(parsed, cert, group_key)) is Err(_)
   assert config.load_config(p"tests/relay/fixtures/absent-relay.json") is Err(_)
   assert config.load_config(p"tests/relay/fixtures") is Err(_)
-}
+
+  let good_json = fp"{dir}/relay.json"
+  let file_raw = config.RawConfig(
+    relay: parsed.relay, listen_host: parsed.listen_host, listen_port: parsed.listen_port,
+    cert_chain: cert.display(), key: key_file.display(), grant_key: parsed.grant_key.base64(),
+    quota_capacity: parsed.quota_capacity, quota_per_second: parsed.quota_per_second,
+    binding_ms: parsed.binding_ms, endpoints: {alpha: "192.0.2.10:51820"},
+    max_connections: parsed.max_connections, handshake_timeout_ms: parsed.handshake_timeout_ms,
+    idle_timeout_ms: parsed.idle_timeout_ms,
+  )
+  let text = json.encode(file_raw)?
+  good_json.write(text, mode: 0o600)?
+  let loaded = config.load_config(good_json)?
+  assert loaded.relay == "relay-a" and loaded.max_connections == 64
+  let wide_json = fp"{dir}/wide.json"
+  wide_json.write(text, mode: 0o644)?
+  wide_json.chmod(0o644)?
+  assert config.load_config(wide_json) is Err(_)
+  let link_json = fp"{dir}/link.json"
+  link_json.symlink(to: good_json)?
+  assert config.load_config(link_json) is Err(_)
+  let big_json = fp"{dir}/big.json"
+  big_json.write(bytes.zero(config.MAX_CONFIG_BYTES + 1)?)?
+  big_json.chmod(0o600)?
+  assert config.load_config(big_json) is Err(_)
+  let empty_json = fp"{dir}/empty.json"
+  empty_json.write("")?
+  empty_json.chmod(0o600)?
+  assert config.load_config(empty_json) is Err(_)
+}}
 
 test live_service_expires_bindings_over_tls {
   let grant_key = key(23)?
@@ -236,7 +315,8 @@ test live_service_expires_bindings_over_tls {
     queue_limit_bytes: 4096, endpoints: endpoints(),
     cert_chain: p"tests/relay/fixtures/server.pem",
     key_file: p"tests/relay/fixtures/server.key",
-    connections: 2, handshake_timeout: 3s, deadline_ms: 8000, binding_ms: 120,
+    connections: 2, max_connections: 16, handshake_timeout_ms: 500, idle_timeout_ms: 120000,
+    deadline_ms: 8000, binding_ms: 120,
   )
   let results = [0, 1, 2] |> par-map(jobs: 3) { |slot|
     if slot == 0 {

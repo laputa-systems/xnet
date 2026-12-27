@@ -43,7 +43,7 @@ Method labels:
 - `benchmark`
 - `manual review`
 
-State after N2/N3: N0 (32/32), N1 (6/6) and N2 (8/8) are `passing`; N3 has 15/16 `passing` with `N3-E-BENCH-001` `implemented` (xnet relay measured, DERP/Tailscale comparison unverified with recorded blocker). N4–N7 remain planned skeletons. See the N2 and N3 baselines in `docs/acceptance.md` and the independent reviews under `docs/reviews/`.
+State after N2/N3: N0 (32/32), N1 (6/6) and N2 (9/9) are `passing`; N3 has 10/11 `passing` with `N3-E-BENCH-001` `implemented` (xnet relay measured, DERP/Tailscale comparison unverified with recorded blocker). N4–N7 remain planned skeletons. See the N2 and N3 baselines in `docs/acceptance.md` and the independent reviews under `docs/reviews/`.
 
 ## Status semantics
 

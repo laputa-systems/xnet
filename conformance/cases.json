@@ -53,7 +53,7 @@
     "pending_lane_b": [
       "none; N0-B-UNIT-001 recorded at a77d816"
     ],
-    "note": "N0 complete at a3b7b80 (32/32 N0 cases). N1 complete: all six N1 cases passing from refreshed receipts after independent security review fixes (docs/reviews/n1-review.md). N2 complete: all N2 cases passing (lane C controller receipts dev/n2/controller/receipts/*, lane E netns receipts tests/netns/receipts/n2-*.txt, reviews docs/reviews/n2-review.md). N3: all cases passing except N3-E-BENCH-001 implemented (xnet relay measured; DERP/Tailscale comparison unverified with recorded blocker) \u2014 N3 gate not claimed until that comparison runs. xsht check . clean (123 files); xsht test 264 passed."
+    "note": "N0 complete at a3b7b80 (32/32 N0 cases). N1 complete: all six N1 cases passing from refreshed receipts after independent security review fixes (docs/reviews/n1-review.md). N2 complete: all 9 N2 cases passing (lane C controller receipts dev/n2/controller/receipts/*, lane E netns receipts tests/netns/receipts/n2-*.txt, reviews docs/reviews/n2-review.md). N3: 10 of 11 cases passing; N3-E-BENCH-001 implemented (xnet relay measured; DERP/Tailscale comparison unverified with recorded blocker) \u2014 N3 gate not claimed until that comparison runs. xsht check . clean (123 files); xsht test 264 passed."
   },
   "cases": [
     {

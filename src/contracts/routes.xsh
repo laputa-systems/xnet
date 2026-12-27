@@ -1,8 +1,10 @@
 ##! Subnet route prefixes and overlap refusal.
 ##!
-##! A subnet route is opt-in and names one owning device. Overlapping routes,
-##! and routes that shadow a mesh device address, are refused at configuration
-##! time so traffic can never be routed ambiguously or via a public interface.
+##! A subnet route is opt-in and names one active owning device. Default routes
+##! (prefix length 0), overlapping routes, routes of unknown devices and routes
+##! that shadow a mesh device address are refused at configuration time, so
+##! traffic can never be routed ambiguously, automatically exit the mesh, or go
+##! via a public interface.
 
 use bytes
 use contracts.error as xerr
@@ -11,36 +13,34 @@ use contracts.identity as id
 ## Most subnet routes one node may install.
 export const MAX_ROUTES = 1024
 
-## A canonical CIDR prefix as 4 or 16 bytes plus its prefix length.
+## A CIDR prefix as 4 or 16 bytes plus its prefix length.
 export type Prefix = {family: id.IpFamily, bytes: Bytes, bits: Int}
 
-## One subnet route owned by a device.
+## One subnet route owned by an active device.
 export type Route = {prefix: Str, device: Str}
 
-## Parses one IPv4 CIDR such as `10.20.0.0/16`.
+## Parses one IPv4 CIDR such as `10.20.0.0/16`; the length must be canonical.
 export pure parse_ipv4_prefix(text: Str) -> Result[Prefix, Error] {
   let parts = text.split("/")
   if parts.len() != 2 { return Err(xerr.XnetError.Invalid(f"prefix {text} has no /length")) }
-  guard id.ipv4_ok(parts[0]) else { return Err(xerr.XnetError.Invalid(f"invalid IPv4 prefix address {parts[0]}")) }
+  let raw = id.ipv4_bytes(parts[0])?
   let bits = parts[1].parse_int() ?? -1
   if bits < 0 or bits > 32 or parts[1] != f"{bits}" {
     return Err(xerr.XnetError.Invalid(f"invalid IPv4 prefix length {parts[1]}"))
   }
-  let raw = ipv4_bytes(parts[0])?
-  Ok(Prefix(family: .V4, bytes: raw, bits: bits))
+  Ok(Prefix(family: id.V4, bytes: raw, bits: bits))
 }
 
-## Parses one IPv6 CIDR such as `fd00:1::/64`.
+## Parses one IPv6 CIDR such as `fd00:1::/64`; the length must be canonical.
 export pure parse_ipv6_prefix(text: Str) -> Result[Prefix, Error] {
   let parts = text.split("/")
   if parts.len() != 2 { return Err(xerr.XnetError.Invalid(f"prefix {text} has no /length")) }
-  guard id.ipv6_ok(parts[0]) else { return Err(xerr.XnetError.Invalid(f"invalid IPv6 prefix address {parts[0]}")) }
+  let raw = id.ipv6_bytes(parts[0])?
   let bits = parts[1].parse_int() ?? -1
   if bits < 0 or bits > 128 or parts[1] != f"{bits}" {
     return Err(xerr.XnetError.Invalid(f"invalid IPv6 prefix length {parts[1]}"))
   }
-  let raw = ipv6_bytes(parts[0])?
-  Ok(Prefix(family: .V6, bytes: raw, bits: bits))
+  Ok(Prefix(family: id.V6, bytes: raw, bits: bits))
 }
 
 ## Parses a prefix of either family.
@@ -49,118 +49,95 @@ export pure parse_prefix(text: Str) -> Result[Prefix, Error] {
   if ":" in text { parse_ipv6_prefix(text) } else { parse_ipv4_prefix(text) }
 }
 
-pure ipv4_bytes(text: Str) -> Result[Bytes, Error] {
-  let octets = text.split(".") |> map { .parse_int() ?? -1 }
-  bytes.from_ints(octets)
+## Parses a single address into a host-length prefix: 32 bits for IPv4, 128 for IPv6.
+export pure parse_address(text: Str) -> Result[Prefix, Error] {
+  if ":" in text {
+    Ok(Prefix(family: id.V6, bytes: id.ipv6_bytes(text)?, bits: 128))
+  } else {
+    Ok(Prefix(family: id.V4, bytes: id.ipv4_bytes(text)?, bits: 32))
+  }
 }
 
-pure ipv6_bytes(text: Str) -> Result[Bytes, Error] {
-  let halves = text.split("::")
-  var groups: List[Int] = []
-  if halves.len() == 1 {
-    for group in halves[0].split(":") { groups = [@groups, hex_group(group)?] }
-  } else {
-    var left: List[Int] = []
-    if !halves[0].is_empty() {
-      for group in halves[0].split(":") { left = [@left, hex_group(group)?] }
-    }
-    var right: List[Int] = []
-    if !halves[1].is_empty() {
-      for group in halves[1].split(":") { right = [@right, hex_group(group)?] }
-    }
-    var zeros = 8 - left.len() - right.len()
-    groups = left
-    while zeros > 0 {
-      groups = [@groups, 0]
-      zeros -= 1
-    }
-    groups = [@groups, @right]
+## Whether a prefix value has a byte length and bit length consistent with its family.
+export pure prefix_ok(prefix: Prefix) -> Bool {
+  match prefix.family {
+    id.V4 => prefix.bytes.len() == 4 and prefix.bits >= 0 and prefix.bits <= 32
+    id.V6 => prefix.bytes.len() == 16 and prefix.bits >= 0 and prefix.bits <= 128
   }
-  if groups.len() != 8 { return Err(xerr.XnetError.Invalid(f"IPv6 address {text} does not have 8 groups")) }
-  let bytes_list = collect {
-    for value in groups {
-      yield value / 256
-      yield value % 256
-    }
-  }
-  bytes.from_ints(bytes_list)
+}
+
+## Whether a prefix is a default route (`0.0.0.0/0` or `::/0`).
+export pure default_route(prefix: Prefix) -> Bool {
+  prefix_ok(prefix) and prefix.bits == 0
 }
 
 pure masked(value: Int, rest: Int) -> Int {
   var step = 256
   for _ in range(rest) { step = step / 2 }
-  (value / step) * step
+  value / step * step
 }
 
-pure hex_group(group: Str) -> Result[Int, Error] {
-  var value = 0
-  for index in range(group.count_chars()) {
-    let ch = group[index..index + 1].lower()
-    let digit = "0123456789abcdef".find(ch) ?? -1
-    if digit < 0 { return Err(xerr.XnetError.Invalid(f"invalid hexadecimal group {group}")) }
-    value = value * 16 + digit
-  }
-  Ok(value)
-}
-
-## Whether two prefixes are of one family and share every bit up to the shorter length.
+## Whether two well-formed prefixes are of one family and share every bit up to
+## the shorter length. Malformed prefixes never overlap anything.
 export pure overlaps(left: Prefix, right: Prefix) -> Bool {
+  if !prefix_ok(left) or !prefix_ok(right) { return false }
   if left.family != right.family { return false }
-  let shared = if left.bits < right.bits { left.bits } else { right.bits }
+  var shared = left.bits
+  if right.bits < shared { shared = right.bits }
   let whole = shared / 8
   let rest = shared % 8
   for index in range(whole) {
-    if left.bytes.byte_at(index) != right.bytes.byte_at(index) { return false }
+    guard left.bytes.byte_at(index) == right.bytes.byte_at(index) else { return false }
   }
   if rest > 0 {
-    if masked(left.bytes.byte_at(whole) ?? 0, rest) != masked(right.bytes.byte_at(whole) ?? 0, rest) { return false }
+    guard masked(left.bytes.byte_at(whole) ?? 0, rest) == masked(right.bytes.byte_at(whole) ?? 0, rest) else { return false }
   }
   true
 }
 
-## Parses a single address into the same 4 or 16 byte form as a prefix.
-export pure parse_address(text: Str) -> Result[Prefix, Error] {
-  if ":" in text {
-    guard id.ipv6_ok(text) else { return Err(xerr.XnetError.Invalid(f"invalid IPv6 address {text}")) }
-    Ok(Prefix(family: .V6, bytes: ipv6_bytes(text)?, bits: 128))
-  } else {
-    guard id.ipv4_ok(text) else { return Err(xerr.XnetError.Invalid(f"invalid IPv4 address {text}")) }
-    Ok(Prefix(family: .V4, bytes: ipv4_bytes(text)?, bits: 32))
-  }
-}
-
-## Whether `address` falls inside `prefix`.
+## Whether `address` falls inside `prefix`. Malformed prefixes contain nothing.
 export pure contains(prefix: Prefix, address: Prefix) -> Bool {
+  if !prefix_ok(prefix) or !prefix_ok(address) { return false }
   if prefix.family != address.family { return false }
-  let shared = prefix.bits
-  let whole = shared / 8
-  let rest = shared % 8
+  let whole = prefix.bits / 8
+  let rest = prefix.bits % 8
   for index in range(whole) {
-    if prefix.bytes.byte_at(index) != address.bytes.byte_at(index) { return false }
+    guard prefix.bytes.byte_at(index) == address.bytes.byte_at(index) else { return false }
   }
   if rest > 0 {
-    if masked(prefix.bytes.byte_at(whole) ?? 0, rest) != masked(address.bytes.byte_at(whole) ?? 0, rest) { return false }
+    guard masked(prefix.bytes.byte_at(whole) ?? 0, rest) == masked(address.bytes.byte_at(whole) ?? 0, rest) else { return false }
   }
   true
 }
 
-## Validates routes: valid device names and prefixes, no duplicate or overlapping
-## prefixes, and no route that contains one of `addresses` (mesh device addresses).
-export pure validate_routes(routes: List[Route], addresses: List[Str]) -> Result[Unit, Error] {
+## Validates routes: valid device names, known active devices, canonical
+## prefixes, no default route, no duplicate or overlapping prefixes, and no
+## route that contains one of `addresses` (mesh device addresses).
+export pure validate_routes(routes: List[Route], addresses: List[Str], active_devices: List[Str]) -> Result[Unit, Error] {
   if routes.len() > MAX_ROUTES { return Err(xerr.XnetError.Bounds(limit: MAX_ROUTES, received: routes.len())) }
+  var singles: List[Prefix] = []
+  for address in addresses {
+    singles = [@singles, parse_address(address)?]
+  }
   var parsed: List[Prefix] = []
   for route in routes {
     guard id.name_ok(route.device) else { return Err(xerr.XnetError.Invalid(f"invalid route device {route.device}")) }
+    if !(route.device in active_devices) {
+      return Err(xerr.XnetError.Denied(f"route device {route.device} is not an active device"))
+    }
     let prefix = parse_prefix(route.prefix)?
+    guard prefix_ok(prefix) else { return Err(xerr.XnetError.Invalid(f"invalid prefix {route.prefix}")) }
+    if default_route(prefix) {
+      return Err(xerr.XnetError.Denied(f"route {route.prefix} is a default route"))
+    }
     for other in parsed {
       if overlaps(prefix, other) {
         return Err(xerr.XnetError.Denied(f"route {route.prefix} overlaps another subnet route"))
       }
     }
-    for address in addresses {
-      let single = parse_address(address)?
+    for single in singles {
       if contains(prefix, single) {
-        return Err(xerr.XnetError.Denied(f"route {route.prefix} shadows mesh address {address}"))
+        return Err(xerr.XnetError.Denied(f"route {route.prefix} shadows a mesh device address"))
       }
     }
     parsed = [@parsed, prefix]

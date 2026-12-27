@@ -1,4 +1,4 @@
-##! WireGuard packet classification, indices and bounds.
+##! WireGuard packet classification, indices, lengths and bounds.
 
 use bytes
 use contracts.packet as pkt
@@ -17,9 +17,12 @@ test handshake_lengths_are_exact {
   assert pkt.classify(frame(3, pkt.COOKIE_REPLY_BYTES + 1)?) is Err(_)
 }
 
-test transport_data_bounds {
+test transport_data_bounds_and_block_alignment {
   assert pkt.classify(frame(4, pkt.TRANSPORT_MIN_BYTES)?)? == .TransportData
+  assert pkt.classify(frame(4, pkt.TRANSPORT_MIN_BYTES + 16)?)? == .TransportData
   assert pkt.classify(frame(4, pkt.TRANSPORT_MIN_BYTES - 1)?) is Err(_)
+  assert pkt.classify(frame(4, pkt.TRANSPORT_MIN_BYTES + 1)?) is Err(_)
+  assert pkt.classify(frame(4, pkt.PACKET_MAX_BYTES)?)? == .TransportData
   assert pkt.classify(frame(4, pkt.PACKET_MAX_BYTES + 1)?) is Err(_)
   assert pkt.handshake(.HandshakeInit) and !pkt.handshake(.TransportData)
 }
@@ -49,4 +52,6 @@ test indices_and_counter_offsets {
   assert pkt.indexes(data)?.receiver == 13
   assert pkt.counter(data)? == 99
   assert pkt.counter(init) is Err(_)
+  let negative = bytes.concat([bytes.from_ints([4, 0, 0, 0])?, bytes.pack_le(13, 4)?, bytes.from_ints([0, 0, 0, 0, 0, 0, 0, 128])?, bytes.zero(16)?])
+  assert pkt.counter(negative) is Err(_)
 }

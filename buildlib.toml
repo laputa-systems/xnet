@@ -7,7 +7,7 @@ XSH_MODULE_PATH = ""
 XSH_PREPARED_CACHE = "off"
 
 [profiles.dev]
-checks = ["runtime", "check", "lint", "test"]
+checks = ["runtime", "lock", "check", "lint", "test"]
 
 [checks.runtime]
 command = ["xsh", "dev/check-runtime.xsh"]
@@ -15,8 +15,14 @@ level = "configuration"
 timeout = 30
 hint = "Run dev/acquire and put the directory it prints on PATH."
 
-[checks.check]
+[checks.lock]
 needs = ["runtime"]
+command = ["xsh", "dev/check-lock.xsh"]
+level = "configuration"
+timeout = 30
+
+[checks.check]
+needs = ["runtime", "lock"]
 command = ["xsht", "check", "."]
 level = "local"
 timeout = 60

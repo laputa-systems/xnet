@@ -1,8 +1,8 @@
 ##! WireGuard packet classification and index access per the standard protocol.
 ##!
 ##! xnet does not implement WireGuard cryptography here. These parsers inspect
-##! only the unencrypted outer fields the transport and relay layers must route
-##! on: message type, reserved bytes, sender and receiver indices, and the data
+##! only the unencrypted outer fields the transport and relay layers route on:
+##! message type, reserved bytes, sender and receiver indices, and the data
 ##! counter. Malformed lengths and reserved bytes are refused.
 
 use bytes
@@ -23,8 +23,9 @@ export const TRANSPORT_HEADER_BYTES = 16
 ## Smallest transport data message: header plus the 16-byte authentication tag.
 export const TRANSPORT_MIN_BYTES = 32
 
-## Largest datagram a relay or adapter accepts as one WireGuard packet.
-export const PACKET_MAX_BYTES = 65535
+## Largest WireGuard packet: a 65535-byte datagram padded to the 16-byte block
+## boundary, plus the 16-byte transport header and 16-byte authentication tag.
+export const PACKET_MAX_BYTES = 65568
 
 ## Outer WireGuard message types.
 export enum PacketKind: Str {
@@ -36,7 +37,8 @@ export enum PacketKind: Str {
 ## index only; a cookie reply has a receiver index only.
 export type Indexes = {sender: Int?, receiver: Int?}
 
-## Classifies one WireGuard packet, enforcing exact lengths and zero reserved bytes.
+## Classifies one WireGuard packet, enforcing exact handshake sizes, zero
+## reserved bytes, transport bounds and a 16-byte-aligned encrypted payload.
 export pure classify(data: Bytes) -> Result[PacketKind, Error] {
   if data.len() < 4 { return Err(xerr.XnetError.Invalid("packet is shorter than its type header")) }
   if data.len() > PACKET_MAX_BYTES { return Err(xerr.XnetError.Bounds(limit: PACKET_MAX_BYTES, received: data.len())) }
@@ -64,6 +66,9 @@ pure transport(data: Bytes) -> Result[PacketKind, Error] {
   if data.len() < TRANSPORT_MIN_BYTES {
     return Err(xerr.XnetError.Bounds(limit: TRANSPORT_MIN_BYTES, received: data.len()))
   }
+  if (data.len() - TRANSPORT_MIN_BYTES) % 16 != 0 {
+    return Err(xerr.XnetError.Invalid("transport ciphertext is not a multiple of 16 bytes"))
+  }
   Ok(.TransportData)
 }
 
@@ -78,11 +83,15 @@ export pure indexes(data: Bytes) -> Result[Indexes, Error] {
   }
 }
 
-## Reads the 64-bit transport data counter from its header offset.
+## Reads the 64-bit transport data counter from its header offset. The runtime's
+## 8-byte unpack is signed, so counters with the high bit set (beyond what
+## WireGuard peers can use) are refused rather than decoded negative.
 export pure counter(data: Bytes) -> Result[Int, Error] {
   let kind = classify(data)?
   if kind != TransportData { return Err(xerr.XnetError.Invalid("a counter exists only on transport data")) }
-  bytes.unpack_le(data, 8, 8)
+  let value = bytes.unpack_le(data, 8, 8)?
+  if value < 0 { return Err(xerr.XnetError.Invalid("counter exceeds the signed integer range")) }
+  Ok(value)
 }
 
 ## Whether a packet is a handshake message rather than transport data.

@@ -1,6 +1,7 @@
-##! Keys, device names and mesh addresses at the identity boundary.
+##! Keys, device names, addresses and key hygiene at the identity boundary.
 
 use bytes
+use contracts.error as xerr
 use contracts.identity as id
 
 test key_lengths_and_text {
@@ -13,18 +14,48 @@ test key_lengths_and_text {
   assert id.key_text(bytes.zero(33)?) is Err(_)
 }
 
+test small_order_and_non_canonical_ed25519_keys_are_rejected {
+  for hex in id.SMALL_ORDER_KEYS {
+    let raw = hex_bytes(hex)?
+    assert !id.ed25519_public_ok(raw), f"accepted small-order key {hex}"
+  }
+  assert !id.ed25519_public_ok(id.key_from_text("3brhyfwhAWFtslWumnNDMQtvc4A1bwau+Oik9qbYNS8=")?) == false
+  assert id.ed25519_public_ok(id.key_from_text("3brhyfwhAWFtslWumnNDMQtvc4A1bwau+Oik9qbYNS8=")?)
+  assert !id.ed25519_public_ok(bytes.zero(31)?)
+  let non_canonical = hex_bytes("edffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f")?
+  assert !id.ed25519_public_ok(non_canonical)
+  let unreduced = hex_bytes("eeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f")?
+  assert !id.ed25519_public_ok(unreduced)
+}
+
+proc hex_bytes(hex: Str) -> Result[Bytes] {
+  var values: List[Int] = []
+  var index = 0
+  while index < hex.byte_len() {
+    let pair = hex[index..index + 2]
+    let high = "0123456789abcdef".find(pair[0..1]) ?? -1
+    let low = "0123456789abcdef".find(pair[1..2]) ?? -1
+    if high < 0 or low < 0 { return Err(xerr.XnetError.Invalid("invalid hex")) }
+    values = [@values, high * 16 + low]
+    index += 2
+  }
+  bytes.from_ints(values)
+}
+
 test device_names_are_canonical {
   assert id.name_ok("alpha")
   assert id.name_ok("a1-b2")
+  assert id.name_ok("a")
   assert !id.name_ok("Alpha")
   assert !id.name_ok("1alpha")
   assert !id.name_ok("")
+  assert !id.name_ok("alpha-")
   assert !id.name_ok("a b")
   assert !id.name_ok("a.b")
   assert !id.name_ok("a".repeat(64)?)
 }
 
-test ipv4_syntax {
+test ipv4_syntax_and_canonical_form {
   assert id.ipv4_ok("10.0.0.1")
   assert id.ipv4_ok("0.0.0.0")
   assert id.ipv4_ok("255.255.255.255")
@@ -33,9 +64,11 @@ test ipv4_syntax {
   assert !id.ipv4_ok("10.0.0.01")
   assert !id.ipv4_ok("10.0.0.1.2")
   assert !id.ipv4_ok("10.0.0.x")
+  assert id.canonical_ipv4("100.64.0.2")? == "100.64.0.2"
+  assert id.address_key(.V4, "100.64.0.2")? == "100.64.0.2"
 }
 
-test ipv6_syntax {
+test ipv6_syntax_and_canonical_form {
   assert id.ipv6_ok("::")
   assert id.ipv6_ok("::1")
   assert id.ipv6_ok("fd00:1::1")
@@ -49,6 +82,32 @@ test ipv6_syntax {
   assert !id.ipv6_ok("fd00:1::g")
   assert !id.ipv6_ok("1:2:3:4:5:6:7::8")
   assert !id.ipv6_ok("")
+  assert id.canonical_ipv6(id.ipv6_bytes("fd00:0:0:0:0:0:0:2")?)? == "fd00::2"
+  assert id.canonical_ipv6(id.ipv6_bytes("2001:0db8:0000:0000:0000:0000:0000:0001")?)? == "2001:db8::1"
+  assert id.canonical_ipv6(id.ipv6_bytes("::")?)? == "::"
+  assert id.canonical_ipv6(id.ipv6_bytes("::1")?)? == "::1"
+  assert id.canonical_ipv6(id.ipv6_bytes("fd12:3456:789a:0001:0:0:0:0")?)? == "fd12:3456:789a:1::"
+  assert id.canonical_ipv6(id.ipv6_bytes("fd00:1:0:0:2:0:0:3")?)? == "fd00:1::2:0:0:3"
+  assert id.address_key(.V6, "fd00:0:0:0:0:0:0:2")? == id.address_key(.V6, "FD00::2")?
+}
+
+test mesh_and_host_addresses {
+  assert id.mesh_address_ok(.V4, "100.64.0.2")
+  assert id.mesh_address_ok(.V4, "100.127.255.254")
+  assert !id.mesh_address_ok(.V4, "100.128.0.1")
+  assert !id.mesh_address_ok(.V4, "10.0.0.1")
+  assert id.mesh_address_ok(.V6, "fd00::2")
+  assert !id.mesh_address_ok(.V6, "2001:db8::1")
+  assert id.host_address_ok(.V4, "192.0.2.1")
+  assert !id.host_address_ok(.V4, "0.0.0.0")
+  assert !id.host_address_ok(.V4, "127.0.0.1")
+  assert !id.host_address_ok(.V4, "224.0.0.1")
+  assert !id.host_address_ok(.V4, "169.254.1.1")
+  assert id.host_address_ok(.V6, "2001:db8::1")
+  assert !id.host_address_ok(.V6, "::")
+  assert !id.host_address_ok(.V6, "::1")
+  assert !id.host_address_ok(.V6, "ff02::1")
+  assert !id.host_address_ok(.V6, "fe80::1")
 }
 
 test ports_and_endpoints {
@@ -58,4 +117,5 @@ test ports_and_endpoints {
   assert id.endpoint_ok("fd00::1", 51820, .V6)
   assert !id.endpoint_ok("fd00::1", 51820, .V4)
   assert !id.endpoint_ok("192.0.2.1", 0, .V4)
+  assert !id.endpoint_ok("127.0.0.1", 51820, .V4)
 }

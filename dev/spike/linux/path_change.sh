@@ -48,6 +48,7 @@ sleep 0.3
 ip netns exec a taskset -c "$CLIENT_CPUS" netmeasure rtt --proto udp --host 10.77.0.2 --port 9999 \
     --samples 300 --payload 64 --interval-us 15000 --warmup 5 >"$OUT/path-rtt.txt" &
 RTT_PID=$!
+PIDS="$PIDS $RTT_PID"
 sleep 1.2
 kill -INT "$CAP_D1_PID" 2>/dev/null || true
 wait "$CAP_D1_PID" 2>/dev/null || true
@@ -55,14 +56,16 @@ wait "$CAP_D1_PID" 2>/dev/null || true
 # Phase 2: switch both adapters to relay.
 kill -USR1 "$ADAPTER_A_PID" "$ADAPTER_B_PID"
 sleep 0.2
-start_bg cap-relay ip netns exec r taskset -c "$CAP_CPUS" tcpdump -i any -s 0 -U -w "$OUT/path-relay.pcap" tcp
+start_bg cap-relay ip netns exec r taskset -c "$CAP_CPUS" tcpdump -i vra1 -s 0 -U -w "$OUT/path-relay.pcap" tcp
 CAP_R_PID=$LAST_PID
 kill -HUP "$ADAPTER_A_PID" "$ADAPTER_B_PID"
 sleep 1.2
-kill -INT "$CAP_R_PID" 2>/dev/null || true
-wait "$CAP_R_PID" 2>/dev/null || true
+kill -HUP "$ADAPTER_A_PID" "$ADAPTER_B_PID"
+sleep 0.2
 cp "$OUT/path-a.stats" "$OUT/path-a-mid.txt"
 cp "$OUT/path-b.stats" "$OUT/path-b-mid.txt"
+kill -INT "$CAP_R_PID" 2>/dev/null || true
+wait "$CAP_R_PID" 2>/dev/null || true
 
 # Phase 3: switch back to direct.
 kill -USR2 "$ADAPTER_A_PID" "$ADAPTER_B_PID"

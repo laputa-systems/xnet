@@ -17,7 +17,7 @@ snapshot_proc() {
 setup_topology
 setup_kernel_wg_adapter
 
-start_bg xsh-relay sh -c "exec taskset -c '$RELAY_CPUS' env SPIKE_MARKER='$MARKER' OUT='$OUT' XSH_MODULE_PATH='$SPIKE/src' '$SPIKE/xsh' '$SPIKE/xsh/relay.xsh'"
+start_bg xsh-relay sh -c "exec taskset -c '$RELAY_CPUS' env SPIKE_MARKER='$MARKER' OUT='$OUT' XSH_MODULE_PATH='$SPIKE/src' '$SPIKE/bin/xsh' '$SPIKE/xsh/relay.xsh'"
 RELAY_PID=$LAST_PID
 wait_log "$OUT/xsh-relay.log" "READY xsh-relay" 100
 
@@ -39,21 +39,25 @@ start_echo_servers
 warm_kernel_tunnel wg0
 record_env xsh-relay
 
-start_bg cap-relay ip netns exec r taskset -c "$CAP_CPUS" tcpdump -i any -s 0 -U -w "$OUT/xsh-relay-tcp.pcap" tcp
-CAP_RELAY_PID=$LAST_PID
+start_bg cap-relay-a ip netns exec r taskset -c "$CAP_CPUS" tcpdump -i vra1 -s 0 -U -w "$OUT/xsh-relay-tcp-a.pcap" tcp
+CAP_RELAY_A_PID=$LAST_PID
+start_bg cap-relay-b ip netns exec r taskset -c "$CAP_CPUS" tcpdump -i vrb1 -s 0 -U -w "$OUT/xsh-relay-tcp-b.pcap" tcp
+CAP_RELAY_B_PID=$LAST_PID
 start_bg cap-inner ip netns exec b taskset -c "$CAP_CPUS" tcpdump -i wg0 -s 0 -U -w "$OUT/xsh-relay-inner.pcap"
 CAP_INNER_PID=$LAST_PID
-sleep 0.4
+sleep 0.5
 run_marker_once xsh-relay
 sleep 0.5
-kill -INT "$CAP_RELAY_PID" "$CAP_INNER_PID" 2>/dev/null || true
+kill -INT "$CAP_RELAY_A_PID" "$CAP_RELAY_B_PID" "$CAP_INNER_PID" 2>/dev/null || true
 sleep 0.4
-wait "$CAP_RELAY_PID" "$CAP_INNER_PID" 2>/dev/null || true
-pcapcheck --label xsh-relay-tcp --pcap "$OUT/xsh-relay-tcp.pcap" --marker "$MARKER" \
+wait "$CAP_RELAY_A_PID" "$CAP_RELAY_B_PID" "$CAP_INNER_PID" 2>/dev/null || true
+pcapcheck --label xsh-relay-tcp-a --pcap "$OUT/xsh-relay-tcp-a.pcap" --marker "$MARKER" \
     --expect absent --require-tcp >"$OUT/xsh-relay-pcap.txt"
+pcapcheck --label xsh-relay-tcp-b --pcap "$OUT/xsh-relay-tcp-b.pcap" --marker "$MARKER" \
+    --expect absent --require-tcp >>"$OUT/xsh-relay-pcap.txt"
 pcapcheck --label xsh-relay-inner --pcap "$OUT/xsh-relay-inner.pcap" --marker "$MARKER" \
     --expect present >>"$OUT/xsh-relay-pcap.txt"
-gzip -c "$OUT/xsh-relay-tcp.pcap" >"$OUT/xsh-relay-tcp.pcap.gz"
+gzip -c "$OUT/xsh-relay-tcp-a.pcap" >"$OUT/xsh-relay-tcp-a.pcap.gz"
 
 kill -HUP "$ADAPTER_A_PID" "$ADAPTER_B_PID"
 sleep 0.2

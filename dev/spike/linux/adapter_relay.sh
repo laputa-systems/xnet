@@ -32,22 +32,27 @@ record_env adapter-relay
 
 # Opaque relay proof: capture relay-visible TCP and inner wg0 traffic while a
 # plaintext marker crosses the tunnel; relay stats samples the opaque frames.
-start_bg cap-relay ip netns exec r taskset -c "$CAP_CPUS" tcpdump -i any -s 0 -U -w "$OUT/adapter-relay-tcp.pcap" tcp
-CAP_RELAY_PID=$LAST_PID
+start_bg cap-relay-a ip netns exec r taskset -c "$CAP_CPUS" tcpdump -i vra1 -s 0 -U -w "$OUT/adapter-relay-tcp-a.pcap" tcp
+CAP_RELAY_A_PID=$LAST_PID
+start_bg cap-relay-b ip netns exec r taskset -c "$CAP_CPUS" tcpdump -i vrb1 -s 0 -U -w "$OUT/adapter-relay-tcp-b.pcap" tcp
+CAP_RELAY_B_PID=$LAST_PID
 start_bg cap-inner ip netns exec b taskset -c "$CAP_CPUS" tcpdump -i wg0 -s 0 -U -w "$OUT/adapter-relay-inner.pcap"
 CAP_INNER_PID=$LAST_PID
-sleep 0.4
+sleep 0.5
 run_marker_once adapter-relay
 sleep 0.5
-kill -INT "$CAP_RELAY_PID" "$CAP_INNER_PID" 2>/dev/null || true
+kill -INT "$CAP_RELAY_A_PID" "$CAP_RELAY_B_PID" "$CAP_INNER_PID" 2>/dev/null || true
 sleep 0.5
-wait "$CAP_RELAY_PID" "$CAP_INNER_PID" 2>/dev/null || true
+wait "$CAP_RELAY_A_PID" "$CAP_RELAY_B_PID" "$CAP_INNER_PID" 2>/dev/null || true
 
-pcapcheck --label adapter-relay-tcp --pcap "$OUT/adapter-relay-tcp.pcap" --marker "$MARKER" \
+pcapcheck --label adapter-relay-tcp-a --pcap "$OUT/adapter-relay-tcp-a.pcap" --marker "$MARKER" \
     --expect absent --require-tcp >"$OUT/adapter-relay-pcap.txt"
+pcapcheck --label adapter-relay-tcp-b --pcap "$OUT/adapter-relay-tcp-b.pcap" --marker "$MARKER" \
+    --expect absent --require-tcp >>"$OUT/adapter-relay-pcap.txt"
 pcapcheck --label adapter-relay-inner --pcap "$OUT/adapter-relay-inner.pcap" --marker "$MARKER" \
     --expect present >>"$OUT/adapter-relay-pcap.txt"
-gzip -c "$OUT/adapter-relay-tcp.pcap" >"$OUT/adapter-relay-tcp.pcap.gz"
+gzip -c "$OUT/adapter-relay-tcp-a.pcap" >"$OUT/adapter-relay-tcp-a.pcap.gz"
+gzip -c "$OUT/adapter-relay-tcp-b.pcap" >"$OUT/adapter-relay-tcp-b.pcap.gz"
 gzip -c "$OUT/adapter-relay-inner.pcap" >"$OUT/adapter-relay-inner.pcap.gz"
 
 kill -HUP "$ADAPTER_A_PID" "$ADAPTER_B_PID" "$RELAY_PID"

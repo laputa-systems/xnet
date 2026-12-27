@@ -253,7 +253,7 @@ record_env() {
         echo "cpuset=$(cat /sys/fs/cgroup/cpuset.cpus.effective 2>/dev/null || echo unknown)"
         echo "client_cpus=$CLIENT_CPUS server_cpus=$SERVER_CPUS adapter_a_cpu=$ADAPTER_A_CPUS adapter_b_cpu=$ADAPTER_B_CPUS relay_cpus=$RELAY_CPUS"
         echo "wg_mtu=1420 underlay_veth_mtu=$(ip -n a link show va0 2>/dev/null | sed -n 's/.*mtu \([0-9]*\).*/\1/p')"
-    } >>"$file"
+    } >"$file"
 }
 
 write_full_env() {
@@ -280,8 +280,8 @@ write_full_env() {
         echo "--- tools ---"
         sha256sum "$TOOLS"/* 2>/dev/null | sort -k2
         echo "--- xsh ---"
-        sha256sum "$SPIKE/xsh" "$SPIKE/xsht" 2>/dev/null || true
-        "$SPIKE/xsht" --version 2>/dev/null || true
+        sha256sum "$SPIKE/bin/xsh" "$SPIKE/bin/xsht" 2>/dev/null || true
+        "$SPIKE/bin/xsht" --version 2>/dev/null || true
         echo "--- cert ---"
         if [ -f "$OUT/server.pem" ]; then
             openssl x509 -in "$OUT/server.pem" -noout -subject -fingerprint -sha256 2>/dev/null || true

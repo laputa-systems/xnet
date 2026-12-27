@@ -98,15 +98,19 @@ start_echo_servers
 record_env userspace-relay
 
 # Marker proof through userspace backend over relay.
-start_bg cap-relay ip netns exec r taskset -c "$CAP_CPUS" tcpdump -i any -s 0 -U -w "$OUT/userspace-relay-tcp.pcap" tcp
-CAP_RELAY_PID=$LAST_PID
-sleep 0.4
+start_bg cap-relay-a ip netns exec r taskset -c "$CAP_CPUS" tcpdump -i vra1 -s 0 -U -w "$OUT/userspace-relay-tcp-a.pcap" tcp
+CAP_RELAY_A_PID=$LAST_PID
+start_bg cap-relay-b ip netns exec r taskset -c "$CAP_CPUS" tcpdump -i vrb1 -s 0 -U -w "$OUT/userspace-relay-tcp-b.pcap" tcp
+CAP_RELAY_B_PID=$LAST_PID
+sleep 0.5
 run_marker_once userspace-relay || true
-sleep 0.4
-kill -INT "$CAP_RELAY_PID" 2>/dev/null || true
-wait "$CAP_RELAY_PID" 2>/dev/null || true
-pcapcheck --label userspace-relay-tcp --pcap "$OUT/userspace-relay-tcp.pcap" --marker "$MARKER" \
+sleep 0.5
+kill -INT "$CAP_RELAY_A_PID" "$CAP_RELAY_B_PID" 2>/dev/null || true
+wait "$CAP_RELAY_A_PID" "$CAP_RELAY_B_PID" 2>/dev/null || true
+pcapcheck --label userspace-relay-tcp-a --pcap "$OUT/userspace-relay-tcp-a.pcap" --marker "$MARKER" \
     --expect absent --require-tcp >"$OUT/userspace-relay-pcap.txt" || true
+pcapcheck --label userspace-relay-tcp-b --pcap "$OUT/userspace-relay-tcp-b.pcap" --marker "$MARKER" \
+    --expect absent --require-tcp >>"$OUT/userspace-relay-pcap.txt" || true
 gzip -c "$OUT/userspace-relay-tcp.pcap" >"$OUT/userspace-relay-tcp.pcap.gz"
 
 snapshot_proc userspace-relay-before "$BT_A_PID" "$BT_B_PID"

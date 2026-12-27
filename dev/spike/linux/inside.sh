@@ -7,6 +7,11 @@ TOOLS=$SPIKE/tools
 export SPIKE OUT TOOLS
 cd "$SPIKE"
 mkdir -p "$OUT"
+cleanup_out() {
+    chmod -R a+rX "$OUT" 2>/dev/null || true
+    rm -f "$OUT"/*.key "$OUT"/*.csr "$OUT"/*.srl 2>/dev/null || true
+}
+trap cleanup_out EXIT
 
 echo "== building dev tools =="
 gcc -O2 -Wall -Wextra -o "$TOOLS/netmeasure" "$TOOLS/netmeasure.c"
@@ -18,19 +23,18 @@ sh "$SPIKE/certs/gen.sh" "$OUT" >"$OUT/cert.txt"
 . "$SPIKE/linux/common.sh"
 write_full_env >/dev/null
 
-sections=${1:-${SPIKE_SECTIONS:-env interop baseline adapter-direct adapter-relay path-change relay-xsh userspace}}
+sections=${1:-${SPIKE_SECTIONS:-env interop baseline adapter-direct adapter-relay path-change relay-xsh xsh-adapter userspace userspace-relay}}
 for section in $sections; do
     echo "== section: $section =="
     if [ "$section" = env ]; then
         record_env env
         continue
     fi
-    if [ ! -f "$SPIKE/linux/$section.sh" ]; then
+    script=$(printf '%s' "$section" | tr '-' '_')
+    if [ ! -f "$SPIKE/linux/$script.sh" ]; then
         echo "no such section: $section" >&2
         exit 2
     fi
-    sh "$SPIKE/linux/$section.sh"
+    sh "$SPIKE/linux/$script.sh"
 done
-chmod -R a+rX "$OUT" 2>/dev/null || true
-rm -f "$OUT"/*.key "$OUT"/*.csr "$OUT"/*.srl 2>/dev/null || true
 echo "== done =="

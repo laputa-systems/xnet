@@ -16,7 +16,7 @@ stage=${XNET_STAGE:-/home/josh/repos/boss/.work/tmp/xnet-spike-lane-b}
 linux_tools=${XSH_LINUX_DIR:-/home/josh/repos/boss/.work/tools/release-52c07face589edfd1638557c3671e714f11185bc}
 image="alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e"
 
-ssh -o BatchMode=yes "$host" "mkdir -p '$stage' '$stage/src' '$stage/bin' '$stage/out'"
+ssh -o BatchMode=yes "$host" "mkdir -p '$stage' '$stage/src' '$stage/bin' '$stage/out'; [ -f '$stage/xsh' ] && rm -f '$stage/xsh'; [ -f '$stage/xsht' ] && rm -f '$stage/xsht'"
 tar --no-xattrs -cf - -C "$here" . 2>/dev/null | ssh -o BatchMode=yes "$host" "tar xf - -C '$stage' 2>/dev/null"
 tar cf - -C "$repo/src" contracts | ssh -o BatchMode=yes "$host" "tar xf - -C '$stage/src' 2>/dev/null"
 
@@ -25,9 +25,8 @@ ssh -o BatchMode=yes "$host" "set -eu
   xsht_sha=\$(sha256sum '$linux_tools/xsht' | cut -d' ' -f1)
   [ \"\$xsh_sha\" = 405b53f1065022436fc780f93b8eabfd57e85c0abc35fd7c0ad4f6c7e47f9d13 ]
   [ \"\$xsht_sha\" = ca000ac747a1457e2b6cc7d046644324bad0f29429100c516b2992b23a5c40e8 ]
-  rm -rf '$stage/xsh' '$stage/xsht'
-  cp '$linux_tools/xsh' '$linux_tools/xsht' '$stage/'
-  chmod 755 '$stage/xsh' '$stage/xsht'
+  cp '$linux_tools/xsh' '$linux_tools/xsht' '$stage/bin/'
+  chmod 755 '$stage/bin/xsh' '$stage/bin/xsht'
 "
 
 if [ "${BUILD_BORINGTUN:-0}" = 1 ] || ! ssh -o BatchMode=yes "$host" "test -x '$stage/bin/boringtun-cli'"; then

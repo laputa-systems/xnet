@@ -2037,18 +2037,26 @@ n3_outage_expiry() {
   [ "$RUN_STATUS" -eq 0 ] || fail "controller revoke alpha after expiry failed"
   capture_cmd "$XSH" "$ROOT/src/control/controller.xsh" revoke --config "$CTRL_CONF" --device beta
   [ "$RUN_STATUS" -eq 0 ] || fail "controller revoke beta after expiry failed"
-  ip -n a link del wg0 2>/dev/null || true
-  ip -n b link del wg0 2>/dev/null || true
-  log "outage: removed node interfaces before re-enrollment (fresh node state; agent sync does not prune stale self addresses)"
+  old_alpha_v4=$ALPHA_V4
+  old_alpha_v6=$ALPHA_V6
   invite_device alpha "$WORK/invite-alpha-reenroll.bin" 120000
   invite_device beta "$WORK/invite-beta-reenroll.bin" 120000
   enroll_device a alpha "$WORK/invite-alpha-reenroll.bin"
   enroll_device b beta "$WORK/invite-beta-reenroll.bin"
   sync_pair
   [ "$ALPHA_GEN" -gt "$pre_gen" ] || fail "re-enrollment sync did not advance generation ($pre_gen -> $ALPHA_GEN)"
+  a_addrs=$(ip netns exec a ip addr show dev wg0 2>/dev/null || true)
+  log "outage-reenroll-state: alpha-route=$(ip netns exec a ip route get "$BETA_V4" 2>&1 | tr '\n' ';') alpha-wg-peers=$(ip netns exec a wg show wg0 peers 2>/dev/null | wc -l | tr -d ' ') alpha-old-v4-present=$(printf '%s\n' "$a_addrs" | grep -c "$old_alpha_v4/" || true)"
+  if printf '%s\n' "$a_addrs" | grep -q "$old_alpha_v4/"; then
+    fail "stale self address $old_alpha_v4 remains on alpha wg0 after re-enrollment"
+  fi
+  if printf '%s\n' "$a_addrs" | grep -q "$old_alpha_v6/"; then
+    fail "stale self address $old_alpha_v6 remains on alpha wg0 after re-enrollment"
+  fi
   echo_udp_to b "$BETA_V4" 9872 a "$ALPHA_V4" "XNET-N3-OUTAGE-RESUMED" 8000 "$WORK/out-resumed"
+  echo_tcp_to b "$BETA_V4" 9873 a "$ALPHA_V4" "XNET-N3-OUTAGE-RESUMED-TCP" 8000 "$WORK/out-resumed-tcp"
   controller_status
-  pass "N3-E-NEG-001 outage/expiry qualification passed (generation $pre_gen -> $ALPHA_GEN after re-enrollment)"
+  pass "N3-E-NEG-001 outage/expiry qualification passed (generation $pre_gen -> $ALPHA_GEN after re-enrollment; stale self addresses removed)"
 }
 
 n3_bench() {

@@ -1407,16 +1407,27 @@ n2_expiry_outage() {
   [ "$RUN_STATUS" -eq 0 ] || fail "controller revoke alpha after expiry failed"
   capture_cmd "$XSH" "$ROOT/src/control/controller.xsh" revoke --config "$CTRL_CONF" --device beta
   [ "$RUN_STATUS" -eq 0 ] || fail "controller revoke beta after expiry failed"
-  ip -n a link del wg0 2>/dev/null || true
-  ip -n b link del wg0 2>/dev/null || true
-  log "expiry: removed node interfaces before re-enrollment (fresh node state; agent sync does not prune stale self addresses)"
+  old_alpha_v4=$ALPHA_V4
+  old_alpha_v6=$ALPHA_V6
+  old_beta_v4=$BETA_V4
   invite_device alpha "$WORK/invite-alpha-reenroll.bin" 120000
   invite_device beta "$WORK/invite-beta-reenroll.bin" 120000
   enroll_device a alpha "$WORK/invite-alpha-reenroll.bin"
   enroll_device b beta "$WORK/invite-beta-reenroll.bin"
   sync_pair
   [ "$ALPHA_GEN" -gt "$pre_al_gen" ] || fail "re-enrollment sync did not advance generation ($pre_al_gen -> $ALPHA_GEN)"
-  log "expiry-reenroll-state: alpha-route=$(ip netns exec a ip route get "$BETA_V4" 2>&1 | tr '\n' ';') alpha-wg-peers=$(ip netns exec a wg show wg0 peers 2>/dev/null | wc -l | tr -d ' ') beta-nft=$(ip netns exec b nft list table inet xnet 2>/dev/null | tr '\n' ';')"
+  [ "$ALPHA_V4" != "$old_alpha_v4" ] || fail "re-enrollment did not allocate a fresh alpha address ($ALPHA_V4)"
+  [ "$BETA_V4" != "$old_beta_v4" ] || fail "re-enrollment did not allocate a fresh beta address ($BETA_V4)"
+  a_addrs=$(ip netns exec a ip addr show dev wg0 2>/dev/null || true)
+  log "expiry-reenroll-state: alpha-route=$(ip netns exec a ip route get "$BETA_V4" 2>&1 | tr '\n' ';') alpha-wg-peers=$(ip netns exec a wg show wg0 peers 2>/dev/null | wc -l | tr -d ' ') alpha-old-v4-present=$(printf '%s\n' "$a_addrs" | grep -c "$old_alpha_v4/" || true) alpha-old-v6-present=$(printf '%s\n' "$a_addrs" | grep -c "$old_alpha_v6/" || true) beta-nft=$(ip netns exec b nft list table inet xnet 2>/dev/null | tr '\n' ';')"
+  if printf '%s\n' "$a_addrs" | grep -q "$old_alpha_v4/"; then
+    fail "stale self address $old_alpha_v4 remains on alpha wg0 after re-enrollment"
+  fi
+  if printf '%s\n' "$a_addrs" | grep -q "$old_alpha_v6/"; then
+    fail "stale self address $old_alpha_v6 remains on alpha wg0 after re-enrollment"
+  fi
+  printf '%s\n' "$a_addrs" | grep -q "$ALPHA_V4/32" || fail "fresh alpha address $ALPHA_V4 missing on wg0"
+  pass "N2 lease expiry recovery: re-enrollment removed stale self addresses ($old_alpha_v4/$old_alpha_v6) and installed fresh ones"
   echo_udp_to b "$BETA_V4" 9706 a "$ALPHA_V4" "XNET-N2-EXPIRY-RESUMED-UDP" 5000 "$WORK/expiry-resumed-udp"
   echo_tcp_to b "$BETA_V4" 9707 a "$ALPHA_V4" "XNET-N2-EXPIRY-RESUMED-TCP" 5000 "$WORK/expiry-resumed-tcp"
   controller_status

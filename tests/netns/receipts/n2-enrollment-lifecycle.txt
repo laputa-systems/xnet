@@ -1,11 +1,12 @@
 == environment ==
-xnet-commit: 33d929b427759830f887c1f70af68688db2cb368
-xnet-image-id: sha256:bab99fbdc15854659d9cca9ccb9c07a6c61a2e1b2d8141795d95a9fb92924ca3
+source-commit: c550a663851e2f9e486b9cf79cbe7646664ff0e7
+xnet-commit: 798a5d4a64a385821c7b7cbd9d5cacb8a291ced7
+xnet-image-id: sha256:06a0b49c048bb0f87de26e1684691a2727139db132aaafd9280ae0b9cdf60d54
 xnet-root: /xnet
 base-image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 kernel: Linux 7.3.9-0-stable x86_64
 alpine-release: 3.25.1
-host-netns: net:[4026532919]
+host-netns: net:[4026532781]
 host-links: lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> ;
 apk-iproute2: iproute2
 apk-iproute2-tc: iproute2-tc
@@ -31,63 +32,63 @@ $ ip -n hub link set p-a master br0
 $ ip -n hub link set p-b master br0
 $ ip -n hub link set p-s master br0
 topology: hub bridge br0; a=10.99.1.1/24 b=10.99.1.2/24 svc=10.99.1.3/24
-staging repository copy for native builds: /xnet -> /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/build-repo
-$ (cd /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/build-repo && sh native/keytool/build.sh)
-keytool-binary: /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/build-repo/native/keytool/xnet-keytool bytes=16125880
-$ (cd /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/build-repo && sh native/adapter/build.sh)
-adapter-binary: /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/build-repo/native/adapter/xnet-adapter bytes=20398240
-ca: /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/certs/ca.pem ca-sha256=RsuWNpgIfIyl6frPvgnNFWqqbgur0pjL8f4ns2mIYiM=
-certificate: name=ctrl san=DNS:ctrl chain=/tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/certs/chain.pem
-controller-config: /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/ctrl/controller.json lease_ms=120000
-$ ip netns exec svc /xsh /xnet/src/control/controller.xsh serve --config /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/ctrl/controller.json --stop-file /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/ctrl/stop --ready-file /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/ctrl/ready &
-controller-ready: /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/ctrl/ready
+staging repository copy for native builds: /xnet -> /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/build-repo
+$ (cd /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/build-repo && sh native/keytool/build.sh)
+keytool-binary: /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/build-repo/native/keytool/xnet-keytool bytes=16125880
+$ (cd /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/build-repo && sh native/adapter/build.sh)
+adapter-binary: /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/build-repo/native/adapter/xnet-adapter bytes=20398240
+ca: /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/certs/ca.pem ca-sha256=3VBBHIaUD+8HBvnO6FVtuAHi2xlyDJ1pyKajOcmPJr0=
+certificate: name=ctrl san=DNS:ctrl chain=/tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/certs/chain.pem
+controller-config: /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/ctrl/controller.json lease_ms=120000
+$ ip netns exec svc /xsh /xnet/src/control/controller.xsh serve --config /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/ctrl/controller.json --stop-file /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/ctrl/stop --ready-file /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/ctrl/ready &
+controller-ready: /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/ctrl/ready
 controller-started: pid=139 log=
-$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/ctrl/controller.json --device alpha --ttl-ms 120000 --name inv-alpha-1 --out /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/invite-alpha.bin
-invitation id=inv-alpha-1 expires_ms=1798370155889
-invitation: device=alpha out=/tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/invite-alpha.bin mode=600 bytes=90
-$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/ctrl/controller.json --device beta --ttl-ms 120000 --name inv-beta-2 --out /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/invite-beta.bin
-invitation id=inv-beta-2 expires_ms=1798370155904
-invitation: device=beta out=/tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/invite-beta.bin mode=600 bytes=89
-agent-perms: config=/tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/config/alpha.json mode=600 state_dir=/tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/state/alpha mode=700
-$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/config/alpha.json /xsh /xnet/tests/netns/validate_agent
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/ctrl/controller.json --device alpha --ttl-ms 120000 --name inv-alpha-1 --out /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/invite-alpha.bin
+invitation id=inv-alpha-1 expires_ms=1798371049975
+invitation: device=alpha out=/tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/invite-alpha.bin mode=600 bytes=90
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/ctrl/controller.json --device beta --ttl-ms 120000 --name inv-beta-2 --out /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/invite-beta.bin
+invitation id=inv-beta-2 expires_ms=1798371049999
+invitation: device=beta out=/tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/invite-beta.bin mode=600 bytes=89
+agent-perms: config=/tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/config/alpha.json mode=600 state_dir=/tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/state/alpha mode=700
+$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/config/alpha.json /xsh /xnet/tests/netns/validate_agent
 agent-ok device=alpha interface=wg0 controller=ctrl
-agent-config: device=alpha path=/tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/config/alpha.json
-agent-perms: config=/tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/config/beta.json mode=600 state_dir=/tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/state/beta mode=700
-$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/config/beta.json /xsh /xnet/tests/netns/validate_agent
+agent-config: device=alpha path=/tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/config/alpha.json
+agent-perms: config=/tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/config/beta.json mode=600 state_dir=/tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/state/beta mode=700
+$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/config/beta.json /xsh /xnet/tests/netns/validate_agent
 agent-ok device=beta interface=wg0 controller=ctrl
-agent-config: device=beta path=/tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/config/beta.json
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/config/alpha.json --invitation /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/invite-alpha.bin
+agent-config: device=beta path=/tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/config/beta.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/config/alpha.json --invitation /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/invite-alpha.bin
 enrolled device=alpha v4=100.64.0.1 v6=fd00::1
 enrolled-addresses: device=alpha v4=100.64.0.1 v6=fd00::1
-$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/config/alpha.json XNET_REQUIRE_KEYS=1 /xsh /xnet/tests/netns/validate_agent
+$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/config/alpha.json XNET_REQUIRE_KEYS=1 /xsh /xnet/tests/netns/validate_agent
 agent-keys-ok device=alpha interface=wg0 controller=ctrl
-enroll: device=alpha ns=a config=/tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/config/alpha.json
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/config/beta.json --invitation /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/invite-beta.bin
+enroll: device=alpha ns=a config=/tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/config/alpha.json
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/config/beta.json --invitation /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/invite-beta.bin
 enrolled device=beta v4=100.64.0.2 v6=fd00::2
 enrolled-addresses: device=beta v4=100.64.0.2 v6=fd00::2
-$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/config/beta.json XNET_REQUIRE_KEYS=1 /xsh /xnet/tests/netns/validate_agent
+$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/config/beta.json XNET_REQUIRE_KEYS=1 /xsh /xnet/tests/netns/validate_agent
 agent-keys-ok device=beta interface=wg0 controller=ctrl
-enroll: device=beta ns=b config=/tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/config/beta.json
+enroll: device=beta ns=b config=/tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/config/beta.json
 lifecycle: enrolled alpha v4=100.64.0.1 v6=fd00::1 and beta v4=100.64.0.2 v6=fd00::2
-$ /xsh /xnet/src/control/controller.xsh policy-set --config /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/ctrl/controller.json --policy /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/policy-all.json
+$ /xsh /xnet/src/control/controller.xsh policy-set --config /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/ctrl/controller.json --policy /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/policy-all.json
 policy rules=1 stored=true
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/config/alpha.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/config/alpha.json
 sync device=alpha generation=2 peers=1 active=1
 sync: device=alpha generation=2
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/config/beta.json
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/config/beta.json
 sync device=beta generation=2 peers=1 active=1
 sync: device=beta generation=2
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh status --agent /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/config/alpha.json
-status device=alpha generation=2 expires_ms=1798370156148 active_peers=1 converged=true
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh status --agent /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/config/alpha.json
+status device=alpha generation=2 expires_ms=1798371050203 active_peers=1 converged=true
 status-converged: device=alpha exit=0
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh status --agent /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/config/beta.json
-status device=beta generation=2 expires_ms=1798370156234 active_peers=1 converged=true
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh status --agent /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/config/beta.json
+status device=beta generation=2 expires_ms=1798371050278 active_peers=1 converged=true
 status-converged: device=beta exit=0
 -- lifecycle: mesh data path over IPv4 and IPv6 --
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9301 5000 &
 probe-server-ready: ready 100.64.0.2 9301;
 $ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9301 XNET-N2-LIFECYCLE-UDP-V4 5000
-ready 100.64.0.1 45063
+ready 100.64.0.1 55983
 reply 24 match=yes
 udp-echo: a -> b delivered payload bytes=24
 probe-server-done: ready 100.64.0.2 9301;echoed 24;
@@ -100,7 +101,7 @@ probe-server-done: ready 100.64.0.2 9302;echoed 24;
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server fd00::2 9303 5000 &
 probe-server-ready: ready fd00::2 9303;
 $ ip netns exec a /xsh /xnet/tests/n1/probe udp-client fd00::1 0 fd00::2 9303 XNET-N2-LIFECYCLE-UDP-V6 5000
-ready fd00::1 37751
+ready fd00::1 47559
 reply 24 match=yes
 udp-echo: a -> b delivered payload bytes=24
 probe-server-done: ready fd00::2 9303;echoed 24;
@@ -112,31 +113,31 @@ tcp-echo: a -> b delivered payload bytes=24
 probe-server-done: ready fd00::2 9304;echoed 24;
 PASS: N2-C-UNIT-001 lifecycle: mesh UDP/TCP echo works over IPv4 and IPv6 after enroll and sync
 -- lifecycle: controller policy-set, dns-set and routes-set --
-$ /xsh /xnet/src/control/controller.xsh policy-set --config /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/ctrl/controller.json --policy /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/policy-web.json
+$ /xsh /xnet/src/control/controller.xsh policy-set --config /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/ctrl/controller.json --policy /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/policy-web.json
 policy rules=3 stored=true
-$ /xsh /xnet/src/control/controller.xsh dns-set --config /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/ctrl/controller.json --zone /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/zone.json --split /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/split.json
+$ /xsh /xnet/src/control/controller.xsh dns-set --config /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/ctrl/controller.json --zone /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/zone.json --split /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/split.json
 dns zone=mesh.xnet records=5 split_rules=1
-$ /xsh /xnet/src/control/controller.xsh routes-set --config /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/ctrl/controller.json --routes /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/routes.json
+$ /xsh /xnet/src/control/controller.xsh routes-set --config /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/ctrl/controller.json --routes /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/routes.json
 routes count=1 stored=true
-$ /xsh /xnet/src/control/controller.xsh status --config /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/ctrl/controller.json
+$ /xsh /xnet/src/control/controller.xsh status --config /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/ctrl/controller.json
 generation=2
-device=alpha active=true v4=100.64.0.1 v6=fd00::1 revoked_at_ms=-1 lease_issued_ms=1798370036148 lease_expires_ms=1798370156148
-device=beta active=true v4=100.64.0.2 v6=fd00::2 revoked_at_ms=-1 lease_issued_ms=1798370036234 lease_expires_ms=1798370156234
+device=alpha active=true v4=100.64.0.1 v6=fd00::1 revoked_at_ms=-1 lease_issued_ms=1798370930203 lease_expires_ms=1798371050203
+device=beta active=true v4=100.64.0.2 v6=fd00::2 revoked_at_ms=-1 lease_issued_ms=1798370930278 lease_expires_ms=1798371050278
 invitations=2
 policy_rules=3
 dns_zone=mesh.xnet dns_records=5 split_rules=1
 routes=1
 controller-status: generation=2
-device=alpha active=true v4=100.64.0.1 v6=fd00::1 revoked_at_ms=-1 lease_issued_ms=1798370036148 lease_expires_ms=1798370156148
-device=beta active=true v4=100.64.0.2 v6=fd00::2 revoked_at_ms=-1 lease_issued_ms=1798370036234 lease_expires_ms=1798370156234
+device=alpha active=true v4=100.64.0.1 v6=fd00::1 revoked_at_ms=-1 lease_issued_ms=1798370930203 lease_expires_ms=1798371050203
+device=beta active=true v4=100.64.0.2 v6=fd00::2 revoked_at_ms=-1 lease_issued_ms=1798370930278 lease_expires_ms=1798371050278
 invitations=2
 policy_rules=3
 dns_zone=mesh.xnet dns_records=5 split_rules=1
 routes=1
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/config/alpha.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/config/alpha.json
 sync device=alpha generation=2 peers=1 active=1
 sync: device=alpha generation=2
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/config/beta.json
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/config/beta.json
 sync device=beta generation=2 peers=1 active=1
 sync: device=beta generation=2
 lifecycle: synced payload files policy/zone/split/routes present for alpha and beta
@@ -154,39 +155,39 @@ denied-tcp-probe: lifecycle-default exit=3 output=err: net-connect-timeout: net.
 PASS: denied-tcp: lifecycle-default to 100.64.0.2:9000 dropped (no reply)
 PASS: N2-C-UNIT-001 lifecycle: synced policy allows TCP 80 and denies unlisted TCP 9000
 -- lifecycle: restore allow-all policy before rotation and revocation --
-$ /xsh /xnet/src/control/controller.xsh policy-set --config /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/ctrl/controller.json --policy /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/policy-all.json
+$ /xsh /xnet/src/control/controller.xsh policy-set --config /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/ctrl/controller.json --policy /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/policy-all.json
 policy rules=1 stored=true
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/config/alpha.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/config/alpha.json
 sync device=alpha generation=2 peers=1 active=1
 sync: device=alpha generation=2
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/config/beta.json
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/config/beta.json
 sync device=beta generation=2 peers=1 active=1
 sync: device=beta generation=2
 -- lifecycle: rotate alpha --
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh rotate --agent /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/config/alpha.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh rotate --agent /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/config/alpha.json
 rotated device=alpha
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/config/alpha.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/config/alpha.json
 sync device=alpha generation=3 peers=1 active=1
 sync: device=alpha generation=3
-$ /xsh /xnet/src/control/controller.xsh status --config /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/ctrl/controller.json
+$ /xsh /xnet/src/control/controller.xsh status --config /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/ctrl/controller.json
 generation=3
-device=alpha active=true v4=100.64.0.1 v6=fd00::1 revoked_at_ms=-1 lease_issued_ms=1798370036148 lease_expires_ms=1798370156148
-device=beta active=true v4=100.64.0.2 v6=fd00::2 revoked_at_ms=-1 lease_issued_ms=1798370036234 lease_expires_ms=1798370156234
+device=alpha active=true v4=100.64.0.1 v6=fd00::1 revoked_at_ms=-1 lease_issued_ms=1798370930203 lease_expires_ms=1798371050203
+device=beta active=true v4=100.64.0.2 v6=fd00::2 revoked_at_ms=-1 lease_issued_ms=1798370930278 lease_expires_ms=1798371050278
 invitations=2
 policy_rules=1
 dns_zone=mesh.xnet dns_records=5 split_rules=1
 routes=1
 controller-status: generation=3
-device=alpha active=true v4=100.64.0.1 v6=fd00::1 revoked_at_ms=-1 lease_issued_ms=1798370036148 lease_expires_ms=1798370156148
-device=beta active=true v4=100.64.0.2 v6=fd00::2 revoked_at_ms=-1 lease_issued_ms=1798370036234 lease_expires_ms=1798370156234
+device=alpha active=true v4=100.64.0.1 v6=fd00::1 revoked_at_ms=-1 lease_issued_ms=1798370930203 lease_expires_ms=1798371050203
+device=beta active=true v4=100.64.0.2 v6=fd00::2 revoked_at_ms=-1 lease_issued_ms=1798370930278 lease_expires_ms=1798371050278
 invitations=2
 policy_rules=1
 dns_zone=mesh.xnet dns_records=5 split_rules=1
 routes=1
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/config/alpha.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/config/alpha.json
 sync device=alpha generation=3 peers=1 active=1
 sync: device=alpha generation=3
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/config/beta.json
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/config/beta.json
 sync device=beta generation=3 peers=1 active=1
 sync: device=beta generation=3
 $ ip netns exec b /xsh /xnet/tests/n1/probe tcp-server 100.64.0.2 9306 5000 &
@@ -197,33 +198,33 @@ tcp-echo: a -> b delivered payload bytes=29
 probe-server-done: ready 100.64.0.2 9306;echoed 29;
 PASS: N2-C-UNIT-001 lifecycle: alpha rotation advanced generation (2 -> 3) and data path still works
 -- lifecycle: revoke beta --
-$ /xsh /xnet/src/control/controller.xsh revoke --config /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/ctrl/controller.json --device beta
-revoked device=beta revoked_at_ms=1798370039068 generation=4
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/config/alpha.json
+$ /xsh /xnet/src/control/controller.xsh revoke --config /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/ctrl/controller.json --device beta
+revoked device=beta revoked_at_ms=1798370932941 generation=4
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/config/alpha.json
 sync device=alpha generation=4 peers=0 active=0
 sync: device=alpha generation=4
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh status --agent /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/config/alpha.json
-status device=alpha generation=4 expires_ms=1798370156148 active_peers=0 converged=true
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh status --agent /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/config/alpha.json
+status device=alpha generation=4 expires_ms=1798371050203 active_peers=0 converged=true
 status-converged: device=alpha exit=0
 lifecycle: alpha map dropped beta; WireGuard peers=0 adapters=0 route to 100.64.0.2 removed
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/config/beta.json
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/config/beta.json
 sync failed: denied: controller refused: revoked: device is revoked
 sync-refused: device=beta exit=1
 $ ip netns exec b /xsh /xnet/tests/n1/probe tcp-server 100.64.0.2 80 2500 &
 probe-server-ready: ready 100.64.0.2 80;
 denied-tcp-probe: lifecycle-revoked exit=3 output=err: net-connect: net.connect: 100.64.0.2:80: Network unreachable (os error 101);executable: /xsh;at /xnet/tests/n1/probe:88:14-88:77
 PASS: denied-tcp: lifecycle-revoked to 100.64.0.2:80 dropped (no reply)
-$ /xsh /xnet/src/control/controller.xsh status --config /tmp/xnet-n2-n2-enrollment-lifecycle.GODEBM/ctrl/controller.json
+$ /xsh /xnet/src/control/controller.xsh status --config /tmp/xnet-n2-n2-enrollment-lifecycle.pcHMdg/ctrl/controller.json
 generation=4
-device=alpha active=true v4=100.64.0.1 v6=fd00::1 revoked_at_ms=-1 lease_issued_ms=1798370036148 lease_expires_ms=1798370156148
-device=beta active=false v4=100.64.0.2 v6=fd00::2 revoked_at_ms=1798370039068 lease_issued_ms=1798370036234 lease_expires_ms=1798370156234
+device=alpha active=true v4=100.64.0.1 v6=fd00::1 revoked_at_ms=-1 lease_issued_ms=1798370930203 lease_expires_ms=1798371050203
+device=beta active=false v4=100.64.0.2 v6=fd00::2 revoked_at_ms=1798370932941 lease_issued_ms=1798370930278 lease_expires_ms=1798371050278
 invitations=2
 policy_rules=1
 dns_zone=mesh.xnet dns_records=5 split_rules=1
 routes=1
 controller-status: generation=4
-device=alpha active=true v4=100.64.0.1 v6=fd00::1 revoked_at_ms=-1 lease_issued_ms=1798370036148 lease_expires_ms=1798370156148
-device=beta active=false v4=100.64.0.2 v6=fd00::2 revoked_at_ms=1798370039068 lease_issued_ms=1798370036234 lease_expires_ms=1798370156234
+device=alpha active=true v4=100.64.0.1 v6=fd00::1 revoked_at_ms=-1 lease_issued_ms=1798370930203 lease_expires_ms=1798371050203
+device=beta active=false v4=100.64.0.2 v6=fd00::2 revoked_at_ms=1798370932941 lease_issued_ms=1798370930278 lease_expires_ms=1798371050278
 invitations=2
 policy_rules=1
 dns_zone=mesh.xnet dns_records=5 split_rules=1

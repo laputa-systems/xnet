@@ -1,11 +1,12 @@
 == environment ==
-xnet-commit: 33d929b427759830f887c1f70af68688db2cb368
-xnet-image-id: sha256:bab99fbdc15854659d9cca9ccb9c07a6c61a2e1b2d8141795d95a9fb92924ca3
+source-commit: c550a663851e2f9e486b9cf79cbe7646664ff0e7
+xnet-commit: 798a5d4a64a385821c7b7cbd9d5cacb8a291ced7
+xnet-image-id: sha256:06a0b49c048bb0f87de26e1684691a2727139db132aaafd9280ae0b9cdf60d54
 xnet-root: /xnet
 base-image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 kernel: Linux 7.3.9-0-stable x86_64
 alpine-release: 3.25.1
-host-netns: net:[4026532919]
+host-netns: net:[4026532781]
 host-links: lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> ;
 apk-iproute2: iproute2
 apk-iproute2-tc: iproute2-tc
@@ -32,80 +33,80 @@ $ ip -n hub link set p-b master br0
 $ ip -n hub link set p-s master br0
 topology: hub bridge br0; a=10.99.1.1/24 b=10.99.1.2/24 svc=10.99.1.3/24
 $ ip -n lan route add default via 10.20.0.1
-staging repository copy for native builds: /xnet -> /tmp/xnet-n2-n2-routes.iMcPNH/build-repo
-$ (cd /tmp/xnet-n2-n2-routes.iMcPNH/build-repo && sh native/keytool/build.sh)
-keytool-binary: /tmp/xnet-n2-n2-routes.iMcPNH/build-repo/native/keytool/xnet-keytool bytes=16125880
-$ (cd /tmp/xnet-n2-n2-routes.iMcPNH/build-repo && sh native/adapter/build.sh)
-adapter-binary: /tmp/xnet-n2-n2-routes.iMcPNH/build-repo/native/adapter/xnet-adapter bytes=20398240
-ca: /tmp/xnet-n2-n2-routes.iMcPNH/certs/ca.pem ca-sha256=+wQqBvEqy/2gyIlbQ2RvBepKpGxlvl/jo6Q7BN1Do0M=
-certificate: name=ctrl san=DNS:ctrl chain=/tmp/xnet-n2-n2-routes.iMcPNH/certs/chain.pem
-controller-config: /tmp/xnet-n2-n2-routes.iMcPNH/ctrl/controller.json lease_ms=120000
-$ ip netns exec svc /xsh /xnet/src/control/controller.xsh serve --config /tmp/xnet-n2-n2-routes.iMcPNH/ctrl/controller.json --stop-file /tmp/xnet-n2-n2-routes.iMcPNH/ctrl/stop --ready-file /tmp/xnet-n2-n2-routes.iMcPNH/ctrl/ready &
-controller-ready: /tmp/xnet-n2-n2-routes.iMcPNH/ctrl/ready
+staging repository copy for native builds: /xnet -> /tmp/xnet-n2-n2-routes.CfOoKB/build-repo
+$ (cd /tmp/xnet-n2-n2-routes.CfOoKB/build-repo && sh native/keytool/build.sh)
+keytool-binary: /tmp/xnet-n2-n2-routes.CfOoKB/build-repo/native/keytool/xnet-keytool bytes=16125880
+$ (cd /tmp/xnet-n2-n2-routes.CfOoKB/build-repo && sh native/adapter/build.sh)
+adapter-binary: /tmp/xnet-n2-n2-routes.CfOoKB/build-repo/native/adapter/xnet-adapter bytes=20398240
+ca: /tmp/xnet-n2-n2-routes.CfOoKB/certs/ca.pem ca-sha256=Hpd45dwY8in1ruyIqTpP0psRg1nb/5FTO7h7Vj60jPQ=
+certificate: name=ctrl san=DNS:ctrl chain=/tmp/xnet-n2-n2-routes.CfOoKB/certs/chain.pem
+controller-config: /tmp/xnet-n2-n2-routes.CfOoKB/ctrl/controller.json lease_ms=120000
+$ ip netns exec svc /xsh /xnet/src/control/controller.xsh serve --config /tmp/xnet-n2-n2-routes.CfOoKB/ctrl/controller.json --stop-file /tmp/xnet-n2-n2-routes.CfOoKB/ctrl/stop --ready-file /tmp/xnet-n2-n2-routes.CfOoKB/ctrl/ready &
+controller-ready: /tmp/xnet-n2-n2-routes.CfOoKB/ctrl/ready
 controller-started: pid=2110 log=
-$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n2-n2-routes.iMcPNH/ctrl/controller.json --device alpha --ttl-ms 120000 --name inv-alpha-1 --out /tmp/xnet-n2-n2-routes.iMcPNH/invite-alpha.bin
-invitation id=inv-alpha-1 expires_ms=1798370184662
-invitation: device=alpha out=/tmp/xnet-n2-n2-routes.iMcPNH/invite-alpha.bin mode=600 bytes=90
-$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n2-n2-routes.iMcPNH/ctrl/controller.json --device beta --ttl-ms 120000 --name inv-beta-2 --out /tmp/xnet-n2-n2-routes.iMcPNH/invite-beta.bin
-invitation id=inv-beta-2 expires_ms=1798370184684
-invitation: device=beta out=/tmp/xnet-n2-n2-routes.iMcPNH/invite-beta.bin mode=600 bytes=89
-agent-perms: config=/tmp/xnet-n2-n2-routes.iMcPNH/config/alpha.json mode=600 state_dir=/tmp/xnet-n2-n2-routes.iMcPNH/state/alpha mode=700
-$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-routes.iMcPNH/config/alpha.json /xsh /xnet/tests/netns/validate_agent
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n2-n2-routes.CfOoKB/ctrl/controller.json --device alpha --ttl-ms 120000 --name inv-alpha-1 --out /tmp/xnet-n2-n2-routes.CfOoKB/invite-alpha.bin
+invitation id=inv-alpha-1 expires_ms=1798371076947
+invitation: device=alpha out=/tmp/xnet-n2-n2-routes.CfOoKB/invite-alpha.bin mode=600 bytes=90
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n2-n2-routes.CfOoKB/ctrl/controller.json --device beta --ttl-ms 120000 --name inv-beta-2 --out /tmp/xnet-n2-n2-routes.CfOoKB/invite-beta.bin
+invitation id=inv-beta-2 expires_ms=1798371076966
+invitation: device=beta out=/tmp/xnet-n2-n2-routes.CfOoKB/invite-beta.bin mode=600 bytes=89
+agent-perms: config=/tmp/xnet-n2-n2-routes.CfOoKB/config/alpha.json mode=600 state_dir=/tmp/xnet-n2-n2-routes.CfOoKB/state/alpha mode=700
+$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-routes.CfOoKB/config/alpha.json /xsh /xnet/tests/netns/validate_agent
 agent-ok device=alpha interface=wg0 controller=ctrl
-agent-config: device=alpha path=/tmp/xnet-n2-n2-routes.iMcPNH/config/alpha.json
-agent-perms: config=/tmp/xnet-n2-n2-routes.iMcPNH/config/beta.json mode=600 state_dir=/tmp/xnet-n2-n2-routes.iMcPNH/state/beta mode=700
-$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-routes.iMcPNH/config/beta.json /xsh /xnet/tests/netns/validate_agent
+agent-config: device=alpha path=/tmp/xnet-n2-n2-routes.CfOoKB/config/alpha.json
+agent-perms: config=/tmp/xnet-n2-n2-routes.CfOoKB/config/beta.json mode=600 state_dir=/tmp/xnet-n2-n2-routes.CfOoKB/state/beta mode=700
+$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-routes.CfOoKB/config/beta.json /xsh /xnet/tests/netns/validate_agent
 agent-ok device=beta interface=wg0 controller=ctrl
-agent-config: device=beta path=/tmp/xnet-n2-n2-routes.iMcPNH/config/beta.json
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n2-n2-routes.iMcPNH/config/alpha.json --invitation /tmp/xnet-n2-n2-routes.iMcPNH/invite-alpha.bin
+agent-config: device=beta path=/tmp/xnet-n2-n2-routes.CfOoKB/config/beta.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n2-n2-routes.CfOoKB/config/alpha.json --invitation /tmp/xnet-n2-n2-routes.CfOoKB/invite-alpha.bin
 enrolled device=alpha v4=100.64.0.1 v6=fd00::1
 enrolled-addresses: device=alpha v4=100.64.0.1 v6=fd00::1
-$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-routes.iMcPNH/config/alpha.json XNET_REQUIRE_KEYS=1 /xsh /xnet/tests/netns/validate_agent
+$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-routes.CfOoKB/config/alpha.json XNET_REQUIRE_KEYS=1 /xsh /xnet/tests/netns/validate_agent
 agent-keys-ok device=alpha interface=wg0 controller=ctrl
-enroll: device=alpha ns=a config=/tmp/xnet-n2-n2-routes.iMcPNH/config/alpha.json
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n2-n2-routes.iMcPNH/config/beta.json --invitation /tmp/xnet-n2-n2-routes.iMcPNH/invite-beta.bin
+enroll: device=alpha ns=a config=/tmp/xnet-n2-n2-routes.CfOoKB/config/alpha.json
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n2-n2-routes.CfOoKB/config/beta.json --invitation /tmp/xnet-n2-n2-routes.CfOoKB/invite-beta.bin
 enrolled device=beta v4=100.64.0.2 v6=fd00::2
 enrolled-addresses: device=beta v4=100.64.0.2 v6=fd00::2
-$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-routes.iMcPNH/config/beta.json XNET_REQUIRE_KEYS=1 /xsh /xnet/tests/netns/validate_agent
+$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-routes.CfOoKB/config/beta.json XNET_REQUIRE_KEYS=1 /xsh /xnet/tests/netns/validate_agent
 agent-keys-ok device=beta interface=wg0 controller=ctrl
-enroll: device=beta ns=b config=/tmp/xnet-n2-n2-routes.iMcPNH/config/beta.json
-$ /xsh /xnet/src/control/controller.xsh policy-set --config /tmp/xnet-n2-n2-routes.iMcPNH/ctrl/controller.json --policy /tmp/xnet-n2-n2-routes.iMcPNH/policy-all.json
+enroll: device=beta ns=b config=/tmp/xnet-n2-n2-routes.CfOoKB/config/beta.json
+$ /xsh /xnet/src/control/controller.xsh policy-set --config /tmp/xnet-n2-n2-routes.CfOoKB/ctrl/controller.json --policy /tmp/xnet-n2-n2-routes.CfOoKB/policy-all.json
 policy rules=1 stored=true
 routes: beta lab ip_forward=1 and lan0=10.20.0.1/24 lan-host=10.20.0.2/24
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-routes.iMcPNH/config/alpha.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-routes.CfOoKB/config/alpha.json
 sync device=alpha generation=2 peers=1 active=1
 sync: device=alpha generation=2
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-routes.iMcPNH/config/beta.json
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-routes.CfOoKB/config/beta.json
 sync device=beta generation=2 peers=1 active=1
 sync: device=beta generation=2
 -- N2-C-UNIT-005: controller refuses overlap, shadow, default and unknown-device routes --
-$ /xsh /xnet/src/control/controller.xsh routes-set --config /tmp/xnet-n2-n2-routes.iMcPNH/ctrl/controller.json --routes /tmp/xnet-n2-n2-routes.iMcPNH/routes-overlap.json
+$ /xsh /xnet/src/control/controller.xsh routes-set --config /tmp/xnet-n2-n2-routes.CfOoKB/ctrl/controller.json --routes /tmp/xnet-n2-n2-routes.CfOoKB/routes-overlap.json
 routes-set failed: route 10.20.5.0/24 overlaps another subnet route
 routes-set-refused: overlap exit=1
-$ /xsh /xnet/src/control/controller.xsh routes-set --config /tmp/xnet-n2-n2-routes.iMcPNH/ctrl/controller.json --routes /tmp/xnet-n2-n2-routes.iMcPNH/routes-shadow.json
+$ /xsh /xnet/src/control/controller.xsh routes-set --config /tmp/xnet-n2-n2-routes.CfOoKB/ctrl/controller.json --routes /tmp/xnet-n2-n2-routes.CfOoKB/routes-shadow.json
 routes-set failed: route 100.64.0.0/16 shadows a mesh device address
 routes-set-refused: shadow exit=1
-$ /xsh /xnet/src/control/controller.xsh routes-set --config /tmp/xnet-n2-n2-routes.iMcPNH/ctrl/controller.json --routes /tmp/xnet-n2-n2-routes.iMcPNH/routes-default.json
+$ /xsh /xnet/src/control/controller.xsh routes-set --config /tmp/xnet-n2-n2-routes.CfOoKB/ctrl/controller.json --routes /tmp/xnet-n2-n2-routes.CfOoKB/routes-default.json
 routes-set failed: route 0.0.0.0/0 is a default route
 routes-set-refused: default exit=1
-$ /xsh /xnet/src/control/controller.xsh routes-set --config /tmp/xnet-n2-n2-routes.iMcPNH/ctrl/controller.json --routes /tmp/xnet-n2-n2-routes.iMcPNH/routes-default6.json
+$ /xsh /xnet/src/control/controller.xsh routes-set --config /tmp/xnet-n2-n2-routes.CfOoKB/ctrl/controller.json --routes /tmp/xnet-n2-n2-routes.CfOoKB/routes-default6.json
 routes-set failed: route ::/0 is a default route
 routes-set-refused: default6 exit=1
-$ /xsh /xnet/src/control/controller.xsh routes-set --config /tmp/xnet-n2-n2-routes.iMcPNH/ctrl/controller.json --routes /tmp/xnet-n2-n2-routes.iMcPNH/routes-unknown.json
+$ /xsh /xnet/src/control/controller.xsh routes-set --config /tmp/xnet-n2-n2-routes.CfOoKB/ctrl/controller.json --routes /tmp/xnet-n2-n2-routes.CfOoKB/routes-unknown.json
 routes-set failed: route device ghost is not an active device
 routes-set-refused: unknown exit=1
 PASS: N2-C-UNIT-005 routes: controller refused overlapping, shadowing, default IPv4/IPv6 and unknown-device routes
-$ /xsh /xnet/src/control/controller.xsh routes-set --config /tmp/xnet-n2-n2-routes.iMcPNH/ctrl/controller.json --routes /tmp/xnet-n2-n2-routes.iMcPNH/routes.json
+$ /xsh /xnet/src/control/controller.xsh routes-set --config /tmp/xnet-n2-n2-routes.CfOoKB/ctrl/controller.json --routes /tmp/xnet-n2-n2-routes.CfOoKB/routes.json
 routes count=1 stored=true
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-routes.iMcPNH/config/beta.json
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-routes.CfOoKB/config/beta.json
 sync device=beta generation=2 peers=1 active=1
 sync: device=beta generation=2
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-routes.iMcPNH/config/alpha.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-routes.CfOoKB/config/alpha.json
 sync device=alpha generation=2 peers=1 active=1
 sync: device=alpha generation=2
 routes-get-alpha: 10.20.0.2 dev wg0 src 100.64.0.1 uid 0 
     cache 
-routes-allowed-ips-alpha: Wvlc42ImffRqhKWCFv1WCdDXAX16VvEAoo2U0jblRSs=	100.64.0.2/32 fd00::2/128 10.20.0.0/24
+routes-allowed-ips-alpha: GruLl+hnQrFjrXglYaeTsmpOt8GniAs4l6vmSnbsqnc=	100.64.0.2/32 fd00::2/128 10.20.0.0/24
 -- N2-C-UNIT-005: a reaches lan host 10.20.0.2 through wg0 --
 $ ip netns exec lan /xsh /xnet/tests/n1/probe tcp-server 10.20.0.2 9602 5000 &
 probe-server-ready: ready 10.20.0.2 9602;

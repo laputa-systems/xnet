@@ -294,6 +294,47 @@ n1_generate_keys() {
   log "keys: generated dev-only WireGuard keypairs for alpha, beta, gamma (private keys not recorded)"
 }
 
+check_config_perms() {
+  ccp_dir=$1
+  for ccp_name in alpha.json beta.json; do
+    ccp_path="$ccp_dir/$ccp_name"
+    ccp_kind=$(stat -c '%F' "$ccp_path")
+    ccp_uid=$(stat -c '%u' "$ccp_path")
+    ccp_mode=$(stat -c '%a' "$ccp_path")
+    [ "$ccp_kind" = "regular file" ] || fail "config $ccp_path is $ccp_kind, expected regular file"
+    [ "$ccp_uid" = "0" ] || fail "config $ccp_path is owned by uid $ccp_uid, expected 0"
+    [ "$ccp_mode" = "600" ] || fail "config $ccp_path has mode $ccp_mode, expected 600"
+  done
+  log "config-permissions: alpha.json=$(stat -c '%u:%a %F' "$ccp_dir/alpha.json") beta.json=$(stat -c '%u:%a %F' "$ccp_dir/beta.json")"
+}
+
+check_state_dir_perms() {
+  csd_dir=$1
+  csd_kind=$(stat -c '%F' "$csd_dir")
+  csd_uid=$(stat -c '%u' "$csd_dir")
+  csd_mode=$(stat -c '%a' "$csd_dir")
+  [ "$csd_kind" = "directory" ] || fail "state_dir $csd_dir is $csd_kind, expected directory"
+  [ "$csd_uid" = "0" ] || fail "state_dir $csd_dir is owned by uid $csd_uid, expected 0"
+  [ "$csd_mode" = "700" ] || fail "state_dir $csd_dir has mode $csd_mode, expected 700"
+  log "state-dir-permissions: $csd_dir uid=$csd_uid mode=$csd_mode"
+}
+
+check_adapter_binary_perms() {
+  cab_kind=$(stat -c '%F' "$ADAPTER_BIN")
+  cab_uid=$(stat -c '%u' "$ADAPTER_BIN")
+  cab_mode=$(stat -c '%a' "$ADAPTER_BIN")
+  cab_perm=$((0$cab_mode))
+  [ "$cab_kind" = "regular file" ] || fail "adapter_binary $ADAPTER_BIN is $cab_kind, expected regular file"
+  [ "$cab_uid" = "0" ] || fail "adapter_binary $ADAPTER_BIN is owned by uid $cab_uid, expected 0"
+  if [ $((cab_perm & 0022)) -ne 0 ]; then
+    fail "adapter_binary $ADAPTER_BIN is group or world writable (mode $cab_mode)"
+  fi
+  if [ $((cab_perm & 0100)) -eq 0 ]; then
+    fail "adapter_binary $ADAPTER_BIN is not owner executable (mode $cab_mode)"
+  fi
+  log "adapter-binary-permissions: $ADAPTER_BIN uid=$cab_uid mode=$cab_mode"
+}
+
 n1_write_configs() {
   wc_gamma=$1
   wc_dir=$2
@@ -378,6 +419,9 @@ EOF
 }
 EOF
   chmod 600 "$wc_dir/alpha.json" "$wc_dir/beta.json"
+  check_config_perms "$wc_dir"
+  check_state_dir_perms "$WC_STATE/alpha"
+  check_state_dir_perms "$WC_STATE/beta"
   log "configs: wrote NodeConfig JSON files for alpha and beta in $wc_dir (gamma_peer=$wc_gamma; private keys not recorded)"
 }
 
@@ -435,6 +479,7 @@ prepare_adapter() {
   fi
   [ -n "$ADAPTER_BIN" ] || fail "native/adapter/build.sh did not produce xnet-adapter"
   [ -x "$ADAPTER_BIN" ] || fail "xnet-adapter is not executable: $ADAPTER_BIN"
+  check_adapter_binary_perms
   log "adapter-binary: $ADAPTER_BIN bytes=$(wc -c < "$ADAPTER_BIN")"
 }
 

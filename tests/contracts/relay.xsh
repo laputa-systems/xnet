@@ -114,3 +114,26 @@ test quota_refills_and_refuses_overspend {
   assert relay.quota(1000, relay.MAX_QUOTA + 1, 0) is Err(_)
   assert relay.quota(1000, 1000, -1) is Err(_)
 }
+
+test used_nonce_cap_refuses_new_binds_and_prunes_expired {
+  let grant_key = key(1)?
+  var live_nonces: Map[Int] = {}
+  var index = 0
+  while index < relay.MAX_USED_NONCES {
+    live_nonces[f"used-{index}"] = 1000000
+    index += 1
+  }
+  let full = relay.RelayTable(bindings: {}, nonces: live_nonces)
+  let token = relay.issue_grant(grant_key, "relay-a", "alpha", nonce(1), 1000, 5000)?
+  assert relay.bind(full, grant_key, "relay-a", token, endpoint(51820), 60000, 2000) is Err(_)
+  var expired_nonces: Map[Int] = {}
+  index = 0
+  while index < relay.MAX_USED_NONCES {
+    expired_nonces[f"stale-{index}"] = 1500
+    index += 1
+  }
+  let stale = relay.RelayTable(bindings: {}, nonces: expired_nonces)
+  let bound = relay.bind(stale, grant_key, "relay-a", token, endpoint(51820), 60000, 2000)?
+  assert bound.nonces.len() == 1
+  assert "alpha" in bound.bindings
+}

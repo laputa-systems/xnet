@@ -85,9 +85,13 @@ relay_config() {
   binding_ms=$3
   capacity=$4
   rate=$5
+  max_connections=${6:-256}
+  handshake_ms=${7:-5000}
+  idle_ms=${8:-120000}
   cat > "$WORK/relay-$name.json" <<EOF
-{"relay":"relay-a","listen_host":"127.0.0.1","listen_port":$port,"cert_chain":"$CERT_DIR/server.pem","key":"$CERT_DIR/server.key","grant_key":"$GRANT_KEY","quota_capacity":$capacity,"quota_per_second":$rate,"binding_ms":$binding_ms,"endpoints":{"alpha":"192.0.2.10:51820","beta":"192.0.2.11:51821"}}
+{"relay":"relay-a","listen_host":"127.0.0.1","listen_port":$port,"cert_chain":"$CERT_DIR/server.pem","key":"$CERT_DIR/server.key","grant_key":"$GRANT_KEY","quota_capacity":$capacity,"quota_per_second":$rate,"binding_ms":$binding_ms,"max_connections":$max_connections,"handshake_timeout_ms":$handshake_ms,"idle_timeout_ms":$idle_ms,"endpoints":{"alpha":"192.0.2.10:51820","beta":"192.0.2.11:51821"}}
 EOF
+  chmod 600 "$WORK/relay-$name.json"
 }
 
 start_relay() {
@@ -96,7 +100,7 @@ start_relay() {
   binding_ms=$3
   capacity=$4
   rate=$5
-  relay_config "$name" "$port" "$binding_ms" "$capacity" "$rate"
+  relay_config "$name" "$port" "$binding_ms" "$capacity" "$rate" "${6:-256}" "${7:-5000}" "${8:-120000}"
   rm -f "$WORK/relay-$name.stop" "$WORK/relay-$name.log"
   "$XSH" "$N3/src/relay/relay.xsh" --config "$WORK/relay-$name.json" --stop-file "$WORK/relay-$name.stop" > "$WORK/relay-$name.log" 2>&1 &
   rpid=$!
@@ -195,10 +199,10 @@ tls_appdata=$(printf '%s' "$hex_bytes" | grep -o '17 03 03' | wc -l | tr -d ' ')
 [ "$tls_handshake" -gt 0 ] || fail "relay capture has no TLS handshake records"
 [ "$tls_appdata" -gt 0 ] || fail "relay capture has no TLS application-data records"
 relay_summary=$(grep 'relay summary ' "$WORK/relay-opaque.log" | tail -1)
-printf '%s' "$relay_summary" | grep -q 'forwarded_frames=6 forwarded_bytes=736' || fail "unexpected opaque relay summary: $relay_summary"
+printf '%s' "$relay_summary" | grep -q 'forwarded_frames=6 forwarded_bytes=832' || fail "unexpected opaque relay summary: $relay_summary"
 {
   echo "PASS relay-opaque relay-log marker_hits=$relay_marker_hits headers_only=yes"
-  echo "PASS relay-opaque relay-state marker_hits=$relay_marker_hits forwarded_frames=6 forwarded_bytes=736"
+  echo "PASS relay-opaque relay-state marker_hits=$relay_marker_hits forwarded_frames=6 forwarded_bytes=832"
   echo "PASS relay-opaque relay-pcap marker_hits=$pcap_marker_hits packets=$pcap_packets tls_handshake_records=$tls_handshake tls_appdata_records=$tls_appdata tls_only=yes"
   echo "PASS relay-opaque marker-roundtrip client_marker_hits=$client_marker_hits relay_log_marker_hits=$relay_marker_hits pcap_marker_hits=$pcap_marker_hits"
 } >> "$OPAQUE_RECEIPT"
@@ -232,8 +236,8 @@ start_relay admission 18442 60000 1048576 1048576
 stop_relay admission
 grep '^PASS ' "$WORK/admission.log" >> "$TLS_RECEIPT"
 grep 'relay summary ' "$WORK/relay-admission.log" >> "$TLS_RECEIPT"
-grep -q 'accepted=7 binds=2 rejections=5 forwarded_frames=0 forwarded_bytes=0 backpressure=0' "$WORK/relay-admission.log" || fail "unexpected admission summary"
-echo "PASS relay-admission relay-summary accepted=7 binds=2 rejections=5" >> "$TLS_RECEIPT"
+grep -q 'accepted=11 binds=4 rejections=7 forwarded_frames=1 forwarded_bytes=27 backpressure=0' "$WORK/relay-admission.log" || { cat "$WORK/relay-admission.log" "$WORK/admission.log" >&2; fail "unexpected admission summary"; }
+echo "PASS relay-admission relay-summary accepted=11 binds=4 rejections=7 forwarded_frames=1" >> "$TLS_RECEIPT"
 
 start_relay expiry 18443 150 1048576 1048576
 "$XSH" "$N3/dev/n3/relay/scenarios.xsh" binding-expiry 18443 "$CERT_DIR/ca.pem" "$GRANT_KEY" > "$WORK/expiry.log" 2>&1
@@ -248,8 +252,8 @@ start_relay quota 18444 60000 100 1
 stop_relay quota
 grep '^PASS ' "$WORK/quota.log" >> "$TLS_RECEIPT"
 grep 'relay summary ' "$WORK/relay-quota.log" >> "$TLS_RECEIPT"
-grep -q 'forwarded_frames=1 forwarded_bytes=80 backpressure=0' "$WORK/relay-quota.log" || fail "unexpected quota summary"
-echo "PASS relay-quota relay-summary forwarded_frames=1 forwarded_bytes=80" >> "$TLS_RECEIPT"
+grep -q 'forwarded_frames=1 forwarded_bytes=96 backpressure=0' "$WORK/relay-quota.log" || fail "unexpected quota summary"
+echo "PASS relay-quota relay-summary forwarded_frames=1 forwarded_bytes=96" >> "$TLS_RECEIPT"
 
 start_relay backpressure 18445 60000 1073741824 1073741824
 "$XSH" "$N3/dev/n3/relay/scenarios.xsh" backpressure 18445 "$CERT_DIR/ca.pem" "$GRANT_KEY" > "$WORK/backpressure.log" 2>&1
@@ -259,9 +263,37 @@ grep 'relay summary ' "$WORK/relay-backpressure.log" >> "$TLS_RECEIPT"
 grep -q 'backpressure=[1-9]' "$WORK/relay-backpressure.log" || fail "backpressure was not counted"
 echo "PASS relay-backpressure relay-summary backpressure=1" >> "$TLS_RECEIPT"
 
+start_relay hardening 18446 60000 1048576 1048576
+"$XSH" "$N3/dev/n3/relay/scenarios.xsh" hardening 18446 "$CERT_DIR/ca.pem" "$GRANT_KEY" > "$WORK/hardening.log" 2>&1
+stop_relay hardening
+grep '^PASS ' "$WORK/hardening.log" >> "$TLS_RECEIPT"
+grep 'relay summary ' "$WORK/relay-hardening.log" >> "$TLS_RECEIPT"
+grep -q 'accepted=3 binds=2 rejections=1 forwarded_frames=1' "$WORK/relay-hardening.log" || fail "unexpected hardening summary"
+
+start_relay stall 18447 60000 1048576 1048576
+"$XSH" "$N3/dev/n3/relay/scenarios.xsh" stall 18447 "$CERT_DIR/ca.pem" "$GRANT_KEY" > "$WORK/stall.log" 2>&1
+stop_relay stall
+grep '^PASS ' "$WORK/stall.log" >> "$TLS_RECEIPT"
+grep 'relay summary ' "$WORK/relay-stall.log" >> "$TLS_RECEIPT"
+grep -q 'accepted=3 binds=2 rejections=1 forwarded_frames=1' "$WORK/relay-stall.log" || fail "unexpected stall summary"
+
+start_relay cap 18448 60000 1048576 1048576 1
+"$XSH" "$N3/dev/n3/relay/scenarios.xsh" cap 18448 "$CERT_DIR/ca.pem" "$GRANT_KEY" > "$WORK/cap.log" 2>&1
+stop_relay cap
+grep '^PASS ' "$WORK/cap.log" >> "$TLS_RECEIPT"
+grep 'relay summary ' "$WORK/relay-cap.log" >> "$TLS_RECEIPT"
+grep -q 'accepted=2 binds=1 rejections=1' "$WORK/relay-cap.log" || fail "unexpected cap summary"
+
+start_relay idle 18449 60000 1048576 1048576 64 200 200
+"$XSH" "$N3/dev/n3/relay/scenarios.xsh" idle 18449 "$CERT_DIR/ca.pem" "$GRANT_KEY" > "$WORK/idle.log" 2>&1
+stop_relay idle
+grep '^PASS ' "$WORK/idle.log" >> "$TLS_RECEIPT"
+grep 'relay summary ' "$WORK/relay-idle.log" >> "$TLS_RECEIPT"
+grep -q 'accepted=2 binds=1 rejections=0' "$WORK/relay-idle.log" || fail "unexpected idle summary"
+
 {
   echo "--- relay header-only logs ---"
-  for name in admission expiry quota backpressure; do
+  for name in admission expiry quota backpressure hardening stall cap idle; do
     echo "[$name]"
     grep '^relay ' "$WORK/relay-$name.log"
   done

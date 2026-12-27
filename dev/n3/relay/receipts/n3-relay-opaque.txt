@@ -1,7 +1,7 @@
 case=N3-D-RELAY-001
 title=TLS relay forwards opaque WireGuard-shaped frames and cannot decrypt
-date=2026-12-27T10:29:07Z
-source_commit=1d597b38432c6e2a1ffbe69538280c06c2ef42f6
+date=2026-12-27T11:22:01Z
+source_commit=48e69194ef354eef156a38daf9204271584da18b
 image=alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 kernel=Linux 7.3.9-0-stable x86_64
 xsh_version=xsh 0.0.1 (52c07face589edfd1638557c3671e714f11185bc)
@@ -14,7 +14,7 @@ relay_name=relay-a
 marker=XNET-PLAINTEXT-MARKER-7c91e4b2c3d5
 certificate=subject=CN=localhost
 issuer=CN=xnet-n3-dev-ca
-sha256 Fingerprint=88:EE:EC:88:9B:F8:E7:61:74:DA:B4:8A:50:EF:66:2F:48:7A:17:5E:72:E6:E9:58:B6:E5:AD:CD:E1:60:B2:84
+sha256 Fingerprint=10:A7:3B:63:EB:14:CF:D8:54:8A:EB:88:77:43:8D:7D:56:AB:03:42:64:03:AC:D4:E6:8B:43:CF:45:6A:17:BB
 PASS relay-opaque alpha bind device=alpha
 PASS relay-opaque alpha->beta frame=wg_handshake_init bytes=148 marker_embedded=yes
 PASS relay-opaque alpha->beta frame=wg_handshake_response bytes=92 marker_embedded=yes
@@ -30,10 +30,10 @@ PASS relay-opaque beta->alpha frame=wg_transport_data bytes=128 marker_embedded=
 PASS relay-opaque beta->alpha frame=wg_handshake_init bytes=148 marker_embedded=yes
 PASS relay-opaque beta->alpha frame=wg_handshake_response bytes=92 marker_embedded=yes
 PASS relay-opaque relay-log marker_hits=0 headers_only=yes
-PASS relay-opaque relay-state marker_hits=0 forwarded_frames=6 forwarded_bytes=736
+PASS relay-opaque relay-state marker_hits=0 forwarded_frames=6 forwarded_bytes=832
 PASS relay-opaque relay-pcap marker_hits=0 packets=57 tls_handshake_records=4 tls_appdata_records=24 tls_only=yes
 PASS relay-opaque marker-roundtrip client_marker_hits=6 relay_log_marker_hits=0 pcap_marker_hits=0
-relay_summary=relay summary accepted=2 binds=2 rejections=0 forwarded_frames=6 forwarded_bytes=736 backpressure=0
+relay_summary=relay summary accepted=2 binds=2 rejections=0 forwarded_frames=6 forwarded_bytes=832 backpressure=0
 relay_log_marker_hits=0
 pcap_marker_hits=0
 pcap_packets=57
@@ -56,35 +56,35 @@ relay frame kind=Send device=beta peer=alpha payload_bytes=148 result=Deliver
 relay frame kind=Deliver device=beta peer=alpha payload_bytes=148 result=Queued
 relay frame kind=Send device=beta peer=alpha payload_bytes=92 result=Deliver
 relay frame kind=Deliver device=beta peer=alpha payload_bytes=92 result=Queued
-relay summary accepted=2 binds=2 rejections=0 forwarded_frames=6 forwarded_bytes=736 backpressure=0
+relay summary accepted=2 binds=2 rejections=0 forwarded_frames=6 forwarded_bytes=832 backpressure=0
 --- tcpdump packet headers ---
-10:29:08.249143 IP 127.0.0.1.37196 > 127.0.0.1.18441: Flags [S], seq 3719976559, win 65495, options [mss 65495,sackOK,TS val 850561067 ecr 0,nop,wscale 10], length 0
-10:29:08.249155 IP 127.0.0.1.18441 > 127.0.0.1.37196: Flags [S.], seq 2667495756, ack 3719976560, win 65483, options [mss 65495,sackOK,TS val 797521493 ecr 850561067,nop,wscale 10], length 0
-10:29:08.249166 IP 127.0.0.1.37196 > 127.0.0.1.18441: Flags [.], ack 1, win 64, options [nop,nop,TS val 850561067 ecr 797521493], length 0
-10:29:08.249419 IP 127.0.0.1.37196 > 127.0.0.1.18441: Flags [P.], seq 1:1455, ack 1, win 64, options [nop,nop,TS val 850561067 ecr 797521493], length 1454
+11:22:02.423540 IP 127.0.0.1.50604 > 127.0.0.1.18441: Flags [S], seq 3004153188, win 65495, options [mss 65495,sackOK,TS val 1265945824 ecr 0,nop,wscale 10], length 0
+11:22:02.423546 IP 127.0.0.1.18441 > 127.0.0.1.50604: Flags [S.], seq 3291260575, ack 3004153189, win 65483, options [mss 65495,sackOK,TS val 547210654 ecr 1265945824,nop,wscale 10], length 0
+11:22:02.423551 IP 127.0.0.1.50604 > 127.0.0.1.18441: Flags [.], ack 1, win 64, options [nop,nop,TS val 1265945824 ecr 547210654], length 0
+11:22:02.423725 IP 127.0.0.1.50604 > 127.0.0.1.18441: Flags [P.], seq 1:1455, ack 1, win 64, options [nop,nop,TS val 1265945824 ecr 547210654], length 1454
 --- tcpdump first packet hex excerpt ---
-	0x0470:  f4ac 60fc 1823 0348 7d9a 1347 5b8c aad5  ..`..#.H}..G[...
-	0x0480:  3a19 0723 a4d2 3b22 5133 1332 62a4 1a57  :..#..;"Q3.2b..W
-	0x0490:  4ee7 8574 5da8 c268 1aa1 50d9 8687 d8c2  N..t]..h..P.....
-	0x04a0:  632b b78b 2b7d 01db 8721 4ac1 a6a0 0689  c+..+}...!J.....
-	0x04b0:  a98d 5b0a 1f10 d00b 5f19 c8b3 2ac2 fb83  ..[....._...*...
-	0x04c0:  45a2 93c2 448c 2118 05d0 7ef0 1be5 4b94  E...D.!...~...K.
-	0x04d0:  dcc8 158d 6a3f aee8 59ff a85d d655 3cc7  ....j?..Y..].U<.
-	0x04e0:  2a1e bb79 0ef2 1c09 c40a cd6f 7717 26fa  *..y.......ow.&.
-	0x04f0:  a88c 8309 fc9b 0c3d 3088 ca00 4c71 db2a  .......=0...Lq.*
-	0x0500:  3609 97a0 cbb4 5fe5 2509 0ac6 a510 1ee6  6....._.%.......
-	0x0510:  449d 9808 4021 7587 92a6 9dae a46e 8829  D...@!u......n.)
-	0x0520:  2773 1464 6aaa 6f6c fbc3 e575 0eb9 e142  's.dj.ol...u...B
-	0x0530:  3ed0 177e 6336 a9b8 b0b9 7d86 7ce9 d00e  >..~c6....}.|...
-	0x0540:  882d 26cb 3568 7a03 aa0d 6b1e de26 39b3  .-&.5hz...k..&9.
-	0x0550:  c731 b79c 96e5 990c 72d5 e37f f44b 73f1  .1......r....Ks.
-	0x0560:  40ff 1188 03e2 b1e3 08d3 1a34 07d8 c814  @..........4....
-	0x0570:  eba2 c1f4 f46d 001d 0020 990c 72d5 e37f  .....m......r...
-	0x0580:  f44b 73f1 40ff 1188 03e2 b1e3 08d3 1a34  .Ks.@..........4
-	0x0590:  07d8 c814 eba2 c1f4 f46d 000a 000a 0008  .........m......
-	0x05a0:  11ec 001d 0017 0018 002d 0002 0101 0017  .........-......
-	0x05b0:  0000 000b 0002 0100 0005 0005 0100 0000  ................
-	0x05c0:  0000 0d00 1400 1204 0305 0308 0708 0608  ................
-	0x05d0:  0508 0406 0105 0104 0100 2b00 0504 0304  ..........+.....
-	0x05e0:  0303                                     ..
+	0x0470:  6168 8066 3cb9 62f2 41fb ab82 1156 3e10  ah.f<.b.A....V>.
+	0x0480:  232d 69c3 6b77 155d 4afb 34e8 c055 8a78  #-i.kw.]J.4..U.x
+	0x0490:  8c50 350e 16d3 a596 87a6 6dab 2738 38c3  .P5.......m.'88.
+	0x04a0:  cc61 1c26 6c33 8669 6c9e c301 82b1 92c7  .a.&l3.il.......
+	0x04b0:  e618 f5bb 6e72 1316 7d61 4ba8 726b 5637  ....nr..}aK.rkV7
+	0x04c0:  3166 7bb3 3013 c6ee 0082 2df9 4c66 136a  1f{.0.....-.Lf.j
+	0x04d0:  5ff0 9a30 c48a fc01 2c57 0a77 50d8 30c7  _..0....,W.wP.0.
+	0x04e0:  e30a c619 720c 79c5 a419 4ec4 a12d 5ab0  ....r.y...N..-Z.
+	0x04f0:  67c9 c486 1918 3ee2 3337 0fca 6b49 8156  g.....>.37..kI.V
+	0x0500:  3334 7dd5 734c ae51 06bb 7a47 e0b3 274c  34}.sL.Q..zG..'L
+	0x0510:  6110 c233 a22a f44e 5dd5 2f6a 3617 4372  a..3.*.N]./j6.Cr
+	0x0520:  ca4d 3481 2df5 9d4e 137b 062b c558 7635  .M4.-..N.{.+.Xv5
+	0x0530:  6a06 098b 3ab0 9ca3 4ace a334 3be7 5a30  j...:...J..4;.Z0
+	0x0540:  925f 8d23 cff5 e291 bec7 17eb d2a3 6dd6  ._.#..........m.
+	0x0550:  0b29 bb44 ee28 3e3b 5533 e296 0250 0499  .).D.(>;U3...P..
+	0x0560:  e385 4602 56b5 9b90 e72e cda7 9156 4dec  ..F.V........VM.
+	0x0570:  7361 e267 763c 718e 1b7b 4ff0 9754 9a68  sa.gv<q..{O..T.h
+	0x0580:  6876 46d8 07b9 3bf0 5a44 d5a7 27ae b456  hvF...;.ZD..'..V
+	0x0590:  ead2 6bf3 282e 3f44 d841 7f3a d4b8 b4f6  ..k.(.?D.A.:....
+	0x05a0:  17b4 0e80 ec2f 001d 0020 3bf0 5a44 d5a7  ...../....;.ZD..
+	0x05b0:  27ae b456 ead2 6bf3 282e 3f44 d841 7f3a  '..V..k.(.?D.A.:
+	0x05c0:  d4b8 b4f6 17b4 0e80 ec2f 0000 000e 000c  ........./......
+	0x05d0:  0000 096c 6f63 616c 686f 7374 002d 0002  ...localhost.-..
+	0x05e0:  0101                                     ..
 total_pass=18

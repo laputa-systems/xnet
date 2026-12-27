@@ -1,0 +1,393 @@
+##! Pure node-agent planning: peer selection, route sets, WireGuard peer
+##! specs, adapter arguments, firewall device lists, relay records and trust
+##! anchor checks. No filesystem, process, network or clock effects live here.
+
+use bytes
+use contracts.control as ctl
+use contracts.error as xerr
+use contracts.identity as id
+use contracts.node as node
+use contracts.policy as pol
+use contracts.routes as routes
+
+## Lease state of a node's persisted map at a given time.
+export enum LeaseState: Str { Live = "live", Expired = "lease-expired" }
+
+## How one peer's adapter reaches the underlay.
+export enum AdapterMode: Str { Direct = "direct", Relay = "relay" }
+
+## One active peer's planned dataplane configuration.
+export type DesiredPeer = {
+  device: Str,
+  index: Int,
+  public_key: Str,
+  v4: Str,
+  v6: Str,
+  allowed_ips: List[Str],
+  wg_bind: Str,
+  wg_bind_port: Int,
+  underlay_bind: Str,
+  underlay_bind_port: Int,
+  underlay_peer: Str?,
+  mode: AdapterMode,
+  expires_ms: Int,
+}
+
+## One kernel WireGuard peer specification.
+export type WgPeerSpec = {
+  device: Str,
+  public_key: Str,
+  endpoint: Str,
+  allowed_ips: List[Str],
+}
+
+## Routes to install and remove when reconciling the mesh interface.
+export type RouteDiff = {adds: List[Str], removes: List[Str]}
+
+## The persisted relay offer record under state_dir/relay.json.
+export type RelayRecord = {
+  name: Str,
+  address: Str,
+  port: Int,
+  ca_sha256: Str,
+  grant: Str,
+  relay_ca_file: Str,
+}
+
+## Path of the persisted peer map.
+export pure map_path(state_dir: Str) -> Str { f"{state_dir}/map.bin" }
+## Path of the persisted DNS zone payload.
+export pure zone_path(state_dir: Str) -> Str { f"{state_dir}/zone.json" }
+## Path of the persisted split-DNS payload.
+export pure split_path(state_dir: Str) -> Str { f"{state_dir}/split.json" }
+## Path of the persisted subnet-route payload.
+export pure routes_path(state_dir: Str) -> Str { f"{state_dir}/routes.json" }
+## Path of the persisted policy payload.
+export pure policy_path(state_dir: Str) -> Str { f"{state_dir}/policy.json" }
+## Path of the persisted relay offer record.
+export pure relay_path(state_dir: Str) -> Str { f"{state_dir}/relay.json" }
+## Path of the raw relay grant token.
+export pure relay_grant_path(state_dir: Str) -> Str { f"{state_dir}/relay.grant" }
+## Path of the installed mesh-route state.
+export pure routes_state_path(state_dir: Str) -> Str { f"{state_dir}/routes.state" }
+## Path of the adapter process record state.
+export pure adapters_state_path(state_dir: Str) -> Str { f"{state_dir}/adapters.json" }
+
+## File name of one adapter's counter state.
+export pure adapter_state_name(device: Str) -> Str { f"adapter-{device}.state" }
+## Path of one adapter's counter state.
+export pure adapter_state_path(state_dir: Str, device: Str) -> Str {
+  f"{state_dir}/{adapter_state_name(device)}"
+}
+## Path of one adapter's log.
+export pure adapter_log_path(state_dir: Str, device: Str) -> Str {
+  f"{state_dir}/adapter-{device}.log"
+}
+
+## Whether a map is absent, or its map or self lease has expired.
+export pure lease_state(peer_map: ctl.PeerMap?, now_ms: Int) -> LeaseState {
+  if let current = peer_map {
+    if ctl.self_live(current, now_ms) and ctl.map_live(current, now_ms) { return .Live }
+  }
+  .Expired
+}
+
+pure masked_prefix_text(prefix: routes.Prefix) -> Result[Str, Error] {
+  if !routes.prefix_ok(prefix) { return Err(xerr.XnetError.Invalid("invalid CIDR prefix")) }
+  var values: List[Int] = []
+  for index in range(prefix.bytes.len()) {
+    let byte = prefix.bytes.byte_at(index) ?? 0
+    let bit_start = index * 8
+    var value = 0
+    if bit_start + 8 <= prefix.bits {
+      value = byte
+    } else if bit_start < prefix.bits {
+      let remaining = prefix.bits - bit_start
+      var step = 256
+      var count = 0
+      while count < remaining {
+        step = step / 2
+        count += 1
+      }
+      value = byte / step * step
+    }
+    values = [@values, value]
+  }
+  let raw = bytes.from_ints(values)?
+  match prefix.family {
+    id.V4 => id.ipv4_text(raw)
+    id.V6 => id.canonical_ipv6(raw)
+  }
+}
+
+## Canonical masked CIDR text for a route prefix.
+export pure canonical_route_text(text: Str) -> Result[Str, Error] {
+  let prefix = routes.parse_prefix(text)?
+  let destination = masked_prefix_text(prefix)?
+  Ok(f"{destination}/{prefix.bits}")
+}
+
+pure host_route(address: Str, bits: Int) -> Str { f"{address}/{bits}" }
+
+pure safe_file_path(path: Str) -> Bool {
+  if !path.starts_with("/") or path == "/" or path.ends_with("/") { return false }
+  if path.byte_len() > 200 or path.find("//") != null { return false }
+  guard rx"^[A-Za-z0-9._/-]+$".matches(path) else { return false }
+  for part in path.split("/") {
+    if part == "." or part == ".." { return false }
+  }
+  true
+}
+
+## Plans the active peers for a map, sorted by device name with deterministic
+## indices, ports, allowed IPs and direct or relay adapter mode. Expired maps
+## and expired self leases authorize no peers.
+export pure desired_peers(
+  peer_map: ctl.PeerMap?,
+  now_ms: Int,
+  route_list: List[routes.Route],
+  underlay_peers: Map[Str],
+  wg_bind_base: Int,
+  underlay_bind_base: Int,
+  relay_available: Bool,
+  force_relay: Bool = false,
+) -> Result[List[DesiredPeer], Error] {
+  guard let current = peer_map else { return Ok([]) }
+  if lease_state(current, now_ms) != .Live { return Ok([]) }
+  var active_by_name: Map[ctl.Peer] = {}
+  var names: List[Str] = []
+  for peer in ctl.active_peers(current, now_ms) {
+    active_by_name[peer.device] = peer
+    names = [@names, peer.device]
+  }
+  names = names |> sort()
+  var addresses: List[Str] = [current.self.v4, current.self.v6]
+  var active_devices: List[Str] = [current.self.device]
+  for name in names {
+    let peer = active_by_name.get(name)?
+    addresses = [@addresses, peer.v4, peer.v6]
+    active_devices = [@active_devices, peer.device]
+  }
+  routes.validate_routes(route_list, addresses, active_devices)?
+  var desired: List[DesiredPeer] = []
+  var index = 0
+  for name in names {
+    let peer = active_by_name.get(name)?
+    let wg_port = wg_bind_base + index
+    let underlay_port = underlay_bind_base + index
+    if !id.port_ok(wg_port) or !id.port_ok(underlay_port) {
+      return Err(xerr.XnetError.Bounds(limit: 65535, received: if wg_port > underlay_port { wg_port } else { underlay_port }))
+    }
+    if wg_port == underlay_port {
+      return Err(xerr.XnetError.Invalid(f"adapter port bases collide at port {wg_port}"))
+    }
+    var direct: Str? = null
+    if peer.device in underlay_peers {
+      let endpoint = underlay_peers.get(peer.device)?
+      let _ = node.parse_host_port(endpoint)?
+      direct = endpoint
+    }
+    var mode = Direct
+    var direct_peer: Str? = null
+    if force_relay {
+      if !relay_available {
+        return Err(xerr.XnetError.Invalid(f"relay mode for peer {peer.device} needs a relay offer"))
+      }
+      mode = .Relay
+    } else if let endpoint = direct {
+      mode = .Direct
+      direct_peer = endpoint
+    } else if relay_available {
+      mode = .Relay
+    } else {
+      return Err(xerr.XnetError.Invalid(f"peer {peer.device} has no underlay endpoint and relay is unavailable"))
+    }
+    var allowed_ips: List[Str] = [host_route(peer.v4, 32), host_route(peer.v6, 128)]
+    var subnets: List[Str] = []
+    for route in route_list {
+      if route.device == peer.device {
+        let prefix = canonical_route_text(route.prefix)?
+        if !(prefix in subnets) { subnets = [@subnets, prefix] }
+      }
+    }
+    subnets = subnets |> sort()
+    for subnet in subnets { allowed_ips = [@allowed_ips, subnet] }
+    let public_key = id.key_text(peer.wg_key)?
+    desired = [@desired, DesiredPeer(
+      device: peer.device, index:, public_key:, v4: peer.v4, v6: peer.v6, allowed_ips:,
+      wg_bind: f"127.0.0.1:{wg_port}", wg_bind_port: wg_port,
+      underlay_bind: f"0.0.0.0:{underlay_port}", underlay_bind_port: underlay_port,
+      underlay_peer: direct_peer, mode:, expires_ms: peer.expires_ms,
+    )]
+    index += 1
+  }
+  Ok(desired)
+}
+
+## Computes the main-table route set for active peers: every host route plus
+## every validated subnet route owned by a desired peer.
+export pure desired_routes(
+  desired: List[DesiredPeer],
+  route_list: List[routes.Route],
+) -> Result[List[Str], Error] {
+  var known: Map[Bool] = {}
+  var out: List[Str] = []
+  for peer in desired {
+    known[peer.device] = true
+    let v4 = host_route(peer.v4, 32)
+    let v6 = host_route(peer.v6, 128)
+    if !(v4 in out) { out = [@out, v4] }
+    if !(v6 in out) { out = [@out, v6] }
+  }
+  for route in route_list {
+    if !(route.device in known) {
+      return Err(xerr.XnetError.Denied(f"route {route.prefix} is owned by absent or inactive device {route.device}"))
+    }
+    let prefix = canonical_route_text(route.prefix)?
+    if !(prefix in out) { out = [@out, prefix] }
+  }
+  Ok(out |> sort())
+}
+
+## Diffs current mesh-interface routes against desired routes by canonical
+## CIDR text.
+export pure route_diff(current: List[Str], desired: List[Str]) -> Result[RouteDiff, Error] {
+  var current_set: Map[Bool] = {}
+  for cidr in current {
+    current_set[canonical_route_text(cidr)?] = true
+  }
+  var desired_set: Map[Bool] = {}
+  for cidr in desired {
+    desired_set[canonical_route_text(cidr)?] = true
+  }
+  var adds: List[Str] = []
+  for {key: cidr, value} in desired_set {
+    let _ = value
+    if !(cidr in current_set) { adds = [@adds, cidr] }
+  }
+  var removes: List[Str] = []
+  for {key: cidr, value} in current_set {
+    let _ = value
+    if !(cidr in desired_set) { removes = [@removes, cidr] }
+  }
+  Ok(RouteDiff(adds: adds |> sort(), removes: removes |> sort()))
+}
+
+## Converts desired peers into kernel WireGuard peer specs.
+export pure wg_peer_specs(desired: List[DesiredPeer]) -> List[WgPeerSpec] {
+  [WgPeerSpec(device: peer.device, public_key: peer.public_key, endpoint: peer.wg_bind, allowed_ips: peer.allowed_ips)
+    for peer in desired]
+}
+
+## The attacker-visible device list for the firewall: self and active peers
+## with canonical addresses flagged active. Expired authority yields an empty list.
+export pure devices_from_map(peer_map: ctl.PeerMap?, now_ms: Int) -> List[pol.DeviceAddress] {
+  guard let current = peer_map else { return [] }
+  if lease_state(current, now_ms) != .Live { return [] }
+  var devices: List[pol.DeviceAddress] = [pol.DeviceAddress(
+    device: current.self.device, v4: current.self.v4, v6: current.self.v6, active: true,
+  )]
+  for peer in ctl.active_peers(current, now_ms) {
+    devices = [@devices, pol.DeviceAddress(
+      device: peer.device, v4: peer.v4, v6: peer.v6, active: true,
+    )]
+  }
+  devices |> sort-by .device
+}
+
+## Builds the expected controller trust anchor from agent controller settings.
+export pure controller_anchor(controller: node.ControllerConfig) -> Result[ctl.TrustAnchor, Error] {
+  let digest = id.key_from_text(controller.ca_sha256)?
+  let anchor = ctl.TrustAnchor(
+    controller: controller.server_name, ca_sha256: digest,
+    endpoint: ctl.Endpoint(address: controller.address, port: controller.port, family: .V4),
+  )
+  ctl.validate_trust_anchor(anchor)
+}
+
+## Requires the CA file digest to match the agent's pinned base64 digest.
+export pure verify_controller_ca(controller: node.ControllerConfig, digest: Bytes) -> Result[Unit, Error] {
+  let _ = id.key_bytes(digest)?
+  let pinned = id.key_from_text(controller.ca_sha256)?
+  if pinned != digest {
+    return Err(xerr.XnetError.Denied("controller CA file digest does not match the agent config"))
+  }
+  Ok(())
+}
+
+## Verifies that an invitation's trust anchor matches the agent controller
+## config: CA digest bytes, server name, endpoint address and port.
+export pure verify_invitation_anchor(
+  invitation: ctl.Invitation,
+  controller: node.ControllerConfig,
+  digest: Bytes,
+) -> Result[Unit, Error] {
+  let _ = verify_controller_ca(controller, digest)?
+  let checked = ctl.validate_invitation(invitation)?
+  let expected = controller_anchor(controller)?
+  ctl.require_anchor(expected, checked.controller)
+}
+
+## Checks one relay record before persisting or passing it to the adapter.
+export pure relay_record_ok(record: RelayRecord) -> Result[RelayRecord, Error] {
+  guard id.name_ok(record.name) else {
+    return Err(xerr.XnetError.Invalid(f"invalid relay name {record.name}"))
+  }
+  guard id.ipv4_ok(record.address) else {
+    return Err(xerr.XnetError.Invalid(f"invalid relay address {record.address}"))
+  }
+  guard id.port_ok(record.port) else {
+    return Err(xerr.XnetError.Invalid(f"invalid relay port {record.port}"))
+  }
+  let _ = id.key_from_text(record.ca_sha256)?
+  let raw_grant = record.grant.base64_decode()?
+  if raw_grant.len() == 0 or raw_grant.len() > 4096 {
+    return Err(xerr.XnetError.Bounds(limit: 4096, received: raw_grant.len()))
+  }
+  guard safe_file_path(record.relay_ca_file) else {
+    return Err(xerr.XnetError.Invalid("relay_ca_file must be an absolute safe path"))
+  }
+  Ok(record)
+}
+
+## Builds the exact adapter argv tokens for one desired peer. Direct mode keeps
+## the N1 flag order; relay mode adds the frozen relay flags and grant file.
+export pure adapter_tokens(
+  peer: DesiredPeer,
+  listen_port: Int,
+  state_dir: Str,
+  self_device: Str,
+  relay: RelayRecord?,
+  path_file: Str? = null,
+) -> Result[List[Str], Error] {
+  let state_text = adapter_state_path(state_dir, peer.device)
+  let upstream = f"127.0.0.1:{listen_port}"
+  var tokens: List[Str] = [
+    "xnet-adapter", "--wg-bind", peer.wg_bind, "--wg-upstream", upstream,
+    "--underlay-bind", peer.underlay_bind,
+  ]
+  if peer.mode == .Direct {
+    guard let target = peer.underlay_peer else {
+      return Err(xerr.XnetError.Invalid(f"direct peer {peer.device} has no underlay peer"))
+    }
+    tokens = [@tokens, "--underlay-peer", target]
+  }
+  tokens = [@tokens, "--state", state_text]
+  if peer.mode == .Relay {
+    guard let offer = relay else {
+      return Err(xerr.XnetError.Invalid(f"relay peer {peer.device} has no relay record"))
+    }
+    let checked = relay_record_ok(offer)?
+    tokens = [@tokens,
+      "--peer-device", peer.device,
+      "--relay", f"{checked.address}:{checked.port}",
+      "--relay-ca", checked.relay_ca_file,
+      "--relay-name", checked.name,
+      "--relay-device", self_device,
+      "--grant-file", relay_grant_path(state_dir),
+      "--mode", "relay",
+    ]
+  }
+  if let file = path_file { tokens = [@tokens, "--path-file", file] }
+  Ok(tokens)
+}

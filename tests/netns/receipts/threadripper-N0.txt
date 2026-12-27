@@ -1,0 +1,43 @@
+host-kernel: Linux 7.3.9-0-stable x86_64
+docker-client-server: 0.0.0/0.0.0
+xsh-host-path: /home/josh/repos/boss/.work/tools/release-52c07face589edfd1638557c3671e714f11185bc/xsh
+xsh-sha256: 405b53f1065022436fc780f93b8eabfd57e85c0abc35fd7c0ad4f6c7e47f9d13
+base-image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+harness-image: xnet-netns:alpine3.25-n0
+build-command: docker build --pull=false -t xnet-netns:alpine3.25-n0 -f tests/netns/Dockerfile tests/netns
+run-command: docker run --rm --privileged --network none -v <root>:/xnet:ro -v /home/josh/repos/boss/.work/tools/release-52c07face589edfd1638557c3671e714f11185bc/xsh:/xsh:ro xnet-netns:alpine3.25-n0 sh /xnet/tests/netns/run.sh
+built-image-id: sha256:e5b050a3660f5a5e4403c24fc2736f4c01baa96ae12f52c5a7e8f6b7ff85eefc
+== environment ==
+kernel: Linux 7.3.9-0-stable x86_64
+alpine-release: 3.25.1
+host-netns: net:[4026533258]
+host-links: lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> ;
+host-addrs: lo               UNKNOWN        127.0.0.1/8 ::1/128 ;
+apk-iproute2: iproute2
+apk-wireguard-tools: wireguard-tools
+apk-nftables: nftables
+apk-tcpdump: tcpdump
+iproute2-version: ip utility, iproute2-7.3.0
+wg-version: wireguard-tools v1.0.20260223 - https://git.zx2c4.com/wireguard-tools/
+nft-version: nftables v1.1.7 (Commodore Bullmoose #8)
+tcpdump-version: tcpdump version 4.99.7
+xsh-version: xsh 0.0.1 (52c07face589edfd1638557c3671e714f11185bc)
+xsh-sha256: 405b53f1065022436fc780f93b8eabfd57e85c0abc35fd7c0ad4f6c7e47f9d13
+wireguard-module: loaded
+PASS: namespace isolation (container, open-a, open-b are distinct netns; host cannot reach 10.20.0.2)
+PASS: open network: direct UDP echo 10.20.0.1 -> 10.20.0.2 succeeds without NAT translation
+capture: bytes=164 packets=2 marker=xnet-probe:visible
+capture-sample: 07:54:07.674318 IP 10.20.0.1.50885 > 10.20.0.2.9250: UDP, length 12
+PASS: packet capture hook (tcpdump pcap) sees packets and plaintext marker on an unencrypted link
+wireguard-link: 2: wg0: <POINTOPOINT,NOARP,UP,LOWER_UP> mtu 1420 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000
+PASS: kernel WireGuard link creation (wg0 type wireguard in two netns)
+wireguard-handshake: latest=1798358048
+wireguard-capture: packets=4 marker=xnet-probe:absent
+PASS: kernel WireGuard packet exchange over underlay with zero plaintext marker on the link
+nat-symmetric: source=203.0.113.1 ports=31724,31724,31724,31806,31806,31806 distinct=2
+PASS: symmetric NAT: per-destination SNAT mapping changes source port and keeps the client behind the router
+nat-cgnat: shared=100.64.0.1 ports=20003,20008 distinct=2
+PASS: CGNAT-style masquerade: two clients share 100.64.0.1 within a bounded port range
+nat-udp-blocked: client_replies=0 server_recvs=0
+PASS: UDP-blocked network: forwarded UDP is dropped in the router namespace
+ALL NETNS HARNESS CHECKS PASSED

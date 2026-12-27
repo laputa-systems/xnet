@@ -1,0 +1,85 @@
+##! UDP echo probe used by the Linux namespace and NAT harness.
+##!
+##! Server: `udp_probe server <bind_host> <port> <count> <wait_ms>`
+##! Client: `udp_probe client <local_host> <local_port> <dst_host> <dst_port> <count> <wait_ms>`
+
+use bytes
+use io
+use net
+use time
+
+proc usage() {
+  eprint "usage: udp_probe server <host> <port> <count> <wait_ms>"
+  eprint "       udp_probe client <local_host> <local_port> <dst_host> <dst_port> <count> <wait_ms>"
+  exit 2
+}
+
+let mode = args.get(0) ?? ""
+if mode == "server" {
+  if args.len() != 5 { usage() }
+  let host = args[1]
+  let port = args[2].parse_int() ?? -1
+  let count = args[3].parse_int() ?? -1
+  let wait_ms = args[4].parse_int() ?? -1
+  if host.is_empty() or port < 1 or count < 1 or wait_ms < 1 { usage() }
+  let sock = net.udp_bind(host, port)?
+  print f"ready {host} {sock.port}"
+  let _ = io.flush_stdout()
+  let timeout = time.millis(wait_ms)
+  var received = 0
+  var running = true
+  while running and received < count {
+    match sock.recv_from(timeout) {
+      Ok(got) => {
+        received += 1
+        let text = got.data.utf8() ?? ""
+        print f"recv {received} {got.host} {got.port} {got.data.len()} {text}"
+        let _ = sock.send_to(got.data, got.host, got.port)
+        let _ = io.flush_stdout()
+      }
+      Err(_) => { running = false }
+    }
+  }
+  print f"done {received}"
+  let _ = io.flush_stdout()
+  exit 0
+}
+
+if mode == "client" {
+  if args.len() != 7 { usage() }
+  let local_host = args[1]
+  let local_port = args[2].parse_int() ?? -1
+  let dst_host = args[3]
+  let dst_port = args[4].parse_int() ?? -1
+  let count = args[5].parse_int() ?? -1
+  let wait_ms = args[6].parse_int() ?? -1
+  if local_host.is_empty() or local_port < 0 or dst_port < 1 or count < 1 or wait_ms < 1 {
+    usage()
+  }
+  let sock = net.udp_bind(local_host, local_port)?
+  print f"ready {local_host} {sock.port}"
+  let _ = io.flush_stdout()
+  for seq in range(count) {
+    let payload = bytes.from_text(f"xnet-probe-{seq}")
+    let _ = sock.send_to(payload, dst_host, dst_port)?
+  }
+  let timeout = time.millis(wait_ms)
+  var replies = 0
+  var running = true
+  while running and replies < count {
+    match sock.recv_from(timeout) {
+      Ok(got) => {
+        replies += 1
+        let text = got.data.utf8() ?? ""
+        print f"reply {replies} {got.host} {got.port} {got.data.len()} {text}"
+        let _ = io.flush_stdout()
+      }
+      Err(_) => { running = false }
+    }
+  }
+  print f"done {count} {replies}"
+  let _ = io.flush_stdout()
+  exit 0
+}
+
+usage()

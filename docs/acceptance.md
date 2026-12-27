@@ -29,11 +29,14 @@ A skipped required gate is never reported as passing. A baseline entry that only
 
 ## N0 baseline at freeze
 
-The N0 matrix records the state at the freeze commit:
+The N0 freeze checkpoint is the commit that moved `N0-B-UNIT-001` to `passing` after the reproducible-build receipt (`a77d816`), merged with the lane B/C/D/E spikes. At that commit:
 
-- Contract boundary tests: the `xsht test` count and `xsht check .` result at the freeze commit.
-- Backend spike: stock WireGuard interop, kernel baseline, local UDP adapter direct and relayed, vetted userspace backend, and the backend decision with measured numbers, all under `dev/spike/receipts/` and summarized in `docs/backend-decision.md`.
-- Simulator, namespace harness and bench skeleton: cases point at `tests/model/`, `tests/netns/` receipts and `dev/bench/`.
+- All 32 N0 cases in `conformance/cases.json` are `passing`; 75 cases total, 35 `passing`, 40 `planned` (N1–N7, with N4–N7 skeletons).
+- `xsht check .` is clean and `xsht test` passes 148 tests with no failures.
+- Contract boundary tests at `7474124`: 64 tests; the fuzz corpus adds 2 under `tests/model`.
+- Backend decision and measurements: `docs/backend-decision.md` with receipts under `dev/spike/receipts/`, reproducible build at `dev/spike/receipts/reproducible-build.txt`.
+- Independent contract review: `docs/reviews/n0-contract-review.md`, must-fix findings resolved in `cb5b626`.
+- Simulator, namespace harness and bench skeleton: `tests/model/`, `tests/netns/receipts/threadripper-N0.txt`, `dev/bench/`.
 - Items that require N1–N7 implementation remain `planned` with their frozen IDs.
 
 ## Revision discipline

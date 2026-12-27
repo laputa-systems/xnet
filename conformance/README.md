@@ -107,8 +107,10 @@ are named in notes with their owner decision.
   comparison receipts are under `dev/spike/receipts/`; `N0-A-REVIEW-002` and
   `N0-B-BENCH-001` are `passing` against them. Host load was 19–24 on 32 CPUs,
   so numbers are comparative, not uncontended performance claims.
-- `N0-B-UNIT-001` (reproducible-build receipt) remains `planned`; lane B was
-  asked for a committed receipt and no numbers are recorded until it exists.
+- `N0-B-UNIT-001` is `passing` against `dev/spike/receipts/reproducible-build.txt`
+  (commit `a77d816`): four dev-only C tools rebuilt twice in fresh pinned
+  Alpine containers are byte-identical, and boringtun at the pinned commit
+  rebuilds to the same binary SHA-256 (`03cae4f5…`, 1,598,896 bytes).
 - `tests/model/fuzz.xsh` adds the deterministic mutation corpus for boundary
   decoders (fixed seeds, 2 tests); `N0-E-FUZZ-001` is `passing`. A long fuzz
   campaign remains `N5-E-FUZZ-001`.
@@ -139,4 +141,5 @@ statuses.
 At the N0 freeze commit, `xsht check .` is clean and `xsht test` passes all
 tests with no failures. `xsht lint` exits 1 only for warnings (style hints in
 `src/contracts` and earlier code), with no lint errors in tree. The earlier
-`dev/probe/tun_real.xsh` check error is gone.
+`dev/probe/tun_real.xsh` check error is gone. N0 baseline: 32 N0 cases
+passing of 75 matrix cases; N1-N7 remain planned (N4-N7 skeletons).

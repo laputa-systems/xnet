@@ -51,9 +51,9 @@
     },
     "check_scope": "xsht check . is clean across the merged tree at the N0 freeze commit (69 files) after lane B/C/D/E adaptation and the fuzz corpus; xsht test runs 148 tests (64 interface/lock, 26 lane C, 26 lane D, 2 fuzz, 28 model/matrix, 1 selftest not in xsht test) with 0 failures.",
     "pending_lane_b": [
-      "N0-B-UNIT-001"
+      "none; N0-B-UNIT-001 recorded at a77d816"
     ],
-    "note": "N0 backend measurements are recorded in docs/backend-decision.md with receipts under dev/spike/receipts/; only N0-B-UNIT-001 (reproducible-build receipt) is pending. Contract tests remain 64 at 7474124; the fuzz corpus adds 2 tests under tests/model."
+    "note": "All N0 cases are passing at the freeze commit; N0 baseline: 34 passing of 75 matrix cases, N1-N7 remain planned (N4-N7 skeletons). Contract tests at 7474124: 64; current merged tree: 148 tests including 26 lane C, 26 lane D, 2 fuzz corpus, 28 lane E model/matrix."
   },
   "cases": [
     {
@@ -293,10 +293,14 @@
       "requirement": "docs/roadmap.md N0 exit evidence: reproducible build",
       "method": "xsht contract/unit",
       "evidence": [
-        "dev/bench/receipts/pending-lane-b/reproducible-build.json (placeholder)"
+        "dev/spike/receipts/reproducible-build.txt",
+        "dev/spike/reproducible-build.sh",
+        "dev/spike/repro-build-inner.sh",
+        "dev/spike/repro-boringtun-inner.sh",
+        "dev/spike/receipts/boringtun-build.txt"
       ],
-      "status": "planned",
-      "notes": "Pending lane B reproducible-build receipt for the dev-only C tools and boringtun rebuild under the pinned Alpine container; no receipt committed yet."
+      "status": "passing",
+      "notes": "Recorded at a77d816: four dev-only C tools (adapter, relay, netmeasure, pcapcheck) rebuilt twice in fresh pinned Alpine containers are byte-identical (pass1 == pass2 SHA-256), and boringtun at pinned commit 6dcc889a rebuilds to binary sha256 03cae4f5... (1,598,896 bytes), matching the recorded build. GCC 15.2.0, musl 1.2.6, flags -O2 -Wall -Wextra; pinned XSH acquisition hashes verified by dev/check-runtime.xsh."
     },
     {
       "id": "N0-B-BENCH-001",

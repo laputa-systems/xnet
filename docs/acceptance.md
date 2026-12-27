@@ -43,6 +43,14 @@ The N0 freeze checkpoint is the commit that moved `N0-B-UNIT-001` to `passing` a
 
 N1 complete (code at `1db26eb`, records finalized in the following docs commit): all six N1 cases passing after the independent review follow-ups; 41 of 75 matrix cases passing (32 N0 + 6 N1 + 3 earlier). Receipts refreshed after review fixes; `xsht check .` clean and 174 tests pass. Residual unverified items remain as recorded in `docs/backend-decision.md` and `docs/reviews/n1-review.md` (macOS userspace WireGuard, NAT traversal and TLS relay are N3, hostile relay, uncontended performance, privilege-separated helper in N2/N5).
 
+## N2 baseline
+
+N2 complete: all eight N2 cases are `passing` (controller receipts under `dev/n2/controller/receipts/`: enrollment 15 PASS, map versions 18 PASS, registry crash 1 PASS, DNS 17 PASS, routes 13 PASS, ACL 17 PASS; independent lane E netns receipts under `tests/netns/receipts/`: enrollment lifecycle 7 PASS, ACL 19 PASS, DNS 4 PASS, routes 3 PASS, expiry/outage 9 PASS; property models in `tests/model/acl_dns_routes_test.xsh`). Independent review `docs/reviews/n2-review.md`; must-fix findings resolved at `a94c0d6`/`1e4705d`/`6c09dea`/`a7926aa`. `xsht check .` clean (123 files) and 264 tests pass at the N2/N3 close commit.
+
+## N3 baseline
+
+N3 close: fifteen of sixteen N3 cases `passing`; `N3-E-BENCH-001` is `implemented`, not passing. Measured and committed: relay opaque forwarding 18 PASS (`dev/n3/relay/receipts/n3-relay-opaque.txt`), TLS relay admission/expiry/quota/backpressure 15 PASS (`n3-relay-tls.txt`), adapter selftest 117 PASS (`dev/native/receipts/adapter-selftest.txt`), keytool selftest 39 PASS Linux / 35 macOS (`dev/native/receipts/keytool-selftest.txt`), lane D netns receipts (`dev/n3/netns/receipts/`: adapter relay 22 PASS, relay 11 PASS, STUN/path 7 PASS), and independent lane E receipts (`tests/netns/receipts/`: direct-relay 3 PASS, discovery-migration 5 PASS, impairment 5 PASS, zero-plaintext 2 PASS, outage 9 PASS, bench 1 PASS). Independent review `docs/reviews/n3-relay-review.md`; must-fix findings resolved at `c550a66`/`a7926aa`/`4b572a0`. `N3-E-BENCH-001` measured xnet relay RTT/goodput (`dev/bench/receipts/n3-bench.md`) but DERP/Tailscale comparison is **unverified** because no pinned offline DERP/Tailscale environment exists in the `--network none` qualification container; the N3 gate is not claimed until that comparison runs. Residual items are recorded in `docs/reviews/n3-relay-review.md` (relay nonce table is in-memory until restart; single-relay lab; keepalive does not extend bindings; IPv4 underlay; node agent does not launch path agents outside harnesses).
+
 ## Revision discipline
 
 The matrix is data, not prose: edits change entries and their evidence pointers. The freeze commit and its SHA are recorded in the message that announces the checkpoint; later additions are new entries with their own evidence, and existing IDs keep their meaning.

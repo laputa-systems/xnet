@@ -53,7 +53,7 @@
     "pending_lane_b": [
       "none; N0-B-UNIT-001 recorded at a77d816"
     ],
-    "note": "N0 complete at a3b7b80 (32/32 N0 cases). N1 complete: all six N1 cases passing from refreshed receipts after independent security review fixes (docs/reviews/n1-review.md); main at the N1 completion freeze commit (docs recorded after 1db26eb); xsht check . clean (79 files); xsht test 174 passed. N2/N3 and later remain planned."
+    "note": "N0 complete at a3b7b80 (32/32 N0 cases). N1 complete: all six N1 cases passing from refreshed receipts after independent security review fixes (docs/reviews/n1-review.md). N2 complete: all N2 cases passing (lane C controller receipts dev/n2/controller/receipts/*, lane E netns receipts tests/netns/receipts/n2-*.txt, reviews docs/reviews/n2-review.md). N3: all cases passing except N3-E-BENCH-001 implemented (xnet relay measured; DERP/Tailscale comparison unverified with recorded blocker) \u2014 N3 gate not claimed until that comparison runs. xsht check . clean (123 files); xsht test 264 passed."
   },
   "cases": [
     {
@@ -637,10 +637,13 @@
       "requirement": "docs/roadmap.md N2 exit evidence: real enrollment/revoke/rotate",
       "method": "xsht contract/unit",
       "evidence": [
-        "src/control/pending-lane-c/n2-enrollment.txt (placeholder)"
+        "dev/n2/controller/receipts/n2-enrollment.txt",
+        "tests/netns/receipts/n2-enrollment-lifecycle.txt",
+        "dev/native/receipts/keytool-selftest.txt",
+        "tests/control/enroll.xsh"
       ],
-      "status": "planned",
-      "notes": "Contract tests pass at baseline in N0-A-UNIT-004; real controller service is N2."
+      "status": "passing",
+      "notes": "Controller TLS enrollment/revoke/rotation receipts (15 PASS lane C) plus real node-agent enroll/sync/rotate/revoke lifecycle in two namespaces (7 PASS lane E); keytool Ed25519/X25519 selftest 39 PASS Linux + 35 macOS; review fixes: snapshot continuity proofs, self-key binding, file-based keytool secrets."
     },
     {
       "id": "N2-C-UNIT-002",
@@ -650,10 +653,12 @@
       "requirement": "docs/roadmap.md N2 exit evidence: durable crash-safe registry, typed map versions",
       "method": "xsht contract/unit",
       "evidence": [
-        "tests/pending-lane-c/n2-registry-crash.txt (placeholder)"
+        "dev/n2/controller/receipts/n2-registry-crash.txt",
+        "tests/store/crash.xsh",
+        "tests/store/registry.xsh"
       ],
-      "status": "planned",
-      "notes": "Requires controller SQLite/store implementation."
+      "status": "passing",
+      "notes": "Crash-safety receipt: 12 SIGKILL rounds with SQLite integrity_check ok, monotonic generation, no partial rows (1 PASS); store invariants and atomic replace_dns tests in xsht."
     },
     {
       "id": "N2-C-UNIT-003",
@@ -663,10 +668,13 @@
       "requirement": "docs/roadmap.md N2 exit evidence: typed map versions and bounded expiry",
       "method": "xsht contract/unit",
       "evidence": [
-        "tests/pending-lane-c/n2-map-versions.txt (placeholder)"
+        "dev/n2/controller/receipts/n2-map-versions.txt",
+        "tests/netns/receipts/n2-expiry-outage.txt",
+        "tests/netns/receipts/n2-enrollment-lifecycle.txt",
+        "tests/contracts/control.xsh"
       ],
-      "status": "planned",
-      "notes": "Contract tests and N0 virtual-time model pass; real controller endpoints are N2."
+      "status": "passing",
+      "notes": "Map snapshot/delta/up-to-date, renewal, stale/rollback/expiry refusal receipts (18 PASS lane C); lease expiry, controller outage and re-enrollment recovery in namespaces (9 PASS lane E); snapshot continuity/retired-key tests in contracts."
     },
     {
       "id": "N2-C-NEG-001",
@@ -676,10 +684,13 @@
       "requirement": "docs/roadmap.md N2 exit evidence: ACL source spoofing negative tests",
       "method": "negative/security",
       "evidence": [
-        "tests/pending-lane-c/n2-acl-spoofing.txt (placeholder)"
+        "dev/n2/controller/receipts/n2-acl.txt",
+        "tests/netns/receipts/n2-acl.txt",
+        "tests/policy/firewall.xsh",
+        "tests/contracts/policy.xsh"
       ],
-      "status": "planned",
-      "notes": "Baseline contract test source_spoofing_is_refused_not_evaluated passes in tests/contracts/policy.xsh."
+      "status": "passing",
+      "notes": "Controller policy evaluation negatives (17 PASS lane C: default deny, spoofed source, revoked peer/destination) plus real dataplane firewall negatives through the node agent and nftables netlink (19 PASS lane E: allowed ports v4/v6, denied ports, explicit deny, unlisted/unbound source, revoked peer)."
     },
     {
       "id": "N2-C-UNIT-004",
@@ -689,10 +700,13 @@
       "requirement": "docs/roadmap.md N2 exit evidence: split DNS, subnet routes and overlap refusal",
       "method": "xsht contract/unit",
       "evidence": [
-        "tests/pending-lane-c/n2-dns.txt (placeholder)"
+        "dev/n2/controller/receipts/n2-dns.txt",
+        "tests/netns/receipts/n2-dns.txt",
+        "tests/dns/resolver.xsh",
+        "tests/dns/server.xsh"
       ],
-      "status": "planned",
-      "notes": "Contract tests pass at baseline in N0-A-UNIT-006; resolver integration is N2."
+      "status": "passing",
+      "notes": "Controller zone/split set, overlap refusal and TLS payload delivery (17 PASS lane C) plus real DNS daemon answers in namespaces (4 PASS lane E: mesh A/AAAA, NXDOMAIN, split forwarding to upstream, overlap refusal); DNS hardening tests cover host address, loop prevention, ID/QR checks, SERVFAIL."
     },
     {
       "id": "N2-C-UNIT-005",
@@ -702,10 +716,12 @@
       "requirement": "docs/roadmap.md N2 exit evidence: subnet routes and overlap refusal",
       "method": "xsht contract/unit",
       "evidence": [
-        "tests/pending-lane-c/n2-routes.txt (placeholder)"
+        "dev/n2/controller/receipts/n2-routes.txt",
+        "tests/netns/receipts/n2-routes.txt",
+        "tests/node/apply.xsh"
       ],
-      "status": "planned",
-      "notes": "Contract tests pass at baseline in N0-A-UNIT-007; dataplane route integration is N2."
+      "status": "passing",
+      "notes": "Controller routes-set acceptance and default/overlap/shadow/unknown refusals with TLS payload delivery (13 PASS lane C) plus three-namespace subnet route install and traffic through the node agent (3 PASS lane E); lease-live route owner filtering tested."
     },
     {
       "id": "N2-C-REVIEW-001",
@@ -715,10 +731,10 @@
       "requirement": "docs/roadmap.md threat model: security-sensitive changes require independent review before merge",
       "method": "manual review",
       "evidence": [
-        "docs/pending-lane-c/n2-independent-review.md (placeholder)"
+        "docs/reviews/n2-review.md"
       ],
-      "status": "planned",
-      "notes": "Required before merge of N2 security-sensitive changes."
+      "status": "passing",
+      "notes": "Independent security review of controller trust, ACL, revocation and key lifecycle; must-fix findings (snapshot continuity/retired keys, self-key binding, argv secrets, lease-expired route owners, absent-device policy, sync error convergence, DNS hardening) resolved and receipts refreshed."
     },
     {
       "id": "N2-E-MODEL-001",
@@ -730,10 +746,11 @@
       "evidence": [
         "tests/model/expiry_properties_test.xsh",
         "tests/model/path_properties_test.xsh",
-        "tests/model/sim_test.xsh"
+        "tests/model/sim_test.xsh",
+        "tests/control/enroll.xsh"
       ],
       "status": "passing",
-      "notes": "Contract-level virtual-clock properties pass with fixed seeds; real controller integration cases N2-C-UNIT-001..003 remain planned."
+      "notes": "Fixed-seed virtual-clock properties for map/lease/revocation, clock skew, relay expiry and path migration; controller integration now evidenced in N2-C-UNIT-001..003."
     },
     {
       "id": "N2-E-MODEL-002",
@@ -743,10 +760,11 @@
       "requirement": "docs/roadmap.md N2 exit evidence: property/model tests pass",
       "method": "model/property",
       "evidence": [
-        "tests/model/pending-acl-dns-route-model (placeholder)"
+        "tests/model/acl_dns_routes_test.xsh",
+        "tests/model/acl_dns_routes_model.xsh"
       ],
-      "status": "planned",
-      "notes": "Not implemented at N0; adds ACL/DNS/route state models before N2 exit."
+      "status": "passing",
+      "notes": "ACL/DNS/route property models with fixed seeds, invariants and deliberate mutated-validator negative controls; run by xsht test."
     },
     {
       "id": "N3-D-NETNS-001",
@@ -756,10 +774,11 @@
       "requirement": "docs/roadmap.md N3 exit evidence: direct and forced relay on real namespaces",
       "method": "netns real-kernel",
       "evidence": [
-        "tests/netns/receipts/pending-lane-d/n3-direct-forced-relay.txt (placeholder)"
+        "tests/netns/receipts/n3-direct-relay.txt",
+        "dev/n3/netns/receipts/n3-netns-adapter-relay.txt"
       ],
-      "status": "planned",
-      "notes": "N0 namespace/NAT harness primitives are passing in N0-E-NETNS-003."
+      "status": "passing",
+      "notes": "Direct and forced-relay paths on real namespaces with kernel WireGuard, adapters and the TLS relay: lane E receipt 3 PASS (relay-forced traffic, direct upgrade via path file, handshake preserved) and lane D adapter receipt 22 PASS; direct UDP dropped by nft to force relay."
     },
     {
       "id": "N3-D-NETNS-002",
@@ -769,10 +788,13 @@
       "requirement": "docs/roadmap.md N3 exit evidence: STUN/rendezvous/probe and path migration",
       "method": "netns real-kernel",
       "evidence": [
-        "tests/netns/receipts/pending-lane-d/n3-discovery-migration.txt (placeholder)"
+        "tests/netns/receipts/n3-discovery-migration.txt",
+        "dev/n3/netns/receipts/n3-netns-stun-path.txt",
+        "tests/path/agent.xsh",
+        "tests/discovery/probe.xsh"
       ],
-      "status": "planned",
-      "notes": "Path model properties pass in N0-E-MODEL-004; real namespace discovery is N3."
+      "status": "passing",
+      "notes": "STUN observation, authenticated probe v2 discovery, NAT rebind, relay fallback and direct recovery receipts (5 PASS lane E, 7 PASS dev) plus signed-probe and path-agent tests."
     },
     {
       "id": "N3-E-NETNS-003",
@@ -782,11 +804,10 @@
       "requirement": "docs/roadmap.md N3 exit evidence: loss, reorder, symmetric NAT, CGNAT, UDP-blocked IPv4/v6",
       "method": "netns real-kernel",
       "evidence": [
-        "tests/netns/receipts/pending-lane-e/n3-impairment-matrix.txt (placeholder)",
-        "tests/netns/lib.sh"
+        "tests/netns/receipts/n3-impairment.txt"
       ],
-      "status": "planned",
-      "notes": "N0 harness primitives pass in N0-E-NETNS-003; end-to-end xnet dataplane matrix is N3."
+      "status": "passing",
+      "notes": "Impairment matrix on real namespaces (5 PASS lane E): tc netem 5% loss / 10ms delay / 25% reorder, symmetric NAT, CGNAT and UDP-blocked cases over IPv4/IPv6 with end-to-end mesh UDP/TCP echo and relay fallback."
     },
     {
       "id": "N3-D-RELAY-001",
@@ -796,10 +817,12 @@
       "requirement": "docs/roadmap.md N3 exit evidence: relay cannot decrypt",
       "method": "relay/TLS",
       "evidence": [
-        "tests/pending-lane-d/n3-relay-opaque.txt (placeholder)"
+        "dev/n3/relay/receipts/n3-relay-opaque.txt",
+        "tests/relay/hardening.xsh",
+        "tests/netns/receipts/n3-zero-plaintext.txt"
       ],
-      "status": "planned",
-      "notes": "Framing contract tests pass at baseline in N0-A-UNIT-003; TLS relay implementation is N3."
+      "status": "passing",
+      "notes": "Real TLS relay forwards opaque WireGuard-shaped frames; marker absent from relay logs and captures (18 PASS relay opaque receipt); relay frame code inspects headers only; hardening tests cover admission and bounds."
     },
     {
       "id": "N3-E-RELAY-002",
@@ -809,10 +832,12 @@
       "requirement": "docs/roadmap.md threat model: short-lived grants, one binding per device, quotas and backpressure",
       "method": "relay/TLS",
       "evidence": [
-        "tests/pending-lane-e/n3-relay-tls.txt (placeholder)"
+        "dev/n3/relay/receipts/n3-relay-tls.txt",
+        "tests/relay/hardening.xsh",
+        "tests/relay/tls_relay.xsh"
       ],
-      "status": "planned",
-      "notes": "Contract tests and virtual-time relay expiry/quota pass in N0-A-UNIT-008 and N0-E-MODEL-005; real TLS service is N3."
+      "status": "passing",
+      "notes": "Relay admission, binding expiry, quota, backpressure, duplicate-bind rejection, connection cap, handshake/idle timeouts and bounded RX over real TLS sockets (15 PASS; hardening tests in xsht)."
     },
     {
       "id": "N3-E-RELAY-003",
@@ -822,11 +847,11 @@
       "requirement": "docs/roadmap.md threat model: relay payloads remain opaque and encrypted",
       "method": "relay/TLS",
       "evidence": [
-        "tests/pending-lane-e/n3-relay-zero-plaintext.txt (placeholder)",
-        "tests/netns/lib.sh"
+        "tests/netns/receipts/n3-zero-plaintext.txt",
+        "tests/netns/receipts/n3-direct-relay.txt"
       ],
-      "status": "planned",
-      "notes": "Capture hook is passing in N0-E-NETNS-004; relay path capture belongs to N3."
+      "status": "passing",
+      "notes": "Zero plaintext across underlay and relay captures during mesh traffic with unique markers; marker present only on inner wg0 (2 PASS lane E)."
     },
     {
       "id": "N3-E-NEG-001",
@@ -836,10 +861,11 @@
       "requirement": "docs/roadmap.md N3 exit evidence: relay/controller outage and expiry",
       "method": "negative/security",
       "evidence": [
-        "tests/pending-lane-e/n3-outage-expiry.txt (placeholder)"
+        "tests/netns/receipts/n3-outage.txt",
+        "tests/netns/receipts/n2-expiry-outage.txt"
       ],
-      "status": "planned",
-      "notes": "Model coverage passes in N0-E-MODEL-007 and N3-E-MODEL-002; real integration is N3."
+      "status": "passing",
+      "notes": "Relay outage (direct unaffected, relay-only fails, restart recovery) and controller outage/lease expiry convergence with re-enrollment recovery (9 PASS N3 + 9 PASS N2 lane E)."
     },
     {
       "id": "N3-D-REVIEW-001",
@@ -849,10 +875,10 @@
       "requirement": "docs/roadmap.md threat model: relay auth changes require independent review before merge",
       "method": "manual review",
       "evidence": [
-        "docs/pending-lane-d/n3-relay-auth-review.md (placeholder)"
+        "docs/reviews/n3-relay-review.md"
       ],
-      "status": "planned",
-      "notes": "Required before merge of N3 relay authentication."
+      "status": "passing",
+      "notes": "Independent review of relay authentication, traversal and path security; must-fix findings (authenticated probe v2, nonblocking/bounded TLS accept and connection limits, binding ownership, adapter grant reload/reconnect, SIGPIPE) resolved with refreshed receipts."
     },
     {
       "id": "N3-E-BENCH-001",
@@ -862,10 +888,12 @@
       "requirement": "docs/roadmap.md N3 exit evidence: compare DERP and Tailscale under matching conditions",
       "method": "benchmark",
       "evidence": [
-        "dev/bench/receipts/pending-lane-d/derp-tailscale-comparison.json (placeholder)"
+        "dev/bench/receipts/n3-bench.md",
+        "dev/bench/receipts/n3-bench.json",
+        "tests/netns/receipts/n3-bench.txt"
       ],
-      "status": "planned",
-      "notes": "No performance numbers recorded at freeze; driver schema and selftest pass in N0-E-BENCH-001."
+      "status": "implemented",
+      "notes": "xnet relay measured under matched namespace conditions (RTT 500 samples p50 435.6us, UDP blast offered 168.3 Mbps) and N0 baseline comparison caveat recorded; DERP/Tailscale comparison UNVERIFIED (blocker: no pinned offline DERP/Tailscale binary or environment in the --network none container). Not a pass until the comparison is run."
     },
     {
       "id": "N3-E-MODEL-001",
@@ -879,7 +907,7 @@
         "tests/model/sim_test.xsh"
       ],
       "status": "passing",
-      "notes": "Fixed seeds and boundary tests with zero property violations; endpoint migration adopted only through answered probes; contract-level model only."
+      "notes": "Fixed seeds and boundary tests with zero property violations; endpoint migration adopted only through answered probes; contract-level model only. Probe v2 authentication implemented and tested in tests/path/agent.xsh and tests/discovery/probe.xsh."
     },
     {
       "id": "N3-E-MODEL-002",
@@ -893,7 +921,7 @@
         "tests/model/expiry_properties_test.xsh::controller_outage_drops_updates_and_bounds_revocation"
       ],
       "status": "passing",
-      "notes": "Virtual-time model covers relay outage window, controller outage, map/lease/relay binding expiry and quota."
+      "notes": "Virtual-time model covers relay outage window, controller outage, map/lease/relay binding expiry and quota; end-to-end outage receipts in N3-E-NEG-001."
     },
     {
       "id": "N4-F-UNIT-001",

@@ -104,22 +104,22 @@ STUN/rendezvous and path (lane D `src/discovery/stun.xsh`, `src/discovery/stun_s
 
 | Case | Evidence |
 | --- | --- |
-| N2-C-UNIT-001 | real enrollment/revoke/rotate tests + receipt (controller TLS server, keytool, node enroll/rotate/sync) |
-| N2-C-UNIT-002 | durable registry crash-safety test/receipt (SQLite integrity after kill, reopen, epoch monotonicity) |
-| N2-C-UNIT-003 | map snapshot/delta/up-to-date over protocol codecs plus expiry/rollback tests + receipt |
-| N2-C-NEG-001 | controller policy applied to real dataplane; source spoof/revoked/unbound-source negative receipt |
-| N2-C-UNIT-004 | controller DNS zone/split set + overlap refusal + real DNS resolver receipt |
-| N2-C-UNIT-005 | controller subnet routes + overlap/shadow refusal + node route install receipt |
-| N2-C-REVIEW-001 | docs/reviews/n2-review.md |
-| N2-E-MODEL-001 | tests/model (existing plus controller-backed expiry cases) |
-| N2-E-MODEL-002 | new ACL/DNS/route model tests under tests/model |
-| N3-D-NETNS-001 | direct and forced-relay netns receipt |
-| N3-D-NETNS-002 | STUN/rendezvous/probe and path migration receipt |
-| N3-E-NETNS-003 | impairment matrix receipt (loss, reorder, symmetric NAT, CGNAT, UDP-blocked v4/v6) |
-| N3-D-RELAY-001 | TLS relay opaque forwarding receipt (relay cannot decrypt) |
-| N3-E-RELAY-002 | relay admission/expiry/quota/backpressure over real TLS receipt |
-| N3-E-RELAY-003 | zero plaintext across relay and underlay captures receipt |
-| N3-E-NEG-001 | relay/controller outage and expiry end-to-end receipt |
-| N3-D-REVIEW-001 | docs/reviews/n3-relay-review.md |
-| N3-E-BENCH-001 | comparison receipt vs N0 TLS relay baseline and DERP/Tailscale (unavailable cases recorded as unverified with blocker) |
-| N3-E-MODEL-001/002 | existing model tests |
+| N2-C-UNIT-001 | `dev/n2/controller/receipts/n2-enrollment.txt`, `tests/netns/receipts/n2-enrollment-lifecycle.txt`, `dev/native/receipts/keytool-selftest.txt` |
+| N2-C-UNIT-002 | `dev/n2/controller/receipts/n2-registry-crash.txt`, `tests/store/crash.xsh` |
+| N2-C-UNIT-003 | `dev/n2/controller/receipts/n2-map-versions.txt`, `tests/netns/receipts/n2-expiry-outage.txt` |
+| N2-C-NEG-001 | `dev/n2/controller/receipts/n2-acl.txt`, `tests/netns/receipts/n2-acl.txt` |
+| N2-C-UNIT-004 | `dev/n2/controller/receipts/n2-dns.txt`, `tests/netns/receipts/n2-dns.txt` |
+| N2-C-UNIT-005 | `dev/n2/controller/receipts/n2-routes.txt`, `tests/netns/receipts/n2-routes.txt` |
+| N2-C-REVIEW-001 | `docs/reviews/n2-review.md` |
+| N2-E-MODEL-001 | `tests/model/expiry_properties_test.xsh`, `tests/model/path_properties_test.xsh`, `tests/model/sim_test.xsh` |
+| N2-E-MODEL-002 | `tests/model/acl_dns_routes_test.xsh`, `tests/model/acl_dns_routes_model.xsh` |
+| N3-D-NETNS-001 | `tests/netns/receipts/n3-direct-relay.txt`, `dev/n3/netns/receipts/n3-netns-adapter-relay.txt` |
+| N3-D-NETNS-002 | `tests/netns/receipts/n3-discovery-migration.txt`, `dev/n3/netns/receipts/n3-netns-stun-path.txt` |
+| N3-E-NETNS-003 | `tests/netns/receipts/n3-impairment.txt` |
+| N3-D-RELAY-001 | `dev/n3/relay/receipts/n3-relay-opaque.txt` |
+| N3-E-RELAY-002 | `dev/n3/relay/receipts/n3-relay-tls.txt` |
+| N3-E-RELAY-003 | `tests/netns/receipts/n3-zero-plaintext.txt` |
+| N3-E-NEG-001 | `tests/netns/receipts/n3-outage.txt`, `tests/netns/receipts/n2-expiry-outage.txt` |
+| N3-D-REVIEW-001 | `docs/reviews/n3-relay-review.md` |
+| N3-E-BENCH-001 | `dev/bench/receipts/n3-bench.md` (measured), DERP/Tailscale comparison unverified (blocker recorded) |
+| N3-E-MODEL-001/002 | `tests/model/path_properties_test.xsh`, `tests/model/sim_test.xsh`, `tests/model/expiry_properties_test.xsh` |

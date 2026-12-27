@@ -1,0 +1,68 @@
+== N0-B-UNIT-001 reproducible native build receipt ==
+date=2026-12-27T08:16:41Z
+image=alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+image_id=sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+host=threadripper
+regenerate=sh dev/spike/reproducible-build.sh
+source_sha256_manifest:
+c23bf1c6d156b690b70c442d5567d43a25b37d415b5c1aff77cdac5041d83b2e  tools/adapter.c
+d7de8c3d3dd0fdc58b2adf444df1821f930d0a5f16b0527ecff2e94af1cc063e  tools/relay.c
+3582247ed64889b77ce88d50b8c28e109f3b2b48498e2c45dd4b014ba9ec6dd0  tools/netmeasure.c
+a5a38a63ddca431127788863676a8e87d7663c40e8702bae6794825bb3f0c304  tools/pcapcheck.c
+b1d43e3af6bfb10cc14cbfc5c1466c0ffce27d0f5fef9aa262204efbfa2e89af  repro-build-inner.sh
+3f16d5b9ae882afdde38f09dabfc61dff382f3ea48a1084754efcc3d6253c446  repro-boringtun-inner.sh
+c_tool_flags=-O2 -Wall -Wextra
+c_tool_comparison:
+c_tool tool=netmeasure source_sha256=3582247ed64889b77ce88d50b8c28e109f3b2b48498e2c45dd4b014ba9ec6dd0 pass1_sha256=e15124673d36e796349785dfb4e3319eac662b9263cc661f1a3fc37f23d6c2be pass2_sha256=e15124673d36e796349785dfb4e3319eac662b9263cc661f1a3fc37f23d6c2be bytes=24048 match=match
+c_tool tool=pcapcheck source_sha256=a5a38a63ddca431127788863676a8e87d7663c40e8702bae6794825bb3f0c304 pass1_sha256=747f994a2fd5e4fab5aabfccc4f75b6a0407af12dd204f5fb1b5b4a24985dba5 pass2_sha256=747f994a2fd5e4fab5aabfccc4f75b6a0407af12dd204f5fb1b5b4a24985dba5 bytes=19024 match=match
+c_tool tool=adapter source_sha256=c23bf1c6d156b690b70c442d5567d43a25b37d415b5c1aff77cdac5041d83b2e pass1_sha256=10cf0b93e854316ff83e29b56650c5ed3722c0fd381928b855ca91ae9a5a3b98 pass2_sha256=10cf0b93e854316ff83e29b56650c5ed3722c0fd381928b855ca91ae9a5a3b98 bytes=29536 match=match
+c_tool tool=relay source_sha256=d7de8c3d3dd0fdc58b2adf444df1821f930d0a5f16b0527ecff2e94af1cc063e pass1_sha256=478238e6d8ecb5d97260b3719321919aadfc46c860c01d6ee70a8081557a464f pass2_sha256=478238e6d8ecb5d97260b3719321919aadfc46c860c01d6ee70a8081557a464f bytes=29112 match=match
+boringtun_recorded_binary_sha256=03cae4f5f27d090d0f7f94097141105cc53cbb020c5adbb2c562b8a39670b72e
+boringtun_fresh_binary_sha256=03cae4f5f27d090d0f7f94097141105cc53cbb020c5adbb2c562b8a39670b72e
+boringtun_fresh_binary_bytes=1598896
+boringtun_match=match
+xsh_pins:
+  name=xsh-x86_64-linux-musl sha256=405b53f1065022436fc780f93b8eabfd57e85c0abc35fd7c0ad4f6c7e47f9d13 version=release-52c07face589edfd1638557c3671e714f11185bc target=x86_64-unknown-linux-musl
+  name=xsh-aarch64-apple-darwin sha256=96d5cc12e4db6d87c6d81e7683a19e53215a35dcd365e66763394d00cf259141 version=release-52c07face589edfd1638557c3671e714f11185bc target=aarch64-apple-darwin
+  name=xsht-x86_64-linux-musl sha256=ca000ac747a1457e2b6cc7d046644324bad0f29429100c516b2992b23a5c40e8 version=release-52c07face589edfd1638557c3671e714f11185bc target=x86_64-unknown-linux-musl
+  name=xsht-aarch64-apple-darwin sha256=ac0dcc49dacb57b30204b7b3e577ce894204b69ffe7d9e228890d2f089030641 version=release-52c07face589edfd1638557c3671e714f11185bc target=aarch64-apple-darwin
+host_xsh_sha256=96d5cc12e4db6d87c6d81e7683a19e53215a35dcd365e66763394d00cf259141
+host_xsht_sha256=ac0dcc49dacb57b30204b7b3e577ce894204b69ffe7d9e228890d2f089030641
+dev_check_runtime=ok exit=0
+raw_passes:
+  == pass 1 ==
+  container_host=7fe6cf0c9166
+  kernel=7.3.9-0-stable
+  arch=x86_64
+  gcc=gcc (Alpine 15.2.0) 15.2.0
+  libc=musl libc (x86_64)
+  cflags=-O2 -Wall -Wextra
+  packages=binutils-2.45.1-r1 gcc-15.2.0-r9 gmp-6.3.0-r4 libgcc-15.2.0-r9 libgcc-static-15.2.0-r9 musl-1.2.6-r7 musl-dev-1.2.6-r7 musl-utils-1.2.6-r7 openssl-dev-3.5.10-r0 zlib-1.4-r0 zstd-libs-1.6.0-r1 
+  tool=netmeasure source=netmeasure.c source_sha256=3582247ed64889b77ce88d50b8c28e109f3b2b48498e2c45dd4b014ba9ec6dd0 binary_sha256=e15124673d36e796349785dfb4e3319eac662b9263cc661f1a3fc37f23d6c2be binary_bytes=24048
+  tool=pcapcheck source=pcapcheck.c source_sha256=a5a38a63ddca431127788863676a8e87d7663c40e8702bae6794825bb3f0c304 binary_sha256=747f994a2fd5e4fab5aabfccc4f75b6a0407af12dd204f5fb1b5b4a24985dba5 binary_bytes=19024
+  tool=adapter source=adapter.c source_sha256=c23bf1c6d156b690b70c442d5567d43a25b37d415b5c1aff77cdac5041d83b2e binary_sha256=10cf0b93e854316ff83e29b56650c5ed3722c0fd381928b855ca91ae9a5a3b98 binary_bytes=29536
+  tool=relay source=relay.c source_sha256=d7de8c3d3dd0fdc58b2adf444df1821f930d0a5f16b0527ecff2e94af1cc063e binary_sha256=478238e6d8ecb5d97260b3719321919aadfc46c860c01d6ee70a8081557a464f binary_bytes=29112
+  == pass 2 ==
+  container_host=2a2141bd5930
+  kernel=7.3.9-0-stable
+  arch=x86_64
+  gcc=gcc (Alpine 15.2.0) 15.2.0
+  libc=musl libc (x86_64)
+  cflags=-O2 -Wall -Wextra
+  packages=binutils-2.45.1-r1 gcc-15.2.0-r9 gmp-6.3.0-r4 libgcc-15.2.0-r9 libgcc-static-15.2.0-r9 musl-1.2.6-r7 musl-dev-1.2.6-r7 musl-utils-1.2.6-r7 openssl-dev-3.5.10-r0 zlib-1.4-r0 zstd-libs-1.6.0-r1 
+  tool=netmeasure source=netmeasure.c source_sha256=3582247ed64889b77ce88d50b8c28e109f3b2b48498e2c45dd4b014ba9ec6dd0 binary_sha256=e15124673d36e796349785dfb4e3319eac662b9263cc661f1a3fc37f23d6c2be binary_bytes=24048
+  tool=pcapcheck source=pcapcheck.c source_sha256=a5a38a63ddca431127788863676a8e87d7663c40e8702bae6794825bb3f0c304 binary_sha256=747f994a2fd5e4fab5aabfccc4f75b6a0407af12dd204f5fb1b5b4a24985dba5 binary_bytes=19024
+  tool=adapter source=adapter.c source_sha256=c23bf1c6d156b690b70c442d5567d43a25b37d415b5c1aff77cdac5041d83b2e binary_sha256=10cf0b93e854316ff83e29b56650c5ed3722c0fd381928b855ca91ae9a5a3b98 binary_bytes=29536
+  tool=relay source=relay.c source_sha256=d7de8c3d3dd0fdc58b2adf444df1821f930d0a5f16b0527ecff2e94af1cc063e binary_sha256=478238e6d8ecb5d97260b3719321919aadfc46c860c01d6ee70a8081557a464f binary_bytes=29112
+  == boringtun pass fresh ==
+  container_host=81309d76d9f7
+  workdir=/tmp/tmp.DgiLch/boringtun-6dcc889a95ad82400932f785d874421d70308195
+  commit=6dcc889a95ad82400932f785d874421d70308195
+  tarball_sha256=78e479f0e494e77220921ff778a5e26e63f19d6d1af42d2363f8e9f522322cb4
+  cargo_lock_sha256=e4ef9221cc68b8f0a95a5e24d3ad59f67cd8622fdfb1e90de96ea095ca10583b
+  rustc=rustc 1.100.1 (20ddd0171 2026-11-25) (Alpine Linux Rust 1.100.1-r0)
+  cargo=cargo 1.100.1 (3acc79c0c 2026-11-05) (Alpine Linux Rust 1.100.1-r0)
+  target=x86_64-alpine-linux-musl
+  binary_sha256=03cae4f5f27d090d0f7f94097141105cc53cbb020c5adbb2c562b8a39670b72e
+  binary_bytes=1598896
+  packages=cargo-1.100.1-r0 gcc-15.2.0-r9 musl-1.2.6-r7 musl-dev-1.2.6-r7 musl-utils-1.2.6-r7 rust-1.100.1-r0 

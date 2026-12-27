@@ -1,5 +1,5 @@
-date=2026-12-27T08:52:41Z
-source_commit=934a0a9533b45cd9e689c86054aad718772cd0df
+date=2026-12-27T09:19:52Z
+source_commit=bdc232c94145ec7e8296a8b2a6d6b991deea1dc2
 image=alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 kernel=Linux 7.3.9-0-stable x86_64
 nproc=32
@@ -8,8 +8,8 @@ xsht_sha256=ca000ac747a1457e2b6cc7d046644324bad0f29429100c516b2992b23a5c40e8
 xsh_version=xsh 0.0.1 (52c07face589edfd1638557c3671e714f11185bc)
 xsh_module_path=/n1/src
 adapter_build_flags=cc -O2 -Wall -Wextra -static
-adapter_sha256_build1=548bfb06abbef5ed6a43b75e91bc44c253a503eab21a42d1b001b5d0a9803f8c
-adapter_sha256_build2=548bfb06abbef5ed6a43b75e91bc44c253a503eab21a42d1b001b5d0a9803f8c
+adapter_sha256_build1=bf4ca73f4f9f87ff6daa21a1da517c6e811a5c69ec57256f20845052752cf59b
+adapter_sha256_build2=bf4ca73f4f9f87ff6daa21a1da517c6e811a5c69ec57256f20845052752cf59b
 adapter_reproducible=true
 echo_helper_build_flags=cc -O2 -Wall -Wextra -static
 echo_helper_sha256=6e0f42f4be5967c2903e4df993940936615906d9867c72b60a7cbfb06a33d13a
@@ -57,8 +57,8 @@ ping6=/bin/ping6
 + ip -n b addr add 10.99.1.2/24 dev eth0
 + ip -n a link set eth0 up
 + ip -n b link set eth0 up
-public_key_alpha=aqH4h55kqnGuaPViSbA9i8museO5S8t1VspuSWYar1Q=
-public_key_beta=WYzIzQdrQb0aUaWfVY+lWWqMCG3Pzz3ZjZ4Z74gnag0=
+public_key_alpha=Z0LVu2lC9nVzdVrPg0cj8tTg6Kc7haid/mRhd9MWqU4=
+public_key_beta=kP04W1uBGscMxCa+ye6lYh1Q+VbCoQLeK4VaSvCwCww=
 --- node configs (private keys redacted) ---
 + sed (private_key redacted) /run/n1/a/config.json
 {
@@ -71,7 +71,7 @@ public_key_beta=WYzIzQdrQb0aUaWfVY+lWWqMCG3Pzz3ZjZ4Z74gnag0=
   "peers": [
     {
       "device": "beta",
-      "public_key": "WYzIzQdrQb0aUaWfVY+lWWqMCG3Pzz3ZjZ4Z74gnag0=",
+      "public_key": "kP04W1uBGscMxCa+ye6lYh1Q+VbCoQLeK4VaSvCwCww=",
       "allowed_ips": ["100.64.0.2/32", "fd00::2/128"],
       "adapter": {
         "wg_bind": "127.0.0.1:51831",
@@ -94,7 +94,7 @@ public_key_beta=WYzIzQdrQb0aUaWfVY+lWWqMCG3Pzz3ZjZ4Z74gnag0=
   "peers": [
     {
       "device": "alpha",
-      "public_key": "aqH4h55kqnGuaPViSbA9i8museO5S8t1VspuSWYar1Q=",
+      "public_key": "Z0LVu2lC9nVzdVrPg0cj8tTg6Kc7haid/mRhd9MWqU4=",
       "allowed_ips": ["100.64.0.1/32", "fd00::1/128"],
       "adapter": {
         "wg_bind": "127.0.0.1:51831",
@@ -120,7 +120,7 @@ PASS: N1-B-NETNS-001 both nodes report converged interface/addresses/routes/peer
 --- node up idempotence on converged alpha ---
 + ip netns exec a /n1/bin/xsh /n1/src/node/node.xsh up --config /run/n1/a/config.json
 up device=alpha interface=wg0 peers=1
-adapter_pid_before=148 adapter_pid_after=148
+adapter_pid_before=149 adapter_pid_after=149
 + ip netns exec a /n1/bin/xsh /n1/src/node/node.xsh status --config /run/n1/a/config.json
 converged device=alpha interface=wg0 addresses=2 routes=2 peers=1 adapters=1
 PASS: N1-B-NETNS-001 up is idempotent on a converged node (adapter pid preserved)
@@ -156,16 +156,17 @@ PASS: N1-B-NETNS-001 up is idempotent on a converged node (adapter pid preserved
   "adapters": [
     {
       "device": "beta",
-      "pid": 148,
+      "pid": 149,
       "state_file": "/run/xnet/a/adapter-beta.state",
       "underlay_bind": "0.0.0.0:51822",
       "underlay_peer": "10.99.1.2:51822",
-      "wg_bind": "127.0.0.1:51831"
+      "wg_bind": "127.0.0.1:51831",
+      "wg_upstream": "127.0.0.1:51820"
     }
   ],
   "device": "alpha",
   "interface": "wg0",
-  "schema": "xnet-node-state-v1"
+  "schema": "xnet-node-state-v2"
 }
 + cat /run/xnet/a/adapter-beta.state
 from_wg_pkts=0
@@ -184,68 +185,68 @@ oversized=0
 --- ping over mesh ---
 + ip netns exec a ping -c 2 -W 2 100.64.0.2
 PING 100.64.0.2 (100.64.0.2): 56 data bytes
-64 bytes from 100.64.0.2: seq=0 ttl=64 time=0.807 ms
-64 bytes from 100.64.0.2: seq=1 ttl=64 time=1.217 ms
+64 bytes from 100.64.0.2: seq=0 ttl=64 time=0.566 ms
+64 bytes from 100.64.0.2: seq=1 ttl=64 time=0.276 ms
 
 --- 100.64.0.2 ping statistics ---
 2 packets transmitted, 2 packets received, 0% packet loss
-round-trip min/avg/max = 0.807/1.012/1.217 ms
+round-trip min/avg/max = 0.276/0.421/0.566 ms
 PASS: N1-B-NETNS-001 IPv4 ping alpha -> beta (100.64.0.1 -> 100.64.0.2)
 + ip netns exec a ping6 -c 2 -W 2 fd00::2
 PING fd00::2 (fd00::2): 56 data bytes
-64 bytes from fd00::2: seq=0 ttl=64 time=0.474 ms
-64 bytes from fd00::2: seq=1 ttl=64 time=1.567 ms
+64 bytes from fd00::2: seq=0 ttl=64 time=0.277 ms
+64 bytes from fd00::2: seq=1 ttl=64 time=1.974 ms
 
 --- fd00::2 ping statistics ---
 2 packets transmitted, 2 packets received, 0% packet loss
-round-trip min/avg/max = 0.474/1.020/1.567 ms
+round-trip min/avg/max = 0.277/1.125/1.974 ms
 PASS: N1-B-NETNS-001 IPv6 ping alpha -> beta (fd00::1 -> fd00::2)
 + ip netns exec b ping -c 2 -W 2 100.64.0.1
 PING 100.64.0.1 (100.64.0.1): 56 data bytes
-64 bytes from 100.64.0.1: seq=0 ttl=64 time=2.577 ms
-64 bytes from 100.64.0.1: seq=1 ttl=64 time=3.530 ms
+64 bytes from 100.64.0.1: seq=0 ttl=64 time=1.476 ms
+64 bytes from 100.64.0.1: seq=1 ttl=64 time=0.282 ms
 
 --- 100.64.0.1 ping statistics ---
 2 packets transmitted, 2 packets received, 0% packet loss
-round-trip min/avg/max = 2.577/3.053/3.530 ms
+round-trip min/avg/max = 0.282/0.879/1.476 ms
 PASS: N1-B-NETNS-001 IPv4 ping beta -> alpha
 + ip netns exec b ping6 -c 2 -W 2 fd00::1
 PING fd00::1 (fd00::1): 56 data bytes
-64 bytes from fd00::1: seq=0 ttl=64 time=5.194 ms
-64 bytes from fd00::1: seq=1 ttl=64 time=1.110 ms
+64 bytes from fd00::1: seq=0 ttl=64 time=0.355 ms
+64 bytes from fd00::1: seq=1 ttl=64 time=0.706 ms
 
 --- fd00::1 ping statistics ---
 2 packets transmitted, 2 packets received, 0% packet loss
-round-trip min/avg/max = 1.110/3.152/5.194 ms
+round-trip min/avg/max = 0.355/0.530/0.706 ms
 PASS: N1-B-NETNS-001 IPv6 ping beta -> alpha
 --- WireGuard peer and handshake state ---
 + ip netns exec a wg show wg0
 interface: wg0
-  public key: aqH4h55kqnGuaPViSbA9i8museO5S8t1VspuSWYar1Q=
+  public key: Z0LVu2lC9nVzdVrPg0cj8tTg6Kc7haid/mRhd9MWqU4=
   private key: (hidden)
   listening port: 51820
 
-peer: WYzIzQdrQb0aUaWfVY+lWWqMCG3Pzz3ZjZ4Z74gnag0=
+peer: kP04W1uBGscMxCa+ye6lYh1Q+VbCoQLeK4VaSvCwCww=
   endpoint: 127.0.0.1:51831
   allowed ips: 100.64.0.2/32, fd00::2/128
   latest handshake: 4 seconds ago
   transfer: 1.15 KiB received, 1.21 KiB sent
 + ip netns exec b wg show wg0
 interface: wg0
-  public key: WYzIzQdrQb0aUaWfVY+lWWqMCG3Pzz3ZjZ4Z74gnag0=
+  public key: kP04W1uBGscMxCa+ye6lYh1Q+VbCoQLeK4VaSvCwCww=
   private key: (hidden)
   listening port: 51820
 
-peer: aqH4h55kqnGuaPViSbA9i8museO5S8t1VspuSWYar1Q=
+peer: Z0LVu2lC9nVzdVrPg0cj8tTg6Kc7haid/mRhd9MWqU4=
   endpoint: 127.0.0.1:51831
   allowed ips: 100.64.0.1/32, fd00::1/128
   latest handshake: 4 seconds ago
   transfer: 1.21 KiB received, 1.15 KiB sent
-latest_handshake_alpha=1798361562 latest_handshake_beta=1798361562
+latest_handshake_alpha=1798363194 latest_handshake_beta=1798363194
 + ip netns exec a wg show wg0 latest-handshakes
-WYzIzQdrQb0aUaWfVY+lWWqMCG3Pzz3ZjZ4Z74gnag0=	1798361562
+kP04W1uBGscMxCa+ye6lYh1Q+VbCoQLeK4VaSvCwCww=	1798363194
 + ip netns exec b wg show wg0 latest-handshakes
-aqH4h55kqnGuaPViSbA9i8museO5S8t1VspuSWYar1Q=	1798361562
+Z0LVu2lC9nVzdVrPg0cj8tTg6Kc7haid/mRhd9MWqU4=	1798363194
 PASS: N1-B-NETNS-001 kernel WireGuard handshake present on both peers
 --- UDP and TCP echo over mesh ---
 + (background) ip netns exec b /n1/bin/echo-helper server 100.64.0.2 9000 9000
@@ -264,8 +265,8 @@ PASS: N1-B-NETNS-001 TCP echo over mesh IPv4
 + ip netns exec a /n1/bin/echo-helper client tcp fd00::2 9000 XNET-TCP-ECHO-V6-2f6a9c1d
 reply=XNET-TCP-ECHO-V6-2f6a9c1d proto=tcp dst=fd00::2:9000 bytes=25
 PASS: N1-B-NETNS-001 TCP echo over mesh IPv6
-+ kill -HUP 148 (adapter state refresh for /run/xnet/a/node-alpha.json)
-+ kill -HUP 153 (adapter state refresh for /run/xnet/b/node-beta.json)
++ kill -HUP 149 (adapter state refresh for /run/xnet/a/node-alpha.json)
++ kill -HUP 154 (adapter state refresh for /run/xnet/b/node-beta.json)
 from_wg_pkts=23
 from_underlay_pkts=19
 from_wg_pkts=19
@@ -296,8 +297,56 @@ PASS: N1-B-NETNS-001 down tolerates already-absent interface and state
 + ip netns exec a /n1/bin/xsh /n1/src/node/node.xsh status --config /run/n1/a/config.json
 status: interface wg0 is missing
 status: wireguard readback failed: No such device (os error 19)
+status: adapter for beta is not running
+status: adapter state file /run/xnet/a/adapter-beta.state is missing
 status: node state file /run/xnet/a/node-alpha.json is missing
-status failed: node alpha is not converged (3 mismatches)
+status failed: node alpha is not converged (5 mismatches)
 status_exit=1
 PASS: N1-B-NETNS-001 down removed interface, adapters and state files; status fails after down
+--- config, binary and state path safety checks ---
++ ls -ld /run/xnet/a /run/xnet/b (mode tightened to 0700 by up)
+drwx------    2 root     root          4096 Dec 27 09:19 /run/xnet/a
+drwx------    2 root     root          4096 Dec 27 09:19 /run/xnet/b
++ ip netns exec a /n1/bin/xsh /n1/src/node/node.xsh up --config /run/n1/a/config-group-readable.json (mode 0644 config must be refused)
+config error: config /run/n1/a/config-group-readable.json is group or world accessible; use mode 0600
+PASS: N1-B-NETNS-001 group-accessible config file is refused (exit 2)
++ ip netns exec a /n1/bin/xsh /n1/src/node/node.xsh up --config /run/n1/a/config-symlink.json (symlinked state_dir must be refused)
+up failed: state_dir /run/xnet/a-link is a symlink, not a directory
+PASS: N1-B-NETNS-001 symlinked state_dir is refused (exit 1)
++ ip netns exec a /n1/bin/xsh /n1/src/node/node.xsh up --config /run/n1/a/config-binary.json (group-writable adapter_binary must be refused)
+up failed: adapter_binary /run/n1/adapter-group-writable is group or world writable
+PASS: N1-B-NETNS-001 group-writable adapter_binary is refused (exit 1)
++ ip netns exec a /n1/bin/xsh /n1/src/node/node.xsh status --config /run/n1/a/config.json (symlinked state file must be reported)
+status: interface wg0 is missing
+status: wireguard readback failed: No such device (os error 19)
+status: adapter for beta is not running
+status: adapter state /run/xnet/a/adapter-beta.state is a symlink, not a regular file
+status: node state file /run/xnet/a/node-alpha.json is missing
+status failed: node alpha is not converged (5 mismatches)
++ ip netns exec a /n1/bin/xsh /n1/src/node/node.xsh down --config /run/n1/a/config.json (must refuse to delete a symlinked state file)
+down: refusing to remove /run/xnet/a/adapter-beta.state because it is a symlink, not a regular file
+down failed: down alpha reported 1 errors
+PASS: N1-B-NETNS-001 down refuses to delete a symlinked state file and leaves its target (exit 1)
+--- adapter lifecycle reconciliation ---
++ ip netns exec a /n1/bin/xsh /n1/src/node/node.xsh up --config /run/n1/a/config.json
+up device=alpha interface=wg0 peers=1
+adapter_pid_initial=281
++ ip netns exec a /n1/bin/xsh /n1/src/node/node.xsh up --config /run/n1/a/config-changed.json (endpoint changed)
+up device=alpha interface=wg0 peers=1
+adapter_pid_after_endpoint_change=303
+converged device=alpha interface=wg0 addresses=2 routes=2 peers=1 adapters=1
+PASS: N1-B-NETNS-001 endpoint change stops the old adapter and converges with the new one
++ ip netns exec a /n1/bin/xsh /n1/src/node/node.xsh up --config /run/n1/a/config-two-peers.json (two peers)
+up device=alpha interface=wg0 peers=2
+converged device=alpha interface=wg0 addresses=2 routes=4 peers=2 adapters=2
+gamma_adapter_pid=337
++ ip netns exec a /n1/bin/xsh /n1/src/node/node.xsh up --config /run/n1/a/config-changed.json (gamma peer removed)
+up device=alpha interface=wg0 peers=1
+converged device=alpha interface=wg0 addresses=2 routes=2 peers=1 adapters=1
+PASS: N1-B-NETNS-001 removed peer adapter is stopped and its derived state file removed
++ ip netns exec a /n1/bin/xsh /n1/src/node/node.xsh up --config /run/n1/a/config-fail.json (second adapter fails)
+up failed: adapter for gamma exited before becoming ready
+PASS: N1-B-NETNS-001 partial up failure stops adapters spawned in this invocation (exit 1)
++ ip netns exec a /n1/bin/xsh /n1/src/node/node.xsh down --config /run/n1/a/config-changed.json
+down device=alpha interface=wg0
 PASS: N1-B-NETNS-001 COMPLETE

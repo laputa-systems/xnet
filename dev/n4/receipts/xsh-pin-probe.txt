@@ -1,0 +1,24 @@
+== xnet XSH pin probe ==
+date=2026-12-27T15:55:59Z
+xnet-commit=86d1b944ce500977cd0da4e5ed655e9bcfb70b89
+candidate-pin=release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd
+host=threadripper
+--- linux x86_64 container ---
+Linux 7.3.9-0-stable x86_64
+b8b146963e9356b51dd0ef9a4614692f1d0005a3624b58816e9d2f2404d55520  /tools/xsh-release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd-x86_64-linux-musl
+336db172ccc3372d82c4def41620b7ddf20690861082f83c8165a16279150f36  /tools/xsht-release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd-x86_64-linux-musl
+xsh 0.0.1 (7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd)
+xsht check: 123 files in 0.45s (thread time by stage: discover 0.00s, load 0.09s, check 4.36s, lower 2.46s)
+test result: ok. 264 passed; 0 failed; 0 skipped
+--- darwin arm64 (host) ---
+Darwin 27.3.0 arm64
+probe-done
+--- darwin arm64 (host, 2026-12-27T15:57Z) ---
+sha256-xsh=202f911cdccfd653f95636a51d4e70a3786c0231d686eb706f597d33ac285b79
+sha256-xsht=a5619e568a46f9a6eda7245457d2900f69f3aed03cb7601d18cef1affb00249c
+xsh 0.0.1 (7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd)
+xsht check: 123 files clean
+test result: ok. 264 passed; 0 failed; 0 skipped
+xsh dev/check-runtime.xsh: runtime-ok; xsh dev/check-lock.xsh: lock-ok inputs=7 references=9 devtools=1
+--- linux aarch64 ---
+not probed: no native aarch64 Linux host available in this session (threadripper is x86_64; emulated container probe not completed)

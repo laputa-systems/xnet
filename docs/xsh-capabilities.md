@@ -2,15 +2,14 @@
 
 ## Pin decision
 
-Pinned XSH release: `release-52c07face589edfd1638557c3671e714f11185bc` (commit `52c07face589edfd1638557c3671e714f11185bc`, 2026-12-25) for all six published `xsh`/`xsht` targets in `sources.lock.json`.
+N4-0 (2026-12-27) moved the single xnet pin to the current fleet release `release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd` (commit `7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd`) for all six published `xsh`/`xsht` targets in `sources.lock.json`, as a controlled bump after the compatibility probe in `dev/n4/receipts/xsh-pin-probe.txt`:
+- darwin arm64: `xsht check .` clean (123 files), `xsht test` 264 passed, 0 failed, 0 skipped; digests match the fleet lock.
+- linux x86_64 (threadripper, pinned Alpine container, kernel 7.3.9): `xsht check .` clean (123 files), `xsht test` 264 passed, 0 failed, 0 skipped; digests match the fleet lock.
+- linux aarch64: not probed (no native host in this session); digests match `~/usr/bootstrap/xsh-*.lock`.
 
-Verification against the fleet:
+Verification against the fleet: `~/usr/bootstrap/xsh-runtime.lock`, `xsh-checker.lock` and `xsh-runtime-portable.lock` pin `release-7ba9a973…` for all targets; `~/repos/xfx/sources.lock.json` pins the same release; `~/repos/laputa-systems/xd/sources.lock.json` still pins `release-52c07face…` (consumer coordination via the Chief of Staff). The owner's current pin decision is `release-12ec751eb…` once it publishes; at the bump it had no published release/assets, so per the owner relay `release-7ba9a973…` is used and xnet will bump again when `12ec751eb` publishes.
 
-- `~/usr/bootstrap/xsh-runtime.lock` and `xsh-checker.lock` pin `release-52c07face589edfd1638557c3671e714f11185bc` for `aarch64-apple-darwin`, `aarch64-unknown-linux-musl` and `x86_64-unknown-linux-musl`.
-- `~/repos/laputa-systems/xd/sources.lock.json` pins the same release and SHA-256 digests.
-- `~/repos/laputa-systems/stuff/fleet/dependencies/v1/repos/laputa-systems/xd.json` records the same release artifacts.
-
-Newer releases exist (`release-cbfcff17…`, `release-b2f6bdd9…`, `release-b7f83a84…`, `release-4201fdd5…`, `release-3e030ded…`, `release-35e375a9…`). `release-35e375a9…` (2026-12-27) publishes no `aarch64-apple-darwin` assets; the immediately preceding releases add Graviola AES-GCM/HKDF/P-256/RSA wrappers, an HTTP proxy change and further socket/ioctl catalogue edits, none of which are required socket primitives for xnet N0. The fleet pin is current, complete for every target xnet must build for, and matches the starting portable candidate asserted in the roadmap, so xnet uses one pin everywhere and mixes no releases.
+History (N0): the N0 pin was `release-52c07face589edfd1638557c3671e714f11185bc` for all six targets, verified against the then-current fleet lock; N0–N3 evidence was produced with it. `release-7ba9a973` predates the XSH-719..723 ticket commits (filed after it), so `tun_open`, Ed25519 signing and TLS client certificates remain absent from the runtime and the reviewed native `xnet-keytool` plus the in-session Ed25519 challenge stay in use.
 
 ## Verified capabilities (pinned release)
 

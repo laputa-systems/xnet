@@ -23,7 +23,7 @@ xsht lint .
 xsht test
 ```
 
-XSH is pinned in `sources.lock.json` to the fleet release `release-52c07face589edfd1638557c3671e714f11185bc`; reference revisions and dev-only tool pins live in the same file. The lock keeps one field per line with `target` last in each tool input because `dev/acquire` reads it without a JSON parser.
+XSH is pinned in `sources.lock.json` to the fleet release `release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd`; reference revisions and dev-only tool pins live in the same file. The lock keeps one field per line with `target` last in each tool input because `dev/acquire` reads it without a JSON parser.
 
 ## Status
 

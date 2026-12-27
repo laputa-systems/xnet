@@ -35,6 +35,14 @@ XSH 7ba9a973 compatibility probe (2026-12-27 on main `08fc90f`): with the darwin
 - Confirm XD/usr/xfx interfaces at their pinned revisions; if an interface is unavailable, record the blocker and keep N4-B parked.
 - Confirm no N4 case becomes `passing` without committed receipts, and no consumer repository is edited without coordinated scope.
 
+## N4-0 execution status (2026-12-27)
+
+- Pins re-verified with the Chief of Staff relay: XD `29f527e432dc9f26714cd6f85d8111b899ca5d69`, usr `1eb08c0300824f401922693eec532c0d8ce51042`, XFX `287e93e57f9f7b8e5d55c8572c82f244d912d215`; XSH `release-12ec751eb` still unpublished (latest release `release-d28896cb…`), fleet pin remains `release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd`; proceed on 7ba9a973 and bump when 12ec751eb publishes.
+- XSH 7ba9a973 compatibility probe recorded in `dev/n4/receipts/xsh-pin-probe.txt`: darwin arm64 `xsht check .` clean (123 files), `xsht test` 264 passed; linux x86_64 (threadripper, pinned Alpine container, kernel 7.3.9) clean + 264 passed; digests match the fleet lock; linux aarch64 not probed (no native host).
+- Controlled bump done: `sources.lock.json` six xsh/xsht inputs moved to `release-7ba9a973…` (digests from the fleet lock, verified on darwin and linux x86_64); `dev/check-runtime.xsh` and `dev/check-lock.xsh` pass under the new pair; README and `docs/xsh-capabilities.md` updated.
+- Interface contract frozen in `docs/n4-implementation.md` (pairing envelope, stream framing/op codes, authorization/lease binding, admission gate, continuation store, session lifecycle, CLI, evidence map, consumer interface map for pinned usr/XD/xfx).
+- Conformance validator relaxed so N4 cases may leave `planned` with committed evidence; N5–N7 stay skeleton-planned.
+
 ## Queued after restart (wind-down 2026-12-27)
 
 - Execute N4-0: re-verify pins via the consumer threads (XD `a853b8ca-f4dc-43e0-8da3-d916be7f7e38`, usr `1177aa67-be6a-4b3c-8b37-1d7fafa26940` through the Chief of Staff), run Linux XSH pin probes, bump xnet tool pin if the chosen release is confirmed, write `docs/n4-implementation.md` (pairing envelope, session stream framing/op codes, authorization/lease binding, XD continuation handoff, consumer interface map, evidence map).

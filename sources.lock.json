@@ -3,55 +3,55 @@
   "inputs": [
     {
       "name": "xsh-aarch64-apple-darwin",
-      "version": "release-52c07face589edfd1638557c3671e714f11185bc",
-      "sha256": "96d5cc12e4db6d87c6d81e7683a19e53215a35dcd365e66763394d00cf259141",
-      "url": "https://github.com/laputa-systems/xsh/releases/download/release-52c07face589edfd1638557c3671e714f11185bc/xsh-release-52c07face589edfd1638557c3671e714f11185bc-aarch64-apple-darwin",
-      "size": 23550208,
+      "version": "release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd",
+      "sha256": "202f911cdccfd653f95636a51d4e70a3786c0231d686eb706f597d33ac285b79",
+      "url": "https://github.com/laputa-systems/xsh/releases/download/release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd/xsh-release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd-aarch64-apple-darwin",
+      "size": 23814880,
       "role": "tool",
       "target": "aarch64-apple-darwin"
     },
     {
       "name": "xsht-aarch64-apple-darwin",
-      "version": "release-52c07face589edfd1638557c3671e714f11185bc",
-      "sha256": "ac0dcc49dacb57b30204b7b3e577ce894204b69ffe7d9e228890d2f089030641",
-      "url": "https://github.com/laputa-systems/xsh/releases/download/release-52c07face589edfd1638557c3671e714f11185bc/xsht-release-52c07face589edfd1638557c3671e714f11185bc-aarch64-apple-darwin",
-      "size": 34815120,
+      "version": "release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd",
+      "sha256": "a5619e568a46f9a6eda7245457d2900f69f3aed03cb7601d18cef1affb00249c",
+      "url": "https://github.com/laputa-systems/xsh/releases/download/release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd/xsht-release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd-aarch64-apple-darwin",
+      "size": 35245104,
       "role": "tool",
       "target": "aarch64-apple-darwin"
     },
     {
       "name": "xsh-aarch64-linux-musl",
-      "version": "release-52c07face589edfd1638557c3671e714f11185bc",
-      "sha256": "f7e933e228237c5c8c472cb55653560a4ee592ac7de20c128001cd17c18005f6",
-      "url": "https://github.com/laputa-systems/xsh/releases/download/release-52c07face589edfd1638557c3671e714f11185bc/xsh-release-52c07face589edfd1638557c3671e714f11185bc-aarch64-linux-musl",
-      "size": 26087368,
+      "version": "release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd",
+      "sha256": "8fde68b89140f476abb66123a0372e29a238f6201affd02e568806b1fbbb9b62",
+      "url": "https://github.com/laputa-systems/xsh/releases/download/release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd/xsh-release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd-aarch64-linux-musl",
+      "size": 24570568,
       "role": "tool",
       "target": "aarch64-unknown-linux-musl"
     },
     {
       "name": "xsht-aarch64-linux-musl",
-      "version": "release-52c07face589edfd1638557c3671e714f11185bc",
-      "sha256": "ef0addd2c130124db28dd3a39dc9abc23ad0aec9e3afafe91814a4a7eee96375",
-      "url": "https://github.com/laputa-systems/xsh/releases/download/release-52c07face589edfd1638557c3671e714f11185bc/xsht-release-52c07face589edfd1638557c3671e714f11185bc-aarch64-linux-musl",
-      "size": 37803080,
+      "version": "release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd",
+      "sha256": "35a3367a2066a6431b7ca84eb393191dbb2cf5ac980dd06fc7953ac76dd8c24d",
+      "url": "https://github.com/laputa-systems/xsh/releases/download/release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd/xsht-release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd-aarch64-linux-musl",
+      "size": 36039368,
       "role": "tool",
       "target": "aarch64-unknown-linux-musl"
     },
     {
       "name": "xsh-x86_64-linux-musl",
-      "version": "release-52c07face589edfd1638557c3671e714f11185bc",
-      "sha256": "405b53f1065022436fc780f93b8eabfd57e85c0abc35fd7c0ad4f6c7e47f9d13",
-      "url": "https://github.com/laputa-systems/xsh/releases/download/release-52c07face589edfd1638557c3671e714f11185bc/xsh-release-52c07face589edfd1638557c3671e714f11185bc-x86_64-linux-musl",
-      "size": 32867432,
+      "version": "release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd",
+      "sha256": "b8b146963e9356b51dd0ef9a4614692f1d0005a3624b58816e9d2f2404d55520",
+      "url": "https://github.com/laputa-systems/xsh/releases/download/release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd/xsh-release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd-x86_64-linux-musl",
+      "size": 31223656,
       "role": "tool",
       "target": "x86_64-unknown-linux-musl"
     },
     {
       "name": "xsht-x86_64-linux-musl",
-      "version": "release-52c07face589edfd1638557c3671e714f11185bc",
-      "sha256": "ca000ac747a1457e2b6cc7d046644324bad0f29429100c516b2992b23a5c40e8",
-      "url": "https://github.com/laputa-systems/xsh/releases/download/release-52c07face589edfd1638557c3671e714f11185bc/xsht-release-52c07face589edfd1638557c3671e714f11185bc-x86_64-linux-musl",
-      "size": 46448872,
+      "version": "release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd",
+      "sha256": "336db172ccc3372d82c4def41620b7ddf20690861082f83c8165a16279150f36",
+      "url": "https://github.com/laputa-systems/xsh/releases/download/release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd/xsht-release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd-x86_64-linux-musl",
+      "size": 44665320,
       "role": "tool",
       "target": "x86_64-unknown-linux-musl"
     },
@@ -136,7 +136,10 @@
       "kind": "container-image",
       "image": "alpine:3.25",
       "digest": "sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e",
-      "targets": ["linux/arm64", "linux/amd64"],
+      "targets": [
+        "linux/arm64",
+        "linux/amd64"
+      ],
       "purpose": "Linux namespace, NAT and kernel WireGuard spike harness"
     }
   ]

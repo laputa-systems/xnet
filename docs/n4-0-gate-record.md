@@ -47,6 +47,30 @@ XSH 7ba9a973 compatibility probe (2026-12-27 on main `08fc90f`): with the darwin
 
 N4-0..N4-3 done: `docs/n4-implementation.md` frozen and folded with the reviewed consumer contract; `integrations/n4/` synthetic consumer + 45 pure tests (`tests/integrations/n4_*.xsh`); independent lane E harness `dev/n4/synthetic/{run.sh,inside.sh,mkregistry.xsh,boundary.xsh}` and receipts `dev/n4/synthetic/receipts/n4-{pairing-revoke,session-ops,privileges}.txt` (38/38/32 PASS on source `f730ef3`, merge base `d8b4f5d`, pinned Alpine `--network none --cap-drop ALL --no-new-privileges`); independent review `docs/reviews/n4-fixture-review.md` with must-fix and should-fix findings resolved (`8ffd7fe`, `6433bd1`). N4-F-UNIT-001, N4-F-UNIT-002, N4-F-NEG-001 and N4-E-REVIEW-001 are `passing` in `conformance/cases.json`; baseline in `docs/acceptance.md`. **N4-B stays parked** until consumer-owner sign-off (XD `a853b8ca…`, usr `1177aa67…` via the Chief of Staff) and a new owner decision.
 
+## N4-B gate record — DRAFT (usr sign-off recorded 2026-12-27; owner decision pending; no N4-B code started)
+
+Status: usr has signed off on N4-B (isolated/opt-in/lab-only) with the conditions below; XD sign-off is still being collected by the Chief of Staff, and the owner decision gate still applies. **No N4-B work may start from usr or xnet until the owner approves.** This section is a draft record only; nothing here authorizes code or changes in usr, XD, xfx or any consumer repository.
+
+### usr sign-off conditions (verbatim points relayed by the Chief of Staff, 2026-12-27; record in notes/docs, no code yet)
+
+1. **Admission contract frozen**: `dotfiles/base/.local/bin/agent-admit` at usr main `0fea5af0` (`docs/host-admission.md`): flags `--class agent|bench|qualification`, `--name LEAF`, `--memory-max SIZE` (required), `--pids-max N` (default 4096), `--wait DURATION`, `--ready FILE`, `-- cmd args...`; exits 69 (SIZE can never fit), 75 (committed budget full; retry with `--wait`), 78 (host declares limits nothing enforces / unreadable), 2 usage/setup. Leaf names `agent/bridge-<backend>-<id>` for bridge workers; `agent-admit --class bench|qualification` for the rest. usr keeps admission, claims, leases, routing, worker supervision, sandboxing; xnet may authenticate/authorize connectivity but cannot grant execution, raise limits or bypass usr admission.
+2. **HONESTY BOUNDARY for N4-B**: usr's admission is a cgroup leaf (memory/pids + leaf naming) under the SAME Unix uid — it does NOT provide a distinct execution Unix account. N4-A's logical `exec-<session>` identity stays in xnet; N4-B must NOT claim OS-level identity separation beyond xnet's logical account + usr's cgroup leaf unless the owner separately approves an OS boundary (macOS `sbx`, Linux distinct worker user — both owner-gated, not in N4-B by default). Recorded residual, same as the xfx-worker/xd-run same-uid residual.
+3. **Pins usr wants frozen at N4-B gate start** (the N4-0 pins in docs/n4-implementation.md are stale for usr/xsh — re-freeze):
+   - usr `0fea5af0` (has xd-run/xd-drive durable XD lane + host_admission leaves at `tools/subagent-bridge/src/host_admission.xsh:163`; xfx-worker/xfx default off) — not `1eb08c03`.
+   - XSH `release-12ec751eb459b63b7dc98f3336f4f07507a530ba` (fixes the XD dense all-null `List[Verdict?]` load failure that breaks xd under `7ba9a9736`; Darwin assets pending, ETA ~17:50–18:00Z at relay time).
+   - XD `5a118420` (xd.xsh inspect/steer only; store path explicit `XD_STATE_HOME` else `XDG_STATE_HOME/xd` else `~/.local/state/xd` `fleet.sqlite` 0600/dir 0700; gate `STORE.gate`/`STORE.wake`; xd never reads `XFX_STATE_HOME`; `xd.xsh observe STORE --jsonl` read-only `session.observe/v1`; permission answers as signals under `xd_driver.permission_key(session, request_id) = permit-<sha48>` with JSON `"allow"|"deny"|"stop"|"cancel"`).
+   - XFX `73ff183` (driver fixture arity fixed; includes `702f780` acp profile-home context, `94647cf` PI-05 subagent, `a70232d` PI-12 Stop usage) — only relevant if N4-B touches the `xd_driver` path.
+4. **Scope/rollback**: N4-B runs in scratch dirs/isolated containers with the production bridge state dir (`.work/worker-bridge`), outer `HOME`, `~/.claude*`, `harnesses.json` and `tools/policy` fingerprinted unchanged; no production defaults changed (`xfx`, `xfx-worker`, `xfx-subscription` stay off); no live host enrollment/route/DNS; scripted providers only (D7 live turn deferred); rollback = delete namespace/container + revert any usr-side diff.
+5. **Interface boundary**: xnet stays the connectivity layer and calls usr's existing `agent-admit` and `subagent-bridge xd-run`/`xd-drive`; if it needs state, consume documented `xd.xsh observe --jsonl` / `subagent-bridge status --json`; internal bridge state formats (session schema 5) are not frozen for xnet; any usr-visible remote-execution entrypoint must be proposed first as a separate usr PR.
+
+### N4-B status
+
+- usr sign-off: recorded above (conditions frozen).
+- XD sign-off: pending (Chief of Staff collecting).
+- Owner decision: pending; the owner's N4 gate answer authorizes only N4-A now, with N4-B after N4-A evidence + review + consumer-owner sign-off and a new owner decision.
+- N4-A evidence and review available for the consumers: `dev/n4/synthetic/receipts/n4-*.txt`, `docs/reviews/n4-fixture-review.md`, `docs/n4-implementation.md`.
+- On owner approval, N4-B would re-freeze the pins above (and re-probe XSH `12ec751eb` once published, re-running `dev/n4/receipts/xsh-pin-probe.txt`), then run an isolated opt-in fixture on the pinned usr/XD interfaces with the honesty boundary and rollback conditions above. No code started.
+
 ## Queued after restart (wind-down 2026-12-27)
 
 - Execute N4-0: re-verify pins via the consumer threads (XD `a853b8ca-f4dc-43e0-8da3-d916be7f7e38`, usr `1177aa67-be6a-4b3c-8b37-1d7fafa26940` through the Chief of Staff), run Linux XSH pin probes, bump xnet tool pin if the chosen release is confirmed, write `docs/n4-implementation.md` (pairing envelope, session stream framing/op codes, authorization/lease binding, XD continuation handoff, consumer interface map, evidence map).

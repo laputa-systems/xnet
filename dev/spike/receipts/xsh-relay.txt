@@ -1,0 +1,75 @@
+== XSH TLS relay prototype (net.listen + tls_accept, contracts.wire framing) ==
+label=xsh-relay
+date=2026-12-27T07:54:05Z
+hostname=0fb42a7da787
+kernel=7.3.9-0-stable
+arch=x86_64
+nproc=32
+loadavg=24.42 23.85 21.58 18/1695 157
+cpu_max=max 100000
+cpuset=0-31
+client_cpus=8,9 server_cpus=10,11 adapter_a_cpu=12 adapter_b_cpu=13 relay_cpus=14,15
+wg_mtu=1420 underlay_veth_mtu=1500
+--- marker echo ---
+once proto=tcp sent=30 received=30 match=1 text=XNET-PLAINTEXT-MARKER-2f6a9c1d
+once proto=udp sent=30 received=30 match=1 text=XNET-PLAINTEXT-MARKER-2f6a9c1d
+--- capture checks ---
+pcapcheck label=xsh-relay-tcp-a file=/spike/out/xsh-relay-tcp-a.pcap linktype=1 packets=18 captured_bytes=2728 marker=XNET-PLAINTEXT-MARKER-2f6a9c1d marker_hits=0 udp_packets=0 wg_init=0 wg_response=0 wg_cookie=0 wg_transport=0 wg_transport_bytes=0 wg_bad=0 udp_other=0 tcp_packets=18 result=PASS
+pcapcheck label=xsh-relay-tcp-b file=/spike/out/xsh-relay-tcp-b.pcap linktype=1 packets=18 captured_bytes=2728 marker=XNET-PLAINTEXT-MARKER-2f6a9c1d marker_hits=0 udp_packets=0 wg_init=0 wg_response=0 wg_cookie=0 wg_transport=0 wg_transport_bytes=0 wg_bad=0 udp_other=0 tcp_packets=18 result=PASS
+pcapcheck label=xsh-relay-inner file=/spike/out/xsh-relay-inner.pcap linktype=101 packets=12 captured_bytes=712 marker=XNET-PLAINTEXT-MARKER-2f6a9c1d marker_hits=4 udp_packets=2 wg_init=0 wg_response=0 wg_cookie=0 wg_transport=0 wg_transport_bytes=0 wg_bad=0 udp_other=2 tcp_packets=10 result=PASS
+--- xsh relay log ---
+--- xsh relay stats ---
+frames_rx=356030 frames_tx=356030 bytes_rx=404867264 bytes_tx=404867264 marker_hits=0 malformed=0 sample_hex=01000000f53765deb3a40857f3da932e26f7827f7b7d73963442ad8f054647f5 bound_a=a bound_b=b up_ms=20712
+--- xsh relay proc before/after ---
+pid=128 utime_ticks=3 stime_ticks=0 threads=3
+VmRSS:	   27752 kB
+pid=128 utime_ticks=972 stime_ticks=134 threads=3
+VmRSS:	   27896 kB
+--- adapters before/after ---
+reason=signal mode=relay switches=0 relay_connected=1
+from_wg_pkts=9 from_wg_bytes=980
+direct_tx_pkts=0 direct_tx_bytes=0
+direct_rx_pkts=0 direct_rx_bytes=0
+relay_tx_frames=9 relay_tx_bytes=980
+relay_rx_frames=7 relay_rx_bytes=732
+to_wg_pkts=7 to_wg_bytes=732
+wg_init_seen=1 wg_response_seen=0 wg_transport_seen=8 wg_other_seen=0
+drops=0 marker_hits=0 utime_ms=0 stime_ms=0 rchar=28353 wchar=3309
+reason=signal mode=relay switches=0 relay_connected=1
+from_wg_pkts=300711 from_wg_bytes=399461332
+direct_tx_pkts=0 direct_tx_bytes=0
+direct_rx_pkts=0 direct_rx_bytes=0
+relay_tx_frames=300711 relay_tx_bytes=399461332
+relay_rx_frames=55319 relay_rx_bytes=5405932
+to_wg_pkts=55319 to_wg_bytes=5405932
+wg_init_seen=1 wg_response_seen=0 wg_transport_seen=300710 wg_other_seen=0
+drops=0 marker_hits=0 utime_ms=1500 stime_ms=720 rchar=6927386 wchar=407583012
+reason=signal mode=relay switches=0 relay_connected=1
+from_wg_pkts=7 from_wg_bytes=732
+direct_tx_pkts=0 direct_tx_bytes=0
+direct_rx_pkts=0 direct_rx_bytes=0
+relay_tx_frames=7 relay_tx_bytes=732
+relay_rx_frames=9 relay_rx_bytes=980
+to_wg_pkts=9 to_wg_bytes=980
+wg_init_seen=0 wg_response_seen=1 wg_transport_seen=6 wg_other_seen=0
+drops=0 marker_hits=0 utime_ms=0 stime_ms=0 rchar=28656 wchar=3007
+reason=signal mode=relay switches=0 relay_connected=1
+from_wg_pkts=55319 from_wg_bytes=5405932
+direct_tx_pkts=0 direct_tx_bytes=0
+direct_rx_pkts=0 direct_rx_bytes=0
+relay_tx_frames=55319 relay_tx_bytes=5405932
+relay_rx_frames=300711 relay_rx_bytes=399461332
+to_wg_pkts=300711 to_wg_bytes=399461332
+wg_init_seen=0 wg_response_seen=1 wg_transport_seen=55318 wg_other_seen=0
+drops=0 marker_hits=0 utime_ms=1640 stime_ms=1660 rchar=407608372 wchar=6902028
+--- wg show a ---
+interface: wg0
+  public key: IE/DFHBi3PXWB8ifzEpKKj8OGF7we4fVIBpPrGEUQAg=
+  private key: (hidden)
+  listening port: 51820
+
+peer: 8MLoAT8n1EhUCU7ShHVLbP2WTXO6YJ6i3xlGrp7avEc=
+  endpoint: 127.0.0.1:51901
+  allowed ips: 10.77.0.2/32
+  latest handshake: 20 seconds ago
+  transfer: 5.16 MiB received, 538.30 MiB sent

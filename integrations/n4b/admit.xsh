@@ -8,6 +8,9 @@
 ##! and 78 to `Refused`, and every other exit (including a signal) to `Failed`.
 ##! Refusals become `admission refused: <code> <text>` (wire Error 9 through
 ##! `session.SessionError.Admission`); other failures map to wire Error 11.
+##! Exit attribution uses the `--ready` file written just before the command
+##! starts: a nonzero exit 70 with a ready file is the owner crash injection;
+##! exit 70 without one is an admission wrapper failure.
 
 use bytes
 use contracts.error as xerr
@@ -26,6 +29,15 @@ export enum AdmissionOutcome {
   Admitted(Int),
   Refused(Int),
   Failed(Int),
+}
+
+## Attribution of one wrapper invocation from its outcome and ready marker.
+export enum Attribution {
+  AdmissionRefused(Int),
+  WrapperFailure(Int),
+  AdmittedSuccess(Int),
+  OwnerCrash(Int),
+  OwnerExit(Int),
 }
 
 ## One captured admission wrapper run.
@@ -69,22 +81,32 @@ export pure classify_exit(exit: Int, exited: Bool) -> AdmissionOutcome {
   Failed(exit)
 }
 
-## Exit code carried by an admission outcome.
-export pure outcome_code(outcome: AdmissionOutcome) -> Int {
+## Attributes a wrapper run to refusal, wrapper failure, admitted success,
+## owner crash injection (70 after the ready marker) or owner failure.
+export pure attribute_run(outcome: AdmissionOutcome, command_started: Bool) -> Attribution {
   match outcome {
-    Admitted(code) => code
-    Refused(code) => code
-    Failed(code) => code
+    Refused(code) => if command_started { OwnerExit(code) } else { AdmissionRefused(code) }
+    Failed(code) => {
+      if command_started {
+        if code == 70 { OwnerCrash(code) } else { OwnerExit(code) }
+      } else {
+        WrapperFailure(code)
+      }
+    }
+    Admitted(code) => if command_started { AdmittedSuccess(code) } else { WrapperFailure(code) }
   }
 }
 
-## Whether admission started the command (any outcome except Refused).
-export pure started(outcome: AdmissionOutcome) -> Bool {
-  match outcome {
-    Refused(_) => false
-    Admitted(_) => true
-    Failed(_) => true
-  }
+## Refusal text shared by the wire error and startup diagnostics.
+export pure admission_refused_text(code: Int, detail: Str) -> Str {
+  let trimmed = detail.trim()
+  if trimmed.is_empty() { f"admission refused: {code}" } else { f"admission refused: {code} {trimmed}" }
+}
+
+## Wrapper-failure text without a reconcile claim.
+export pure wrapper_failure_text(code: Int, detail: Str) -> Str {
+  let trimmed = detail.trim()
+  if trimmed.is_empty() { f"admission wrapper failed ({code})" } else { f"admission wrapper failed ({code}): {trimmed}" }
 }
 
 ## Diagnostic text from the wrapper run: trimmed stderr, else trimmed stdout.
@@ -98,20 +120,8 @@ export pure stderr_detail(result: AdmitRun) -> Str {
 export pure map_to_error(outcome: AdmissionOutcome, text: Str) -> Error {
   let detail = text.trim()
   match outcome {
-    Refused(code) => {
-      if detail.is_empty() {
-        sess.SessionError.Admission(message: f"admission refused: {code}")
-      } else {
-        sess.SessionError.Admission(message: f"admission refused: {code} {detail}")
-      }
-    }
-    Failed(code) => {
-      if detail.is_empty() {
-        xerr.XnetError.Denied(reason: f"admission wrapper failed with exit {code}")
-      } else {
-        xerr.XnetError.Denied(reason: f"admission wrapper failed with exit {code}: {detail}")
-      }
-    }
+    Refused(code) => sess.SessionError.Admission(message: admission_refused_text(code, detail))
+    Failed(code) => xerr.XnetError.Denied(reason: wrapper_failure_text(code, detail))
     Admitted(code) => xerr.XnetError.Invalid(message: f"admission succeeded with exit {code}"),
   }
 }

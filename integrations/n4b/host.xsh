@@ -10,15 +10,27 @@
 ##!     [--crash-once] [--stop-file PATH] [--idle-ms N]
 ##!
 ##! Sessions live in `<state>/n4b/sessions/<id>.json` (0600, dirs 0700) with no
-##! continuation ledger; the xd store is `<state>/n4b/xd/fleet.sqlite` and the
-##! host-only marker directory is `<state>/n4b/host/<id>/markers` (0700).
-##! PairRequest kind 1 redeems one ticket and creates the session record;
-##! SessionAttach authorizes the token and, while the session is not Done, runs
-##! `owner.xsh drive` synchronously through usr `agent-admit`. Admission
+##! continuation ledger; the xd store is `<state>/n4b/xd/fleet.sqlite`, pairing
+##! ticket state is `<state>/n4b/pairing/ticket-state.json`, the host-only
+##! marker directory is `<state>/n4b/host/<id>/markers` (0700), and rollback
+##! removes `<state>/n4b`. One session per state directory is supported: the
+##! xd store holds one fixed root task, so a second PairRequest kind 1 is
+##! refused with Error 8 `state already has a session` without consuming the
+##! ticket. PairRequest kind 1 redeems one ticket and creates the session
+##! record; SessionAttach authorizes the token and, while the session is not
+##! Done, runs `owner.xsh drive` synchronously through usr `agent-admit`.
+##! `owner.xsh init` also runs through `agent-admit` once with `--class bench
+##! --name xnet-n4b-init-<hash>` (its identity is cached under
+##! `<state>/n4b/xd/store-identity.json`). The `--ready` file
+##! written by `agent-admit` before the command starts attributes failures:
 ##! refusals 2/69/75/78 map to Error 9 (`admission refused: <code> <text>`)
-##! leaving the session Ready; owner crash exit 70 maps to Error 11
+##! leaving the session Ready; exit 70 after the ready marker maps to Error 11
 ##! (`owner crashed (70); reconcile required`) leaving the session Ready for a
-##! reconciling re-attach; other failures map to Error 11.
+##! reconciling re-attach; exit 70 without a ready marker maps to Error 11
+##! `admission wrapper failed (70)`; other owner failures map to Error 11.
+##! Admitted children run with USR_ADMISSION=on and TMPDIR under
+##! `<state>/n4b/tmp`; a Done session whose report verdict is not completed
+##! keeps returning Error 11 rather than ok.
 
 use admit as admitmod
 use bytes
@@ -27,6 +39,7 @@ use contracts.identity as id
 use control.keys as keys
 use fs
 use framing as strm
+use hash
 use host_model as hm
 use io
 use json
@@ -41,8 +54,6 @@ use store.registry as reg
 use time
 
 const MAX_SESSION_RECORD_BYTES = 65536
-const MAX_SESSIONS_TOTAL = 32
-const MAX_SESSIONS_PER_DEVICE = 8
 const MAX_REPORT_BYTES = 65536
 const DEFAULT_IDLE_MS = 120000
 const DEFAULT_MEMORY_MAX = "64M"
@@ -97,6 +108,8 @@ type Cli = {
 
 type StoreInit = {
   state_dir: Path,
+  admit_script: Str,
+  memory_max: Str,
   xd_root: Str,
   xsh_runtime: Str,
   owner_script: Str,
@@ -237,34 +250,99 @@ proc read_report(target: Path) -> Result[op.Report, Error] {
   op.parse_report(target.read_text()?)
 }
 
-proc ensure_store_identity(config_args: StoreInit) -> Result[Str, Error] {
-  let xsh = fp"{config_args.xsh_runtime}"
-  let _ = xd_check_root(config_args.xd_root)?
+proc cached_store_identity(state_dir: Path) -> Result[Str?, Error] {
+  let store = hm.xd_store_path(state_dir)
+  let store_kind = store.kind()?
+  if store_kind == null or store_kind != "file" { return Ok(null) }
+  let cache = hm.store_identity_path(state_dir)
+  let cache_kind = cache.kind()?
+  if cache_kind == null or cache_kind != "file" { return Ok(null) }
+  let meta = cache.metadata()?
+  if meta.size > 1024 { return Ok(null) }
+  match op.parse_store_identity(cache.read_text()?.trim()) {
+    Ok(found) => Ok(found.identity)
+    Err(_) => Ok(null)
+  }
+}
+
+proc write_store_identity(state_dir: Path, found: op.StoreIdentity) -> Result[Unit, Error] {
+  let text = json.encode(found)? + "\n"
+  pairing.write_private_atomic(hm.store_identity_path(state_dir), bytes.from_text(text))?
+  Ok(())
+}
+
+proc child_overlay_env(
+  config_args: StoreInit,
+) -> Map[Str, Bytes] {
   var child_env: Map[Str, Bytes] = {}
   child_env["XSH_MODULE_PATH"] = bytes.from_text(config_args.xd_root)
   child_env["XD_STATE_HOME"] = bytes.from_text(hm.xd_state_home(config_args.state_dir).display())
-  let command = process.command_argv(
-    xsh,
-    [config_args.xsh_runtime, config_args.owner_script, "init", "--store", config_args.store_path.display()],
-    env: child_env,
+  child_env["USR_ADMISSION"] = bytes.from_text("on")
+  child_env["TMPDIR"] = bytes.from_text(hm.tmp_dir(config_args.state_dir).display())
+  child_env
+}
+
+proc ensure_store_identity(config_args: StoreInit) -> Result[Str, Error] {
+  let _ = xd_check_root(config_args.xd_root)?
+  let cached = cached_store_identity(config_args.state_dir)?
+  if let found = cached { return Ok(found) }
+  let init_ready = hm.init_ready_path(config_args.state_dir)
+  remove_if_present(init_ready)?
+  let digest = hash.sha256(bytes.from_text(config_args.state_dir.display())).hex()
+  let leaf = f"xnet-n4b-init-{digest[0..12]}"
+  let owner_command: List[Str] = [
+    config_args.xsh_runtime,
+    config_args.owner_script,
+    "init",
+    "--store", config_args.store_path.display(),
+  ]
+  let admit_argv = admitmod.argv(
+    config_args.admit_script,
+    "bench",
+    leaf,
+    config_args.memory_max,
+    null,
+    null,
+    init_ready.display(),
+    owner_command,
   )
-  let captured = match process.capture(command, max_output: MAX_REPORT_BYTES) {
-    Ok(value) => value
-    Err(failure) => {
-      fail f"owner init failed to run: {failure.message}"
+  let ran = admitmod.run_admit(admit_argv, overlay_env: child_overlay_env(config_args))?
+  let started = ready_exists(init_ready)
+  let attribution = admitmod.attribute_run(ran.outcome, started)
+  let detail = admitmod.stderr_detail(ran)
+  let result = match attribution {
+    admitmod.AdmissionRefused(code) => {
+      let _ = code
+      Err(xerr.XnetError.Denied(reason: admitmod.admission_refused_text(ran.exit, detail)))
+    }
+    admitmod.WrapperFailure(code) => {
+      Err(xerr.XnetError.Denied(reason: admitmod.wrapper_failure_text(code, detail)))
+    }
+    admitmod.AdmittedSuccess(_) => {
+      let identity = op.parse_store_identity(ran.stdout.trim())?
+      write_store_identity(config_args.state_dir, identity)?
+      Ok(identity.identity)
+    }
+    admitmod.OwnerCrash(code) => {
+      Err(xerr.XnetError.Denied(reason: f"owner init failed with exit {code}"))
+    }
+    admitmod.OwnerExit(code) => {
+      if detail.is_empty() {
+        Err(xerr.XnetError.Denied(reason: f"owner init failed with exit {code}"))
+      } else {
+        Err(xerr.XnetError.Denied(reason: f"owner init failed with exit {code}: {detail}"))
+      }
     }
   }
-  let stderr = captured.stderr.utf8() ?? ""
-  if !captured.status.exited() {
-    fail f"owner init terminated by a signal: {stderr.trim()}"
+  let _ = remove_if_present(init_ready)
+  result
+}
+
+proc ready_exists(target: Path) -> Bool {
+  match target.kind() {
+    Ok(kind) => kind != null
+    Err(_) => false
   }
-  let code = captured.status.exit_code() ?? -1
-  if code != 0 {
-    fail f"owner init exited with {code}: {stderr.trim()}"
-  }
-  let stdout = captured.stdout.utf8() ?? ""
-  let identity = op.parse_store_identity(stdout.trim())?
-  Ok(identity.identity)
 }
 
 proc xd_check_root(text: Str) -> Result[Unit, Error] {
@@ -309,23 +387,31 @@ proc attach_session(
   var child_env: Map[Str, Bytes] = {}
   child_env["XSH_MODULE_PATH"] = bytes.from_text(config.xd_root)
   child_env["XD_STATE_HOME"] = bytes.from_text(hm.xd_state_home(config.state_dir).display())
+  child_env["USR_ADMISSION"] = bytes.from_text("on")
+  child_env["TMPDIR"] = bytes.from_text(hm.tmp_dir(config.state_dir).display())
   child_env["XNET_N4B_EXPECTED_DIGEST"] = bytes.from_text(record.expected_digest)
   child_env["XNET_N4B_CRASH_AFTER_MARKER"] = bytes.from_text(if crash { "1" } else { "0" })
   let ran = admitmod.run_admit(admit_argv, overlay_env: child_env)?
   var updated = record
   let detail = admitmod.stderr_detail(ran)
-  match ran.outcome {
-    admitmod.Refused(code) => {
+  let attribution = admitmod.attribute_run(ran.outcome, ready_exists(ready))
+  match attribution {
+    admitmod.AdmissionRefused(code) => {
       let _ = code
       return Err(admitmod.map_to_error(ran.outcome, detail))
     }
-    admitmod.Failed(code) => {
+    admitmod.WrapperFailure(code) => {
+      return Err(xerr.XnetError.Denied(reason: admitmod.wrapper_failure_text(code, detail)))
+    }
+    admitmod.OwnerCrash(code) => {
+      let _ = code
       updated.admitted = true
-      if code == 70 {
-        updated.phase = .Ready
-        save_session_record(config.state_dir, updated)?
-        return Err(xerr.XnetError.Denied(reason: "owner crashed (70); reconcile required"))
-      }
+      updated.phase = .Ready
+      save_session_record(config.state_dir, updated)?
+      return Err(xerr.XnetError.Denied(reason: "owner crashed (70); reconcile required"))
+    }
+    admitmod.OwnerExit(code) => {
+      updated.admitted = true
       updated.phase = .Ready
       save_session_record(config.state_dir, updated)?
       if detail.is_empty() {
@@ -333,7 +419,7 @@ proc attach_session(
       }
       return Err(xerr.XnetError.Denied(reason: f"owner failed with exit {code}: {detail}"))
     }
-    admitmod.Admitted(_) => {
+    admitmod.AdmittedSuccess(_) => {
       updated.admitted = true
       let report = match read_report(report_target) {
         Ok(value) => value
@@ -344,13 +430,10 @@ proc attach_session(
       }
       updated.phase = hm.phase_after_report(report)
       save_session_record(config.state_dir, updated)?
-      if hm.report_completed(report) {
-        return Ok(updated)
+      if let refusal = hm.done_report_refusal(report) {
+        return Err(xerr.XnetError.Denied(reason: refusal))
       }
-      let verdict = if let decided = report.verdict { decided } else { "null" }
-      return Err(xerr.XnetError.Denied(
-        reason: f"owner did not complete: status={report.status} verdict={verdict}",
-      ))
+      return Ok(updated)
     }
   }
 }
@@ -370,6 +453,18 @@ proc attach_reply(
   crash: Bool,
 ) -> Result[Unit, Error] {
   if record.phase == .Done {
+    let report_target = hm.report_path(config.state_dir, record.id)
+    let report = match read_report(report_target) {
+      Ok(value) => value
+      Err(failure) => {
+        let _ = sess.send_error(conn, request_id, 11, f"owner report unavailable: {failure.message}", 5s)
+        return Ok(())
+      }
+    }
+    if let refusal = hm.done_report_refusal(report) {
+      let _ = sess.send_error(conn, request_id, 11, refusal, 5s)
+      return Ok(())
+    }
     return send_attach_ok(conn, config.state_dir, record, request_id)
   }
   match attach_session(config, record, crash) {
@@ -421,6 +516,7 @@ proc handle_connection(
   crash_once: Bool,
 ) -> Result[Bool, Error] {
   let state_dir = config.state_dir
+  let pairing_dir = hm.pairing_state_dir(state_dir)
   let challenge = random.secure_bytes(strm.CHALLENGE_BYTES)?
   let challenge_payload = strm.encode_server_challenge(challenge)?
   let challenge_frame = strm.encode_frame(.ServerChallenge, 0, challenge_payload)?
@@ -480,7 +576,7 @@ proc handle_connection(
         }
       }
       let now_ms = time.now()
-      let loaded_state = match pairing.load_state(state_dir) {
+      let loaded_state = match pairing.load_state(pairing_dir) {
         Ok(value) => value
         Err(failure) => {
           let _ = sess.send_error(conn, frame.request_id, pairing.pair_error_code(failure), failure.message, 5s)
@@ -515,12 +611,8 @@ proc handle_connection(
             return Ok(crash_left)
           }
         }
-        var device_count = 0
-        for existing in records {
-          if existing.device == redemption.token.device { device_count += 1 }
-        }
-        if records.len() >= MAX_SESSIONS_TOTAL or device_count >= MAX_SESSIONS_PER_DEVICE {
-          let _ = sess.send_error(conn, frame.request_id, 7, "host session table is full", 5s)
+        if hm.session_exists(records) {
+          let _ = sess.send_error(conn, frame.request_id, 8, hm.SESSION_CONFLICT_MESSAGE, 5s)
           return Ok(crash_left)
         }
         let expected_digest = match op.expected_digest_for(
@@ -562,7 +654,7 @@ proc handle_connection(
             return Ok(crash_left)
           }
         }
-        match pairing.save_state(state_dir, redemption.state) {
+        match pairing.save_state(pairing_dir, redemption.state) {
           Ok(_) => {}
           Err(failure) => {
             let _ = sess.send_error(conn, frame.request_id, 11, failure.message, 5s)
@@ -623,7 +715,7 @@ proc handle_connection(
           let _ = sess.send_error(conn, frame.request_id, 1, "session token expiry mismatch", 5s)
           return Ok(crash_left)
         }
-        match pairing.save_state(state_dir, authorized.state) {
+        match pairing.save_state(pairing_dir, authorized.state) {
           Ok(_) => {}
           Err(failure) => {
             let _ = sess.send_error(conn, frame.request_id, 11, failure.message, 5s)
@@ -656,7 +748,7 @@ proc handle_connection(
       let _ = sess.send_error(conn, frame.request_id, 1, "unauthenticated session request", 5s)
       return Ok(crash_left)
     }
-    let op_state = match pairing.load_state(state_dir) {
+    let op_state = match pairing.load_state(pairing_dir) {
       Ok(value) => value
       Err(failure) => {
         let _ = sess.send_error(conn, frame.request_id, 11, failure.message, 5s)
@@ -673,7 +765,7 @@ proc handle_connection(
     if raw_now > high_water_ms { high_water_ms = raw_now }
     if high_water_ms > ticket_state.high_water_ms {
       ticket_state.high_water_ms = high_water_ms
-      let _ = try { pairing.save_state(state_dir, ticket_state)? }
+      let _ = try { pairing.save_state(pairing_dir, ticket_state)? }
     }
     if !strm.op_authorized(bound.ops, frame.op) {
       let _ = sess.send_error(conn, frame.request_id, 2, "op is outside the ticket scope", 5s)
@@ -911,12 +1003,6 @@ while arg_index < args.len() {
   }
 }
 proc run_host(cli: Cli) -> Result[Unit, Error] {
-  if cli.state_text.is_empty() or cli.registry_text.is_empty() or cli.host_device.is_empty()
-    or cli.host_seed_text.is_empty() or cli.keytool_text.is_empty()
-    or cli.admit_script_text.is_empty() or cli.xd_root_text.is_empty()
-    or cli.xsh_runtime_text.is_empty() {
-    fail "host missing a required argument"
-  }
   let memory_max = if cli.memory_max_text.is_empty() { DEFAULT_MEMORY_MAX } else { cli.memory_max_text }
   let state_dir = fp"{cli.state_text}"
   let _ = ensure_dir(state_dir, false)?
@@ -924,6 +1010,8 @@ proc run_host(cli: Cli) -> Result[Unit, Error] {
   let _ = ensure_dir(n4b_dir, true)?
   let _ = ensure_dir(hm.sessions_dir(state_dir), true)?
   let _ = ensure_dir(hm.xd_state_home(state_dir), true)?
+  let _ = ensure_dir(hm.pairing_state_dir(state_dir), true)?
+  let _ = ensure_dir(hm.tmp_dir(state_dir), true)?
   let _ = ensure_dir(state_dir / "n4b" / "host", true)?
   let keytool = fp"{cli.keytool_text}"
   let seed = load_seed(cli.host_seed_text)?
@@ -937,6 +1025,8 @@ proc run_host(cli: Cli) -> Result[Unit, Error] {
   let store_path = hm.xd_store_path(state_dir)
   let store_identity = ensure_store_identity(StoreInit(
     state_dir:,
+    admit_script: cli.admit_script_text,
+    memory_max:,
     xd_root: cli.xd_root_text,
     xsh_runtime: cli.xsh_runtime_text,
     owner_script: owner_script.display(),
@@ -967,12 +1057,18 @@ proc run_host(cli: Cli) -> Result[Unit, Error] {
   host_run(config, db)
 }
 
+if state_text.is_empty() or registry_text.is_empty() or host_device.is_empty()
+  or host_seed_text.is_empty() or keytool_text.is_empty() or admit_script_text.is_empty()
+  or xd_root_text.is_empty() or xsh_runtime_text.is_empty() {
+  eprint "host missing required arguments"
+  exit 2
+}
 let listen_value = if listen_text.is_empty() { "127.0.0.1:0" } else { listen_text }
 let addr = match parse_addr(listen_value, "listen") {
   Ok(value) => value
   Err(failure) => {
     eprint f"{failure.message}"
-    exit 1
+    exit 2
   }
 }
 if addr.host != "127.0.0.1" {

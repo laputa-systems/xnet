@@ -52,6 +52,11 @@ type PairOpened = {token: pairing.SessionToken, token_bytes: Bytes}
 
 type Expectation = {kind: Str, code: Int, needle: Str}
 
+type FailureInfo = {code: Int, text: Str}
+
+## Client-side failure family carrying remote wire error codes.
+export error ClientError = Remote(code: Int, text: Str) | Transport(text: Str) | Local(text: Str)
+
 type ObservedTask = {
   task_id: Str,
   kind: Str,
@@ -174,6 +179,15 @@ proc connect_channel(context: ClientContext) -> Result[sess.Channel, Error] {
   sess.connect_session(context.host, context.port, "direct", RPC_TIMEOUT)
 }
 
+proc failure_info(failure: Error) -> FailureInfo {
+  match failure {
+    ClientError.Remote { code, text } => FailureInfo(code:, text:)
+    ClientError.Transport { text } => FailureInfo(code: 11, text:)
+    ClientError.Local { text } => FailureInfo(code: 11, text:)
+    else => FailureInfo(code: 11, text: failure.message)
+  }
+}
+
 proc pair_kind1(
   conn: TcpConnection,
   challenge: Bytes,
@@ -184,20 +198,22 @@ proc pair_kind1(
   let payload = auth_payload(context, 1, loaded.bytes, time.now(), challenge)?
   match sess.rpc(conn, .PairRequest, request_id, payload, RPC_TIMEOUT) {
     Ok(frame) => {
-      let response = strm.decode_pair_response(frame.payload)?
-      let token = pairing.decode_token(response.token)?
+      let response = match strm.decode_pair_response(frame.payload) {
+        Ok(value) => value
+        Err(failure) => { return Err(ClientError.Local(text: f"pair response invalid: {failure.message}")) }
+      }
+      let token = match pairing.decode_token(response.token) {
+        Ok(value) => value
+        Err(failure) => { return Err(ClientError.Local(text: f"pair token invalid: {failure.message}")) }
+      }
       if token.expires_ms != response.expires_ms {
-        fail "pair response expiry does not match its token"
+        return Err(ClientError.Local(text: "pair response expiry does not match its token"))
       }
       Ok(PairOpened(token:, token_bytes: response.token))
     }
-    Err(sess.RpcError.Remote { code, text }) => {
-      fail f"pair refused: remote error {code} {text}"
-    }
-    Err(sess.RpcError.Transport { message }) => {
-      fail f"pair transport failure: {message}"
-    }
-    else => fail "pair rpc failed"
+    Err(sess.RpcError.Remote { code, text }) => Err(ClientError.Remote(code:, text:))
+    Err(sess.RpcError.Transport { message }) => Err(ClientError.Transport(text: message))
+    else => Err(ClientError.Local(text: "pair rpc failed"))
   }
 }
 
@@ -212,20 +228,22 @@ proc pair_kind2(
   let payload = auth_payload(context, 2, token_bytes, time.now(), challenge)?
   match sess.rpc(conn, .PairRequest, request_id, payload, RPC_TIMEOUT) {
     Ok(frame) => {
-      let response = strm.decode_pair_response(frame.payload)?
-      let renewed = pairing.decode_token(response.token)?
+      let response = match strm.decode_pair_response(frame.payload) {
+        Ok(value) => value
+        Err(failure) => { return Err(ClientError.Local(text: f"reattach response invalid: {failure.message}")) }
+      }
+      let renewed = match pairing.decode_token(response.token) {
+        Ok(value) => value
+        Err(failure) => { return Err(ClientError.Local(text: f"reattach token invalid: {failure.message}")) }
+      }
       if renewed.session_id != token.session_id {
-        fail "reattach returned a different session"
+        return Err(ClientError.Local(text: "reattach returned a different session"))
       }
       Ok(PairOpened(token: renewed, token_bytes: response.token))
     }
-    Err(sess.RpcError.Remote { code, text }) => {
-      fail f"reattach refused: remote error {code} {text}"
-    }
-    Err(sess.RpcError.Transport { message }) => {
-      fail f"reattach transport failure: {message}"
-    }
-    else => fail "reattach rpc failed"
+    Err(sess.RpcError.Remote { code, text }) => Err(ClientError.Remote(code:, text:))
+    Err(sess.RpcError.Transport { message }) => Err(ClientError.Transport(text: message))
+    else => Err(ClientError.Local(text: "reattach rpc failed"))
   }
 }
 
@@ -309,8 +327,9 @@ proc scenario_attach(context: ClientContext, expect_text: Str, resume: Bool) -> 
   let opened = match pair_for_attach(conn, channel.challenge, context, resume) {
     Ok(value) => value
     Err(failure) => {
-      print f"attach session=- phase=0 result=error:1:{single_line(failure.message)}"
-      if expect_matches(expectation, false, 1, failure.message) { return Ok(0) }
+      let info = failure_info(failure)
+      print f"attach session=- phase=0 result=error:{info.code}:{single_line(info.text)}"
+      if expect_matches(expectation, false, info.code, info.text) { return Ok(0) }
       return Ok(1)
     }
   }
@@ -348,12 +367,18 @@ proc scenario_attach(context: ClientContext, expect_text: Str, resume: Bool) -> 
   }
 }
 
-proc scenario_ping(context: ClientContext) -> Result[Int, Error] {
-  let loaded = load_ticket(context)?
+proc scenario_ping(context: ClientContext, resume: Bool) -> Result[Int, Error] {
   let channel = connect_channel(context)?
   let conn = channel.conn
   defer { let _ = conn.close() }
-  let opened = pair_kind1(conn, channel.challenge, context, loaded, 1)?
+  let opened = match pair_for_attach(conn, channel.challenge, context, resume) {
+    Ok(value) => value
+    Err(failure) => {
+      let info = failure_info(failure)
+      print f"ping session=- result=error:{info.code}:{single_line(info.text)}"
+      return Ok(1)
+    }
+  }
   let fresh = random.secure_bytes(32)?
   let payload = strm.encode_ping(strm.PingPayload(nonce: fresh))?
   match sess.rpc(conn, .Ping, 2, payload, RPC_TIMEOUT) {
@@ -381,12 +406,18 @@ proc scenario_ping(context: ClientContext) -> Result[Int, Error] {
   }
 }
 
-proc scenario_wire_list(context: ClientContext) -> Result[Int, Error] {
-  let loaded = load_ticket(context)?
+proc scenario_wire_list(context: ClientContext, resume: Bool) -> Result[Int, Error] {
   let channel = connect_channel(context)?
   let conn = channel.conn
   defer { let _ = conn.close() }
-  let opened = pair_kind1(conn, channel.challenge, context, loaded, 1)?
+  let opened = match pair_for_attach(conn, channel.challenge, context, resume) {
+    Ok(value) => value
+    Err(failure) => {
+      let info = failure_info(failure)
+      print f"list result=error:{info.code}:{single_line(info.text)}"
+      return Ok(1)
+    }
+  }
   let payload = bytes.zero(0)?
   match sess.rpc(conn, .SessionList, 2, payload, RPC_TIMEOUT) {
     Ok(frame) => {
@@ -601,7 +632,7 @@ let outcome = match command {
     let context = open_context(
       state_text, registry_text, device, seed_text, keytool_text, host_addr_text, ticket_text,
     )?
-    scenario_ping(context)
+    scenario_ping(context, resume)
   }
   "list" => {
     if !store_text.is_empty() {
@@ -610,7 +641,7 @@ let outcome = match command {
       let context = open_context(
         state_text, registry_text, device, seed_text, keytool_text, host_addr_text, ticket_text,
       )?
-      scenario_wire_list(context)
+      scenario_wire_list(context, resume)
     }
   }
   "observe" => scenario_observe(xd_root_text, xsh_runtime_text, store_text)

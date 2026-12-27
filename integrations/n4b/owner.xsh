@@ -7,14 +7,18 @@
 ##! `drive` registers the `xnet.session` kind (oldest 1, current 1), admits the
 ##! `session-task` root once with input `{session_id, marker_name,
 ##! expected_digest, operation}`, and loops on `xdrt.next`: Advance commits a
-##! Perform step or Finish Completed, Cancel commits Finish Cancelled, Perform
-##! writes the marker (0600, temp + fsync + rename in a 0700 directory) only
-##! when a matching marker is absent and settles Applied, Reconcile reads the
-##! marker without rewriting and settles Applied/NotApplied/Doubt, and Idle
-##! stops the loop. `close(owner)` and one JSON line report follow. The crash
-##! injection exits 70 after the fsynced marker write and before `settle`.
-##! `init` opens the store once, closes it cleanly, and prints its identity
-##! JSON line so the xnet host can derive the deterministic XD effect key.
+##! Perform step only when no checkpoint exists, otherwise decides from the
+##! wake and latest effect state: Applied commits Finish Completed with the
+##! applied value, Rejected and NotApplied commit Finish Failed, and Doubt or
+##! any unclear effect fails closed without committing Completed. Cancel
+##! commits Finish Cancelled. Perform writes the marker (0600, temp + fsync +
+##! rename in a 0700 directory) only when a matching marker is absent and
+##! settles Applied; Reconcile reads the marker without rewriting and settles
+##! Applied/NotApplied/Doubt; Idle stops the loop. `close(owner)` and one JSON
+##! line report follow. The crash injection exits 70 after the fsynced marker
+##! write and before `settle`. `init` opens the store once, closes it cleanly,
+##! and prints its identity JSON line for the xnet host. A store holds one
+##! session: the root task name is fixed and another session is rejected.
 
 use bytes
 use env
@@ -190,7 +194,7 @@ proc ensure_root(
   let decoded = json.decode(found.input)?
   let stored = op.parse_input(decoded)?
   if stored.session_id != session_id {
-    fail f"store task {op.ROOT_NAME} belongs to another session {stored.session_id}"
+    fail op.ROOT_CONFLICT_MESSAGE
   }
   if stored.operation != op.OPERATION {
     fail f"store task {op.ROOT_NAME} has operation {stored.operation}"
@@ -202,6 +206,67 @@ proc ensure_root(
     fail "store task expected digest does not match this store identity"
   }
   Ok(RootState(input: stored, submitted: false))
+}
+
+proc wake_class(wake: model.Wake) -> op.WakeClass {
+  match wake {
+    model.Settled(finding) => match finding {
+      model.Applied(_) => op.SettledApplied
+      model.Rejected(_) => op.SettledRejected
+      model.NotApplied(_) => op.SettledNotApplied
+      model.Doubt(_) => op.SettledDoubt
+    }
+    model.Started => op.Fresh
+    else => op.Other
+  }
+}
+
+proc applied_value(wake: model.Wake) -> Any {
+  match wake {
+    model.Settled(finding) => match finding {
+      model.Applied(value) => value
+      else => null
+    }
+    else => null
+  }
+}
+
+proc effect_class(state: xdrt.EffectState) -> op.EffectClass {
+  match state {
+    xdrt.Pending => op.Pending
+    xdrt.Begun => op.Pending
+    xdrt.InDoubt => op.Doubt
+    xdrt.Unknown => op.Unknown
+    xdrt.Performed => op.Applied
+    xdrt.Refused => op.Rejected
+    xdrt.Abandoned => op.NotApplied
+    xdrt.Uncertain => op.Doubt
+  }
+}
+
+proc effect_classes(owner: xdrt.Owner, task: Str) -> Result[List[op.EffectClass], Error] {
+  let rows = xdrt.effects(owner.db, task)?
+  var out: List[op.EffectClass] = []
+  for row in rows {
+    out += [effect_class(row.state)]
+  }
+  Ok(out)
+}
+
+proc commit_finish(
+  owner: xdrt.Owner,
+  view: xdrt.View,
+  verdict: model.Verdict,
+  value: Any,
+) -> Result[Unit, Error] {
+  let outcome = model.Outcome(verdict:, value:)
+  let step = model.Step(children: [], move: model.Finish(outcome))
+  let receipt = xdrt.commit(owner, view, step, time.now())?
+  match receipt {
+    xdrt.Committed(_) => {}
+    xdrt.Broke(_, why) => fail f"finish step was refused: {why}"
+  }
+  Ok(())
 }
 
 proc drive_loop(
@@ -223,36 +288,49 @@ proc drive_loop(
         if current.session_id != input.session_id {
           fail "task input session changed inside the store"
         }
-        if view.checkpoint == null {
-          let checkpoint = Checkpoint(
-            expected_digest: current.expected_digest,
-            marker_name: current.marker_name,
-            operation: current.operation,
-            session_id: current.session_id,
-            stage: "perform",
-          )
-          let payload = op.RequestPayload(
-            session_id: current.session_id, marker_name: current.marker_name,
-          )
-          let request = model.Request(
-            operation: current.operation, payload:, policy: .Once, attempts: 2, delay: 0,
-          )
-          let step = model.Step(children: [], move: model.Perform(checkpoint, request))
-          let receipt = xdrt.commit(owner, view, step, time.now())?
-          match receipt {
-            xdrt.Committed(_) => {}
-            xdrt.Broke(_, why) => fail f"perform step was refused: {why}"
+        let classes = effect_classes(owner, view.id)?
+        let decision = if view.checkpoint == null {
+          if classes.is_empty() {
+            op.Perform
+          } else {
+            op.FailClosed("effects without checkpoint")
           }
         } else {
-          let value = op.FinishValue(
-            session_id: current.session_id, marker_digest: current.expected_digest,
-          )
-          let outcome = model.Outcome(verdict: .Completed, value:)
-          let step = model.Step(children: [], move: model.Finish(outcome))
-          let receipt = xdrt.commit(owner, view, step, time.now())?
-          match receipt {
-            xdrt.Committed(_) => {}
-            xdrt.Broke(_, why) => fail f"finish step was refused: {why}"
+          op.finish_for(wake_class(view.wake), classes)
+        }
+        match decision {
+          op.Perform => {
+            let checkpoint = Checkpoint(
+              expected_digest: current.expected_digest,
+              marker_name: current.marker_name,
+              operation: current.operation,
+              session_id: current.session_id,
+              stage: "perform",
+            )
+            let payload = op.RequestPayload(
+              session_id: current.session_id, marker_name: current.marker_name,
+            )
+            let request = model.Request(
+              operation: current.operation, payload:, policy: .Once, attempts: 2, delay: 0,
+            )
+            let step = model.Step(children: [], move: model.Perform(checkpoint, request))
+            let receipt = xdrt.commit(owner, view, step, time.now())?
+            match receipt {
+              xdrt.Committed(_) => {}
+              xdrt.Broke(_, why) => fail f"perform step was refused: {why}"
+            }
+          }
+          op.Complete => {
+            let applied = applied_value(view.wake)
+            let value = op.FinishValue(session_id: current.session_id, applied:)
+            commit_finish(owner, view, .Completed, value)?
+          }
+          op.Fail(reason) => {
+            let value = op.FailedFinishValue(session_id: current.session_id, reason:)
+            commit_finish(owner, view, .Failed, value)?
+          }
+          op.FailClosed(reason) => {
+            fail f"effect outcome is not settled: {reason}"
           }
         }
       }
@@ -261,15 +339,8 @@ proc drive_loop(
         if current.session_id != input.session_id {
           fail "task input session changed inside the store"
         }
-        let outcome = model.Outcome(
-          verdict: .Cancelled, value: CancelValue(session_id: current.session_id),
-        )
-        let step = model.Step(children: [], move: model.Finish(outcome))
-        let receipt = xdrt.commit(owner, view, step, time.now())?
-        match receipt {
-          xdrt.Committed(_) => {}
-          xdrt.Broke(_, why) => fail f"cancel step was refused: {why}"
-        }
+        let value = CancelValue(session_id: current.session_id)
+        commit_finish(owner, view, .Cancelled, value)?
       }
       xdrt.Perform(effect) => {
         if effect.operation != input.operation or effect.key != expected_key {
@@ -375,7 +446,6 @@ proc run_drive(options: DriveOptions) -> Result[Unit, Error] {
 }
 
 proc run_init(store_text: Str) -> Result[Unit, Error] {
-  if store_text.is_empty() { fail "--store is required" }
   let store = fp"{store_text}"
   ensure_store_parent(store)?
   let kinds = [xdrt.Kind(name: op.KIND, oldest: op.VERSION, current: op.VERSION)]
@@ -428,14 +498,18 @@ while index < args.len() {
 if command.is_empty() { usage() }
 let outcome = match command {
   "drive" => {
-    if marker_dir_text.is_empty() or out_text.is_empty() or session_text.is_empty() {
+    if store_text.is_empty() or marker_dir_text.is_empty() or out_text.is_empty()
+      or session_text.is_empty() {
       usage()
     }
     run_drive(DriveOptions(
       store: store_text, marker_dir: marker_dir_text, out: out_text, session: session_text, crash:,
     ))
   }
-  "init" => run_init(store_text)
+  "init" => {
+    if store_text.is_empty() { usage() }
+    run_init(store_text)
+  }
   else => {
     usage()
     Ok(())

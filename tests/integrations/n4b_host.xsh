@@ -36,6 +36,10 @@ test state_layout_paths {
   let state = p"/scratch/state"
   assert hm.xd_store_path(state).display() == "/scratch/state/n4b/xd/fleet.sqlite"
   assert hm.xd_state_home(state).display() == "/scratch/state/n4b/xd"
+  assert hm.store_identity_path(state).display() == "/scratch/state/n4b/xd/store-identity.json"
+  assert hm.pairing_state_dir(state).display() == "/scratch/state/n4b/pairing"
+  assert hm.tmp_dir(state).display() == "/scratch/state/n4b/tmp"
+  assert hm.init_ready_path(state).display() == "/scratch/state/n4b/host/init.ready"
   assert hm.sessions_dir(state).display() == "/scratch/state/n4b/sessions"
   assert hm.session_record_path(state, session()).display() ==
     "/scratch/state/n4b/sessions/sess-0123456789abcdef.json"
@@ -122,19 +126,45 @@ test session_record_refusals {
 test report_to_phase_mapping {
   let done = op.Report(
     generation: 2, submitted: true, status: "done", verdict: "completed",
-    outcome: {session_id: session(), marker_digest: expected()?}, marker_count: 1,
+    outcome: {session_id: session(), applied: {digest: expected()?}}, marker_count: 1,
   )
   assert hm.report_completed(done)
   assert hm.phase_after_report(done) == .Done
+  assert hm.done_report_refusal(done) == null
+  let failed = op.Report(
+    generation: 2, submitted: true, status: "done", verdict: "failed",
+    outcome: {session_id: session(), reason: "effect rejected"}, marker_count: 0,
+  )
+  assert !hm.report_completed(failed)
+  assert hm.phase_after_report(failed) == .Done
+  assert hm.done_report_refusal(failed) == "owner did not complete: status=done verdict=failed"
   let cancelled = op.Report(
     generation: 2, submitted: true, status: "done", verdict: "cancelled",
     outcome: {session_id: session()}, marker_count: 0,
   )
   assert !hm.report_completed(cancelled)
   assert hm.phase_after_report(cancelled) == .Done
+  assert hm.done_report_refusal(cancelled) == "owner did not complete: status=done verdict=cancelled"
+  let faulted = op.Report(
+    generation: 2, submitted: false, status: "done", verdict: "faulted",
+    outcome: {reason: "refused"}, marker_count: 0,
+  )
+  assert !hm.report_completed(faulted)
+  assert hm.done_report_refusal(faulted) == "owner did not complete: status=done verdict=faulted"
   let idle = op.Report(
     generation: 2, submitted: false, status: "idle", verdict: null, outcome: null, marker_count: 1,
   )
   assert !hm.report_completed(idle)
   assert hm.phase_after_report(idle) == .Running
+  assert hm.done_report_refusal(idle) == "owner did not complete: status=idle verdict=null"
+}
+
+test one_session_conflict_message {
+  assert hm.session_exists([]) == false
+  let record = sample_record()?
+  assert hm.session_exists([record])
+  assert hm.SESSION_CONFLICT_MESSAGE == "state already has a session"
+  assert !("sess-" in hm.SESSION_CONFLICT_MESSAGE)
+  assert !(session() in hm.SESSION_CONFLICT_MESSAGE)
+  assert !("session-task" in hm.SESSION_CONFLICT_MESSAGE)
 }

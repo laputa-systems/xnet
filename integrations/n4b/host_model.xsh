@@ -6,7 +6,9 @@
 ##! holds `{id, device, ops, issued_ms, expires_ms, phase, xd_store,
 ##! marker_dir, marker_name, expected_digest, operation, admitted}` and no
 ##! continuation ledger. Phase wire codes reuse the N4-A framing codes:
-##! ready 1, running 2, done 4.
+##! ready 1, running 2, done 4. One session per state directory is the
+##! supported shape: the xd store has one fixed root task, so a second
+##! `PairRequest` kind 1 is refused with Error 8 `state already has a session`.
 
 use contracts.error as xerr
 use contracts.identity as id
@@ -97,6 +99,34 @@ export pure xd_store_path(state_dir: Path) -> Path {
 ## `XD_STATE_HOME` directory for the xd owner.
 export pure xd_state_home(state_dir: Path) -> Path {
   state_dir / "n4b" / "xd"
+}
+
+## Cached xd store identity written after `owner.xsh init`.
+export pure store_identity_path(state_dir: Path) -> Path {
+  state_dir / "n4b" / "xd" / "store-identity.json"
+}
+
+## Pairing ticket-state directory under the N4-B state tree.
+export pure pairing_state_dir(state_dir: Path) -> Path {
+  state_dir / "n4b" / "pairing"
+}
+
+## Host scratch temporary directory for admitted children.
+export pure tmp_dir(state_dir: Path) -> Path {
+  state_dir / "n4b" / "tmp"
+}
+
+## Ready marker of the startup `owner.xsh init` admission run.
+export pure init_ready_path(state_dir: Path) -> Path {
+  state_dir / "n4b" / "host" / "init.ready"
+}
+
+## One session per state directory; a second session is refused.
+export const SESSION_CONFLICT_MESSAGE = "state already has a session"
+
+## Whether a state directory already holds a session record.
+export pure session_exists(records: List[SessionRecord]) -> Bool {
+  !records.is_empty()
 }
 
 ## Directory holding durable session records.
@@ -237,4 +267,11 @@ export pure phase_after_report(report: op.Report) -> Phase {
 ## Whether an owner report completed the session task.
 export pure report_completed(report: op.Report) -> Bool {
   report.status == "done" and report.verdict == "completed"
+}
+
+## Refusal text for a terminal report that did not complete, null when complete.
+export pure done_report_refusal(report: op.Report) -> Str? {
+  if report_completed(report) { return null }
+  let verdict = if let decided = report.verdict { decided } else { "null" }
+  f"owner did not complete: status={report.status} verdict={verdict}"
 }

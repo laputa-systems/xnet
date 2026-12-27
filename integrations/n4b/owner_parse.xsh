@@ -1,10 +1,13 @@
 ##! Pure N4-B owner helpers: deterministic marker names, effect-key and digest
-##! derivation, task input and owner report validation, and secret scanning.
+##! derivation, task input and owner report validation, the finish/advance
+##! decision for an Advance turn, and secret scanning.
 ##!
 ##! The marker name is `marker-<session_id>-<operation>`; the marker content is
 ##! `<effect.key>|<session_id>|<operation>\n`, where `effect.key` is the xd
 ##! store effect key `<identity>/session-task#1.<digest>` for the root task's
 ##! first effect (`digest` is xd's SHA-256 hex of `<operation>\n<payload JSON>`).
+##! The store supports one session per state directory: the root task name is
+##! fixed and a second session is refused before a session record is created.
 
 use bytes
 use contracts.error as xerr
@@ -43,8 +46,43 @@ export type RequestPayload = {session_id: Str, marker_name: Str}
 ## Value settled into xd for an applied marker effect.
 export type AppliedValue = {digest: Str, key: Str}
 
-## Value recorded in the completed task outcome.
-export type FinishValue = {session_id: Str, marker_digest: Str}
+## Value recorded in the completed task outcome: the applied finding's value.
+export type FinishValue = {session_id: Str, applied: Any}
+
+## Value recorded in a failed task outcome.
+export type FailedFinishValue = {session_id: Str, reason: Str}
+
+## Root task name conflict text without another session id.
+export const ROOT_CONFLICT_MESSAGE = "store task session-task belongs to another session"
+
+## Simplified wake class of an Advance view.
+export enum WakeClass {
+  Fresh,
+  SettledApplied,
+  SettledRejected,
+  SettledNotApplied,
+  SettledDoubt,
+  Other,
+}
+
+## Simplified latest-effect class of an Advance view.
+export enum EffectClass {
+  Pending,
+  Applied,
+  Rejected,
+  NotApplied,
+  Doubt,
+  Unknown,
+  Missing,
+}
+
+## Decision for one Advance turn.
+export enum Decision {
+  Perform,
+  Complete,
+  Fail(Str),
+  FailClosed(Str),
+}
 
 ## One JSON line report written by the owner to `--out`.
 export type Report = {
@@ -154,6 +192,46 @@ export pure expected_digest_for(
   let marker_name = marker_name_for(session_id, operation)?
   let key = first_effect_key(identity, session_id, marker_name, operation)?
   expected_marker_digest(key, session_id, operation)
+}
+
+## Decides what an Advance turn does from its wake and latest effect class.
+## A fresh wake with no effects is the null-checkpoint Perform step; Applied
+## completes, Rejected and NotApplied finish Failed, Doubt and every unclear or
+## missing effect fail closed rather than committing Completed.
+export pure finish_for(wake: WakeClass, effects: List[EffectClass]) -> Decision {
+  let latest = if effects.is_empty() { Missing } else { effects[effects.len() - 1] }
+  match wake {
+    SettledApplied => match latest {
+      Applied => Complete
+      Rejected => Fail("effect rejected")
+      NotApplied => Fail("effect not applied")
+      Doubt => FailClosed("effect outcome in doubt")
+      Unknown => FailClosed("effect outcome unknown")
+      Pending => FailClosed("effect pending")
+      Missing => FailClosed("effect missing")
+    }
+    SettledRejected => Fail("effect rejected")
+    SettledNotApplied => Fail("effect not applied")
+    SettledDoubt => FailClosed("effect outcome in doubt")
+    Fresh => match latest {
+      Missing => Perform
+      Applied => Complete
+      Rejected => Fail("effect rejected")
+      NotApplied => Fail("effect not applied")
+      Doubt => FailClosed("effect outcome in doubt")
+      Unknown => FailClosed("effect outcome unknown")
+      Pending => FailClosed("effect pending")
+    }
+    Other => match latest {
+      Missing => Perform
+      Applied => Complete
+      Rejected => Fail("effect rejected")
+      NotApplied => Fail("effect not applied")
+      Doubt => FailClosed("effect outcome in doubt")
+      Unknown => FailClosed("effect outcome unknown")
+      Pending => FailClosed("effect pending")
+    }
+  }
 }
 
 ## Parses and validates a task input value.

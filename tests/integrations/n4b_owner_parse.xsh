@@ -114,6 +114,32 @@ test report_parsing {
   ) is Err(_)
 }
 
+test finish_decisions {
+  assert op.finish_for(op.Fresh, []) is op.Perform
+  assert op.finish_for(op.Other, []) is op.Perform
+  assert op.finish_for(op.SettledApplied, [op.Applied]) is op.Complete
+  assert op.finish_for(op.SettledApplied, [op.Pending, op.Applied]) is op.Complete
+  assert op.finish_for(op.Fresh, [op.Applied]) is op.Complete
+  assert op.finish_for(op.SettledRejected, [op.Rejected]) is op.Fail("effect rejected")
+  assert op.finish_for(op.SettledApplied, [op.Rejected]) is op.Fail("effect rejected")
+  assert op.finish_for(op.Other, [op.Rejected]) is op.Fail("effect rejected")
+  assert op.finish_for(op.SettledNotApplied, [op.NotApplied]) is op.Fail("effect not applied")
+  assert op.finish_for(op.SettledApplied, [op.NotApplied]) is op.Fail("effect not applied")
+  assert op.finish_for(op.Other, [op.NotApplied]) is op.Fail("effect not applied")
+  assert op.finish_for(op.SettledDoubt, [op.Doubt]) is op.FailClosed("effect outcome in doubt")
+  assert op.finish_for(op.SettledApplied, [op.Doubt]) is op.FailClosed("effect outcome in doubt")
+  assert op.finish_for(op.SettledApplied, [op.Unknown]) is op.FailClosed("effect outcome unknown")
+  assert op.finish_for(op.SettledApplied, [op.Pending]) is op.FailClosed("effect pending")
+  assert op.finish_for(op.SettledApplied, []) is op.FailClosed("effect missing")
+  assert op.finish_for(op.Fresh, []) is op.Perform
+  assert !("sess-" in op.ROOT_CONFLICT_MESSAGE)
+  assert "session-task" in op.ROOT_CONFLICT_MESSAGE
+  let value = op.FinishValue(session_id: session(), applied: {resolved: "by-operator"})
+  assert "" != (json.encode(value)? )
+  let failed = op.FailedFinishValue(session_id: session(), reason: "effect rejected")
+  assert failed.reason == "effect rejected"
+}
+
 test store_identity_and_secrets {
   let identity_line = "{\"generation\":4,\"identity\":\"0123456789abcdef0123456789abcdef\"}"
   let parsed = op.parse_store_identity(identity_line)?

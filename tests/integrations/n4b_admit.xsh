@@ -58,12 +58,19 @@ test exit_classification {
   assert admit.classify_exit(70, true) is admit.Failed(70)
   assert admit.classify_exit(255, true) is admit.Failed(255)
   assert admit.classify_exit(137, false) is admit.Failed(137)
-  assert admit.outcome_code(admit.classify_exit(69, true)) == 69
-  assert admit.outcome_code(admit.classify_exit(0, true)) == 0
-  assert admit.started(admit.classify_exit(0, true))
-  assert admit.started(admit.classify_exit(70, true))
-  assert !admit.started(admit.classify_exit(78, true))
-  assert !admit.started(admit.classify_exit(2, true))
+}
+
+test exit_attribution {
+  assert admit.attribute_run(admit.classify_exit(78, true), false) is admit.AdmissionRefused(78)
+  assert admit.attribute_run(admit.classify_exit(2, true), false) is admit.AdmissionRefused(2)
+  assert admit.attribute_run(admit.classify_exit(31, true), false) is admit.WrapperFailure(31)
+  assert admit.attribute_run(admit.classify_exit(0, true), true) is admit.AdmittedSuccess(0)
+  assert admit.attribute_run(admit.classify_exit(0, true), false) is admit.WrapperFailure(0)
+  assert admit.attribute_run(admit.classify_exit(70, true), false) is admit.WrapperFailure(70)
+  assert admit.attribute_run(admit.classify_exit(70, true), true) is admit.OwnerCrash(70)
+  assert admit.attribute_run(admit.classify_exit(1, true), true) is admit.OwnerExit(1)
+  assert admit.attribute_run(admit.classify_exit(69, true), true) is admit.OwnerExit(69)
+  assert admit.attribute_run(admit.classify_exit(137, false), true) is admit.OwnerExit(137)
 }
 
 test diagnostic_and_error_mapping {
@@ -88,8 +95,10 @@ test diagnostic_and_error_mapping {
   assert usage.message == "admission refused: 2 bad flag"
   assert sess.session_error_code(usage) == 9
   let failed = admit.map_to_error(admit.Failed(1), "boom")
-  let failed_text = admit.error_text(failed)
-  assert "exit 1" in failed_text
-  assert "boom" in failed_text
+  assert admit.error_text(failed) == "admission wrapper failed (1): boom"
   assert sess.session_error_code(failed) == 11
+  assert admit.admission_refused_text(78, " limits ") == "admission refused: 78 limits"
+  assert admit.admission_refused_text(69, "") == "admission refused: 69"
+  assert admit.wrapper_failure_text(70, "") == "admission wrapper failed (70)"
+  assert admit.wrapper_failure_text(70, "boom") == "admission wrapper failed (70): boom"
 }

@@ -39,6 +39,10 @@ The N0 freeze checkpoint is the commit that moved `N0-B-UNIT-001` to `passing` a
 - Simulator, namespace harness and bench skeleton: `tests/model/`, `tests/netns/receipts/threadripper-N0.txt`, `dev/bench/`.
 - Items that require N1–N7 implementation remain `planned` with their frozen IDs.
 
+## N1 baseline
+
+N1 complete at main `1db26eb`: all six N1 cases passing after the independent review follow-ups; 41 of 75 matrix cases passing (32 N0 + 6 N1 + 3 earlier). Receipts refreshed after review fixes; `xsht check .` clean and 174 tests pass. Residual unverified items remain as recorded in `docs/backend-decision.md` and `docs/reviews/n1-review.md` (macOS userspace WireGuard, NAT traversal and TLS relay are N3, hostile relay, uncontended performance, privilege-separated helper in N2/N5).
+
 ## Revision discipline
 
 The matrix is data, not prose: edits change entries and their evidence pointers. The freeze commit and its SHA are recorded in the message that announces the checkpoint; later additions are new entries with their own evidence, and existing IDs keep their meaning.

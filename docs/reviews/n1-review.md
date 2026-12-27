@@ -29,6 +29,13 @@
 - Firewall encoding: nftables messages, batch begin/end, sequence/port-id/error validation, atomic replace, default drop, interface guard, first-match ordering, source-match offsets and IPv6 offsets correct; no shell-outs.
 - Lane E receipts (later commits d6308f9/95e142f): teardown/restart and zero-plaintext evidence present with underlay and inner captures; matrix updated at d50aa8c.
 
+## Follow-up landings
+
+- Coordinator: `6aa9e28` hardened `src/contracts/node.xsh` (route isolation, allowed-ip bounds, safe absolute paths) with tests; `ec5f3cc` recorded this review.
+- Lane B: `bdc232c` (node state/config/binary safety, adapter lifecycle reconciliation, adapter C robustness, platform nits), `b7f85a7` refreshed N1-B receipts (22/13/17 PASS).
+- Lane C: `24c5d84` (batch split and 4 MiB limit, unknown-name refusal, regular-file bounded inputs, IPv6 kernel negatives), refreshed receipt 62 PASS.
+- Lane E: `8870d11` hardened fixture permission assertions, `e73c35a` refreshed selfcheck/teardown-restart/zero-plaintext receipts against hardened main.
+
 ## N1 exit-evidence status after review
 
 - N1-B-NETNS-001/002/003, N1-C-NEG-001, N1-E-NETNS-004, N1-E-NEG-001 have committed receipts; lane B/C receipt re-runs after follow-up fixes refresh them.

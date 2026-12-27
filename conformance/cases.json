@@ -53,7 +53,7 @@
     "pending_lane_b": [
       "none; N0-B-UNIT-001 recorded at a77d816"
     ],
-    "note": "N0 complete at a3b7b80 (32/32 N0 cases). N1 complete at d6308f9: all six N1 cases passing from committed receipts (N1-B-NETNS-001/002/003, N1-C-NEG-001, N1-E-NETNS-004, N1-E-NEG-001); N2/N3 and later remain planned."
+    "note": "N0 complete at a3b7b80 (32/32 N0 cases). N1 complete: all six N1 cases passing from refreshed receipts after independent security review fixes (docs/reviews/n1-review.md); main at N1 completion 1db26eb; xsht check . clean (79 files); xsht test 174 passed. N2/N3 and later remain planned."
   },
   "cases": [
     {
@@ -550,7 +550,7 @@
         "docs/n1-implementation.md"
       ],
       "status": "passing",
-      "notes": "Receipt recorded at a3557a0 (commit 934a0a9): namespaces a/b on veth underlay 10.99.1.0/24; node CLI up/status/down via kernel WireGuard generic netlink, rtnetlink IPv4/IPv6 addresses and /32,/128 routes, direct UDP adapter; mesh 100.64.0.1/2 and fd00::1/2 ping, UDP and TCP echo; up idempotence and status failure after down; 15 PASS, 0 FAIL."
+      "notes": "Receipt refreshed after review fixes at b7f85a7 (source bdc232c): namespaces a/b on veth underlay; node CLI up/status/down via kernel WireGuard generic netlink, rtnetlink IPv4/IPv6 addresses and /32,/128 routes, direct UDP adapter; mesh 100.64.0.1/2 and fd00::1/2 ping, UDP and TCP echo; up idempotence, endpoint-change and peer-removal reconciliation, partial-failure cleanup, hardened config/state/binary refusals; 22 PASS, 0 FAIL."
     },
     {
       "id": "N1-B-NETNS-002",
@@ -565,7 +565,7 @@
         "dev/n1/inside.sh"
       ],
       "status": "passing",
-      "notes": "Receipt recorded at a3557a0: OpenSSH 10.6p2 remote command and file transfer over mesh IPv4 and IPv6, busybox httpd HTTP GET over IPv4 and IPv6, TCP and UDP echo; 13 PASS, 0 FAIL."
+      "notes": "Receipt refreshed at b7f85a7: OpenSSH 10.6p2 remote command and file transfer over mesh IPv4 and IPv6, busybox httpd HTTP GET over IPv4 and IPv6, TCP and UDP echo; 13 PASS, 0 FAIL."
     },
     {
       "id": "N1-B-NETNS-003",
@@ -580,7 +580,7 @@
         "dev/n1/inside.sh"
       ],
       "status": "passing",
-      "notes": "Receipt recorded at a3557a0: third namespace gamma configured with stock wg tool; gamma as initiator and alpha as initiator, fresh handshake timestamps advance, bidirectional ping/TCP/UDP over mv4/v6, adapter counters both ways; 17 PASS, 0 FAIL."
+      "notes": "Receipt refreshed at b7f85a7: third namespace gamma configured with stock wg tool; gamma as initiator and alpha as initiator, fresh handshake timestamps advance, bidirectional ping/TCP/UDP over v4/v6, adapter counters both ways; 17 PASS, 0 FAIL."
     },
     {
       "id": "N1-C-NEG-001",
@@ -597,7 +597,7 @@
         "tests/policy/firewall.xsh"
       ],
       "status": "passing",
-      "notes": "Receipt recorded at a5d9779 on Alpine 3.25.1 kernel 7.3.9: nftables ingress via NETLINK_NETFILTER from XSH apply_firewall (no nft shell-out); allowed TCP 22/80/8080 and UDP 9999, denied TCP 23 and explicit deny-before-accept 3306, denied UDP 53, empty-policy default deny, unlisted peer/unbound source dropped, WireGuard allowed-ips source spoof refusal, no default routes, forwarding 0, mesh-only routes, clear positive control; 37 PASS, 0 FAIL."
+      "notes": "Receipt refreshed at 24c5d84 on Alpine 3.25.1 kernel 7.3.9: nftables ingress via NETLINK_NETFILTER in XSH (no nft shell-out); allowed TCP 22/80/8080 and UDP 9999 v4/v6, denied TCP 23 and explicit deny-before-accept 3306 v4/v6, denied UDP 53 v4/v6, empty-policy default deny, unlisted/unbound source drops v4/v6, WireGuard allowed-ips source-spoof refusal, input-file rejection (symlink/FIFO/oversize), no default routes, forwarding 0, mesh-only routes, clear positive control; 62 PASS, 0 FAIL."
     },
     {
       "id": "N1-E-NETNS-004",
@@ -612,7 +612,7 @@
         "tests/netns/run-n1.sh"
       ],
       "status": "passing",
-      "notes": "Receipt recorded at 95e142f on Alpine 3.25.1 kernel 7.3.9: two node-CLI up/down cycles with status convergence, firewall apply/clear, mesh UDP/TCP echo, interface/address/route/adapter/state-file removal, stale-packet failure, idempotent/missing/misdirected down safety, no leftover processes; 6 PASS, 0 FAIL."
+      "notes": "Receipt refreshed at e73c35a on hardened main (source 8870d11): two node-CLI up/down cycles with status convergence, firewall apply/clear, mesh UDP/TCP echo, interface/address/route/adapter/state-file removal, stale-packet failure, idempotent/missing/misdirected down safety, hardened fixture permission checks, no leftover processes; 6 PASS, 0 FAIL."
     },
     {
       "id": "N1-E-NEG-001",
@@ -627,7 +627,7 @@
         "tests/netns/run-n1.sh"
       ],
       "status": "passing",
-      "notes": "Receipt recorded at 95e142f: alpha/beta via node CLI plus stock gamma, underlay eth0 captures in all three namespaces and inner wg0 captures as positive control; unique markers through UDP echo, TCP echo, HTTP GET, SSH command output and stock gamma flows; inner markers present, raw-pcap and decode scans show zero marker hits on every underlay capture; 3 PASS, 0 FAIL."
+      "notes": "Receipt refreshed at e73c35a on hardened main: alpha/beta via node CLI plus stock gamma, underlay eth0 captures and inner wg0 captures as positive control; unique markers through UDP echo, TCP echo, HTTP GET, SSH command output and stock gamma flows; inner markers present, raw-pcap and decode scans show zero marker hits on every underlay capture; 3 PASS, 0 FAIL."
     },
     {
       "id": "N2-C-UNIT-001",

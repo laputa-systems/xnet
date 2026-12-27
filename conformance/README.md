@@ -88,6 +88,20 @@ evidence; untested-in-progress cases are `implemented`; broken cases are
 `failing`; unimplemented or unverified cases are `planned`; unsupported cases
 are named in notes with their owner decision.
 
+## N1 completion (main `1db26eb`)
+
+- Independent security review recorded in `docs/reviews/n1-review.md`; must-fix
+  findings resolved in `6aa9e28` (node routes/allowed-ip/path validation) and
+  lane B `bdc232c` (state/config/binary safety, adapter lifecycle, adapter C
+  robustness), lane C `24c5d84` (firewall batching, unknown names, input
+  files, IPv6 negatives).
+- All six N1 receipts refreshed after the fixes: `dev/n1/receipts/n1-two-peers.txt`
+  (22 PASS), `n1-applications.txt` (13 PASS), `n1-stock-wireguard.txt` (17 PASS)
+  at `b7f85a7`; `tests/policy/receipts/n1-default-deny.txt` (62 PASS) at
+  `24c5d84`; `tests/netns/receipts/n1-teardown-restart.txt` (6 PASS) and
+  `n1-zero-plaintext.txt` (3 PASS) at `e73c35a`, with `n1-selfcheck.txt`.
+- `xsht check .` clean (79 files); `xsht test` 174 passed.
+
 ## N1 progress at `1c955de`
 
 - `N1-B-NETNS-001` (`dev/n1/receipts/n1-two-peers.txt`, 15 PASS), `N1-B-NETNS-002`

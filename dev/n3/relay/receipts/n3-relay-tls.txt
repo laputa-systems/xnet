@@ -1,0 +1,212 @@
+case=N3-E-RELAY-002
+title=relay admission, binding expiry, quota and backpressure over real TLS
+date=2026-12-27T10:10:14Z
+source_commit=59e061ed04275fac8b15dbed588219d697711261
+image=alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+kernel=Linux 7.3.9-0-stable x86_64
+xsh_version=xsh 0.0.1 (52c07face589edfd1638557c3671e714f11185bc)
+xsht_version=xsht 0.0.1 (52c07face589edfd1638557c3671e714f11185bc)
+xsh_sha256=405b53f1065022436fc780f93b8eabfd57e85c0abc35fd7c0ad4f6c7e47f9d13
+xsht_sha256=ca000ac747a1457e2b6cc7d046644324bad0f29429100c516b2992b23a5c40e8
+openssl_version=OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)
+tcpdump_version=tcpdump version 4.99.7
+relay_name=relay-a
+certificate=subject=CN=localhost
+issuer=CN=xnet-n3-dev-ca
+sha256 Fingerprint=A0:13:C9:BD:9C:55:EB:F7:BF:15:C2:2E:7F:8A:70:22:79:A2:B4:34:AE:D3:7F:9A:22:32:92:EF:CD:9D:33:A5
+PASS relay-admission valid_grant_bound device=alpha
+PASS relay-admission tampered_grant_rejected reason=relay grant signature does not verify
+PASS relay-admission expired_grant_rejected reason=relay grant expired at 1798366209932 before 1798366214932
+PASS relay-admission reused_grant_rejected reason=relay grant was already used
+PASS relay-admission unbound_sender_rejected reason=sender has no relay binding
+PASS relay-admission oversized_frame_rejected reason=relay frame exceeds RELAY_BYTES
+relay summary accepted=7 binds=2 rejections=5 forwarded_frames=0 forwarded_bytes=0 backpressure=0
+PASS relay-admission relay-summary accepted=7 binds=2 rejections=5
+PASS relay-binding-expiry sender_rejected reason=sender binding expired
+PASS relay-binding-expiry peer_rejected reason=sender binding expired
+relay summary accepted=2 binds=2 rejections=2 forwarded_frames=0 forwarded_bytes=0 backpressure=0
+PASS relay-binding-expiry relay-summary accepted=2 binds=2 rejections=2
+PASS relay-quota first_frame_forwarded bytes=80
+PASS relay-quota excess_frame_rejected bytes=50 reason=relay quota exceeded
+relay summary accepted=2 binds=2 rejections=1 forwarded_frames=1 forwarded_bytes=80 backpressure=0
+PASS relay-quota relay-summary forwarded_frames=1 forwarded_bytes=80
+PASS relay-backpressure frames_sent=73 payload_bytes=60000 reason=relay outbound queue is full
+relay summary accepted=2 binds=2 rejections=1 forwarded_frames=72 forwarded_bytes=4320000 backpressure=1
+PASS relay-backpressure relay-summary backpressure=1
+--- relay header-only logs ---
+[admission]
+relay listening=127.0.0.1:18442 relay=relay-a
+relay frame kind=Bind device=alpha grant_bytes=79 result=BindAck
+relay frame kind=Bind device=alpha result=Rejected reason=relay grant signature does not verify
+relay frame kind=Bind device=alpha result=Rejected reason=relay grant expired at 1798366209932 before 1798366214932
+relay frame kind=Bind device=alpha grant_bytes=79 result=BindAck
+relay frame kind=Bind device=alpha result=Rejected reason=relay grant was already used
+relay frame kind=Send device=alpha peer=beta payload_bytes=7 result=Rejected reason=sender has no relay binding
+relay frame result=Rejected reason=relay frame exceeds RELAY_BYTES
+relay summary accepted=7 binds=2 rejections=5 forwarded_frames=0 forwarded_bytes=0 backpressure=0
+[expiry]
+relay listening=127.0.0.1:18443 relay=relay-a
+relay frame kind=Bind device=beta grant_bytes=78 result=BindAck
+relay frame kind=Bind device=alpha grant_bytes=79 result=BindAck
+relay frame kind=Send device=alpha peer=beta payload_bytes=20 result=Rejected reason=sender binding expired
+relay frame kind=Send device=beta peer=alpha payload_bytes=20 result=Rejected reason=sender binding expired
+relay summary accepted=2 binds=2 rejections=2 forwarded_frames=0 forwarded_bytes=0 backpressure=0
+[quota]
+relay listening=127.0.0.1:18444 relay=relay-a
+relay frame kind=Bind device=beta grant_bytes=78 result=BindAck
+relay frame kind=Bind device=alpha grant_bytes=79 result=BindAck
+relay frame kind=Send device=alpha peer=beta payload_bytes=80 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=80 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=50 result=Rejected reason=relay quota exceeded
+relay summary accepted=2 binds=2 rejections=1 forwarded_frames=1 forwarded_bytes=80 backpressure=0
+[backpressure]
+relay listening=127.0.0.1:18445 relay=relay-a
+relay frame kind=Bind device=beta grant_bytes=78 result=BindAck
+relay frame kind=Bind device=alpha grant_bytes=79 result=BindAck
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Rejected reason=relay outbound queue is full
+relay summary accepted=2 binds=2 rejections=1 forwarded_frames=72 forwarded_bytes=4320000 backpressure=1
+total_pass=15

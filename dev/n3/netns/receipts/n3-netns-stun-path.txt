@@ -1,0 +1,62 @@
+case=N3-D-NETNS-002
+title=STUN across NAT and probe-driven path migration in real namespaces
+date=2026-12-27T10:10:36Z
+source_commit=59e061ed04275fac8b15dbed588219d697711261
+image=alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+kernel=Linux 7.3.9-0-stable x86_64
+xsh_version=xsh 0.0.1 (52c07face589edfd1638557c3671e714f11185bc)
+xsht_version=xsht 0.0.1 (52c07face589edfd1638557c3671e714f11185bc)
+xsh_sha256=405b53f1065022436fc780f93b8eabfd57e85c0abc35fd7c0ad4f6c7e47f9d13
+xsht_sha256=ca000ac747a1457e2b6cc7d046644324bad0f29429100c516b2992b23a5c40e8
+openssl_version=OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)
+tcpdump_version=tcpdump version 4.99.7
+ip_version=ip utility, iproute2-7.3.0
+wg_version=wireguard-tools v1.0.20260223 - https://git.zx2c4.com/wireguard-tools/
+nft_version=nftables v1.1.7 (Commodore Bullmoose #8)
+marker=XNET-PLAINTEXT-MARKER-7c91e4b2c3d5
+certificate=subject=CN=relay.xnet.test
+issuer=CN=xnet-n3-dev-ca
+sha256 Fingerprint=58:B1:89:E7:F7:AB:46:BB:A1:E7:1E:DD:94:68:99:52:13:50:F2:6E:3D:30:10:02:9F:0D:8E:17:D8:0E:C0:7E
+PASS netns-stun observed=10.61.0.1:59144 nat_external=10.61.0.1 masquerade=yes
+PASS netns-stun service stun summary received=1 replies=1 ignored=0
+PASS netns-path initial relay file written then upgraded to direct peer=10.70.0.2:51900
+PASS netns-path agent-b files mode=direct peer=10.70.0.1:51900 mode_0600=yes
+PASS netns-path direct-blocked fallback to mode=relay both sides nft_drops_observed=yes
+PASS netns-path direct-restored re-upgrade to mode=direct both sides
+PASS netns-path agents answered probes and exited cleanly
+--- pa path agent log ---
+path-agent listening=10.70.0.1:52900 device=alpha peer=beta
+path-agent path-file mode=relay
+path-agent path-file mode=direct peer=10.70.0.2:51900
+path-agent path-file mode=relay
+path-agent path-file mode=direct peer=10.70.0.2:51900
+path-agent summary device=alpha peer=beta mode=direct endpoint=10.70.0.2:51900 rounds=8 probes_sent=5 answers_received=4 answers_sent=5 path_writes=4
+path-agent done mode=direct endpoint=10.70.0.2:51900 rounds=8 probes_sent=5 answers_received=4 answers_sent=5 path_writes=4
+--- pb path agent log ---
+path-agent listening=10.70.0.2:52900 device=beta peer=alpha
+path-agent path-file mode=relay
+path-agent path-file mode=direct peer=10.70.0.1:51900
+path-agent path-file mode=relay
+path-agent path-file mode=direct peer=10.70.0.1:51900
+path-agent summary device=beta peer=alpha mode=direct endpoint=10.70.0.1:51900 rounds=8 probes_sent=5 answers_received=5 answers_sent=4 path_writes=4
+path-agent done mode=direct endpoint=10.70.0.1:51900 rounds=8 probes_sent=5 answers_received=5 answers_sent=4 path_writes=4
+--- stun service log ---
+stun listening=0.0.0.0:3478
+stun summary received=1 replies=1 ignored=0
+--- stun client log ---
+stun observed=10.61.0.1:59144 family=v4
+--- pa nft counter ---
+table inet directblock {
+	chain output {
+		type filter hook output priority filter; policy accept;
+		meta l4proto udp ip daddr 10.70.0.2 counter packets 4 bytes 224 drop
+	}
+}
+--- pb nft counter ---
+table inet directblock {
+	chain output {
+		type filter hook output priority filter; policy accept;
+		meta l4proto udp ip daddr 10.70.0.1 counter packets 4 bytes 224 drop
+	}
+}
+total_pass=7

@@ -1,0 +1,90 @@
+case=N3-D-RELAY-001
+title=TLS relay forwards opaque WireGuard-shaped frames and cannot decrypt
+date=2026-12-27T10:10:12Z
+source_commit=59e061ed04275fac8b15dbed588219d697711261
+image=alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+kernel=Linux 7.3.9-0-stable x86_64
+xsh_version=xsh 0.0.1 (52c07face589edfd1638557c3671e714f11185bc)
+xsht_version=xsht 0.0.1 (52c07face589edfd1638557c3671e714f11185bc)
+xsh_sha256=405b53f1065022436fc780f93b8eabfd57e85c0abc35fd7c0ad4f6c7e47f9d13
+xsht_sha256=ca000ac747a1457e2b6cc7d046644324bad0f29429100c516b2992b23a5c40e8
+openssl_version=OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)
+tcpdump_version=tcpdump version 4.99.7
+relay_name=relay-a
+marker=XNET-PLAINTEXT-MARKER-7c91e4b2c3d5
+certificate=subject=CN=localhost
+issuer=CN=xnet-n3-dev-ca
+sha256 Fingerprint=A0:13:C9:BD:9C:55:EB:F7:BF:15:C2:2E:7F:8A:70:22:79:A2:B4:34:AE:D3:7F:9A:22:32:92:EF:CD:9D:33:A5
+PASS relay-opaque alpha bind device=alpha
+PASS relay-opaque alpha->beta frame=wg_handshake_init bytes=148 marker_embedded=yes
+PASS relay-opaque alpha->beta frame=wg_handshake_response bytes=92 marker_embedded=yes
+PASS relay-opaque alpha->beta frame=wg_transport_data bytes=128 marker_embedded=yes
+PASS relay-opaque beta->alpha frame=wg_transport_data bytes=128 marker_roundtrip=yes marker=XNET-PLAINTEXT-MARKER-7c91e4b2c3d5
+PASS relay-opaque beta->alpha frame=wg_handshake_init bytes=148 marker_roundtrip=yes marker=XNET-PLAINTEXT-MARKER-7c91e4b2c3d5
+PASS relay-opaque beta->alpha frame=wg_handshake_response bytes=92 marker_roundtrip=yes marker=XNET-PLAINTEXT-MARKER-7c91e4b2c3d5
+PASS relay-opaque beta bind device=beta
+PASS relay-opaque alpha->beta frame=wg_handshake_init bytes=148 marker_roundtrip=yes marker=XNET-PLAINTEXT-MARKER-7c91e4b2c3d5
+PASS relay-opaque alpha->beta frame=wg_handshake_response bytes=92 marker_roundtrip=yes marker=XNET-PLAINTEXT-MARKER-7c91e4b2c3d5
+PASS relay-opaque alpha->beta frame=wg_transport_data bytes=128 marker_roundtrip=yes marker=XNET-PLAINTEXT-MARKER-7c91e4b2c3d5
+PASS relay-opaque beta->alpha frame=wg_transport_data bytes=128 marker_embedded=yes
+PASS relay-opaque beta->alpha frame=wg_handshake_init bytes=148 marker_embedded=yes
+PASS relay-opaque beta->alpha frame=wg_handshake_response bytes=92 marker_embedded=yes
+PASS relay-opaque relay-log marker_hits=0 headers_only=yes
+PASS relay-opaque relay-state marker_hits=0 forwarded_frames=6 forwarded_bytes=736
+PASS relay-opaque relay-pcap marker_hits=0 packets=59 tls_handshake_records=4 tls_appdata_records=24 tls_only=yes
+PASS relay-opaque marker-roundtrip client_marker_hits=6 relay_log_marker_hits=0 pcap_marker_hits=0
+relay_summary=relay summary accepted=2 binds=2 rejections=0 forwarded_frames=6 forwarded_bytes=736 backpressure=0
+relay_log_marker_hits=0
+pcap_marker_hits=0
+pcap_packets=59
+pcap_tls_handshake_records=4
+pcap_tls_appdata_records=24
+client_marker_hits=6
+--- relay log (frame headers only) ---
+relay listening=127.0.0.1:18441 relay=relay-a
+relay frame kind=Bind device=beta grant_bytes=78 result=BindAck
+relay frame kind=Bind device=alpha grant_bytes=79 result=BindAck
+relay frame kind=Send device=alpha peer=beta payload_bytes=148 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=148 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=92 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=92 result=Queued
+relay frame kind=Send device=alpha peer=beta payload_bytes=128 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=128 result=Queued
+relay frame kind=Send device=beta peer=alpha payload_bytes=128 result=Deliver
+relay frame kind=Deliver device=beta peer=alpha payload_bytes=128 result=Queued
+relay frame kind=Send device=beta peer=alpha payload_bytes=148 result=Deliver
+relay frame kind=Deliver device=beta peer=alpha payload_bytes=148 result=Queued
+relay frame kind=Send device=beta peer=alpha payload_bytes=92 result=Deliver
+relay frame kind=Deliver device=beta peer=alpha payload_bytes=92 result=Queued
+relay summary accepted=2 binds=2 rejections=0 forwarded_frames=6 forwarded_bytes=736 backpressure=0
+--- tcpdump packet headers ---
+10:10:12.950993 IP 127.0.0.1.37586 > 127.0.0.1.18441: Flags [S], seq 969648796, win 65495, options [mss 65495,sackOK,TS val 566288899 ecr 0,nop,wscale 10], length 0
+10:10:12.951007 IP 127.0.0.1.18441 > 127.0.0.1.37586: Flags [S.], seq 1103761297, ack 969648797, win 65483, options [mss 65495,sackOK,TS val 3909245776 ecr 566288899,nop,wscale 10], length 0
+10:10:12.951017 IP 127.0.0.1.37586 > 127.0.0.1.18441: Flags [.], ack 1, win 64, options [nop,nop,TS val 566288899 ecr 3909245776], length 0
+10:10:12.951354 IP 127.0.0.1.37586 > 127.0.0.1.18441: Flags [P.], seq 1:1455, ack 1, win 64, options [nop,nop,TS val 566288899 ecr 3909245776], length 1454
+--- tcpdump first packet hex excerpt ---
+	0x0470:  d7bc 8b47 23af 6cb9 9c28 47b7 66e9 2d5c  ...G#.l..(G.f.-\
+	0x0480:  c3c9 d1e8 5c77 4b4e 3d2a b9f7 8522 68c8  ....\wKN=*..."h.
+	0x0490:  74aa 6469 bb20 900d 5314 3d03 ca48 bb88  t.di....S.=..H..
+	0x04a0:  a008 36c0 1c5e 9008 00e6 4012 03f5 5c89  ..6..^....@...\.
+	0x04b0:  a7b7 051a 13ef a522 7b17 9335 d702 0226  ......."{..5...&
+	0x04c0:  6617 8638 e646 39b0 c29f 0a48 36cd b84b  f..8.F9....H6..K
+	0x04d0:  4aa8 633f d90f 1833 c591 9c36 3546 6daa  J.c?...3...65Fm.
+	0x04e0:  dc2f 7f95 cdb1 b8be 18b1 9f9c c25c 4040  ./...........\@@
+	0x04f0:  7724 cb13 3878 550d e804 8414 40e9 6a9c  w$..8xU.....@.j.
+	0x0500:  cad1 263d 855c 8391 08d2 99a5 7c6b 7108  ..&=.\......|kq.
+	0x0510:  b13f 03e1 c361 6b46 2254 a17b f7a3 ade0  .?...akF"T.{....
+	0x0520:  a968 8310 870c 97ef b4a4 6763 c072 8220  .h........gc.r..
+	0x0530:  c940 7dca 6496 d969 90f9 1713 ea83 4b49  .@}.d..i......KI
+	0x0540:  a108 1a07 974c 90cd 325b 9a36 7677 f985  .....L..2[.6vw..
+	0x0550:  14ca dc85 357d 5bc9 c60d b253 7172 fca2  ....5}[....Sqr..
+	0x0560:  6eca 2eb0 bac1 dc4e 0c8a 63dd a425 76b6  n......N..c..%v.
+	0x0570:  b658 0c58 d8e2 1d8e 6e90 9968 29e7 57ed  .X.X....n..h).W.
+	0x0580:  54ef 84ea cfad 067c 70e9 296a 8e2b 6e39  T......|p.)j.+n9
+	0x0590:  35fc f32d 001d 0020 d8e2 1d8e 6e90 9968  5..-........n..h
+	0x05a0:  29e7 57ed 54ef 84ea cfad 067c 70e9 296a  ).W.T......|p.)j
+	0x05b0:  8e2b 6e39 35fc f32d 000d 0014 0012 0403  .+n95..-........
+	0x05c0:  0503 0807 0806 0805 0804 0601 0501 0401  ................
+	0x05d0:  0005 0005 0100 0000 0000 2b00 0504 0304  ..........+.....
+	0x05e0:  0303                                     ..
+total_pass=18

@@ -31,9 +31,9 @@ proc write_stats(path: Path, st: RelayStats, a_name: Str, b_name: Str, up_ms: In
   let _ = try { path.write_atomic(text) }
 }
 
-proc forward_payload(st: RelayStats, payload: Bytes, peer: TcpConnection, marker: Bytes) -> Result[RelayStats] {
+proc forward_payload(st: RelayStats, payload: Bytes, peer: TcpConnection, marker: Bytes, from_name: Str, to_name: Str) -> Result[RelayStats] {
   let hit = if payload.find(marker) != null { 1 } else { 0 }
-  let out = wire.encode_relay(.Deliver, payload)?
+  let out = wire.encode_relay(.Deliver, from_name, to_name, payload)?
   peer.send(out)
   let take = if payload.len() < 32 { payload.len() } else { 32 }
   let sample = if st.sample_hex == "" { payload.slice(0, take).hex() } else { st.sample_hex }
@@ -56,12 +56,12 @@ proc malformed(st: RelayStats) -> RelayStats {
   )
 }
 
-proc handle_frames(rx: Bytes, peer: TcpConnection, marker: Bytes, st: RelayStats) -> Result[FrameBuffer] {
+proc handle_frames(rx: Bytes, peer: TcpConnection, marker: Bytes, st: RelayStats, from_name: Str, to_name: Str) -> Result[FrameBuffer] {
   var buf = rx
   var state = st
   while buf.len() >= 4 {
     let declared = bytes.unpack_be(buf, 4, 0)?
-    if declared < 1 or declared - 1 > wire.RELAY_BYTES {
+    if declared < 3 or declared - 3 > 2 * 63 + wire.RELAY_BYTES {
       state = malformed(state)
       buf = bytes.zero(0)?
       break
@@ -69,7 +69,7 @@ proc handle_frames(rx: Bytes, peer: TcpConnection, marker: Bytes, st: RelayStats
     break when 4 + declared > buf.len()
     let frame = wire.decode_relay(buf.slice(0, 4 + declared))?
     if frame.kind == .Send or frame.kind == .Deliver {
-      state = forward_payload(state, frame.payload, peer, marker)?
+      state = forward_payload(state, frame.payload, peer, marker, from_name, to_name)?
     } else if frame.kind != .Keepalive {
       state = malformed(state)
     }
@@ -79,7 +79,7 @@ proc handle_frames(rx: Bytes, peer: TcpConnection, marker: Bytes, st: RelayStats
 }
 
 proc recv_chunk(conn: TcpConnection) -> Result[RecvChunk] {
-  if let Ok(chunk) = conn.recv(max_bytes: 65541) {
+  if let Ok(chunk) = conn.recv(max_bytes: 66000) {
     Ok(RecvChunk(chunk, closed: chunk.is_empty()))
   } else {
     Ok(RecvChunk(bytes.zero(0)?, closed: true))
@@ -91,7 +91,7 @@ proc recv_one_frame(conn: TcpConnection, rx: Bytes) -> Result[FrameRecv] {
   while true {
     if buf.len() >= 4 {
       let declared = bytes.unpack_be(buf, 4, 0)?
-      if declared >= 1 and declared - 1 <= wire.RELAY_BYTES and 4 + declared <= buf.len() {
+      if declared >= 3 and declared - 3 <= 2 * 63 + wire.RELAY_BYTES and 4 + declared <= buf.len() {
         let frame = wire.decode_relay(buf.slice(0, 4 + declared))?
         return Ok(FrameRecv(frame, rx: buf.slice(4 + declared, buf.len() - 4 - declared)))
       }
@@ -125,9 +125,9 @@ if bind_a.kind != .Bind {
   eprint "relay: expected Bind from client a"
   exit 1
 }
-let name_a = bind_a.payload as Str
+let name_a = bind_a.device ?? ""
 print f"relay bind slot=0 device={name_a}"
-conn_a.send(wire.encode_relay(.BindAck, bytes.zero(0)?)?)
+conn_a.send(wire.encode_relay(.BindAck, name_a, null, bytes.zero(0)?)?)
 
 let frame_b = recv_one_frame(conn_b, bytes.zero(0)?)?
 let bind_b = frame_b.frame
@@ -135,9 +135,9 @@ if bind_b.kind != .Bind {
   eprint "relay: expected Bind from client b"
   exit 1
 }
-let name_b = bind_b.payload as Str
+let name_b = bind_b.device ?? ""
 print f"relay bind slot=1 device={name_b}"
-conn_b.send(wire.encode_relay(.BindAck, bytes.zero(0)?)?)
+conn_b.send(wire.encode_relay(.BindAck, name_b, null, bytes.zero(0)?)?)
 fp"{out_dir}/xsh-relay.ready".write("bound a b\n")
 print "relay ready clients=2"
 
@@ -168,10 +168,10 @@ while true {
     rx_b = bytes.concat([rx_b, got.chunk])
   }
 
-  let out_a = handle_frames(rx_a, conn_b, marker, st)?
+  let out_a = handle_frames(rx_a, conn_b, marker, st, name_a, name_b)?
   rx_a = out_a.rx
   st = out_a.st
-  let out_b = handle_frames(rx_b, conn_a, marker, st)?
+  let out_b = handle_frames(rx_b, conn_a, marker, st, name_b, name_a)?
   rx_b = out_b.rx
   st = out_b.st
 

@@ -38,7 +38,7 @@ throwaway privileged Alpine container at the digest pinned in
 - `tools/*.c`: small dev-only measurement helpers (TCP/UDP echo and RTT
   percentile sampler, classic pcap classifier/marker checker, local UDP adapter
   with direct/TLS-relay forwarding and counters, minimal TLS relay).
-- `receipts/`: committed raw outputs used by `backend-decision.md`.
+- `receipts/`: committed raw outputs used by `docs/backend-decision.md`.
 
 ## Running
 

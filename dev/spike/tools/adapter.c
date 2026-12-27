@@ -346,20 +346,28 @@ static int relay_connect(Relay *r, const char *spec, const char *server_name, co
         fprintf(stderr, "relay resolve %s: %s\n", spec, gai_strerror(rc));
         return -1;
     }
-    int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
-    if (fd < 0) {
-        freeaddrinfo(res);
-        return -1;
-    }
+    int fd = -1;
     int one = 1;
-    setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
-    if (connect(fd, res->ai_addr, res->ai_addrlen) != 0) {
-        perror("relay connect");
-        freeaddrinfo(res);
+    for (int attempt = 0; attempt < 100; attempt++) {
+        fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+        if (fd < 0) {
+            freeaddrinfo(res);
+            return -1;
+        }
+        setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+        if (connect(fd, res->ai_addr, res->ai_addrlen) == 0) {
+            break;
+        }
         close(fd);
-        return -1;
+        fd = -1;
+        struct timespec pause = {.tv_sec = 0, .tv_nsec = 100000000L};
+        nanosleep(&pause, NULL);
     }
     freeaddrinfo(res);
+    if (fd < 0) {
+        fprintf(stderr, "relay connect: %s\n", strerror(errno));
+        return -1;
+    }
     SSL_CTX *ctx = SSL_CTX_new(TLS_client_method());
     if (!ctx) {
         return -1;

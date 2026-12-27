@@ -16,8 +16,9 @@ snapshot_proc() {
 
 setup_topology
 setup_kernel_wg_adapter
+rm -f "$OUT/xsh-relay.ready"
 
-start_bg xsh-relay sh -c "exec taskset -c '$RELAY_CPUS' env SPIKE_MARKER='$MARKER' OUT='$OUT' XSH_MODULE_PATH='$SPIKE/src' '$SPIKE/bin/xsh' '$SPIKE/xsh/relay.xsh'"
+start_bg xsh-relay ip netns exec r env SPIKE_MARKER="$MARKER" OUT="$OUT" XSH_MODULE_PATH="$SPIKE/src" taskset -c "$RELAY_CPUS" "$SPIKE/bin/xsh" "$SPIKE/xsh/relay.xsh"
 RELAY_PID=$LAST_PID
 wait_file "$OUT/xsh-relay.ready" 100
 

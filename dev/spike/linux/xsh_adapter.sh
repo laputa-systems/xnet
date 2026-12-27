@@ -9,6 +9,7 @@ run_xsh_adapter_case() {
     label="xsh-adapter-$mode"
     setup_topology
     setup_kernel_wg_adapter
+    rm -f "$OUT/xsh-adapter-a.ready" "$OUT/xsh-adapter-b.ready"
 
     if [ "$mode" = relay ]; then
         start_bg relay ip netns exec r taskset -c "$RELAY_CPUS" relay --bind 0.0.0.0 --port 443 \
@@ -16,10 +17,10 @@ run_xsh_adapter_case() {
         wait_log "$OUT/relay.log" READY 50
     fi
 
-    start_bg adapter-a sh -c "exec taskset -c '$ADAPTER_A_CPUS' env SPIKE_ADAPTER_SIDE=a SPIKE_ADAPTER_MODE='$mode' SPIKE_MARKER='$MARKER' XSH_MODULE_PATH='$SPIKE/src' '$SPIKE/bin/xsh' '$SPIKE/xsh/adapter_proto.xsh'"
+    start_bg adapter-a ip netns exec a env SPIKE_ADAPTER_SIDE=a SPIKE_ADAPTER_MODE="$mode" SPIKE_MARKER="$MARKER" OUT="$OUT" XSH_MODULE_PATH="$SPIKE/src" taskset -c "$ADAPTER_A_CPUS" "$SPIKE/bin/xsh" "$SPIKE/xsh/adapter_proto.xsh"
     wait_file "$OUT/xsh-adapter-a.ready" 100
     # Start adapter B inside ns b with ip netns exec.
-    start_bg adapter-b ip netns exec b sh -c "exec taskset -c '$ADAPTER_B_CPUS' env SPIKE_ADAPTER_SIDE=b SPIKE_ADAPTER_MODE='$mode' SPIKE_MARKER='$MARKER' XSH_MODULE_PATH='$SPIKE/src' '$SPIKE/bin/xsh' '$SPIKE/xsh/adapter_proto.xsh'"
+    start_bg adapter-b ip netns exec b env SPIKE_ADAPTER_SIDE=b SPIKE_ADAPTER_MODE="$mode" SPIKE_MARKER="$MARKER" OUT="$OUT" XSH_MODULE_PATH="$SPIKE/src" taskset -c "$ADAPTER_B_CPUS" "$SPIKE/bin/xsh" "$SPIKE/xsh/adapter_proto.xsh"
     wait_file "$OUT/xsh-adapter-b.ready" 100
     if [ "$mode" = relay ]; then
         wait_log "$OUT/relay.log" "relay ready clients=2" 150

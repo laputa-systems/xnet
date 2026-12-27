@@ -1,0 +1,11 @@
+label=userspace-direct
+date=2026-12-27T07:55:37Z
+hostname=cd4db6d026c6
+kernel=7.3.9-0-stable
+arch=x86_64
+nproc=32
+loadavg=19.63 22.59 21.35 15/1648 1171
+cpu_max=max 100000
+cpuset=0-31
+client_cpus=8,9 server_cpus=10,11 adapter_a_cpu=12 adapter_b_cpu=13 relay_cpus=14,15
+wg_mtu=1420 underlay_veth_mtu=1500

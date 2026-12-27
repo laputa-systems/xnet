@@ -1,0 +1,79 @@
+== vetted userspace WireGuard (boringtun) through adapter + TLS relay ==
+label=userspace-relay
+date=2026-12-27T07:56:34Z
+hostname=e43956b87441
+kernel=7.3.9-0-stable
+arch=x86_64
+nproc=32
+loadavg=18.78 21.81 21.16 17/1686 164
+cpu_max=max 100000
+cpuset=0-31
+client_cpus=8,9 server_cpus=10,11 adapter_a_cpu=12 adapter_b_cpu=13 relay_cpus=14,15
+wg_mtu=1420 underlay_veth_mtu=1500
+--- marker echo ---
+once proto=tcp sent=30 received=30 match=1 text=XNET-PLAINTEXT-MARKER-2f6a9c1d
+once proto=udp sent=30 received=30 match=1 text=XNET-PLAINTEXT-MARKER-2f6a9c1d
+--- relay capture check ---
+pcapcheck label=userspace-relay-tcp-a file=/spike/out/userspace-relay-tcp-a.pcap linktype=1 packets=18 captured_bytes=2608 marker=XNET-PLAINTEXT-MARKER-2f6a9c1d marker_hits=0 udp_packets=0 wg_init=0 wg_response=0 wg_cookie=0 wg_transport=0 wg_transport_bytes=0 wg_bad=0 udp_other=0 tcp_packets=18 result=PASS
+pcapcheck label=userspace-relay-tcp-b file=/spike/out/userspace-relay-tcp-b.pcap linktype=1 packets=18 captured_bytes=2608 marker=XNET-PLAINTEXT-MARKER-2f6a9c1d marker_hits=0 udp_packets=0 wg_init=0 wg_response=0 wg_cookie=0 wg_transport=0 wg_transport_bytes=0 wg_bad=0 udp_other=0 tcp_packets=18 result=PASS
+--- procs before/after ---
+pid=128 utime_ticks=0 stime_ticks=0 threads=3
+VmRSS:	    2424 kB
+pid=129 utime_ticks=0 stime_ticks=0 threads=3
+VmRSS:	    2388 kB
+pid=128 utime_ticks=224 stime_ticks=478 threads=3
+VmRSS:	    2288 kB
+pid=129 utime_ticks=310 stime_ticks=620 threads=3
+VmRSS:	    2264 kB
+--- adapters a before/after ---
+reason=signal mode=relay switches=0 relay_connected=1
+from_wg_pkts=10 from_wg_bytes=928
+direct_tx_pkts=0 direct_tx_bytes=0
+direct_rx_pkts=0 direct_rx_bytes=0
+relay_tx_frames=10 relay_tx_bytes=928
+relay_rx_frames=7 relay_rx_bytes=672
+to_wg_pkts=7 to_wg_bytes=672
+wg_init_seen=1 wg_response_seen=0 wg_transport_seen=9 wg_other_seen=0
+drops=0 marker_hits=0 utime_ms=0 stime_ms=0 rchar=28863 wchar=3284
+reason=signal mode=relay switches=0 relay_connected=1
+from_wg_pkts=1590351 from_wg_bytes=2184734089
+direct_tx_pkts=0 direct_tx_bytes=0
+direct_rx_pkts=0 direct_rx_bytes=0
+relay_tx_frames=1590351 relay_tx_bytes=2184734089
+relay_rx_frames=488811 relay_rx_bytes=41254378
+to_wg_pkts=488811 to_wg_bytes=41254378
+wg_init_seen=1 wg_response_seen=0 wg_transport_seen=1590350 wg_other_seen=0
+drops=0 marker_hits=0 utime_ms=7890 stime_ms=5120 rchar=54480687 wchar=2227676051
+--- adapters b before/after ---
+reason=signal mode=relay switches=0 relay_connected=1
+from_wg_pkts=7 from_wg_bytes=672
+direct_tx_pkts=0 direct_tx_bytes=0
+direct_rx_pkts=0 direct_rx_bytes=0
+relay_tx_frames=7 relay_tx_bytes=672
+relay_rx_frames=10 relay_rx_bytes=928
+to_wg_pkts=10 to_wg_bytes=928
+wg_init_seen=0 wg_response_seen=1 wg_transport_seen=6 wg_other_seen=0
+drops=0 marker_hits=0 utime_ms=0 stime_ms=0 rchar=29200 wchar=2947
+reason=signal mode=relay switches=0 relay_connected=1
+from_wg_pkts=488811 from_wg_bytes=41254378
+direct_tx_pkts=0 direct_tx_bytes=0
+direct_rx_pkts=0 direct_rx_bytes=0
+relay_tx_frames=488811 relay_tx_bytes=41254378
+relay_rx_frames=1590351 relay_rx_bytes=2184734089
+to_wg_pkts=1590351 to_wg_bytes=2184734089
+wg_init_seen=0 wg_response_seen=1 wg_transport_seen=488810 wg_other_seen=0
+drops=0 marker_hits=0 utime_ms=8520 stime_ms=6060 rchar=2227701978 wchar=54454760
+--- relay before/after ---
+reason=signal frames_rx=17 frames_tx=17 bytes_rx=1600 bytes_tx=1600 marker_hits=0 malformed=0 dropped=0 sample_frames=8 utime_ms=0 stime_ms=0
+samples=sample_frame_0=kind:3,len:148,first32:01000000017060ff8b96662a19493ad7eadeb38f23e8562b241610f6eaa0b0a2 sample_frame_1=kind:3,len:92,first32:02000000014a8819017060ff319b96bc8f3f15c93753736707a866f58e7b8c20 sample_frame_2=kind:3,len:32,first32:04000000014a8819000000000000000098d632e052b058252f449e7512fddfd5 sample_frame_3=kind:3,len:116,first32:04000000014a881901000000000000008d4d2d4ab531e553d5f3cec03506f14f sample_frame_4=kind:3,len:116,first32:04000000017060ff0000000000000000d7e1b7e1c589ef947675ce7e915abc92 sample_frame_5=kind:3,len:92,first32:04000000014a8819020000000000000003523777e2f162134b4bcd6dc6a2204e sample_frame_6=kind:3,len:92,first32:04000000017060ff01000000000000000c767b86881ba7520b3527443a6506c1 sample_frame_7=kind:3,len:84,first32:04000000014a88190300000000000000c6023cd96e36f8698cae47a7e3c6e0b7
+reason=signal frames_rx=2079162 frames_tx=2079162 bytes_rx=2225988467 bytes_tx=2225988467 marker_hits=0 malformed=0 dropped=0 sample_frames=8 utime_ms=8700 stime_ms=5670
+samples=sample_frame_0=kind:3,len:148,first32:01000000017060ff8b96662a19493ad7eadeb38f23e8562b241610f6eaa0b0a2 sample_frame_1=kind:3,len:92,first32:02000000014a8819017060ff319b96bc8f3f15c93753736707a866f58e7b8c20 sample_frame_2=kind:3,len:32,first32:04000000014a8819000000000000000098d632e052b058252f449e7512fddfd5 sample_frame_3=kind:3,len:116,first32:04000000014a881901000000000000008d4d2d4ab531e553d5f3cec03506f14f sample_frame_4=kind:3,len:116,first32:04000000017060ff0000000000000000d7e1b7e1c589ef947675ce7e915abc92 sample_frame_5=kind:3,len:92,first32:04000000014a8819020000000000000003523777e2f162134b4bcd6dc6a2204e sample_frame_6=kind:3,len:92,first32:04000000017060ff01000000000000000c767b86881ba7520b3527443a6506c1 sample_frame_7=kind:3,len:84,first32:04000000014a88190300000000000000c6023cd96e36f8698cae47a7e3c6e0b7
+--- wg show wga ---
+interface: wga
+  listening port: 51820
+
+peer: YRPuJNDwCe3E2+VsqPjCpAkfopJqa7xezpsas+qE9xQ=
+  endpoint: 127.0.0.1:51901
+  allowed ips: 10.77.0.2/32
+  latest handshake: 57 years, 9 days, 7 hours, 56 minutes, 34 seconds ago
+  transfer: 23.67 MiB received, 1.99 GiB sent

@@ -1,0 +1,60 @@
+== vetted userspace WireGuard (boringtun) direct ==
+label=userspace-direct
+date=2026-12-27T07:55:37Z
+hostname=cd4db6d026c6
+kernel=7.3.9-0-stable
+arch=x86_64
+nproc=32
+loadavg=19.63 22.59 21.35 15/1648 1171
+cpu_max=max 100000
+cpuset=0-31
+client_cpus=8,9 server_cpus=10,11 adapter_a_cpu=12 adapter_b_cpu=13 relay_cpus=14,15
+wg_mtu=1420 underlay_veth_mtu=1500
+binary_sha256=03cae4f5f27d090d0f7f94097141105cc53cbb020c5adbb2c562b8a39670b72e
+binary_bytes=1598896
+== boringtun build receipt ==
+commit=6dcc889a95ad82400932f785d874421d70308195
+url=https://github.com/cloudflare/boringtun/archive/6dcc889a95ad82400932f785d874421d70308195.tar.gz
+tarball_sha256=78e479f0e494e77220921ff778a5e26e63f19d6d1af42d2363f8e9f522322cb4
+cargo_lock_sha256=e4ef9221cc68b8f0a95a5e24d3ad59f67cd8622fdfb1e90de96ea095ca10583b
+rustc=rustc 1.100.1 (20ddd0171 2026-11-25) (Alpine Linux Rust 1.100.1-r0)
+cargo=cargo 1.100.1 (3acc79c0c 2026-11-05) (Alpine Linux Rust 1.100.1-r0)
+target=x86_64-alpine-linux-musl
+binary_sha256=03cae4f5f27d090d0f7f94097141105cc53cbb020c5adbb2c562b8a39670b72e
+binary_bytes=1598896
+cargo-1.100.1-r0
+gcc-15.2.0-r9
+musl-dev-1.2.6-r7
+rust-1.100.1-r0
+--- wg show wga ---
+interface: wga
+  listening port: 51820
+
+peer: yHRc9JTldKtdwSE0xKoPj0gthHa5hHVKy8tdAmPXNmo=
+  endpoint: 10.99.1.2:51820
+  allowed ips: 10.77.0.2/32
+  latest handshake: 57 years, 9 days, 7 hours, 55 minutes, 36 seconds ago
+  transfer: 84 B received, 84 B sent
+--- link wga ---
+2: wga: <POINTOPOINT,MULTICAST,NOARP,UP,LOWER_UP> mtu 1420 qdisc mq state UNKNOWN mode DEFAULT group default qlen 500
+    link/none  promiscuity 0 allmulti 0 minmtu 68 maxmtu 65535
+    tun type tun pi off vnet_hdr off multi_queue numqueues 2 numdisabled 0 persist off addrgenmode random numtxqueues 256 numrxqueues 256 gso_max_size 65536 gso_max_segs 65535 tso_max_size 65536 tso_max_segs 65535 gro_max_size 65536 gso_ipv4_max_size 65536 gro_ipv4_max_size 65536
+--- procs before ---
+pid=1134 utime_ticks=0 stime_ticks=0 threads=3
+VmRSS:	    2424 kB
+pid=1135 utime_ticks=0 stime_ticks=0 threads=3
+VmRSS:	    2440 kB
+--- procs after ---
+pid=1134 utime_ticks=487 stime_ticks=1143 threads=3
+VmRSS:	    2432 kB
+pid=1135 utime_ticks=540 stime_ticks=1118 threads=3
+VmRSS:	    2448 kB
+--- wg show wga after ---
+interface: wga
+  listening port: 51820
+
+peer: yHRc9JTldKtdwSE0xKoPj0gthHa5hHVKy8tdAmPXNmo=
+  endpoint: 10.99.1.2:51820
+  allowed ips: 10.77.0.2/32
+  latest handshake: 57 years, 9 days, 7 hours, 55 minutes, 36 seconds ago
+  transfer: 57.97 MiB received, 3.68 GiB sent

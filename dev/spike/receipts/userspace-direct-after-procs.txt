@@ -1,0 +1,4 @@
+pid=1134 utime_ticks=487 stime_ticks=1143 threads=3
+VmRSS:	    2432 kB
+pid=1135 utime_ticks=540 stime_ticks=1118 threads=3
+VmRSS:	    2448 kB

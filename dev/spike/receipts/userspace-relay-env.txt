@@ -1,0 +1,11 @@
+label=userspace-relay
+date=2026-12-27T07:56:34Z
+hostname=e43956b87441
+kernel=7.3.9-0-stable
+arch=x86_64
+nproc=32
+loadavg=18.78 21.81 21.16 17/1686 164
+cpu_max=max 100000
+cpuset=0-31
+client_cpus=8,9 server_cpus=10,11 adapter_a_cpu=12 adapter_b_cpu=13 relay_cpus=14,15
+wg_mtu=1420 underlay_veth_mtu=1500

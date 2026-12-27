@@ -1,0 +1,3 @@
+subject=CN=relay.xnet.test
+issuer=CN=xnet-spike-dev-ca
+sha256 Fingerprint=AE:14:4F:55:BA:1A:FE:E1:1B:1A:78:29:9B:56:11:E3:93:CF:A1:0C:03:5D:FF:C5:E3:C4:C4:98:77:87:66:4C

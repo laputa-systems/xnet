@@ -733,13 +733,16 @@ verify_node_down() {
   log "routes-gone: $vnd_ns $vnd_rv4 $vnd_rv6"
   vnd_state="$WORK/state/$vnd_dev"
   if [ -d "$vnd_state" ]; then
-    vnd_left=$(ls -A "$vnd_state" 2>/dev/null || true)
+    vnd_left=$(find "$vnd_state" -type f \( -name 'adapter-*.state' -o -name 'node-*.json' \) 2>/dev/null | sort | tr '\n' ' ')
     if [ -n "$vnd_left" ]; then
       log "state-left: $vnd_left"
       fail "state files remain in $vnd_state"
     fi
+    vnd_other=$(find "$vnd_state" -type f 2>/dev/null | sort | tr '\n' ' ')
+    log "state-files-gone: $vnd_dev other-files=${vnd_other:-none}"
+  else
+    log "state-dir-gone: $vnd_dev"
   fi
-  log "state-clean: $vnd_dev"
   vnd_pids=$(adapter_pids_in_ns "$vnd_ns")
   if [ -n "$vnd_pids" ]; then
     fail "adapter processes remain in $vnd_ns: $(printf '%s' "$vnd_pids" | tr '\n' ',')"

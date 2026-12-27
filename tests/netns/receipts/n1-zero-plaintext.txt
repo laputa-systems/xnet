@@ -1,0 +1,197 @@
+== environment ==
+xnet-commit: f5630bf661cbd8866930378fd249edc962ad6247
+xnet-image-id: sha256:fc6721cb028a87ffd5cbc17e23d617b69c45fd52207cdde0bdfe90dcd8cb5565
+xnet-root: /xnet
+base-image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+kernel: Linux 7.3.9-0-stable x86_64
+alpine-release: 3.25.1
+host-netns: net:[4026532843]
+host-links: lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> ;
+apk-iproute2: iproute2
+apk-wireguard-tools: wireguard-tools
+apk-nftables: nftables
+apk-tcpdump: tcpdump
+apk-openssh: openssh
+apk-busybox: busybox
+apk-curl: curl
+apk-build-base: build-base
+iproute2-version: ip utility, iproute2-7.3.0
+wg-version: wireguard-tools v1.0.20260223 - https://git.zx2c4.com/wireguard-tools/
+nft-version: nftables v1.1.7 (Commodore Bullmoose #8)
+tcpdump-version: tcpdump version 4.99.7
+ssh-version: OpenSSH_10.6p2, OpenSSL 3.5.10 1 Dec 2026
+curl-version: curl 8.24.0 (x86_64-alpine-linux-musl) libcurl/8.24.0 OpenSSL/3.5.10 zlib/1.4 brotli/1.2.1 zstd/1.6.0 c-ares/1.34.9 libidn2/2.3.8 libpsl/0.21.5 nghttp2/1.71.0
+xsh-version: xsh 0.0.1 (52c07face589edfd1638557c3671e714f11185bc)
+xsh-sha256: 405b53f1065022436fc780f93b8eabfd57e85c0abc35fd7c0ad4f6c7e47f9d13
+wireguard-module: loaded
+== section: zero-plaintext ==
+$ ip -n hub link add br0 type bridge
+$ ip -n hub link set br0 type bridge stp_state 0 forward_delay 0
+$ ip -n hub link set p-a master br0
+$ ip -n hub link set p-b master br0
+$ ip -n hub link set p-c master br0
+topology: hub bridge br0; a=10.99.1.1/24 b=10.99.1.2/24 c=10.99.1.3/24
+keys: generated dev-only WireGuard keypairs for alpha, beta, gamma (private keys not recorded)
+staging repository copy for adapter build: /xnet -> /tmp/xnet-n1-zero-plaintext.gCijPA/build-repo
+$ (cd /tmp/xnet-n1-zero-plaintext.gCijPA/build-repo && sh native/adapter/build.sh)
+adapter-binary: /tmp/xnet-n1-zero-plaintext.gCijPA/build-repo/native/adapter/xnet-adapter bytes=305864
+configs: wrote NodeConfig JSON files for alpha and beta in /tmp/xnet-n1-zero-plaintext.gCijPA/config (gamma_peer=yes; private keys not recorded)
+-- stock WireGuard peer gamma (dev-only wg/ip setup) --
+$ ip -n c link add wg0 type wireguard
+$ ip netns exec c wg set wg0 private-key /tmp/xnet-n1-zero-plaintext.gCijPA/keys/gamma.key listen-port 51820
+$ ip -n c addr add 100.64.0.3/32 dev wg0
+$ ip -n c addr add fd00::3/128 dev wg0
+$ ip -n c link set wg0 up
+$ ip -n c route add 100.64.0.1/32 dev wg0
+$ ip -n c -6 route add fd00::1/128 dev wg0
+$ ip netns exec c wg set wg0 peer <alpha-public-key> endpoint 10.99.1.1:51824 allowed-ips 100.64.0.1/32,fd00::1/128
+gamma-stock: wg0 up with 100.64.0.3/32 fd00::3/128 peer=alpha endpoint=10.99.1.1:51824
+== N1-E-NEG-001: bring up alpha and beta ==
+$ ip netns exec a /xsh /xnet/src/node/node.xsh up --config /tmp/xnet-n1-zero-plaintext.gCijPA/config/alpha.json
+up device=alpha interface=wg0 peers=2
+$ ip netns exec b /xsh /xnet/src/node/node.xsh up --config /tmp/xnet-n1-zero-plaintext.gCijPA/config/beta.json
+up device=beta interface=wg0 peers=1
+$ ip -n a link show wg0
+2: wg0: <POINTOPOINT,NOARP,UP,LOWER_UP> mtu 1420 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000
+    link/none 
+$ ip -n a addr show dev wg0
+2: wg0: <POINTOPOINT,NOARP,UP,LOWER_UP> mtu 1420 qdisc noqueue state UNKNOWN group default qlen 1000
+    link/none 
+    inet 100.64.0.1/32 scope global wg0
+       valid_lft forever preferred_lft forever
+    inet6 fd00::1/128 scope global 
+       valid_lft forever preferred_lft forever
+$ ip -n a route show
+10.99.1.0/24 dev eth0 proto kernel scope link src 10.99.1.1 
+100.64.0.2 dev wg0 proto static scope link 
+100.64.0.3 dev wg0 proto static scope link 
+$ ip -n a -6 route show
+fd00::1 dev wg0 proto kernel metric 256 pref medium
+fd00::2 dev wg0 proto static metric 1024 pref medium
+fd00::3 dev wg0 proto static metric 1024 pref medium
+fe80::/64 dev eth0 proto kernel metric 256 pref medium
+adapters: ns=a device=alpha count=2 expected>=2 pids=1353,1355
+$ ip netns exec a /xsh /xnet/src/node/node.xsh status --config /tmp/xnet-n1-zero-plaintext.gCijPA/config/alpha.json
+converged device=alpha interface=wg0 addresses=2 routes=4 peers=2 adapters=2
+status-converged: ns=a device=alpha exit=0
+$ ip -n b link show wg0
+2: wg0: <POINTOPOINT,NOARP,UP,LOWER_UP> mtu 1420 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000
+    link/none 
+$ ip -n b addr show dev wg0
+2: wg0: <POINTOPOINT,NOARP,UP,LOWER_UP> mtu 1420 qdisc noqueue state UNKNOWN group default qlen 1000
+    link/none 
+    inet 100.64.0.2/32 scope global wg0
+       valid_lft forever preferred_lft forever
+    inet6 fd00::2/128 scope global 
+       valid_lft forever preferred_lft forever
+$ ip -n b route show
+10.99.1.0/24 dev eth0 proto kernel scope link src 10.99.1.2 
+100.64.0.1 dev wg0 proto static scope link 
+$ ip -n b -6 route show
+fd00::1 dev wg0 proto static metric 1024 pref medium
+fd00::2 dev wg0 proto kernel metric 256 pref medium
+fe80::/64 dev eth0 proto kernel metric 256 pref medium
+adapters: ns=b device=beta count=1 expected>=1 pids=1360
+$ ip netns exec b /xsh /xnet/src/node/node.xsh status --config /tmp/xnet-n1-zero-plaintext.gCijPA/config/beta.json
+converged device=beta interface=wg0 addresses=2 routes=2 peers=1 adapters=1
+status-converged: ns=b device=beta exit=0
+marker-base: XNET-N1-PLAINTEXT-MARKER-ee784364cdd369e1
+markers: udp=XNET-N1-PLAINTEXT-MARKER-ee784364cdd369e1-udp tcp=XNET-N1-PLAINTEXT-MARKER-ee784364cdd369e1-tcp http=XNET-N1-PLAINTEXT-MARKER-ee784364cdd369e1-http ssh=XNET-N1-PLAINTEXT-MARKER-ee784364cdd369e1-ssh stock-udp=XNET-N1-PLAINTEXT-MARKER-ee784364cdd369e1-stock-udp stock-tcp=XNET-N1-PLAINTEXT-MARKER-ee784364cdd369e1-stock-tcp
+ssh: generated host/client keys and sshd config listen=100.64.0.2:2222
+== N1-E-NEG-001: start underlay and inner captures ==
+$ ip netns exec a tcpdump -i eth0 -n -U -w /tmp/xnet-n1-zero-plaintext.gCijPA/pcap-a-eth0.pcap &
+capture-started: a/eth0 pid=1483
+$ ip netns exec b tcpdump -i eth0 -n -U -w /tmp/xnet-n1-zero-plaintext.gCijPA/pcap-b-eth0.pcap &
+capture-started: b/eth0 pid=1488
+$ ip netns exec c tcpdump -i eth0 -n -U -w /tmp/xnet-n1-zero-plaintext.gCijPA/pcap-c-eth0.pcap &
+capture-started: c/eth0 pid=1493
+$ ip netns exec a tcpdump -i wg0 -n -U -w /tmp/xnet-n1-zero-plaintext.gCijPA/pcap-a-wg0.pcap &
+capture-started: a/wg0 pid=1498
+$ ip netns exec b tcpdump -i wg0 -n -U -w /tmp/xnet-n1-zero-plaintext.gCijPA/pcap-b-wg0.pcap &
+capture-started: b/wg0 pid=1503
+$ ip netns exec c tcpdump -i wg0 -n -U -w /tmp/xnet-n1-zero-plaintext.gCijPA/pcap-c-wg0.pcap &
+capture-started: c/wg0 pid=1508
+== N1-E-NEG-001: UDP echo marker ==
+$ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9401 4000 &
+probe-server-ready: ready 100.64.0.2 9401;
+$ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9401 XNET-N1-PLAINTEXT-MARKER-ee784364cdd369e1-udp 4000
+ready 100.64.0.1 38459
+reply 45 match=yes
+udp-echo: a -> b delivered payload bytes=45
+probe-server-done: ready 100.64.0.2 9401;echoed 45;
+== N1-E-NEG-001: TCP echo marker ==
+$ ip netns exec b /xsh /xnet/tests/n1/probe tcp-server 100.64.0.2 9402 4000 &
+probe-server-ready: ready 100.64.0.2 9402;
+$ ip netns exec a /xsh /xnet/tests/n1/probe tcp-client 100.64.0.1 100.64.0.2 9402 XNET-N1-PLAINTEXT-MARKER-ee784364cdd369e1-tcp 4000
+reply 45 match=yes
+tcp-echo: a -> b delivered payload bytes=45
+probe-server-done: ready 100.64.0.2 9402;echoed 45;
+== N1-E-NEG-001: HTTP GET marker ==
+$ ip netns exec b /xsh /xnet/tests/n1/http_server 100.64.0.2 9403 XNET-N1-PLAINTEXT-MARKER-ee784364cdd369e1-http 5000 &
+http-server-ready: ready 100.64.0.2 9403;
+$ ip netns exec a curl --noproxy * --max-time 8 -fsS http://100.64.0.2:9403/index.html?m=XNET-N1-PLAINTEXT-MARKER-ee784364cdd369e1-http
+xnet-n1-http XNET-N1-PLAINTEXT-MARKER-ee784364cdd369e1-http
+http-response: xnet-n1-http XNET-N1-PLAINTEXT-MARKER-ee784364cdd369e1-http
+http-server-done: ready 100.64.0.2 9403;served 60;
+== N1-E-NEG-001: SSH command output marker ==
+$ ip netns exec b /usr/sbin/sshd -D -e -f /tmp/xnet-n1-zero-plaintext.gCijPA/ssh/sshd_config &
+sshd-ready: Server listening on 100.64.0.2 port 2222.
+$ ip netns exec a ssh -p 2222 -i /tmp/xnet-n1-zero-plaintext.gCijPA/ssh/id_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o ConnectTimeout=8 -o LogLevel=ERROR root@100.64.0.2 echo XNET-N1-PLAINTEXT-MARKER-ee784364cdd369e1-ssh
+XNET-N1-PLAINTEXT-MARKER-ee784364cdd369e1-ssh
+ssh-command-output: XNET-N1-PLAINTEXT-MARKER-ee784364cdd369e1-ssh
+stopped: sshd
+== N1-E-NEG-001: stock WireGuard gamma UDP echo marker ==
+$ ip netns exec c /xsh /xnet/tests/n1/probe udp-server 100.64.0.3 9411 4000 &
+probe-server-ready: ready 100.64.0.3 9411;
+$ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.3 9411 XNET-N1-PLAINTEXT-MARKER-ee784364cdd369e1-stock-udp 4000
+ready 100.64.0.1 50773
+reply 51 match=yes
+udp-echo: a -> c delivered payload bytes=51
+probe-server-done: ready 100.64.0.3 9411;echoed 51;
+== N1-E-NEG-001: stock WireGuard gamma TCP echo marker ==
+$ ip netns exec c /xsh /xnet/tests/n1/probe tcp-server 100.64.0.3 9412 4000 &
+probe-server-ready: ready 100.64.0.3 9412;
+$ ip netns exec a /xsh /xnet/tests/n1/probe tcp-client 100.64.0.1 100.64.0.3 9412 XNET-N1-PLAINTEXT-MARKER-ee784364cdd369e1-stock-tcp 4000
+reply 51 match=yes
+tcp-echo: a -> c delivered payload bytes=51
+probe-server-done: ready 100.64.0.3 9412;echoed 51;
+$ ip netns exec c wg show wg0 latest-handshakes
+z7TLfECGTFXQfX8gyUna0ACdq+RrKzEmWz94qoMuPzs=	1798361808
+gamma-handshakes: z7TLfECGTFXQfX8gyUna0ACdq+RrKzEmWz94qoMuPzs=	1798361808
+== N1-E-NEG-001: stop captures ==
+capture-ended: a-eth0
+capture-ended: b-eth0
+capture-ended: c-eth0
+capture-ended: a-wg0
+capture-ended: b-wg0
+capture-ended: c-wg0
+== N1-E-NEG-001: analyse captures ==
+inner-capture: alpha-wg0 packets=77 bytes=13790
+inner-marker: alpha-wg0 XNET-N1-PLAINTEXT-MARKER-ee784364cdd369e1-udp present
+inner-marker: alpha-wg0 XNET-N1-PLAINTEXT-MARKER-ee784364cdd369e1-tcp present
+inner-marker: alpha-wg0 XNET-N1-PLAINTEXT-MARKER-ee784364cdd369e1-http present
+inner-marker: alpha-wg0 XNET-N1-PLAINTEXT-MARKER-ee784364cdd369e1-stock-udp present
+inner-marker: alpha-wg0 XNET-N1-PLAINTEXT-MARKER-ee784364cdd369e1-stock-tcp present
+inner-capture: beta-wg0 packets=64 bytes=12734
+inner-marker: beta-wg0 XNET-N1-PLAINTEXT-MARKER-ee784364cdd369e1-udp present
+inner-marker: beta-wg0 XNET-N1-PLAINTEXT-MARKER-ee784364cdd369e1-tcp present
+inner-marker: beta-wg0 XNET-N1-PLAINTEXT-MARKER-ee784364cdd369e1-http present
+inner-capture: gamma-wg0 packets=13 bytes=1080
+inner-marker: gamma-wg0 XNET-N1-PLAINTEXT-MARKER-ee784364cdd369e1-stock-udp present
+inner-marker: gamma-wg0 XNET-N1-PLAINTEXT-MARKER-ee784364cdd369e1-stock-tcp present
+ssh-inner-flow: alpha-wg0-tcp2222-packets=42 beta-wg0-tcp2222-packets=42 ssh-marker-in-wg0=absent (SSH encrypts its own payload above the tunnel; client output contained the marker)
+underlay-capture: alpha-eth0 packets=106 bytes=23320 udp_packets=83
+underlay-scan: alpha-eth0 raw-pcap=absent tcpdump-decode=absent marker-base=XNET-N1-PLAINTEXT-MARKER-ee784364cdd369e1
+underlay-capture: beta-eth0 packets=89 bytes=20670 udp_packets=68
+underlay-scan: beta-eth0 raw-pcap=absent tcpdump-decode=absent marker-base=XNET-N1-PLAINTEXT-MARKER-ee784364cdd369e1
+underlay-capture: gamma-eth0 packets=37 bytes=4654 udp_packets=15
+underlay-scan: gamma-eth0 raw-pcap=absent tcpdump-decode=absent marker-base=XNET-N1-PLAINTEXT-MARKER-ee784364cdd369e1
+PASS: N1-E-NEG-001 inner capture positive control: unique markers present on wg0 for TCP echo, UDP echo, HTTP GET and stock gamma flows; SSH command output marker delivered and SSH flow observed on wg0 TCP 2222
+PASS: N1-E-NEG-001 zero plaintext: marker absent in raw pcap bytes and tcpdump decode on every underlay capture (alpha, beta, gamma eth0)
+PASS: N1-E-NEG-001 zero plaintext on physical links passed
+$ ip netns exec a /xsh /xnet/src/node/node.xsh down --config /tmp/xnet-n1-zero-plaintext.gCijPA/config/alpha.json
+down device=alpha interface=wg0
+cleanup-down: alpha exit=0
+$ ip netns exec b /xsh /xnet/src/node/node.xsh down --config /tmp/xnet-n1-zero-plaintext.gCijPA/config/beta.json
+down device=beta interface=wg0
+cleanup-down: beta exit=0

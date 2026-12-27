@@ -201,7 +201,9 @@ namespaces, kernel WireGuard, nftables and tcpdump.
   through `src/policy/apply_firewall.xsh` and checks the `xnet` nft table,
   then verifies mesh UDP echo (N0 `udp_probe`) and TCP echo. Each `down`
   verifies `wg0` gone, IPv4/IPv6 addresses and routes gone, adapter processes
-  gone (checked per netns inode), state files removed, firewall table cleared
+  gone (checked per netns inode), adapter `*.state` and node `node-*.json`
+  state files removed (adapter logs are left intact and listed in the receipt),
+  firewall table cleared
   through `apply_firewall.xsh --clear`, and a stale packet to the mesh address
   gets no reply. It also checks repeat `down` is idempotent, a missing-config
   `down` fails nonzero with no side effects, and a misdirected `down` is safe.

@@ -9,6 +9,7 @@ use contracts.identity as id
 use fs
 use hash
 use process
+use random
 use time
 use unix
 
@@ -233,11 +234,101 @@ export proc write_atomic_private(path_text: Str, data: Bytes) -> Result[Unit, Er
   outcome
 }
 
-## Reads the CA file bytes bounded and returns their SHA-256 digest bytes.
-export proc ca_file_digest(ca_file: Str) -> Result[Bytes, Error] {
-  let raw = read_regular_bytes(ca_file, "controller ca_file", MAX_CA_BYTES, false)?
+## Reads a regular file bounded and returns the SHA-256 digest bytes of its
+## exact contents.
+export proc file_digest(path_text: Str, label: Str, max_bytes: Int, private: Bool) -> Result[Bytes, Error] {
+  let raw = read_regular_bytes(path_text, label, max_bytes, private)?
   let digest = hash.sha256(raw)
   digest.base64().base64_decode()
+}
+
+## Reads the CA file bytes bounded and returns their SHA-256 digest bytes.
+export proc ca_file_digest(ca_file: Str) -> Result[Bytes, Error] {
+  file_digest(ca_file, "controller ca_file", MAX_CA_BYTES, false)
+}
+
+pure parse_keytool_fields(text: Str) -> Result[Map[Str], Error] {
+  var fields: Map[Str] = {}
+  var count = 0
+  for raw_line in text.split("\n") {
+    var line = raw_line
+    if line.ends_with("\r") { line = line[0..line.byte_len() - 1] }
+    if line.is_empty() { continue }
+    count += 1
+    if count > 8 { return Err(xerr.XnetError.Bounds(limit: 8, received: count)) }
+    let eq = line.find("=") ?? -1
+    if eq <= 0 { return Err(xerr.XnetError.Invalid("malformed keytool output line")) }
+    let key = line[0..eq]
+    let value = line[eq + 1..line.byte_len()]
+    guard rx"^[a-z_]+$".matches(key) and key.byte_len() <= 32 else {
+      return Err(xerr.XnetError.Invalid("malformed keytool output key"))
+    }
+    if value.is_empty() or value.byte_len() > 256 {
+      return Err(xerr.XnetError.Bounds(limit: 256, received: value.byte_len()))
+    }
+    if key in fields { return Err(xerr.XnetError.Invalid(f"duplicate keytool field {key}")) }
+    fields[key] = value
+  }
+  Ok(fields)
+}
+
+## Derives a public key from one base64 secret via keytool's secret-file CLI.
+## The secret is written to an exclusively created 0600 file under tmp_dir,
+## passed by path (never in argv) and removed on every return path.
+export proc keytool_public(
+  keytool: Path,
+  command: Str,
+  secret_b64: Str,
+  field: Str,
+  ed25519: Bool,
+  tmp_dir: Path,
+) -> Result[Str, Error] {
+  let secret = id.key_from_text(secret_b64)?
+  let kind = tmp_dir.kind()?
+  if kind != "dir" { return Err(xerr.XnetError.Invalid("tmp_dir is not a directory")) }
+  let token = random.secure_bytes(12)?.hex()
+  let path = tmp_dir / f"xnet-secret-{token}.tmp"
+  fs.mknod(path, "file", 0o600)?
+  defer { let _ = path.remove() }
+  let file = fs.open_file(path, writable: true, create: false)?
+  defer { let _ = file.close() }
+  file.write_at(0, bytes.from_text(secret.base64() + "\n"))?
+  file.sync()?
+  let argv = ["xnet-keytool", command, path.display()]
+  let command_line = process.command_argv(keytool, argv)
+  let captured = match process.capture(command_line, max_output: 65536) {
+    Ok(result) => result
+    Err(problem) => { return Err(xerr.XnetError.Denied(f"keytool failed to run: {problem.message}")) }
+  }
+  if !captured.status.exited() {
+    let stderr = captured.stderr.utf8() ?? ""
+    return Err(xerr.XnetError.Denied(f"keytool terminated by a signal: {stderr.trim()}"))
+  }
+  let code = captured.status.exit_code() ?? -1
+  if code != 0 {
+    let stderr = captured.stderr.utf8() ?? ""
+    return Err(xerr.XnetError.Denied(f"keytool exited with {code}: {stderr.trim()}"))
+  }
+  let stdout = captured.stdout.utf8() ?? ""
+  let fields = parse_keytool_fields(stdout)?
+  guard let value = fields.get(field) else {
+    return Err(xerr.XnetError.Invalid(f"keytool output is missing {field}"))
+  }
+  let raw = id.key_from_text(value)?
+  if ed25519 and !id.ed25519_public_ok(raw) {
+    return Err(xerr.XnetError.Denied(f"{field} is small-order or non-canonical"))
+  }
+  Ok(raw.base64())
+}
+
+## Derives the Ed25519 control public key for a base64 seed.
+export proc derive_ed_public(keytool: Path, seed_b64: Str, tmp_dir: Path) -> Result[Str, Error] {
+  keytool_public(keytool, "ed-public", seed_b64, "ed_public", true, tmp_dir)
+}
+
+## Derives the WireGuard public key for a base64 private key.
+export proc derive_wg_public(keytool: Path, private_b64: Str, tmp_dir: Path) -> Result[Str, Error] {
+  keytool_public(keytool, "wg-public", private_b64, "wg_public", false, tmp_dir)
 }
 
 ## Whether pid names a live non-zombie process.

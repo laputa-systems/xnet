@@ -80,7 +80,8 @@ if ! ssh -o BatchMode=yes "$host" "set -eu
   printf 'remote-xsh: %s\\n' \"\$('$tools/xsh' --version 2>&1 | head -1)\"
   printf 'remote-xsht: %s\\n' \"\$('$tools/xsht' --version 2>&1 | head -1)\"
   rm -rf '$stage/repo' '$stage/out'
-  mkdir -p '$stage/repo' '$stage/out'"; then
+  mkdir -p '$stage/repo' '$stage/out'
+  chmod 777 '$stage/out'"; then
   printf 'run.sh: remote preflight failed on %s (missing tools, digest mismatch, or stage error)\n' "$host" >&2
   exit 3
 fi

@@ -234,6 +234,27 @@ int main(int argc, char **argv) {
         } else {
             status = receive_match(fd, file_data, file_len, (int)timeout_ms);
         }
+    } else if (strcmp(command, "flood") == 0) {
+        struct sockaddr_in destination;
+        if (!to_spec || !file_path || count <= 0 || parse_endpoint(to_spec, &destination) != 0) {
+            fprintf(stderr, "udp_probe: flood needs --to, --file and --count\n");
+            status = 2;
+        } else {
+            long sent_count = 0;
+            for (long index = 0; index < count; index++) {
+                if (send_bytes(fd, &destination, file_data, file_len) != 0) {
+                    status = 1;
+                    break;
+                }
+                sent_count++;
+                if (index + 1 < count && timeout_ms > 0) {
+                    struct timespec pause = {.tv_sec = 0,
+                                             .tv_nsec = timeout_ms * 1000000L};
+                    nanosleep(&pause, NULL);
+                }
+            }
+            printf("flood_result=sent count=%ld\n", sent_count);
+        }
     } else if (strcmp(command, "echo") == 0) {
         struct sockaddr_in reply;
         if (!reply_spec || parse_endpoint(reply_spec, &reply) != 0 || count <= 0) {

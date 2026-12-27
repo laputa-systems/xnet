@@ -207,9 +207,24 @@ static void test_malformed_frames(void) {
     check(xnet_relay_decode(big_buffer, total, &decoded) == XNET_RELAY_DECODE_BAD_FRAME,
           "decode_reject_payload_over_bound");
 
+    unsigned char embedded_nul[16] = {0x00, 0x00, 0x00, 0x06, 0x02, 0x03, 0x00,
+                                       'a',  '\0', 'b'};
+    check(xnet_relay_decode(embedded_nul, sizeof(embedded_nul), &decoded)
+              == XNET_RELAY_DECODE_BAD_FRAME,
+          "decode_reject_embedded_nul_name");
+    unsigned char trailing_hyphen[16] = {0x00, 0x00, 0x00, 0x05, 0x02, 0x02, 0x00,
+                                         'a',  '-'};
+    check(xnet_relay_decode(trailing_hyphen, sizeof(trailing_hyphen), &decoded)
+              == XNET_RELAY_DECODE_BAD_FRAME,
+          "decode_reject_trailing_hyphen_name");
+    unsigned char leading_digit[16] = {0x00, 0x00, 0x00, 0x05, 0x02, 0x02, 0x00,
+                                       '1',  'a'};
+    check(xnet_relay_decode(leading_digit, sizeof(leading_digit), &decoded)
+              == XNET_RELAY_DECODE_BAD_FRAME,
+          "decode_reject_leading_digit_name");
     check(!xnet_relay_name_ok("") && !xnet_relay_name_ok("A") && !xnet_relay_name_ok("-a")
               && !xnet_relay_name_ok("a-") && !xnet_relay_name_ok("a_b")
-              && !xnet_relay_name_ok("a.b"),
+              && !xnet_relay_name_ok("a.b") && !xnet_relay_name_ok("1a"),
           "name_rules_reject_invalid");
     check(xnet_relay_name_ok("a") && xnet_relay_name_ok("alpha") && xnet_relay_name_ok("a-1b"),
           "name_rules_accept_valid");

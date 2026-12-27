@@ -102,6 +102,7 @@ test enroll_sync_refusals_and_lease_expiry { |ctx| {
     assert enroll_outcome.reply.kind == wire.EnrollResult
     let snapshot = proto.decode_enroll_result(enroll_outcome.reply.body)?
     assert snapshot.generation == 1 and snapshot.self.device == "alpha"
+    assert snapshot.continuity.len() == 0
     assert snapshot.self.control_key == id.key_from_text(v.public)?
     assert snapshot.self.wg_key == id.key_from_text(v.wg)?
     assert snapshot.expires_ms == 12000
@@ -299,6 +300,14 @@ test payload_propagation_rotation_delta_and_stale_snapshot { |ctx| {
       ctl.Full(snapshot) => {
         assert snapshot.self.control_key == id.key_from_text(rotated.public)?
         assert snapshot.self.wg_key == id.key_from_text(rotated.wg)?
+        assert snapshot.continuity.len() == 1
+        assert snapshot.continuity[0].peer.device == "alpha"
+        guard let rotated_proof = snapshot.continuity[0].continuity else { fail "missing self continuity" }
+        assert rotated_proof == alpha.rotation_proof.base64_decode()?
+        assert ctl.verify_rotation(
+          id.key_from_text(alpha.public)?, "alpha", id.key_from_text(alpha.wg)?,
+          id.key_from_text(rotated.public)?, id.key_from_text(rotated.wg)?, rotated_proof,
+        )?
       }
       ctl.Incremental(_) => assert false
     }
@@ -403,5 +412,105 @@ test relay_offer_is_issued_per_sync { |ctx| {
     )?
     guard let offer2 = decoded2.relay else { fail "missing second relay offer" }
     assert offer2.grant != offer.grant
+  }
+}}
+
+test cache_loss_same_generation_returns_uptodate { |ctx| {
+  let path = fp"{ctx.temp_root}/cache-loss.db"
+  with db = reg.open(path)? {
+    let config = controller_config("/run/ctrl", 100000)
+    invite(db, vectors.invitation_id(), vectors.invitation_nonce(), 1000, 200000)?
+    let v = vectors.alpha()
+    let enroll = enroll_request(v, "alpha", vectors.invitation_id())?
+    let enrolled = server.handle(db, config, .Enroll(enroll), vectors.challenge_one(), 2000, {})?
+    assert enrolled.reply.kind == wire.EnrollResult
+    let ack = sync_request("alpha", v.auth_ack, 1)?
+    let outcome = server.handle(
+      db, config, .Acknowledge(ack), vectors.challenge_one(), 3000, {},
+    )?
+    assert outcome.reply.kind == wire.Acknowledge
+    let decoded = proto.decode_map_response(
+      .Acknowledge, outcome.reply.body, ["100.64.0.1", "fd00::1"], ["alpha"],
+    )?
+    assert decoded.status == .UpToDate and decoded.generation == 1 and decoded.update == null
+    guard let policy = decoded.payloads.policy else { fail "missing up-to-date policy" }
+    assert policy.rules.len() == 0
+  }
+}}
+
+test routes_payload_filters_expired_lease_owners { |ctx| {
+  let path = fp"{ctx.temp_root}/route-lease.db"
+  with db = reg.open(path)? {
+    let config = controller_config("/run/ctrl", 100000)
+    invite(db, vectors.invitation_id(), vectors.invitation_nonce(), 1000, 200000)?
+    invite(db, vectors.invitation_id_beta(), vectors.invitation_nonce_beta(), 1000, 200000)?
+    let alpha = vectors.alpha()
+    let beta = vectors.beta()
+    let alpha_enroll = enroll_request(alpha, "alpha", vectors.invitation_id())?
+    let _ = server.handle(db, config, .Enroll(alpha_enroll), vectors.challenge_one(), 2000, {})?
+    let beta_enroll = enroll_request(beta, "beta", vectors.invitation_id_beta())?
+    let _ = server.handle(db, config, .Enroll(beta_enroll), vectors.challenge_one(), 2500, {})?
+    reg.replace_routes(db, [
+      rtx.Route(prefix: "10.20.0.0/16", device: "alpha"),
+      rtx.Route(prefix: "10.30.0.0/16", device: "beta"),
+    ])?
+    let _ = ctrl.renew(db, "beta", 3000, 5000)?
+    let ack = sync_request("alpha", alpha.auth_ack, 2)?
+    let outcome = server.handle(
+      db, config, .Acknowledge(ack), vectors.challenge_one(), 6000, {},
+    )?
+    assert outcome.reply.kind == wire.MapSnapshot
+    let decoded = proto.decode_map_response(
+      .MapSnapshot, outcome.reply.body,
+      ["100.64.0.1", "fd00::1", "100.64.0.2", "fd00::2"], ["alpha"],
+    )?
+    guard let routes = decoded.payloads.routes else { fail "missing routes payload" }
+    assert routes.len() == 1 and routes[0].prefix == "10.20.0.0/16" and routes[0].device == "alpha"
+    guard let update = decoded.update else { fail "missing update" }
+    match update {
+      ctl.Full(snapshot) => assert snapshot.peers.len() == 0
+      ctl.Incremental(_) => assert false
+    }
+  }
+}}
+
+test rotate_without_cache_carries_self_continuity { |ctx| {
+  let path = fp"{ctx.temp_root}/rotate-cache.db"
+  with db = reg.open(path)? {
+    let config = controller_config("/run/ctrl", 100000)
+    invite(db, vectors.invitation_id(), vectors.invitation_nonce(), 1000, 200000)?
+    let alpha = vectors.alpha()
+    let rotated = vectors.rotated()
+    let enroll = enroll_request(alpha, "alpha", vectors.invitation_id())?
+    let _ = server.handle(db, config, .Enroll(enroll), vectors.challenge_one(), 2000, {})?
+    let rotate = proto.RotateRequest(
+      device: "alpha", new_control_key: id.key_from_text(rotated.public)?,
+      new_wg_key: id.key_from_text(rotated.wg)?, new_binding: rotated.binding.base64_decode()?,
+      rotation_proof: alpha.rotation_proof.base64_decode()?, nonce: vectors.nonce_rotate(),
+      auth_signature: alpha.auth_rotate.base64_decode()?,
+    )
+    let outcome = server.handle(
+      db, config, .Rotate(rotate), vectors.challenge_one(), 4000, {},
+    )?
+    assert outcome.reply.kind == wire.MapSnapshot
+    let decoded = proto.decode_map_response(
+      .MapSnapshot, outcome.reply.body, ["100.64.0.1", "fd00::1"], ["alpha"],
+    )?
+    guard let update = decoded.update else { fail "missing rotation update" }
+    match update {
+      ctl.Full(snapshot) => {
+        assert snapshot.generation == 2
+        assert snapshot.self.control_key == id.key_from_text(rotated.public)?
+        assert snapshot.continuity.len() == 1 and snapshot.continuity[0].peer.device == "alpha"
+        guard let proof = snapshot.continuity[0].continuity else { fail "missing self proof" }
+        assert ctl.verify_rotation(
+          id.key_from_text(alpha.public)?, "alpha", id.key_from_text(alpha.wg)?,
+          id.key_from_text(rotated.public)?, id.key_from_text(rotated.wg)?, proof,
+        )?
+      }
+      ctl.Incremental(_) => assert false
+    }
+    guard let cached = outcome.cache.get("alpha") else { fail "missing rotated cache entry" }
+    assert cached.generation == 2 and cached.self.control_key == id.key_from_text(rotated.public)?
   }
 }}

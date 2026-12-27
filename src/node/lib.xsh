@@ -6,6 +6,7 @@
 use bytes
 use contracts.error as xerr
 use contracts.identity as id
+use control.keys as keys
 use fs
 use hash
 use process
@@ -233,11 +234,27 @@ export proc write_atomic_private(path_text: Str, data: Bytes) -> Result[Unit, Er
   outcome
 }
 
-## Reads the CA file bytes bounded and returns their SHA-256 digest bytes.
-export proc ca_file_digest(ca_file: Str) -> Result[Bytes, Error] {
-  let raw = read_regular_bytes(ca_file, "controller ca_file", MAX_CA_BYTES, false)?
+## Reads a regular file bounded and returns the SHA-256 digest bytes of its
+## exact contents.
+export proc file_digest(path_text: Str, label: Str, max_bytes: Int, private: Bool) -> Result[Bytes, Error] {
+  let raw = read_regular_bytes(path_text, label, max_bytes, private)?
   let digest = hash.sha256(raw)
   digest.base64().base64_decode()
+}
+
+## Reads the CA file bytes bounded and returns their SHA-256 digest bytes.
+export proc ca_file_digest(ca_file: Str) -> Result[Bytes, Error] {
+  file_digest(ca_file, "controller ca_file", MAX_CA_BYTES, false)
+}
+
+## Derives the Ed25519 control public key for a base64 seed with keytool.
+export proc derive_ed_public(keytool: Path, seed_b64: Str) -> Result[Str, Error] {
+  keys.ed_public(keytool, seed_b64)
+}
+
+## Derives the WireGuard public key for a base64 private key with keytool.
+export proc derive_wg_public(keytool: Path, private_b64: Str) -> Result[Str, Error] {
+  keys.wg_public(keytool, private_b64)
 }
 
 ## Whether pid names a live non-zombie process.

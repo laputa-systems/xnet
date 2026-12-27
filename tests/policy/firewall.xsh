@@ -557,3 +557,49 @@ test oversized_policy_splits_into_ordered_batches {
   }
   assert total_rule_messages == 1 + 32 * 2 * 2 * pol.MAX_RANGES
 }
+
+test node_ingress_allows_absent_devices_and_drops_absent_only_rules {
+  let policy = pol.Policy(rules: [
+    rule("mixed", ["alpha", "ghost"], ["beta"], .Tcp, [port(22, 22)], .Accept),
+    rule("absent-only", ["ghost"], ["beta"], .Tcp, [port(23, 23)], .Accept),
+    rule("dest-absent", ["alpha"], ["ghost"], .Tcp, [port(24, 24)], .Accept),
+    rule("dest-self-and-absent", ["alpha"], ["beta", "ghost"], .Tcp, [port(25, 25)], .Accept),
+    rule("wildcard", ["*"], ["*"], .Tcp, [port(26, 26)], .Accept),
+  ])
+  assert fw.ingress_rules(policy, "beta", devices()) is Err(_)
+  let rules = fw.ingress_rules_node(policy, "beta", devices())?
+  assert rules.len() == 4
+  let encoded = fw.encode_apply_batch_node("wg0", "beta", policy, devices(), false)?
+  let messages = parse_messages(encoded.batch)?
+  let rule_messages = [m for m in messages if m.kind == 2560 + 6]
+  assert rule_messages.len() == 7
+  var port_22 = false
+  var port_23 = false
+  var port_24 = false
+  var port_25 = false
+  var port_26 = false
+  for message in rule_messages {
+    for expr in rule_expressions(message)? {
+      if expr.name == "cmp" {
+        let value = cmp_value(expr)?
+        if value == bytes.pack_be(22, 2)? { port_22 = true }
+        if value == bytes.pack_be(23, 2)? { port_23 = true }
+        if value == bytes.pack_be(24, 2)? { port_24 = true }
+        if value == bytes.pack_be(25, 2)? { port_25 = true }
+        if value == bytes.pack_be(26, 2)? { port_26 = true }
+      }
+    }
+  }
+  assert port_22 and port_25 and port_26
+  assert !port_23 and !port_24
+
+  let absent_only = pol.Policy(rules: [
+    rule("absent-only", ["ghost"], ["beta"], .Tcp, [port(23, 23)], .Accept),
+  ])
+  let empty_batch = fw.encode_apply_batch_node("wg0", "beta", absent_only, devices(), false)?
+  let empty_messages = parse_messages(empty_batch.batch)?
+  assert [m for m in empty_messages if m.kind == 2560 + 6].len() == 1
+  assert empty_messages.len() == 5
+  assert fw.ingress_rules_node(absent_only, "missing", devices()) is Err(_)
+  assert fw.encode_apply_batch("wg0", "beta", absent_only, devices(), false) is Err(_)
+}

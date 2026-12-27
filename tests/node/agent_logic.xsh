@@ -66,6 +66,10 @@ test relay_record_validation_and_adapter_args {
   assert apply.relay_record_ok(bad_grant) is Err(_)
   let bad_file = apply.RelayRecord(name: "relay-a", address: "10.99.9.2", port: 443, ca_sha256: record.ca_sha256, grant: record.grant, relay_ca_file: "relay-ca.pem")
   assert apply.relay_record_ok(bad_file) is Err(_)
+  let digest = bytes.zero(32)?
+  assert apply.verify_relay_ca(digest, digest) is Ok(_)
+  assert apply.verify_relay_ca(digest, id.key_from_text("XMyw0A+Po7uqsQEaoUZtMGiyoWdxzE4Zvrigqaz8ujk=")?) is Err(_)
+  assert apply.verify_relay_ca(bytes.zero(31)?, digest) is Err(_)
 
   let direct = apply.DesiredPeer(
     device: "beta", index: 0, public_key: "KVPe+iC2WFO8qllRZXEtqK/NhWejBFoJzm7/AMDQUts=",

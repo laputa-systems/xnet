@@ -54,6 +54,9 @@ export type RelayRecord = {
   relay_ca_file: Str,
 }
 
+## Routes that survived filtering, and how many were dropped.
+export type RouteSelection = {routes: List[routes.Route], dropped: Int}
+
 ## Path of the persisted peer map.
 export pure map_path(state_dir: Str) -> Str { f"{state_dir}/map.bin" }
 ## Path of the persisted DNS zone payload.
@@ -70,6 +73,8 @@ export pure relay_path(state_dir: Str) -> Str { f"{state_dir}/relay.json" }
 export pure relay_grant_path(state_dir: Str) -> Str { f"{state_dir}/relay.grant" }
 ## Path of the installed mesh-route state.
 export pure routes_state_path(state_dir: Str) -> Str { f"{state_dir}/routes.state" }
+## Path of the last sync failure diagnostic.
+export pure sync_error_path(state_dir: Str) -> Str { f"{state_dir}/sync.error" }
 ## Path of the adapter process record state.
 export pure adapters_state_path(state_dir: Str) -> Str { f"{state_dir}/adapters.json" }
 
@@ -90,6 +95,118 @@ export pure lease_state(peer_map: ctl.PeerMap?, now_ms: Int) -> LeaseState {
     if ctl.self_live(current, now_ms) and ctl.map_live(current, now_ms) { return .Live }
   }
   .Expired
+}
+
+## Requires a map's self record to name `device` with the local control and
+## WireGuard public keys. A node never acts on a map it cannot bind to itself.
+export pure self_keys_match(
+  peer: ctl.Peer,
+  device: Str,
+  control_key: Bytes,
+  wg_key: Bytes,
+) -> Result[Unit, Error] {
+  let control = id.key_bytes(control_key)?
+  let wire = id.key_bytes(wg_key)?
+  guard id.ed25519_public_ok(control) else {
+    return Err(xerr.XnetError.Denied("local control key is small-order or non-canonical"))
+  }
+  if peer.device != device {
+    return Err(xerr.XnetError.Denied(f"peer map self is device {peer.device}, expected {device}"))
+  }
+  if peer.control_key != control {
+    return Err(xerr.XnetError.Denied("peer map self control key does not match the local control key"))
+  }
+  if peer.wg_key != wire {
+    return Err(xerr.XnetError.Denied("peer map self WireGuard key does not match the local WireGuard key"))
+  }
+  Ok(())
+}
+
+## Keeps routes whose owner is an active device and whose prefix is valid and
+## does not overlap or shadow earlier kept routes. Invalid, absent-owner,
+## default, overlapping and shadowing routes are dropped rather than aborting
+## the node's convergence.
+export pure filter_routes(
+  route_list: List[routes.Route],
+  addresses: List[Str],
+  active_devices: List[Str],
+) -> RouteSelection {
+  var active_set: Map[Bool] = {}
+  for name in active_devices { active_set[name] = true }
+  var kept: List[routes.Route] = []
+  var dropped = 0
+  for route in route_list {
+    if !(route.device in active_set) {
+      dropped += 1
+      continue
+    }
+    match routes.validate_routes([@kept, route], addresses, active_devices) {
+      Ok(_) => { kept = [@kept, route] }
+      Err(_) => { dropped += 1 }
+    }
+  }
+  RouteSelection(routes: kept, dropped:)
+}
+
+## Whether the WireGuard and adapter port ranges are in bounds, disjoint from
+## each other and do not contain the WireGuard listen port.
+export pure port_ranges_ok(wg_bind_base: Int, underlay_bind_base: Int, listen_port: Int) -> Result[Unit, Error] {
+  if wg_bind_base < 1024 or wg_bind_base + 63 > 65535 {
+    return Err(xerr.XnetError.Invalid(f"wg_bind_base {wg_bind_base} is out of range"))
+  }
+  if underlay_bind_base < 1024 or underlay_bind_base + 63 > 65535 {
+    return Err(xerr.XnetError.Invalid(f"underlay_bind_base {underlay_bind_base} is out of range"))
+  }
+  if wg_bind_base <= underlay_bind_base + 63 and underlay_bind_base <= wg_bind_base + 63 {
+    return Err(xerr.XnetError.Invalid("wg_bind_base and underlay_bind_base ranges overlap"))
+  }
+  if listen_port >= wg_bind_base and listen_port <= wg_bind_base + 63 {
+    return Err(xerr.XnetError.Invalid(f"listen_port {listen_port} falls inside the wg_bind_base range"))
+  }
+  if listen_port >= underlay_bind_base and listen_port <= underlay_bind_base + 63 {
+    return Err(xerr.XnetError.Invalid(f"listen_port {listen_port} falls inside the underlay_bind_base range"))
+  }
+  Ok(())
+}
+
+## The host addresses a node configures for its own map record.
+export pure desired_self_addresses(peer: ctl.Peer) -> List[Str] {
+  [f"{peer.v4}/32", f"{peer.v6}/128"]
+}
+
+## Mesh self addresses currently on the interface that are not desired. Only
+## mesh host addresses are considered, so non-mesh and local addresses are left
+## untouched.
+export pure stale_self_addresses(current: List[Str], desired: List[Str]) -> Result[List[Str], Error] {
+  var desired_set: Map[Bool] = {}
+  for cidr in desired { desired_set[canonical_route_text(cidr)?] = true }
+  var stale: List[Str] = []
+  for cidr in current {
+    match canonical_route_text(cidr) {
+      Ok(canonical) => {
+        if canonical in desired_set { continue }
+        let prefix = routes.parse_prefix(canonical)?
+        if !routes.prefix_ok(prefix) { continue }
+        let is_mesh = match prefix.family {
+          id.V4 => prefix.bits == 32 and id.mesh_address_ok(.V4, id.ipv4_text(prefix.bytes)?)
+          id.V6 => prefix.bits == 128 and id.mesh_address_ok(.V6, id.canonical_ipv6(prefix.bytes)?)
+        }
+        if is_mesh and !(canonical in stale) { stale = [@stale, canonical] }
+      }
+      Err(_) => ()
+    }
+  }
+  Ok(stale |> sort())
+}
+
+## Requires a relay offer's CA digest to match the configured relay CA bytes.
+export pure verify_relay_ca(offered_ca: Bytes, digest: Bytes) -> Result[Unit, Error] {
+  let offered = id.key_bytes(offered_ca)?
+  let actual = id.key_bytes(digest)?
+  if offered != actual {
+    return Err(xerr.XnetError.Denied("relay offer CA digest does not match the configured relay CA file"))
+  }
+  Ok(())
 }
 
 pure masked_prefix_text(prefix: routes.Prefix) -> Result[Str, Error] {
@@ -168,7 +285,9 @@ export pure desired_peers(
     addresses = [@addresses, peer.v4, peer.v6]
     active_devices = [@active_devices, peer.device]
   }
-  routes.validate_routes(route_list, addresses, active_devices)?
+  let selection = filter_routes(route_list, addresses, active_devices)
+  let valid_routes = selection.routes
+  routes.validate_routes(valid_routes, addresses, active_devices)?
   var desired: List[DesiredPeer] = []
   var index = 0
   for name in names {
@@ -204,7 +323,7 @@ export pure desired_peers(
     }
     var allowed_ips: List[Str] = [host_route(peer.v4, 32), host_route(peer.v6, 128)]
     var subnets: List[Str] = []
-    for route in route_list {
+    for route in valid_routes {
       if route.device == peer.device {
         let prefix = canonical_route_text(route.prefix)?
         if !(prefix in subnets) { subnets = [@subnets, prefix] }
@@ -242,13 +361,20 @@ export pure desired_routes(
     if !(v4 in out) { out = [@out, v4] }
     if !(v6 in out) { out = [@out, v6] }
   }
-  for route in route_list {
+  var addresses: List[Str] = []
+  var active_devices: List[Str] = [self_device]
+  for peer in desired {
+    addresses = [@addresses, peer.v4, peer.v6]
+    active_devices = [@active_devices, peer.device]
+  }
+  let selection = filter_routes(route_list, addresses, active_devices)
+  for route in selection.routes {
     if route.device == self_device { continue }
-    if !(route.device in known) {
-      return Err(xerr.XnetError.Denied(f"route {route.prefix} is owned by absent or inactive device {route.device}"))
+    if !(route.device in known) { continue }
+    match canonical_route_text(route.prefix) {
+      Ok(prefix) => { if !(prefix in out) { out = [@out, prefix] } }
+      Err(_) => ()
     }
-    let prefix = canonical_route_text(route.prefix)?
-    if !(prefix in out) { out = [@out, prefix] }
   }
   Ok(out |> sort())
 }

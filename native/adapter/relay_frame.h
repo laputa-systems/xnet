@@ -36,18 +36,21 @@ typedef struct {
     size_t frame_len;
 } XnetRelayFrame;
 
-static int xnet_relay_name_ok(const char *name) {
-    if (!name) return 0;
-    size_t length = strlen(name);
-    if (length == 0 || length > XNET_NAME_BYTES) return 0;
-    if (name[0] < 'a' || name[0] > 'z') return 0;
+static int xnet_relay_name_bytes_ok(const unsigned char *bytes, size_t length) {
+    if (!bytes || length == 0 || length > XNET_NAME_BYTES) return 0;
+    if (bytes[0] < 'a' || bytes[0] > 'z') return 0;
     for (size_t index = 0; index < length; index++) {
-        char character = name[index];
+        unsigned char character = bytes[index];
         int valid = (character >= 'a' && character <= 'z')
                  || (character >= '0' && character <= '9') || character == '-';
         if (!valid) return 0;
     }
-    return name[length - 1] != '-';
+    return bytes[length - 1] != '-';
+}
+
+static int xnet_relay_name_ok(const char *name) {
+    if (!name) return 0;
+    return xnet_relay_name_bytes_ok((const unsigned char *)name, strlen(name));
 }
 
 static int xnet_relay_shape_ok(int kind, const char *device, const char *peer,
@@ -123,14 +126,18 @@ static int xnet_relay_decode(const unsigned char *data, size_t available,
     if (names_end > total) return XNET_RELAY_DECODE_BAD_FRAME;
     size_t payload_len = total - names_end;
     if (payload_len > XNET_RELAY_BYTES) return XNET_RELAY_DECODE_BAD_FRAME;
-    if (device_len == 0) return XNET_RELAY_DECODE_BAD_FRAME;
+    if (!xnet_relay_name_bytes_ok(data + 7, device_len)) {
+        return XNET_RELAY_DECODE_BAD_FRAME;
+    }
+    if (peer_len > 0
+        && !xnet_relay_name_bytes_ok(data + 7 + device_len, peer_len)) {
+        return XNET_RELAY_DECODE_BAD_FRAME;
+    }
     memcpy(frame->device, data + 7, device_len);
     frame->device[device_len] = '\0';
-    if (!xnet_relay_name_ok(frame->device)) return XNET_RELAY_DECODE_BAD_FRAME;
     if (peer_len > 0) {
         memcpy(frame->peer, data + 7 + device_len, peer_len);
         frame->peer[peer_len] = '\0';
-        if (!xnet_relay_name_ok(frame->peer)) return XNET_RELAY_DECODE_BAD_FRAME;
     }
     const char *peer = peer_len > 0 ? frame->peer : NULL;
     if (!xnet_relay_shape_ok(kind, frame->device, peer, payload_len)) {

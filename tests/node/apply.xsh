@@ -46,7 +46,7 @@ proc peer(name: Str, v4: Str, v6: Str, expires_ms: Int) -> Result[ctl.Peer] {
 proc make_map(peers: List[ctl.Peer], issued_ms: Int, expires_ms: Int) -> Result[ctl.PeerMap] {
   let snap = ctl.Snapshot(
     generation: 1, issued_ms:, expires_ms:,
-    self: peer("self", "100.64.0.1", "fd00::1", expires_ms)?, peers:,
+    self: peer("self", "100.64.0.1", "fd00::1", expires_ms)?, peers:, continuity: [],
   )
   ctl.apply(null, .Full(snap), issued_ms)
 }
@@ -130,25 +130,65 @@ test subnet_routes_attach_to_owner_and_desired_routes {
   assert apply.desired_routes(planned, self_owned, "self")? == [
     "100.64.0.2/32", "100.64.0.3/32", "fd00::2/128", "fd00::3/128",
   ]
-  assert apply.desired_routes(planned, self_owned, "alpha") is Err(_)
+  assert apply.desired_routes(planned, self_owned, "alpha")? == [
+    "100.64.0.2/32", "100.64.0.3/32", "fd00::2/128", "fd00::3/128",
+  ]
   assert apply.desired_routes([], [], "self")? == []
 }
 
-test routes_owned_by_absent_or_inactive_device_refused {
+test route_filtering_drops_absent_inactive_and_invalid_routes {
   let alpha = peer("alpha", "100.64.0.2", "fd00::2", 15000)?
   let beta = peer("beta", "100.64.0.3", "fd00::3", 50000)?
   let map = make_map([alpha, beta], 1000, 60000)?
-  let unknown = [routes.Route(prefix: "10.20.0.0/16", device: "ghost")]
-  assert apply.desired_peers(map, 2000, unknown, {}, 52831, 52822, true) is Err(_)
-  let inactive = [routes.Route(prefix: "10.20.0.0/16", device: "alpha")]
-  assert apply.desired_peers(map, 15000, inactive, {}, 52831, 52822, true) is Err(_)
-  let default = [routes.Route(prefix: "0.0.0.0/0", device: "beta")]
-  assert apply.desired_peers(map, 2000, default, {}, 52831, 52822, true) is Err(_)
-  let shadow = [routes.Route(prefix: "100.64.0.0/10", device: "beta")]
-  assert apply.desired_peers(map, 2000, shadow, {}, 52831, 52822, true) is Err(_)
-  let planned = apply.desired_peers(map, 2000, [], {}, 52831, 52822, true)?
-  let absent = [routes.Route(prefix: "10.20.0.0/16", device: "gamma")]
-  assert apply.desired_routes(planned, absent, "self") is Err(_)
+  let route_list = [
+    routes.Route(prefix: "10.20.0.0/16", device: "alpha"),
+    routes.Route(prefix: "10.20.5.0/24", device: "beta"),
+    routes.Route(prefix: "10.21.0.0/16", device: "ghost"),
+    routes.Route(prefix: "0.0.0.0/0", device: "beta"),
+    routes.Route(prefix: "100.64.0.0/10", device: "beta"),
+    routes.Route(prefix: "not-a-cidr", device: "beta"),
+  ]
+  let addresses = ["100.64.0.1", "fd00::1", "100.64.0.2", "fd00::2", "100.64.0.3", "fd00::3"]
+  let active = ["self", "alpha", "beta"]
+  let selection = apply.filter_routes(route_list, addresses, active)
+  assert selection.routes == [routes.Route(prefix: "10.20.0.0/16", device: "alpha")]
+  assert selection.dropped == 5
+  let planned = apply.desired_peers(map, 2000, route_list, {}, 52831, 52822, true)?
+  assert planned[0].allowed_ips == ["100.64.0.2/32", "fd00::2/128", "10.20.0.0/16"]
+  assert planned[1].allowed_ips == ["100.64.0.3/32", "fd00::3/128"]
+  assert apply.desired_routes(planned, route_list, "self")? == [
+    "10.20.0.0/16", "100.64.0.2/32", "100.64.0.3/32", "fd00::2/128", "fd00::3/128",
+  ]
+  let expired_selection = apply.filter_routes(route_list, addresses, ["self", "beta"])
+  assert expired_selection.routes == [routes.Route(prefix: "10.20.5.0/24", device: "beta")]
+  assert expired_selection.dropped == 5
+}
+
+test self_keys_match_binds_map_self_to_local_keys {
+  let alpha = peer("alpha", "100.64.0.2", "fd00::2", 50000)?
+  let control = id.key_from_text(vector("alpha").public)?
+  let wg = id.key_from_text(vector("alpha").wg)?
+  assert apply.self_keys_match(alpha, "alpha", control, wg) is Ok(_)
+  assert apply.self_keys_match(alpha, "beta", control, wg) is Err(_)
+  assert apply.self_keys_match(alpha, "alpha", id.key_from_text(vector("beta").public)?, wg) is Err(_)
+  assert apply.self_keys_match(alpha, "alpha", control, id.key_from_text(vector("beta").wg)?) is Err(_)
+  assert apply.self_keys_match(alpha, "alpha", bytes.zero(32)?, wg) is Err(_)
+}
+
+test stale_self_addresses_and_port_ranges {
+  let current = ["100.64.0.1/32", "100.64.0.2/32", "fd00::1/128", "10.99.1.1/24", "127.64.0.1/32"]
+  let desired = ["100.64.0.2/32", "fd00::2/128"]
+  assert apply.stale_self_addresses(current, desired)? == ["100.64.0.1/32", "fd00::1/128"]
+  assert apply.stale_self_addresses(desired, desired)? == []
+  assert apply.desired_self_addresses(peer("alpha", "100.64.0.2", "fd00::2", 50000)?) == [
+    "100.64.0.2/32", "fd00::2/128",
+  ]
+  assert apply.port_ranges_ok(52830, 53840, 51820) is Ok(_)
+  assert apply.port_ranges_ok(51830, 51840, 51820) is Err(_)
+  assert apply.port_ranges_ok(52830, 53840, 52840) is Err(_)
+  assert apply.port_ranges_ok(52830, 53840, 53850) is Err(_)
+  assert apply.port_ranges_ok(1024, 1040, 51820) is Err(_)
+  assert apply.port_ranges_ok(65500, 53840, 51820) is Err(_)
 }
 
 test route_diff_adds_removes_and_canonicalizes {

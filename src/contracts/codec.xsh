@@ -218,7 +218,7 @@ export pure decode_invitation(data: Bytes) -> Result[ctl.Invitation, Error] {
   ctl.validate_invitation(invitation)
 }
 
-## Encodes one validated snapshot.
+## Encodes one validated snapshot, including its continuity entries.
 export pure encode_snapshot(snapshot: ctl.Snapshot) -> Result[Bytes, Error] {
   let checked = ctl.validate_snapshot(snapshot)?
   var chunks: List[Bytes] = [
@@ -227,6 +227,10 @@ export pure encode_snapshot(snapshot: ctl.Snapshot) -> Result[Bytes, Error] {
   ]
   for peer in checked.peers {
     chunks = [@chunks, encode_peer(peer)?]
+  }
+  chunks = [@chunks, put_u16(checked.continuity.len())?]
+  for update in checked.continuity {
+    chunks = [@chunks, encode_peer_update(update)?]
   }
   Ok(bytes.concat(chunks))
 }
@@ -247,8 +251,22 @@ export pure decode_snapshot(data: Bytes) -> Result[ctl.Snapshot, Error] {
     peers = [@peers, part.value]
     next = part.next
   }
+  let continuity_count = u16(data, next)?
+  if continuity_count > ctl.MAX_PEERS + 1 {
+    return Err(xerr.XnetError.Bounds(limit: ctl.MAX_PEERS + 1, received: continuity_count))
+  }
+  next += 2
+  var continuity: List[ctl.PeerUpdate] = []
+  for _ in range(continuity_count) {
+    let part = decode_peer_update(data, next)?
+    continuity = [@continuity, part.value]
+    next = part.next
+  }
   if next != data.len() { return Err(xerr.XnetError.Invalid("snapshot carries trailing bytes")) }
-  ctl.validate_snapshot(ctl.Snapshot(generation: generation, issued_ms: issued, expires_ms: expires, self: self.value, peers: peers))
+  ctl.validate_snapshot(ctl.Snapshot(
+    generation: generation, issued_ms: issued, expires_ms: expires, self: self.value, peers: peers,
+    continuity: continuity,
+  ))
 }
 
 # Encodes one peer update: the peer, then a flag and its continuity proof when present.

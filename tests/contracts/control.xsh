@@ -383,3 +383,133 @@ test revocation_is_permanent_and_key_rotation_changes_both {
   assert ctl.rotate(alpha, alpha.wg_key, alpha.control_key, new_binding, proof, 4000) is Err(_)
   assert ctl.rotate(alpha, alpha.control_key, alpha.wg_key, alpha.binding, bytes.zero(64)?, 4000) is Err(_)
 }
+
+test snapshot_continuity_key_changes_and_retired_keys {
+  let old = vector("alpha")
+  let rotated = vector("alpha-rotated")
+  let proof = rotate_sig().base64_decode()?
+  let old_control = id.key_from_text(old.public)?
+  let old_wg = id.key_from_text(old.wg)?
+  let new_control = id.key_from_text(rotated.public)?
+  let new_wg = id.key_from_text(rotated.wg)?
+  let old_alpha = peer("alpha", "100.64.0.2", "fd00::2", 50000)?
+  let new_alpha = ctl.Peer(
+    device: "alpha", control_key: id.key_from_text(rotated.public)?,
+    wg_key: id.key_from_text(rotated.wg)?, binding: rotated.sig.base64_decode()?,
+    v4: "100.64.0.2", v6: "fd00::2", endpoints: [], expires_ms: 50000,
+  )
+  let base = ctl.apply(null, .Full(snapshot(1, [old_alpha])?), 2000)?
+  let self_peer = peer("self", "100.64.0.1", "fd00::1", 60000)?
+  let changed = ctl.Snapshot(
+    generation: 2, issued_ms: 3000, expires_ms: 60000, self: self_peer, peers: [new_alpha],
+    continuity: [ctl.PeerUpdate(peer: new_alpha, continuity: proof)],
+  )
+  assert ctl.validate_snapshot(changed) is Ok(_)
+  let next = ctl.apply(base, .Full(changed), 4000)?
+  assert next.peers.get("alpha")?.control_key == new_control
+  assert next.peers.get("alpha")?.wg_key == new_wg
+  assert old_control.hex() in next.retired_control and old_wg.hex() in next.retired_wg
+  assert !(new_control.hex() in next.retired_control) and !(new_wg.hex() in next.retired_wg)
+
+  let missing = ctl.Snapshot(
+    generation: 2, issued_ms: 3000, expires_ms: 60000, self: self_peer, peers: [new_alpha],
+  )
+  assert ctl.validate_snapshot(missing) is Ok(_)
+  assert ctl.apply(base, .Full(missing), 4000) is Err(_)
+  let wrong = ctl.Snapshot(
+    generation: 2, issued_ms: 3000, expires_ms: 60000, self: self_peer, peers: [new_alpha],
+    continuity: [ctl.PeerUpdate(peer: new_alpha, continuity: bytes.zero(64)?)],
+  )
+  assert ctl.apply(base, .Full(wrong), 4000) is Err(_)
+  let extra = ctl.Snapshot(
+    generation: 2, issued_ms: 3000, expires_ms: 60000, self: self_peer, peers: [old_alpha],
+    continuity: [ctl.PeerUpdate(peer: old_alpha, continuity: bytes.zero(64)?)],
+  )
+  assert ctl.validate_snapshot(extra) is Ok(_)
+  assert ctl.apply(base, .Full(extra), 4000) is Err(_)
+
+  let removed_snap = ctl.Snapshot(
+    generation: 2, issued_ms: 3000, expires_ms: 60000, self: self_peer, peers: [],
+  )
+  let removed = ctl.apply(base, .Full(removed_snap), 4000)?
+  assert removed.peers.len() == 0
+  assert old_control.hex() in removed.retired_control and old_wg.hex() in removed.retired_wg
+  let readd = ctl.Snapshot(
+    generation: 3, issued_ms: 4000, expires_ms: 60000, self: self_peer, peers: [old_alpha],
+  )
+  assert ctl.apply(removed, .Full(readd), 4500) is Err(_)
+}
+
+test snapshot_self_key_change_and_structural_continuity_checks {
+  let old_self = peer("alpha", "100.64.0.1", "fd00::1", 60000)?
+  let old_vector = vector("alpha")
+  let rotated_vector = vector("alpha-rotated")
+  let new_self = ctl.Peer(
+    device: "alpha", control_key: id.key_from_text(rotated_vector.public)?,
+    wg_key: id.key_from_text(rotated_vector.wg)?, binding: rotated_vector.sig.base64_decode()?,
+    v4: "100.64.0.1", v6: "fd00::1", endpoints: [], expires_ms: 70000,
+  )
+  let proof = rotate_sig().base64_decode()?
+  let base = ctl.apply(null, .Full(ctl.Snapshot(
+    generation: 1, issued_ms: 1000, expires_ms: 60000, self: old_self, peers: [],
+  )), 2000)?
+  let rotated_snap = ctl.Snapshot(
+    generation: 2, issued_ms: 3000, expires_ms: 70000, self: new_self, peers: [],
+    continuity: [ctl.PeerUpdate(peer: new_self, continuity: proof)],
+  )
+  let next = ctl.apply(base, .Full(rotated_snap), 4000)?
+  assert next.self.device == "alpha" and next.self.control_key == id.key_from_text(rotated_vector.public)?
+  assert id.key_from_text(old_vector.public)?.hex() in next.retired_control
+  assert id.key_from_text(old_vector.wg)?.hex() in next.retired_wg
+  let missing_self = ctl.Snapshot(
+    generation: 2, issued_ms: 3000, expires_ms: 70000, self: new_self, peers: [],
+  )
+  assert ctl.apply(base, .Full(missing_self), 4000) is Err(_)
+
+  let initial_self = peer("self", "100.64.0.1", "fd00::1", 60000)?
+  let with_initial_continuity = ctl.Snapshot(
+    generation: 1, issued_ms: 1000, expires_ms: 60000, self: initial_self, peers: [],
+    continuity: [ctl.PeerUpdate(peer: initial_self, continuity: bytes.zero(64)?)],
+  )
+  assert ctl.validate_snapshot(with_initial_continuity) is Ok(_)
+  assert ctl.apply(null, .Full(with_initial_continuity), 2000) is Err(_)
+
+  let plain = snapshot(1, [])?
+  let switch_self = ctl.Snapshot(
+    generation: 2, issued_ms: 3000, expires_ms: 60000,
+    self: peer("alpha", "100.64.0.1", "fd00::1", 60000)?, peers: [],
+  )
+  assert ctl.validate_snapshot(switch_self) is Ok(_)
+  let first = ctl.apply(null, .Full(plain), 2000)?
+  assert ctl.apply(first, .Full(switch_self), 4000) is Err(_)
+
+  let alpha = peer("alpha", "100.64.0.2", "fd00::2", 50000)?
+  let duplicate = ctl.Snapshot(
+    generation: 1, issued_ms: 1000, expires_ms: 60000, self: initial_self, peers: [alpha],
+    continuity: [
+      ctl.PeerUpdate(peer: alpha, continuity: bytes.zero(64)?),
+      ctl.PeerUpdate(peer: alpha, continuity: bytes.zero(64)?),
+    ],
+  )
+  assert ctl.validate_snapshot(duplicate) is Err(_)
+  let unknown = ctl.Snapshot(
+    generation: 1, issued_ms: 1000, expires_ms: 60000, self: initial_self, peers: [],
+    continuity: [ctl.PeerUpdate(peer: alpha, continuity: bytes.zero(64)?)],
+  )
+  assert ctl.validate_snapshot(unknown) is Err(_)
+  let mismatch = ctl.Snapshot(
+    generation: 1, issued_ms: 1000, expires_ms: 60000, self: initial_self, peers: [alpha],
+    continuity: [ctl.PeerUpdate(peer: peer("alpha", "100.64.0.4", "fd00::4", 50000)?, continuity: bytes.zero(64)?)],
+  )
+  assert ctl.validate_snapshot(mismatch) is Err(_)
+  let no_proof = ctl.Snapshot(
+    generation: 1, issued_ms: 1000, expires_ms: 60000, self: initial_self, peers: [alpha],
+    continuity: [ctl.PeerUpdate(peer: alpha, continuity: null)],
+  )
+  assert ctl.validate_snapshot(no_proof) is Err(_)
+  let short_proof = ctl.Snapshot(
+    generation: 1, issued_ms: 1000, expires_ms: 60000, self: initial_self, peers: [alpha],
+    continuity: [ctl.PeerUpdate(peer: alpha, continuity: bytes.zero(63)?)],
+  )
+  assert ctl.validate_snapshot(short_proof) is Err(_)
+}

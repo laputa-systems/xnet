@@ -58,12 +58,45 @@ type AgentState = {
 
 type AdapterPlan = {device: Str, tokens: List[Str]}
 
-type PreparedPayloads = {policy: pol.Policy?, routes: List[routes.Route]}
+type LocalKeys = {control_public: Bytes, wg_public: Bytes}
+
+type PreparedPayloads = {
+  policy: pol.Policy?,
+  routes: List[routes.Route],
+  dropped: Int,
+  failures: List[Str],
+}
+
+type Acquired = {
+  map: ctl.PeerMap,
+  payloads: client.Payloads?,
+  relay: client.RelayOffer?,
+}
 
 proc load_agent_config(path_text: Str, require_keys: Bool) -> Result[node.AgentConfig, Error] {
   let raw = lib.read_regular_bytes(path_text, "agent config", MAX_AGENT_BYTES, true)?
   let config = json.decode(raw.utf8()?)?.require(node.AgentConfig)?
-  if require_keys { node.validate_agent_keys(config) } else { node.validate_agent(config) }
+  let checked = if require_keys { node.validate_agent_keys(config)? } else { node.validate_agent(config)? }
+  apply.port_ranges_ok(checked.wg_bind_base, checked.underlay_bind_base, checked.listen_port)?
+  Ok(checked)
+}
+
+proc join_failures(failures: List[Str]) -> Str {
+  var out = ""
+  for line in failures {
+    if !out.is_empty() { out = out + "; " }
+    out = out + line
+  }
+  out
+}
+
+proc derive_local_keys(config: node.AgentConfig, keytool: Path) -> Result[LocalKeys, Error] {
+  let control_text = lib.derive_ed_public(keytool, config.control_seed)?
+  let wg_text = lib.derive_wg_public(keytool, config.wg_private_key)?
+  Ok(LocalKeys(
+    control_public: id.key_from_text(control_text)?,
+    wg_public: id.key_from_text(wg_text)?,
+  ))
 }
 
 proc write_agent_config(path_text: Str, config: node.AgentConfig) -> Result[Unit, Error] {
@@ -186,64 +219,211 @@ proc apply_response(
   }
 }
 
-proc write_payloads(
+proc persist_map(config: node.AgentConfig, current: ctl.PeerMap) -> Result[Unit, Error] {
+  let encoded = codecx.encode_map(current)?
+  lib.write_atomic_private(apply.map_path(config.state_dir), encoded)
+}
+
+proc acquire_map(
+  config: node.AgentConfig,
+  anchor: ctl.TrustAnchor,
+  seed: Bytes,
+  current_opt: ctl.PeerMap?,
+  now_ms: Int,
+  keytool: Path,
+  tmp_dir: Path,
+  local: LocalKeys,
+) -> Result[Acquired, Error] {
+  let has_generation = if let current = current_opt { current.generation } else { 0 }
+  let ca_file = fp"{config.controller.ca_file}"
+  var response_opt: client.MapResponse? = null
+  match fetch_with_stale_retry(config, anchor, seed, has_generation, keytool, tmp_dir) {
+    Ok(response) => { response_opt = response }
+    Err(failure) => {
+      if let existing = current_opt {
+        let observed = ctl.observe(existing, now_ms)
+        if apply.lease_state(observed, now_ms) != .Live {
+          return Ok(Acquired(map: observed, payloads: null, relay: null))
+        }
+        let _ = try { persist_map(config, observed)? }
+      }
+      return Err(failure)
+    }
+  }
+  guard let response = response_opt else {
+    return Err(xerr.XnetError.Invalid("controller returned no response"))
+  }
+  var applied = apply_response(current_opt, response, now_ms)
+  if applied is Err(_) {
+    match applied {
+      Err(failure) => {
+        if is_stale_failure(failure) {
+          match client.fetch(anchor, ca_file, keytool, seed, config.device, 0, tmp_dir) {
+            Ok(full_response) => {
+              applied = apply_response(current_opt, full_response, now_ms)
+              if applied is Ok(_) {
+                let next = match applied {
+                  Ok(value) => value
+                  Err(problem) => { return Err(problem) }
+                }
+                apply.self_keys_match(next.self, config.device, local.control_public, local.wg_public)?
+                return Ok(Acquired(map: next, payloads: full_response.payloads, relay: full_response.relay))
+              }
+            }
+            Err(fetch_problem) => {
+              if let existing = current_opt {
+                let observed = ctl.observe(existing, now_ms)
+                if apply.lease_state(observed, now_ms) != .Live {
+                  return Ok(Acquired(map: observed, payloads: null, relay: null))
+                }
+                let _ = try { persist_map(config, observed)? }
+              }
+              return Err(fetch_problem)
+            }
+          }
+        }
+      }
+      Ok(_) => ()
+    }
+  }
+  match applied {
+    Ok(next) => {
+      apply.self_keys_match(next.self, config.device, local.control_public, local.wg_public)?
+      Ok(Acquired(map: next, payloads: response.payloads, relay: response.relay))
+    }
+    Err(failure) => {
+      if let existing = current_opt {
+        let observed = ctl.observe(existing, now_ms)
+        if apply.lease_state(observed, now_ms) != .Live {
+          return Ok(Acquired(map: observed, payloads: null, relay: null))
+        }
+      }
+      Err(failure)
+    }
+  }
+}
+
+proc prepare_payloads(
   config: node.AgentConfig,
   current: ctl.PeerMap,
   now_ms: Int,
   payloads: client.Payloads,
-) -> Result[PreparedPayloads, Error] {
+) -> PreparedPayloads {
+  var failures: List[Str] = []
   var addresses: List[Str] = [current.self.v4, current.self.v6]
   var active_devices: List[Str] = [current.self.device]
   for peer in ctl.active_peers(current, now_ms) {
     addresses = [@addresses, peer.v4, peer.v6]
     active_devices = [@active_devices, peer.device]
   }
+  var policy_out: pol.Policy? = null
   if let policy = payloads.policy {
-    let _ = pol.validate_policy(policy)?
-    write_json_bounded(apply.policy_path(config.state_dir), policy)?
+    match pol.validate_policy(policy) {
+      Ok(_) => {
+        policy_out = policy
+        match write_json_bounded(apply.policy_path(config.state_dir), policy) {
+          Ok(_) => ()
+          Err(problem) => { failures = [@failures, f"policy payload: {describe_error(problem)}"] }
+        }
+      }
+      Err(problem) => { failures = [@failures, f"policy payload: {describe_error(problem)}"] }
+    }
   } else {
-    lib.remove_state_file(config.state_dir, "policy.json")?
+    match lib.remove_state_file(config.state_dir, "policy.json") {
+      Ok(_) => ()
+      Err(problem) => { failures = [@failures, f"policy state: {describe_error(problem)}"] }
+    }
   }
+  var zone_valid = false
   if let zone = payloads.zone {
-    let _ = dnsx.validate_zone(zone)?
-    write_json_bounded(apply.zone_path(config.state_dir), zone)?
+    match dnsx.validate_zone(zone) {
+      Ok(_) => {
+        zone_valid = true
+        match write_json_bounded(apply.zone_path(config.state_dir), zone) {
+          Ok(_) => ()
+          Err(problem) => { failures = [@failures, f"zone payload: {describe_error(problem)}"] }
+        }
+      }
+      Err(problem) => { failures = [@failures, f"zone payload: {describe_error(problem)}"] }
+    }
   } else {
-    lib.remove_state_file(config.state_dir, "zone.json")?
+    match lib.remove_state_file(config.state_dir, "zone.json") {
+      Ok(_) => ()
+      Err(problem) => { failures = [@failures, f"zone state: {describe_error(problem)}"] }
+    }
   }
   if let split = payloads.split {
-    guard let zone = payloads.zone else {
-      return Err(xerr.XnetError.Invalid("split-DNS payload arrived without a zone"))
+    if !zone_valid {
+      failures = [@failures, "split payload arrived without a valid zone"]
+    } else if let zone = payloads.zone {
+      match dnsx.validate_split(split, zone) {
+        Ok(_) => {
+          match write_json_bounded(apply.split_path(config.state_dir), split) {
+            Ok(_) => ()
+            Err(problem) => { failures = [@failures, f"split payload: {describe_error(problem)}"] }
+          }
+        }
+        Err(problem) => { failures = [@failures, f"split payload: {describe_error(problem)}"] }
+      }
     }
-    let _ = dnsx.validate_split(split, zone)?
-    write_json_bounded(apply.split_path(config.state_dir), split)?
   } else {
-    lib.remove_state_file(config.state_dir, "split.json")?
+    match lib.remove_state_file(config.state_dir, "split.json") {
+      Ok(_) => ()
+      Err(problem) => { failures = [@failures, f"split state: {describe_error(problem)}"] }
+    }
   }
-  var route_payload: List[routes.Route] = []
+  var route_out: List[routes.Route] = []
+  var dropped = 0
   if let route_list = payloads.routes {
-    let _ = routes.validate_routes(route_list, addresses, active_devices)?
-    write_json_bounded(apply.routes_path(config.state_dir), route_list)?
-    route_payload = route_list
+    let selection = apply.filter_routes(route_list, addresses, active_devices)
+    route_out = selection.routes
+    dropped = selection.dropped
+    match routes.validate_routes(route_out, addresses, active_devices) {
+      Ok(_) => ()
+      Err(problem) => { failures = [@failures, f"routes payload: {describe_error(problem)}"] }
+    }
+    match write_json_bounded(apply.routes_path(config.state_dir), route_out) {
+      Ok(_) => ()
+      Err(problem) => { failures = [@failures, f"routes payload file: {describe_error(problem)}"] }
+    }
   } else {
-    lib.remove_state_file(config.state_dir, "routes.json")?
+    match lib.remove_state_file(config.state_dir, "routes.json") {
+      Ok(_) => ()
+      Err(problem) => { failures = [@failures, f"routes state: {describe_error(problem)}"] }
+    }
   }
-  Ok(PreparedPayloads(policy: payloads.policy, routes: route_payload))
+  PreparedPayloads(policy: policy_out, routes: route_out, dropped:, failures:)
+}
+
+proc clear_relay_state(config: node.AgentConfig) -> Result[Unit, Error] {
+  lib.remove_state_file(config.state_dir, "relay.json")?
+  lib.remove_state_file(config.state_dir, "relay.grant")?
+  Ok(())
+}
+
+proc record_sync_failure(config: node.AgentConfig, message: Str) {
+  let _ = try {
+    lib.write_atomic_private(apply.sync_error_path(config.state_dir), bytes.from_text(message + "\n"))?
+  }
+}
+
+proc clear_sync_failure(config: node.AgentConfig) {
+  let _ = try { lib.remove_state_file(config.state_dir, "sync.error")? }
 }
 
 proc prepare_relay(config: node.AgentConfig, offer: client.RelayOffer?) -> Result[apply.RelayRecord?, Error] {
   guard let found = offer else {
-    lib.remove_state_file(config.state_dir, "relay.json")?
-    lib.remove_state_file(config.state_dir, "relay.grant")?
+    clear_relay_state(config)?
     let missing: apply.RelayRecord? = null
     return Ok(missing)
   }
   guard let ca_file = config.relay_ca_file else {
-    lib.remove_state_file(config.state_dir, "relay.json")?
-    lib.remove_state_file(config.state_dir, "relay.grant")?
+    clear_relay_state(config)?
     let missing: apply.RelayRecord? = null
     return Ok(missing)
   }
-  let _ = lib.read_regular_bytes(ca_file, "relay ca_file", 1048576, false)?
+  let digest = lib.file_digest(ca_file, "relay ca_file", 1048576, true)?
+  apply.verify_relay_ca(found.ca_sha256, digest)?
   let record = apply.RelayRecord(
     name: found.name, address: found.endpoint.address, port: found.endpoint.port,
     ca_sha256: found.ca_sha256.base64(), grant: found.grant.base64(),
@@ -257,28 +437,95 @@ proc prepare_relay(config: node.AgentConfig, offer: client.RelayOffer?) -> Resul
 }
 
 proc reconcile_identity(config: node.AgentConfig, current: ctl.PeerMap) -> Result[Unit, Error] {
-  let _ = wg.ensure_interface(config.interface)?
-  wg.configure_device(config.interface, config.wg_private_key, config.listen_port)?
-  rtnetlink.address_add(config.interface, f"{current.self.v4}/32")?
-  rtnetlink.address_add(config.interface, f"{current.self.v6}/128")?
-  rtnetlink.link_up(config.interface)?
-  Ok(())
+  var failures: List[Str] = []
+  match wg.ensure_interface(config.interface) {
+    Ok(_) => ()
+    Err(problem) => { failures = [@failures, f"interface {config.interface}: {describe_error(problem)}"] }
+  }
+  match wg.configure_device(config.interface, config.wg_private_key, config.listen_port) {
+    Ok(_) => ()
+    Err(problem) => { failures = [@failures, f"wireguard device: {describe_error(problem)}"] }
+  }
+  let desired_self = apply.desired_self_addresses(current.self)
+  for cidr in desired_self {
+    match rtnetlink.address_add(config.interface, cidr) {
+      Ok(_) => ()
+      Err(problem) => { failures = [@failures, f"address {cidr}: {describe_error(problem)}"] }
+    }
+  }
+  match rtnetlink.link_up(config.interface) {
+    Ok(_) => ()
+    Err(problem) => { failures = [@failures, f"link up: {describe_error(problem)}"] }
+  }
+  match rtnetlink.link_named(config.interface) {
+    Ok(found) => {
+      if let link = found {
+        match rtnetlink.addresses() {
+          Ok(rows) => {
+            var current_cidrs: List[Str] = []
+            for entry in rows {
+              if entry.ifindex == link.ifindex {
+                current_cidrs = [@current_cidrs, f"{entry.address}/{entry.prefix_length}"]
+              }
+            }
+            match apply.stale_self_addresses(current_cidrs, desired_self) {
+              Ok(stale) => {
+                for cidr in stale {
+                  match rtnetlink.address_delete(config.interface, cidr) {
+                    Ok(_) => ()
+                    Err(problem) => { failures = [@failures, f"stale address {cidr}: {describe_error(problem)}"] }
+                  }
+                }
+              }
+              Err(problem) => { failures = [@failures, f"self address diff: {describe_error(problem)}"] }
+            }
+          }
+          Err(problem) => { failures = [@failures, f"address readback: {describe_error(problem)}"] }
+        }
+      } else {
+        failures = [@failures, f"interface {config.interface} is missing"]
+      }
+    }
+    Err(problem) => { failures = [@failures, f"interface readback: {describe_error(problem)}"] }
+  }
+  if failures.is_empty() { Ok(()) } else { Err(xerr.XnetError.Denied(join_failures(failures))) }
 }
 
 proc reconcile_peers(config: node.AgentConfig, desired: List[apply.DesiredPeer]) -> Result[Unit, Error] {
+  var failures: List[Str] = []
   let specs = apply.wg_peer_specs(desired)
   var desired_keys: Map[Bool] = {}
   for spec in specs {
-    wg.add_peer(config.interface, spec.public_key, spec.endpoint, spec.allowed_ips)?
-    desired_keys[(id.key_from_text(spec.public_key)?).hex()] = true
-  }
-  let device = wg.get_device(config.interface)?
-  for actual in device.peers {
-    if !(actual.public_key.hex() in desired_keys) {
-      wg.remove_peer(config.interface, id.key_text(actual.public_key)?)?
+    match id.key_from_text(spec.public_key) {
+      Ok(key) => {
+        desired_keys[key.hex()] = true
+        match wg.add_peer(config.interface, spec.public_key, spec.endpoint, spec.allowed_ips) {
+          Ok(_) => ()
+          Err(problem) => { failures = [@failures, f"peer {spec.device}: {describe_error(problem)}"] }
+        }
+      }
+      Err(problem) => { failures = [@failures, f"peer {spec.device}: {describe_error(problem)}"] }
     }
   }
-  Ok(())
+  match wg.get_device(config.interface) {
+    Ok(device) => {
+      for actual in device.peers {
+        if !(actual.public_key.hex() in desired_keys) {
+          match id.key_text(actual.public_key) {
+            Ok(text) => {
+              match wg.remove_peer(config.interface, text) {
+                Ok(_) => ()
+                Err(problem) => { failures = [@failures, f"remove peer: {describe_error(problem)}"] }
+              }
+            }
+            Err(problem) => { failures = [@failures, f"peer key: {describe_error(problem)}"] }
+          }
+        }
+      }
+    }
+    Err(problem) => { failures = [@failures, f"wireguard readback: {describe_error(problem)}"] }
+  }
+  if failures.is_empty() { Ok(()) } else { Err(xerr.XnetError.Denied(join_failures(failures))) }
 }
 
 proc reconcile_routes(
@@ -286,129 +533,62 @@ proc reconcile_routes(
   current: ctl.PeerMap,
   desired_routes: List[Str],
 ) -> Result[Unit, Error] {
+  var failures: List[Str] = []
   let found = rtnetlink.link_named(config.interface)?
   guard let link = found else {
     return Err(xerr.XnetError.Invalid(f"interface {config.interface} is missing"))
   }
-  let self_v4 = apply.canonical_route_text(f"{current.self.v4}/32")?
-  let self_v6 = apply.canonical_route_text(f"{current.self.v6}/128")?
   var current_routes: List[Str] = []
-  for row in rtnetlink.routes()? {
-    if row.ifindex == link.ifindex and row.table == RT_TABLE_MAIN and row.route_type == RTN_UNICAST {
-      let key = f"{row.destination}/{row.prefix_length}"
-      let canonical = apply.canonical_route_text(key)?
-      if canonical != self_v4 and canonical != self_v6 {
-        current_routes = [@current_routes, canonical]
-      }
-    }
-  }
-  let diff = apply.route_diff(current_routes, desired_routes)?
-  for cidr in diff.removes { rtnetlink.route_delete(config.interface, cidr)? }
-  for cidr in diff.adds { rtnetlink.route_add(config.interface, cidr)? }
-  write_json_bounded(apply.routes_state_path(config.state_dir), desired_routes)
-}
-
-proc adapter_plans(
-  config: node.AgentConfig,
-  desired: List[apply.DesiredPeer],
-  relay: apply.RelayRecord?,
-) -> Result[List[AdapterPlan], Error] {
-  var plans: List[AdapterPlan] = []
-  for peer in desired {
-    let tokens = apply.adapter_tokens(
-      peer, config.listen_port, config.state_dir, config.device, relay, null,
-    )?
-    plans = [@plans, AdapterPlan(device: peer.device, tokens:)]
-  }
-  Ok(plans)
-}
-
-proc cleanup_spawned(state_dir: Str, records: List[AdapterRecord]) {
-  for record in records {
-    let _ = try { lib.stop_pid(record.pid)? }
-    let _ = try { lib.remove_state_file(state_dir, apply.adapter_state_name(record.device))? }
-  }
-}
-
-proc spawn_adapters(
-  config: node.AgentConfig,
-  plans: List[AdapterPlan],
-  kept: List[lib.AdapterProcess],
-) -> Result[List[AdapterRecord], Error] {
-  var records: List[AdapterRecord] = []
-  var spawned: List[AdapterRecord] = []
-  let outcome = try {
-    for plan in plans {
-      var reused: Int? = null
-      for running in kept {
-        if running.device == plan.device and lib.same_tokens(running.tokens, plan.tokens) {
-          reused = running.pid
+  let self_v4 = f"{current.self.v4}/32"
+  let self_v6 = f"{current.self.v6}/128"
+  match rtnetlink.routes() {
+    Ok(rows) => {
+      for row in rows {
+        if row.ifindex == link.ifindex and row.table == RT_TABLE_MAIN and row.route_type == RTN_UNICAST {
+          let key = f"{row.destination}/{row.prefix_length}"
+          match apply.canonical_route_text(key) {
+            Ok(canonical) => {
+              let self4 = match apply.canonical_route_text(self_v4) {
+                Ok(value) => value
+                Err(_) => self_v4
+              }
+              let self6 = match apply.canonical_route_text(self_v6) {
+                Ok(value) => value
+                Err(_) => self_v6
+              }
+              if canonical != self4 and canonical != self6 {
+                current_routes = [@current_routes, canonical]
+              }
+            }
+            Err(problem) => { failures = [@failures, f"route readback {key}: {describe_error(problem)}"] }
+          }
         }
       }
-      let state_text = apply.adapter_state_path(config.state_dir, plan.device)
-      if let pid = reused {
-        records = [@records, AdapterRecord(device: plan.device, pid:, state_file: state_text, tokens: plan.tokens)]
-      } else {
-        lib.remove_state_file(config.state_dir, apply.adapter_state_name(plan.device))?
-        let log_text = apply.adapter_log_path(config.state_dir, plan.device)
-        let command = process.command_argv(
-          config.adapter_binary, plan.tokens,
-          detach: true, new_session: true, ignore_hup: true,
-          stdout: fp"{log_text}", stderr: fp"{log_text}", stdout_append: true, stderr_append: true,
-        )
-        let child = process.spawn(command)?
-        let record = AdapterRecord(device: plan.device, pid: child.pid, state_file: state_text, tokens: plan.tokens)
-        spawned = [@spawned, record]
-        lib.wait_adapter_ready(config.state_dir, plan.device, child.pid, state_text)?
-        records = [@records, record]
-      }
     }
-    Ok(records)
+    Err(problem) => { failures = [@failures, f"route readback: {describe_error(problem)}"] }
   }
-  match outcome {
-    Ok(inner) => match inner {
-      Ok(values) => Ok(values)
-      Err(problem) => {
-        cleanup_spawned(config.state_dir, spawned)
-        Err(problem)
-      }
-    }
-    Err(problem) => {
-      cleanup_spawned(config.state_dir, spawned)
-      Err(problem)
-    }
-  }
-}
-
-proc reconcile_adapters(
-  config: node.AgentConfig,
-  desired: List[apply.DesiredPeer],
-  relay: apply.RelayRecord?,
-) -> Result[List[AdapterRecord], Error] {
-  let plans = adapter_plans(config, desired, relay)?
-  let running = lib.adapter_processes(config.state_dir)?
-  var kept: List[lib.AdapterProcess] = []
-  for active in running {
-    var matched = false
-    for plan in plans {
-      if active.device == plan.device and lib.same_tokens(active.tokens, plan.tokens) {
-        var duplicate = false
-        for already in kept {
-          if already.device == active.device { duplicate = true }
+  match apply.route_diff(current_routes, desired_routes) {
+    Ok(diff) => {
+      for cidr in diff.removes {
+        match rtnetlink.route_delete(config.interface, cidr) {
+          Ok(_) => ()
+          Err(problem) => { failures = [@failures, f"remove route {cidr}: {describe_error(problem)}"] }
         }
-        if !duplicate { matched = true }
+      }
+      for cidr in diff.adds {
+        match rtnetlink.route_add(config.interface, cidr) {
+          Ok(_) => ()
+          Err(problem) => { failures = [@failures, f"add route {cidr}: {describe_error(problem)}"] }
+        }
       }
     }
-    if matched {
-      kept = [@kept, active]
-    } else {
-      lib.stop_pid(active.pid)?
-      if id.name_ok(active.device) {
-        lib.remove_state_file(config.state_dir, apply.adapter_state_name(active.device))?
-      }
-    }
+    Err(problem) => { failures = [@failures, f"route diff: {describe_error(problem)}"] }
   }
-  spawn_adapters(config, plans, kept)
+  match write_json_bounded(apply.routes_state_path(config.state_dir), desired_routes) {
+    Ok(_) => ()
+    Err(problem) => { failures = [@failures, f"routes state: {describe_error(problem)}"] }
+  }
+  if failures.is_empty() { Ok(()) } else { Err(xerr.XnetError.Denied(join_failures(failures))) }
 }
 
 proc write_adapters_state(config: node.AgentConfig, records: List[AdapterRecord]) -> Result[Unit, Error] {
@@ -417,6 +597,100 @@ proc write_adapters_state(config: node.AgentConfig, records: List[AdapterRecord]
     adapters: records,
   )
   write_json_bounded(apply.adapters_state_path(config.state_dir), state)
+}
+
+proc reconcile_adapters(
+  config: node.AgentConfig,
+  desired: List[apply.DesiredPeer],
+  relay: apply.RelayRecord?,
+) -> Result[Unit, Error] {
+  var failures: List[Str] = []
+  var plans: List[AdapterPlan] = []
+  for peer in desired {
+    match apply.adapter_tokens(
+      peer, config.listen_port, config.state_dir, config.device, relay, null,
+    ) {
+      Ok(tokens) => { plans = [@plans, AdapterPlan(device: peer.device, tokens:)] }
+      Err(problem) => { failures = [@failures, f"adapter plan {peer.device}: {describe_error(problem)}"] }
+    }
+  }
+  var running: List[lib.AdapterProcess] = []
+  match lib.adapter_processes(config.state_dir) {
+    Ok(found) => { running = found }
+    Err(problem) => { failures = [@failures, f"adapter scan: {describe_error(problem)}"] }
+  }
+  var kept: List[lib.AdapterProcess] = []
+  for active in running {
+    var matched = false
+    for plan in plans {
+      if active.device == plan.device and lib.same_tokens(active.tokens, plan.tokens) { matched = true }
+    }
+    var duplicate = false
+    if matched {
+      for already in kept {
+        if already.device == active.device { duplicate = true }
+      }
+    }
+    if matched and !duplicate {
+      kept = [@kept, active]
+      continue
+    }
+    match lib.stop_pid(active.pid) {
+      Ok(_) => {
+        if !matched and id.name_ok(active.device) {
+          match lib.remove_state_file(config.state_dir, apply.adapter_state_name(active.device)) {
+            Ok(_) => ()
+            Err(problem) => { failures = [@failures, f"adapter state {active.device}: {describe_error(problem)}"] }
+          }
+        }
+      }
+      Err(problem) => { failures = [@failures, f"stop adapter {active.device}: {describe_error(problem)}"] }
+    }
+  }
+  var records: List[AdapterRecord] = []
+  for plan in plans {
+    var reused: Int? = null
+    for running_kept in kept {
+      if running_kept.device == plan.device and lib.same_tokens(running_kept.tokens, plan.tokens) {
+        reused = running_kept.pid
+      }
+    }
+    let state_text = apply.adapter_state_path(config.state_dir, plan.device)
+    if let pid = reused {
+      records = [@records, AdapterRecord(device: plan.device, pid:, state_file: state_text, tokens: plan.tokens)]
+    } else {
+      match lib.remove_state_file(config.state_dir, apply.adapter_state_name(plan.device)) {
+        Ok(_) => ()
+        Err(problem) => { failures = [@failures, f"adapter state {plan.device}: {describe_error(problem)}"] }
+      }
+      let log_text = apply.adapter_log_path(config.state_dir, plan.device)
+      let command = process.command_argv(
+        config.adapter_binary, plan.tokens,
+        detach: true, new_session: true, ignore_hup: true,
+        stdout: fp"{log_text}", stderr: fp"{log_text}", stdout_append: true, stderr_append: true,
+      )
+      match process.spawn(command) {
+        Ok(child) => {
+          match lib.wait_adapter_ready(config.state_dir, plan.device, child.pid, state_text) {
+            Ok(_) => {
+              records = [@records, AdapterRecord(device: plan.device, pid: child.pid, state_file: state_text, tokens: plan.tokens)]
+            }
+            Err(problem) => {
+              failures = [@failures, f"adapter {plan.device}: {describe_error(problem)}"]
+              let _ = try { lib.stop_pid(child.pid)? }
+              let _ = try { lib.remove_state_file(config.state_dir, apply.adapter_state_name(plan.device))? }
+            }
+          }
+        }
+        Err(problem) => { failures = [@failures, f"adapter {plan.device}: {describe_error(problem)}"] }
+      }
+    }
+  }
+  match write_adapters_state(config, records) {
+    Ok(_) => ()
+    Err(problem) => { failures = [@failures, f"adapters state: {describe_error(problem)}"] }
+  }
+  if failures.is_empty() { Ok(()) } else { Err(xerr.XnetError.Denied(join_failures(failures))) }
 }
 
 proc reconcile_dataplane(
@@ -429,18 +703,33 @@ proc reconcile_dataplane(
   now_ms: Int,
   live: Bool,
 ) -> Result[Unit, Error] {
-  reconcile_identity(config, current)?
-  reconcile_peers(config, desired)?
-  reconcile_routes(config, current, desired_routes)?
-  let records = reconcile_adapters(config, desired, relay)?
-  write_adapters_state(config, records)?
+  var failures: List[Str] = []
+  match reconcile_identity(config, current) {
+    Ok(_) => ()
+    Err(problem) => { failures = [@failures, f"identity: {describe_error(problem)}"] }
+  }
+  match reconcile_peers(config, desired) {
+    Ok(_) => ()
+    Err(problem) => { failures = [@failures, f"peers: {describe_error(problem)}"] }
+  }
+  match reconcile_routes(config, current, desired_routes) {
+    Ok(_) => ()
+    Err(problem) => { failures = [@failures, f"routes: {describe_error(problem)}"] }
+  }
+  match reconcile_adapters(config, desired, relay) {
+    Ok(_) => ()
+    Err(problem) => { failures = [@failures, f"adapters: {describe_error(problem)}"] }
+  }
   if live {
     if let policy_value = policy {
       let devices = apply.devices_from_map(current, now_ms)
-      firewall.apply(config.interface, config.device, policy_value, devices)?
+      match firewall.apply_node(config.interface, config.device, policy_value, devices) {
+        Ok(_) => ()
+        Err(problem) => { failures = [@failures, f"firewall: {describe_error(problem)}"] }
+      }
     }
   }
-  Ok(())
+  if failures.is_empty() { Ok(()) } else { Err(xerr.XnetError.Denied(join_failures(failures))) }
 }
 
 proc enroll_command(agent_path: Str, invitation_path: Str, config: node.AgentConfig) -> Result[Unit, Error] {
@@ -458,17 +747,29 @@ proc enroll_command(agent_path: Str, invitation_path: Str, config: node.AgentCon
   let tmp_dir = fp"{config.state_dir}"
   let wg = keys.wg_keygen(keytool)?
   let ed = keys.ed_keygen(keytool)?
-  let wg_public = id.key_from_text(wg.public)?
-  let control_public = id.key_from_text(ed.public)?
+  let derived_wg = lib.derive_wg_public(keytool, wg.private)?
+  let derived_control = lib.derive_ed_public(keytool, ed.seed)?
+  if derived_wg != wg.public or derived_control != ed.public {
+    return Err(xerr.XnetError.Invalid("generated keys and derived public keys disagree"))
+  }
+  let wg_public = id.key_from_text(derived_wg)?
+  let control_public = id.key_from_text(derived_control)?
   let control_seed = id.key_from_text(ed.seed)?
   let binding_message = ctl.binding_message(config.device, wg_public)?
   let binding = client.sign(keytool, control_seed, binding_message, tmp_dir)?
   let proof_message = ctl.enroll_proof_message(invitation.id, invitation.nonce, config.device, control_public)?
   let proof = client.sign(keytool, control_seed, proof_message, tmp_dir)?
+  guard ctl.verify_binding(control_public, config.device, wg_public, binding)? else {
+    return Err(xerr.XnetError.Denied("computed WireGuard-key binding does not verify"))
+  }
+  guard ctl.verify_enroll_proof(invitation, config.device, control_public, proof)? else {
+    return Err(xerr.XnetError.Denied("computed enrollment proof does not verify"))
+  }
   let snapshot = client.enroll(
     anchor, fp"{config.controller.ca_file}", keytool, invitation, config.device,
     control_seed, wg_public, binding, proof, tmp_dir,
   )?
+  apply.self_keys_match(snapshot.self, config.device, control_public, wg_public)?
   let now_ms = time.now()
   let map = ctl.apply(null, .Full(snapshot), now_ms)?
   let updated = node.AgentConfig(
@@ -480,8 +781,7 @@ proc enroll_command(agent_path: Str, invitation_path: Str, config: node.AgentCon
     underlay_peers: config.underlay_peers, relay_ca_file: config.relay_ca_file,
   )
   write_agent_config(agent_path, updated)?
-  let encoded = codecx.encode_map(map)?
-  lib.write_atomic_private(apply.map_path(config.state_dir), encoded)?
+  persist_map(config, map)?
   print f"enrolled device={config.device} v4={map.self.v4} v6={map.self.v6}"
   Ok(())
 }
@@ -497,23 +797,40 @@ proc rotate_command(agent_path: Str, config: node.AgentConfig) -> Result[Unit, E
   let anchor = apply.controller_anchor(config.controller)?
   let current_opt = load_map_for(config)?
   let old_seed = id.key_from_text(config.control_seed)?
-  let old_control_public = id.key_from_text(keys.ed_public(keytool, config.control_seed)?)?
-  let old_wg_public = id.key_from_text(keys.wg_public(keytool, config.wg_private_key)?)?
+  let old_keys = derive_local_keys(config, keytool)?
+  if let current = current_opt {
+    apply.self_keys_match(current.self, config.device, old_keys.control_public, old_keys.wg_public)?
+  }
   let wg = keys.wg_keygen(keytool)?
   let ed = keys.ed_keygen(keytool)?
-  let new_wg_public = id.key_from_text(wg.public)?
-  let new_control_public = id.key_from_text(ed.public)?
+  let derived_wg = lib.derive_wg_public(keytool, wg.private)?
+  let derived_control = lib.derive_ed_public(keytool, ed.seed)?
+  if derived_wg != wg.public or derived_control != ed.public {
+    return Err(xerr.XnetError.Invalid("generated keys and derived public keys disagree"))
+  }
+  let new_wg_public = id.key_from_text(derived_wg)?
+  let new_control_public = id.key_from_text(derived_control)?
   let new_control_seed = id.key_from_text(ed.seed)?
   let binding_message = ctl.binding_message(config.device, new_wg_public)?
   let new_binding = client.sign(keytool, new_control_seed, binding_message, tmp_dir)?
   let rotation_message = ctl.rotation_message(
-    config.device, old_control_public, old_wg_public, new_control_public, new_wg_public,
+    config.device, old_keys.control_public, old_keys.wg_public, new_control_public, new_wg_public,
   )?
   let proof = client.sign(keytool, old_seed, rotation_message, tmp_dir)?
+  guard ctl.verify_binding(new_control_public, config.device, new_wg_public, new_binding)? else {
+    return Err(xerr.XnetError.Denied("computed rotated WireGuard-key binding does not verify"))
+  }
+  guard ctl.verify_rotation(
+    old_keys.control_public, config.device, old_keys.wg_public,
+    new_control_public, new_wg_public, proof,
+  )? else {
+    return Err(xerr.XnetError.Denied("computed rotation proof does not verify"))
+  }
   let snapshot = client.rotate(
     anchor, ca_file, keytool, old_seed, config.device,
     new_control_public, new_wg_public, new_binding, proof, tmp_dir,
   )?
+  apply.self_keys_match(snapshot.self, config.device, new_control_public, new_wg_public)?
   let map = ctl.apply(current_opt, .Full(snapshot), time.now())?
   let updated = node.AgentConfig(
     device: config.device, interface: config.interface, listen_port: config.listen_port,
@@ -524,8 +841,7 @@ proc rotate_command(agent_path: Str, config: node.AgentConfig) -> Result[Unit, E
     underlay_peers: config.underlay_peers, relay_ca_file: config.relay_ca_file,
   )
   write_agent_config(agent_path, updated)?
-  let encoded = codecx.encode_map(map)?
-  lib.write_atomic_private(apply.map_path(config.state_dir), encoded)?
+  persist_map(config, map)?
   print f"rotated device={config.device}"
   Ok(())
 }
@@ -536,77 +852,74 @@ proc sync_command(config: node.AgentConfig, now_ms: Int, force_relay: Bool) -> R
   lib.ensure_state_dir(config.state_dir)?
   let keytool = fp"{config.keytool_binary}"
   let tmp_dir = fp"{config.state_dir}"
-  let ca_file = fp"{config.controller.ca_file}"
   let digest = lib.ca_file_digest(config.controller.ca_file)?
   apply.verify_controller_ca(config.controller, digest)?
   let anchor = apply.controller_anchor(config.controller)?
   let seed = id.key_from_text(config.control_seed)?
-  var current_opt = load_map_for(config)?
-  let has_generation = if let current = current_opt { current.generation } else { 0 }
-  var payloads_opt: client.Payloads? = null
-  var relay_offer_opt: client.RelayOffer? = null
-  let fetched = fetch_with_stale_retry(config, anchor, seed, has_generation, keytool, tmp_dir)
-  match fetched {
-    Ok(response) => {
-      let applied = apply_response(current_opt, response, now_ms)
-      match applied {
-        Ok(next) => {
-          current_opt = next
-          payloads_opt = response.payloads
-          relay_offer_opt = response.relay
-        }
-        Err(failure) => {
-          if is_stale_failure(failure) {
-            let full_response = client.fetch(anchor, ca_file, keytool, seed, config.device, 0, tmp_dir)?
-            let full_applied = apply_response(current_opt, full_response, now_ms)?
-            current_opt = full_applied
-            payloads_opt = full_response.payloads
-            relay_offer_opt = full_response.relay
-          } else {
-            return Err(failure)
-          }
-        }
-      }
-    }
-    Err(failure) => {
-      var expired_fallback = false
-      if let existing = current_opt {
-        let observed = ctl.observe(existing, now_ms)
-        current_opt = observed
-        if apply.lease_state(observed, now_ms) == .Expired {
-          expired_fallback = true
-        } else {
-          let encoded = codecx.encode_map(observed)?
-          lib.write_atomic_private(apply.map_path(config.state_dir), encoded)?
-        }
-      }
-      if !expired_fallback { return Err(failure) }
-    }
+  let local = derive_local_keys(config, keytool)?
+  let stored_opt = load_map_for(config)?
+  if let stored = stored_opt {
+    apply.self_keys_match(stored.self, config.device, local.control_public, local.wg_public)?
   }
-  guard let current_map = current_opt else {
-    return Err(xerr.XnetError.Invalid("no peer map is available"))
-  }
-  let encoded_map = codecx.encode_map(current_map)?
-  lib.write_atomic_private(apply.map_path(config.state_dir), encoded_map)?
+  let acquired = acquire_map(config, anchor, seed, stored_opt, now_ms, keytool, tmp_dir, local)?
+  let current_map = acquired.map
+  apply.self_keys_match(current_map.self, config.device, local.control_public, local.wg_public)?
+  persist_map(config, current_map)?
   let live = apply.lease_state(current_map, now_ms) == .Live
-  var prepared = PreparedPayloads(policy: null, routes: [])
+  var prepared = PreparedPayloads(policy: null, routes: [], dropped: 0, failures: [])
   if live {
-    if let payloads = payloads_opt {
-      prepared = write_payloads(config, current_map, now_ms, payloads)?
+    if let payloads = acquired.payloads {
+      prepared = prepare_payloads(config, current_map, now_ms, payloads)
     }
   }
-  let effective_offer: client.RelayOffer? = if live { relay_offer_opt } else { null }
-  let relay_record = prepare_relay(config, effective_offer)?
-  let relay_available = relay_record != null
+  let effective_offer: client.RelayOffer? = if live { acquired.relay } else { null }
+  var failures = prepared.failures
+  var relay_record: apply.RelayRecord? = null
+  match prepare_relay(config, effective_offer) {
+    Ok(found) => { relay_record = found }
+    Err(problem) => {
+      failures = [@failures, f"relay: {describe_error(problem)}"]
+      let _ = try { clear_relay_state(config)? }
+    }
+  }
+  if prepared.dropped > 0 {
+    eprint f"sync: filtered {prepared.dropped} invalid or inactive routes"
+  }
   let route_plan: List[routes.Route] = if live { prepared.routes } else { [] }
-  let desired = apply.desired_peers(
+  let relay_available = relay_record != null
+  var desired: List[apply.DesiredPeer] = []
+  var desired_ok = true
+  match apply.desired_peers(
     current_map, now_ms, route_plan, config.underlay_peers,
     config.wg_bind_base, config.underlay_bind_base, relay_available, force_relay,
-  )?
-  let desired_routes = apply.desired_routes(desired, route_plan, config.device)?
-  reconcile_dataplane(
-    config, current_map, desired, desired_routes, relay_record, prepared.policy, now_ms, live,
-  )?
+  ) {
+    Ok(planned) => { desired = planned }
+    Err(problem) => {
+      desired_ok = false
+      failures = [@failures, f"peers: {describe_error(problem)}"]
+    }
+  }
+  if desired_ok {
+    let desired_routes = match apply.desired_routes(desired, route_plan, config.device) {
+      Ok(found) => found
+      Err(problem) => {
+        failures = [@failures, f"desired routes: {describe_error(problem)}"]
+        []
+      }
+    }
+    match reconcile_dataplane(
+      config, current_map, desired, desired_routes, relay_record, prepared.policy, now_ms, live,
+    ) {
+      Ok(_) => ()
+      Err(problem) => { failures = [@failures, f"dataplane: {describe_error(problem)}"] }
+    }
+  }
+  if !failures.is_empty() {
+    let message = f"sync incomplete: {join_failures(failures)}"
+    record_sync_failure(config, message)
+    return Err(xerr.XnetError.Invalid(message))
+  }
+  clear_sync_failure(config)
   if live {
     print f"sync device={config.device} generation={current_map.generation} peers={current_map.peers.len()} active={ctl.active_peers(current_map, now_ms).len()}"
   } else {
@@ -643,18 +956,51 @@ proc status_command(config: node.AgentConfig, now_ms: Int, force_relay: Bool) ->
     Ok(_) => ()
     Err(problem) => { failures = [@failures, problem.message] }
   }
+  var keytool_ok = true
   match lib.validate_binary_file(config.keytool_binary, "keytool_binary") {
     Ok(_) => ()
-    Err(problem) => { failures = [@failures, problem.message] }
+    Err(problem) => {
+      keytool_ok = false
+      failures = [@failures, problem.message]
+    }
   }
   match lib.check_state_dir(config.state_dir) {
     Ok(_) => ()
     Err(problem) => { failures = [@failures, problem.message] }
   }
+  match lib.read_optional_regular_bytes(apply.sync_error_path(config.state_dir), "sync error state", 65536, true) {
+    Ok(found) => {
+      if let raw = found {
+        match raw.utf8() {
+          Ok(text) => {
+            let trimmed = text.trim()
+            if !trimmed.is_empty() { failures = [@failures, f"last sync failed: {trimmed}"] }
+          }
+          Err(problem) => { failures = [@failures, f"sync error state: {describe_error(problem)}"] }
+        }
+      }
+    }
+    Err(problem) => { failures = [@failures, f"sync error state: {describe_error(problem)}"] }
+  }
+  var local_keys_opt: LocalKeys? = null
+  if keytool_ok {
+    match derive_local_keys(config, fp"{config.keytool_binary}") {
+      Ok(found) => { local_keys_opt = found }
+      Err(problem) => { failures = [@failures, f"local keys: {describe_error(problem)}"] }
+    }
+  }
   var map_opt: ctl.PeerMap? = null
   match load_map_for(config) {
     Ok(found) => { map_opt = found }
-    Err(problem) => { failures = [@failures, f"peer map: {problem.message}"] }
+    Err(problem) => { failures = [@failures, f"peer map: {describe_error(problem)}"] }
+  }
+  if let current = map_opt {
+    if let keys_local = local_keys_opt {
+      match apply.self_keys_match(current.self, config.device, keys_local.control_public, keys_local.wg_public) {
+        Ok(_) => ()
+        Err(problem) => { failures = [@failures, f"peer map self: {describe_error(problem)}"] }
+      }
+    }
   }
   var routes_payload: List[routes.Route] = []
   match read_routes_payload(config.state_dir) {
@@ -670,12 +1016,26 @@ proc status_command(config: node.AgentConfig, now_ms: Int, force_relay: Bool) ->
           if record.relay_ca_file != ca_file {
             failures = [@failures, "relay record relay_ca_file does not match agent config"]
           }
+          match lib.file_digest(ca_file, "relay ca_file", 1048576, true) {
+            Ok(digest) => {
+              match id.key_from_text(record.ca_sha256) {
+                Ok(offered) => {
+                  match apply.verify_relay_ca(offered, digest) {
+                    Ok(_) => ()
+                    Err(problem) => { failures = [@failures, f"relay record CA: {describe_error(problem)}"] }
+                  }
+                }
+                Err(problem) => { failures = [@failures, f"relay record CA: {describe_error(problem)}"] }
+              }
+            }
+            Err(problem) => { failures = [@failures, f"relay ca_file: {describe_error(problem)}"] }
+          }
         } else {
           failures = [@failures, "relay record exists without relay_ca_file in agent config"]
         }
       }
     }
-    Err(problem) => { failures = [@failures, f"relay record: {problem.message}"] }
+    Err(problem) => { failures = [@failures, f"relay record: {describe_error(problem)}"] }
   }
   var desired: List[apply.DesiredPeer] = []
   var desired_routes: List[Str] = []
@@ -721,13 +1081,28 @@ proc status_command(config: node.AgentConfig, now_ms: Int, force_relay: Bool) ->
     if let current = map_opt {
       match rtnetlink.addresses() {
         Ok(rows) => {
-          for cidr in [f"{current.self.v4}/32", f"{current.self.v6}/128"] {
+          let desired_self = apply.desired_self_addresses(current.self)
+          for cidr in desired_self {
             match address_matches(rows, ifindex, cidr) {
               Ok(present) => {
                 if !present { failures = [@failures, f"address {cidr} is missing on {config.interface}"] }
               }
               Err(problem) => { failures = [@failures, f"address check {cidr}: {problem.message}"] }
             }
+          }
+          var current_cidrs: List[Str] = []
+          for entry in rows {
+            if entry.ifindex == ifindex {
+              current_cidrs = [@current_cidrs, f"{entry.address}/{entry.prefix_length}"]
+            }
+          }
+          match apply.stale_self_addresses(current_cidrs, desired_self) {
+            Ok(stale) => {
+              for cidr in stale {
+                failures = [@failures, f"unexpected mesh self address {cidr} on {config.interface}"]
+              }
+            }
+            Err(problem) => { failures = [@failures, f"self address diff: {describe_error(problem)}"] }
           }
         }
         Err(problem) => { failures = [@failures, f"address readback failed: {problem.message}"] }

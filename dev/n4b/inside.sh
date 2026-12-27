@@ -508,27 +508,38 @@ marker_count() {
   find "$mc_prefix/host-state/n4b/host" -type f -path '*/markers/*' 2>/dev/null | wc -l | tr -d ' '
 }
 
+marker_raw_check() {
+  mr_label=$1
+  mr_prefix=$2
+  mr_expected_session=$3
+  mr_expected_name=$4
+  mr_count=$(marker_count "$mr_prefix")
+  if [ "$mr_count" != "1" ]; then
+    fail "$mr_label: marker count $mr_count, expected exactly 1"
+  fi
+  MARKER_PATH=$(find "$mr_prefix/host-state/n4b/host" -type f -path '*/markers/*' 2>/dev/null | head -1)
+  [ -n "$MARKER_PATH" ] || fail "$mr_label: host-only marker file missing"
+  mr_expected_path="$mr_prefix/host-state/n4b/host/$mr_expected_session/markers/$mr_expected_name"
+  if [ "$MARKER_PATH" != "$mr_expected_path" ]; then
+    fail "$mr_label: marker at $MARKER_PATH, expected $mr_expected_path"
+  fi
+  mr_dir=$(dirname "$MARKER_PATH")
+  [ "$(mode_of "$mr_dir")" = 700 ] || fail "$mr_label: marker dir mode $(mode_of "$mr_dir"), expected 700"
+  [ "$(mode_of "$MARKER_PATH")" = 600 ] || fail "$mr_label: marker file mode $(mode_of "$MARKER_PATH"), expected 600"
+  mr_lines=$(wc -l < "$MARKER_PATH" | tr -d ' ')
+  [ "$mr_lines" = 1 ] || fail "$mr_label: marker file has $mr_lines lines, expected 1"
+  MARKER_CONTENT=$(cat "$MARKER_PATH")
+  MARKER_SHA=$(sha256sum "$MARKER_PATH" | cut -d' ' -f1)
+  log "evidence: marker path=$MARKER_PATH sha256=$MARKER_SHA content=$MARKER_CONTENT"
+  pass "$mr_label: exactly one host-only marker $mr_expected_name mode 0600 in 0700 dir"
+}
+
 marker_check() {
   mk_label=$1
   mk_prefix=$2
   mk_expected_session=$3
   mk_expected_name=$4
-  mk_count=$(marker_count "$mk_prefix")
-  if [ "$mk_count" != "1" ]; then
-    fail "$mk_label: marker count $mk_count, expected exactly 1"
-  fi
-  MARKER_PATH=$(find "$mk_prefix/host-state/n4b/host" -type f -path '*/markers/*' 2>/dev/null | head -1)
-  [ -n "$MARKER_PATH" ] || fail "$mk_label: host-only marker file missing"
-  mk_expected_path="$mk_prefix/host-state/n4b/host/$mk_expected_session/markers/$mk_expected_name"
-  if [ "$MARKER_PATH" != "$mk_expected_path" ]; then
-    fail "$mk_label: marker at $MARKER_PATH, expected $mk_expected_path"
-  fi
-  mk_dir=$(dirname "$MARKER_PATH")
-  [ "$(mode_of "$mk_dir")" = 700 ] || fail "$mk_label: marker dir mode $(mode_of "$mk_dir"), expected 700"
-  [ "$(mode_of "$MARKER_PATH")" = 600 ] || fail "$mk_label: marker file mode $(mode_of "$MARKER_PATH"), expected 600"
-  mk_lines=$(wc -l < "$MARKER_PATH" | tr -d ' ')
-  [ "$mk_lines" = 1 ] || fail "$mk_label: marker file has $mk_lines lines, expected 1"
-  MARKER_CONTENT=$(cat "$MARKER_PATH")
+  marker_raw_check "$mk_label raw" "$mk_prefix" "$mk_expected_session" "$mk_expected_name"
   mk_key=${MARKER_CONTENT%%|*}
   mk_rest=${MARKER_CONTENT#*|}
   mk_sid=${mk_rest%%|*}
@@ -542,9 +553,7 @@ marker_check() {
     */session-task#1|*/session-task#1.*) ;;
     *) fail "$mk_label: marker effect key $mk_key is not <identity>/session-task#1[.digest]" ;;
   esac
-  MARKER_SHA=$(sha256sum "$MARKER_PATH" | cut -d' ' -f1)
-  log "evidence: marker path=$MARKER_PATH sha256=$MARKER_SHA content=$MARKER_CONTENT"
-  pass "$mk_label: exactly one host-only marker $mk_expected_name mode 0600 in 0700 dir, content shape ok"
+  pass "$mk_label: marker content shape ok (key|session|session.script)"
 }
 
 store_path() {
@@ -792,7 +801,7 @@ section_xd_session() {
   esac
   pass "doubt session record phase is running (task not done)"
   report_check "doubt idle" "$PREFIX" "$SESSION_ID" idle null 1 false
-  marker_check "doubt marker" "$PREFIX" "$SESSION_ID" "$SESSION_MARKER_NAME"
+  marker_raw_check "doubt marker" "$PREFIX" "$SESSION_ID" "$SESSION_MARKER_NAME"
   if [ "$MARKER_SHA" != "$TAMPER_SHA" ] || [ "$MARKER_CONTENT" != "$TAMPER_CONTENT" ]; then
     fail "doubt owner rewrote the tampered marker"
   fi
@@ -853,7 +862,7 @@ section_xd_session() {
   esac
   pass "resolved session record phase is done"
   report_check "resolved" "$PREFIX" "$SESSION_ID" done completed 1 false
-  marker_check "resolved marker" "$PREFIX" "$SESSION_ID" "$SESSION_MARKER_NAME"
+  marker_raw_check "resolved marker" "$PREFIX" "$SESSION_ID" "$SESSION_MARKER_NAME"
   if [ "$MARKER_SHA" != "$TAMPER_SHA" ]; then
     fail "resolved owner rewrote the tampered marker (sha $TAMPER_SHA -> $MARKER_SHA)"
   fi

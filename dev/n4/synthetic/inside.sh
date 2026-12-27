@@ -314,11 +314,11 @@ host_start() {
   HOST_PID=$!
   hi=0
   while [ "$hi" -lt 300 ]; do
-    if grep -q 'host listening=' "$hlog" 2>/dev/null; then break; fi
+    if [ -s "$hdir/host.ready" ]; then break; fi
     if ! kill -0 "$HOST_PID" 2>/dev/null; then
       printf '+ host log\n' >> "$RECEIPT"
       cat "$hlog" >> "$RECEIPT" 2>/dev/null || true
-      fail "host exited before listening"
+      fail "host exited before writing its ready file"
     fi
     hi=$((hi + 1))
     sleep 0.05
@@ -326,21 +326,24 @@ host_start() {
   if [ "$hi" -ge 300 ]; then
     printf '+ host log\n' >> "$RECEIPT"
     cat "$hlog" >> "$RECEIPT" 2>/dev/null || true
-    fail "host did not print host listening= within timeout"
+    fail "host did not write its ready file within timeout"
   fi
-  hline=$(grep -m1 'host listening=' "$hlog")
-  log "host-start: $hline"
-  hport=$(printf '%s\n' "$hline" | sed -n 's/.*port=\([0-9][0-9]*\).*/\1/p')
-  [ -n "$hport" ] || fail "host start line missing port=: $hline"
-  hlisten=$(printf '%s\n' "$hline" | sed -n 's/.*listening=\([^ ]*\).*/\1/p')
-  [ -n "$hlisten" ] || fail "host start line missing listening=: $hline"
-  case "$hlisten" in
-    *:*) HOST_ADDR=$hlisten ;;
-    *) HOST_ADDR="$hlisten:$hport" ;;
+  hready=$(sed -n '1p' "$hdir/host.ready")
+  case "$hready" in
+    *:*) HOST_ADDR=$hready ;;
+    *) fail "host ready file has no host:port: $hready" ;;
   esac
+  hport=${HOST_ADDR##*:}
+  case "$hport" in
+    ''|*[!0-9]*) fail "host ready file has invalid port: $hready" ;;
+  esac
+  if [ "$hport" -le 0 ]; then
+    fail "host ready file port is not positive: $hready"
+  fi
   case "$HOST_ADDR" in
     0.0.0.0:*) HOST_ADDR="127.0.0.1:${HOST_ADDR#0.0.0.0:}" ;;
   esac
+  log "host-start: ready=127.0.0.1:$hport pid=$HOST_PID"
   log "host-addr: $HOST_ADDR"
 }
 
@@ -386,6 +389,10 @@ dump_host_log() {
   hdir=$1
   printf '+ host log (tail)\n' >> "$RECEIPT"
   tail -n 30 "$hdir/host.log" >> "$RECEIPT" 2>/dev/null || true
+  if ! grep -q 'host listening=' "$hdir/host.log" 2>/dev/null; then
+    fail "host log has no host listening= line after exit"
+  fi
+  pass "host log records host listening=<addr> port=<n> after exit"
 }
 
 client_run() {

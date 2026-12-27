@@ -3,15 +3,15 @@
 use contracts.control as ctl
 use contracts.identity as id
 use contracts.path as paths
-use properties as props
+use contracts.relay
 use sim
 
-pure beta_endpoint() -> paths.Endpoint {
+pure beta_endpoint() -> ctl.Endpoint {
   sim.endpoint_v4("192.0.2.2", 51820)
 }
 
 pure ctl_endpoint(port: Int) -> ctl.Endpoint {
-  ctl.Endpoint(address: "192.0.2.2", port:, family: .V4)
+  ctl.Endpoint(address: "192.0.2.2", port:, family: id.V4)
 }
 
 pure trace_has(state: sim.Sim, needle: Str) -> Bool {
@@ -59,7 +59,7 @@ test virtual_clock_is_virtual_milliseconds {
   let cfg = open_scenario(1)
   let state = sim.run_to(cfg, 1234)
   assert state.now_ms == 1234
-  assert !state.trace.is_empty()
+  assert ! state.trace.is_empty()
   assert state.trace[0].starts_with("0 init seed=1")
 }
 
@@ -138,6 +138,7 @@ test nat_open_and_cone_upgrade_to_direct {
     cfg.probe_interval_ms = 50
     let state = sim.run_to(cfg, 300)
     assert sim.path_state(state, "beta").kind == .Direct
+    assert sim.path_state(state, "beta").relay_ok
     assert sim.stat(state, "upgrades") == 1
     assert sim.stat(state, "fallbacks") == 0
   }
@@ -151,6 +152,7 @@ test nat_symmetric_cgnat_and_blocked_stay_on_relay {
     cfg.probe_interval_ms = 50
     let state = sim.run_to(cfg, 400)
     assert sim.path_state(state, "beta").kind == .Relay
+    assert sim.path_state(state, "beta").relay_ok
     assert sim.stat(state, "probe_answers") == 0
     assert sim.stat(state, "dropped_nat") > 0
     assert sim.stat(state, "probe_timeouts") > 0
@@ -179,14 +181,21 @@ test relay_outage_blocks_relay_only_traffic {
   let before = sim.relay_send(state, "self", "beta", 64)
   assert before.outcome == .Delivered
   state = sim.advance(before.sim, 150)
+  assert sim.path_state(state, "beta").kind == .None
+  assert !sim.path_state(state, "beta").relay_ok
   let during = sim.relay_send(state, "self", "beta", 64)
   assert during.outcome == .Unavailable
   state = sim.advance(during.sim, 300)
+  assert sim.path_state(state, "beta").kind == .Relay
   let after = sim.relay_send(state, "self", "beta", 64)
   assert after.outcome == .Delivered
   state = after.sim
   assert sim.delivery_count(state, "self", "beta", "relay") == 2
   assert trace_has(state, "relay-unavailable self>beta")
+  let lost = state.transitions |> where { .trigger == "RelayLost" }
+  assert lost.len() == 1 and lost[0].after.kind == .None
+  let restored = state.transitions |> where { .trigger == "RelayReady" and .at_ms == 300 }
+  assert restored.len() == 1 and restored[0].after.kind == .Relay
 }
 
 test relay_disabled_initially_allows_direct_but_not_relay_only {
@@ -195,6 +204,7 @@ test relay_disabled_initially_allows_direct_but_not_relay_only {
   direct_cfg.probe_interval_ms = 50
   let direct_state = sim.run_to(direct_cfg, 300)
   assert sim.path_state(direct_state, "beta").kind == .Direct
+  assert !sim.path_state(direct_state, "beta").relay_ok
   assert direct_state.transitions |> all { .trigger != "RelayReady" }
 
   var relay_cfg = open_scenario(17)
@@ -202,5 +212,6 @@ test relay_disabled_initially_allows_direct_but_not_relay_only {
   relay_cfg.peers = [sim.peer("beta", beta_endpoint(), .Symmetric)]
   let relay_state = sim.run_to(relay_cfg, 300)
   assert sim.path_state(relay_state, "beta").kind == .None
+  assert !paths.authorized(sim.path_state(relay_state, "beta"), 300)
   assert sim.stat(relay_state, "probe_answers") == 0
 }

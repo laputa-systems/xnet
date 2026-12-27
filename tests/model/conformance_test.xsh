@@ -18,7 +18,7 @@ type Case = {
 
 type ContractTests = {command: Str, result: Str, files: Map[Int]}
 
-type Baseline = {contract_tests_at_0f53288: ContractTests, pending_lane_b: List[Str], note: Str}
+type Baseline = {contract_tests_at_7474124: ContractTests, check_scope: Str, pending_lane_b: List[Str], note: Str}
 
 type Matrix = {
   schema: Str,
@@ -41,7 +41,7 @@ test matrix_is_frozen_and_consistent {
   let raw = json.read(p"conformance/cases.json")?
   let matrix = raw.require(Matrix)?
   assert matrix.schema == "xnet-conformance-cases-v1"
-  assert matrix.base_commit == "0f53288"
+  assert matrix.base_commit == "7474124"
   let cases = matrix.cases
   assert !cases.is_empty()
   let milestones = ["N0", "N1", "N2", "N3", "N4", "N5", "N6", "N7"]
@@ -91,14 +91,22 @@ test matrix_is_frozen_and_consistent {
     assert id in seen, f"frozen id missing from cases.json: {id}"
   }
 
-  let contract_tests = matrix.baseline.contract_tests_at_0f53288
-  assert contract_tests.result == "44 passed; 0 failed; 0 skipped"
+  let contract_tests = matrix.baseline.contract_tests_at_7474124
+  assert contract_tests.result == "64 passed; 0 failed; 0 skipped"
   var contract_total = 0
+  var lock_total = 0
   for {key, value} in contract_tests.files {
-    assert key.starts_with("tests/contracts/")
-    contract_total += value
+    if key == "tests/bootstrap/lock.xsh" {
+      lock_total += value
+    } else {
+      assert key.starts_with("tests/contracts/")
+      contract_total += value
+    }
   }
-  assert contract_total == 44
+  assert contract_total == 63
+  assert lock_total == 1
+  assert contract_total + lock_total == 64
+  assert !matrix.baseline.check_scope.is_empty()
   assert !matrix.baseline.pending_lane_b.is_empty()
 
   let passing = counts.get("passing") ?? 0

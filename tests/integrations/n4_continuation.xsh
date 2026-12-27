@@ -454,3 +454,59 @@ test corrupt_state_and_bounds { |ctx| {
   assert empty.state.tasks.len() == 0
   assert cont.open(fp"{ctx.temp_root}/not-created")?.state.tasks.len() == 0
 }}
+
+test next_step_for_task_advances_only_named_task { |ctx| {
+  let dir = fp"{ctx.temp_root}/state"
+  dir.mkdir()?
+  dir.chmod(0o700)
+  let sha_a = sha_hex("a")?
+  let sha_b = sha_hex("b")?
+  var store = cont.open(dir)?
+  store = cont.submit(store, single_task("task-a", "session", "effect-a", .Once, sha_a))?
+  store = cont.submit(store, single_task("task-b", "session", "effect-b", .Once, sha_b))?
+  let step_b = cont.next_step_for_task(store, "task-b")?
+  let action_b = require_action(step_b)?
+  store = step_b.store
+  assert action_b.task_id == "task-b" and action_b.effect_key == "effect-b"
+  assert store.state.tasks[0].phase == .Ready
+  assert store.state.tasks[0].steps_completed == 0
+  assert !(("effect-a" in store.state.effects))
+  assert store.state.effects.get("effect-b")?.state == .Pending
+  assert store.state.tasks[1].phase == .Performing
+  store = cont.settle(store, "effect-b", .Applied, sha_b)?
+  store = cont.commit(store, action_b)?
+  assert store.state.tasks[1].phase == .Done
+  assert store.state.tasks[0].phase == .Ready
+  assert !(("effect-a" in store.state.effects))
+
+  let step_a = cont.next_step_for_task(store, "task-a")?
+  let action_a = require_action(step_a)?
+  store = step_a.store
+  assert action_a.task_id == "task-a" and action_a.effect_key == "effect-a"
+  store = cont.recover(store)?
+  assert store.state.effects.get("effect-a")?.state == .Doubt
+  assert store.state.tasks[1].phase == .Done
+  match cont.next_step_for_task(store, "task-a") {
+    Ok(_) => assert false
+    Err(failure) => assert cont.continuation_error_code(failure) == 10
+  }
+  match cont.next_step_for_task(store, "task-missing") {
+    Ok(_) => assert false
+    Err(failure) => assert cont.continuation_error_code(failure) == 5
+  }
+  let done_step = cont.next_step_for_task(store, "task-b")?
+  assert done_step.action == null
+  assert done_step.store.state.tasks[1].phase == .Done
+
+  var store2 = cont.open(dir)?
+  assert store2.state.effects.get("effect-a")?.state == .Doubt
+  let step_a2 = cont.next_step_for_task(store2, "task-a")
+  assert step_a2 is Err(_)
+  store2 = cont.settle(store2, "effect-a", .NotApplied, "")?
+  let retry_step = cont.next_step_for_task(store2, "task-a")?
+  let retry_action = require_action(retry_step)?
+  store2 = retry_step.store
+  assert retry_action.effect_key == "effect-a"
+  assert store2.state.effects.get("effect-a")?.attempts == 2
+  let _ = store2
+}}

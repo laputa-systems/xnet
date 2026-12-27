@@ -53,7 +53,7 @@
     "pending_lane_b": [
       "none; N0-B-UNIT-001 recorded at a77d816"
     ],
-    "note": "N0 complete at a3b7b80 (32/32 N0 cases). N1 complete: all six N1 cases passing from refreshed receipts after independent security review fixes (docs/reviews/n1-review.md); main at N1 completion 1db26eb; xsht check . clean (79 files); xsht test 174 passed. N2/N3 and later remain planned."
+    "note": "N0 complete at a3b7b80 (32/32 N0 cases). N1 complete: all six N1 cases passing from refreshed receipts after independent security review fixes (docs/reviews/n1-review.md); main at the N1 completion freeze commit (docs recorded after 1db26eb); xsht check . clean (79 files); xsht test 174 passed. N2/N3 and later remain planned."
   },
   "cases": [
     {

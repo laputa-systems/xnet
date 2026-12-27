@@ -41,7 +41,7 @@ The N0 freeze checkpoint is the commit that moved `N0-B-UNIT-001` to `passing` a
 
 ## N1 baseline
 
-N1 complete at main `1db26eb`: all six N1 cases passing after the independent review follow-ups; 41 of 75 matrix cases passing (32 N0 + 6 N1 + 3 earlier). Receipts refreshed after review fixes; `xsht check .` clean and 174 tests pass. Residual unverified items remain as recorded in `docs/backend-decision.md` and `docs/reviews/n1-review.md` (macOS userspace WireGuard, NAT traversal and TLS relay are N3, hostile relay, uncontended performance, privilege-separated helper in N2/N5).
+N1 complete (code at `1db26eb`, records finalized in the following docs commit): all six N1 cases passing after the independent review follow-ups; 41 of 75 matrix cases passing (32 N0 + 6 N1 + 3 earlier). Receipts refreshed after review fixes; `xsht check .` clean and 174 tests pass. Residual unverified items remain as recorded in `docs/backend-decision.md` and `docs/reviews/n1-review.md` (macOS userspace WireGuard, NAT traversal and TLS relay are N3, hostile relay, uncontended performance, privilege-separated helper in N2/N5).
 
 ## Revision discipline
 

@@ -62,7 +62,7 @@ xsh src/policy/apply_firewall.xsh --interface wg0 --self alpha --policy policy.j
 xsh src/policy/apply_firewall.xsh --clear
 ```
 
-`devices.json` is a JSON list of `contracts.policy.DeviceAddress` (canonical mesh addresses, active flags); `policy.json` is a `contracts.policy.Policy`. The firewall installs an nftables table `xnet` (base input chain, policy drop) so traffic arriving on `--interface` is accepted only when the ordered `contracts.policy` rules allow it for `--self`; any unmatched or malformed input is dropped. `--clear` removes the table. Applying is idempotent (replaces an existing `xnet` table). Tests and receipts verify kernel enforcement with allowed and denied ports, source spoofing, wildcard rules, and route isolation (no default route, no forwarding, mesh routes only through the mesh interface).
+`devices.json` is a JSON list of `contracts.policy.DeviceAddress` (canonical mesh addresses, active flags); `policy.json` is a `contracts.policy.Policy`. The firewall installs an nftables table `xnet` (base input chain, policy drop) with a leading `iifname != "<interface>" accept` guard so underlay WireGuard UDP and non-mesh host traffic survive; every policy rule matches `iifname "<interface>"` exactly, so traffic arriving on `--interface` is accepted only when the ordered `contracts.policy` rules allow it for `--self`, and any unmatched or malformed input falls to the drop policy. `--clear` removes the table. Applying is idempotent (replaces an existing `xnet` table). Tests and receipts verify kernel enforcement with allowed and denied ports, source spoofing, wildcard rules, and route isolation (no default route, no forwarding, mesh routes only through the mesh interface).
 
 ## Lab harness
 

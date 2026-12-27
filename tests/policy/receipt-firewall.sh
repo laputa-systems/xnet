@@ -83,6 +83,13 @@ EOF
   cat > "$WORK/empty-policy.json" <<'EOF'
 {"rules": []}
 EOF
+  cat > "$WORK/wildcard-policy.json" <<'EOF'
+{
+  "rules": [
+    {"id": "wildcard-udp", "sources": ["*"], "destinations": ["beta"], "protocol": "udp", "ports": [{"first": 9999, "last": 9999}], "action": "accept"}
+  ]
+}
+EOF
   cat > "$WORK/bad-policy.json" <<'EOF'
 {"rules": [{"id": "bad", "sources": ["alpha"], "destinations": ["beta"], "protocol": "tcp", "ports": [{"first": 30, "last": 20}], "action": "accept"}]}
 EOF
@@ -192,28 +199,30 @@ tcp_dropped() {
 
 udp_allowed() {
   label=$1
-  src=$2
-  dst=$3
-  port=$4
-  out_prefix=$5
+  ns=$2
+  src=$3
+  dst=$4
+  port=$5
+  out_prefix=$6
   start_udp_server b "$dst" "$port" 1 2000 "$WORK/$out_prefix-server.out"
-  run_udp_client a "$src" 0 "$dst" "$port" 1 2000 "$WORK/$out_prefix-client.out"
+  run_udp_client "$ns" "$src" 0 "$dst" "$port" 1 2000 "$WORK/$out_prefix-client.out"
   finish_udp_server
   [ "$(line_count '^reply ' "$WORK/$out_prefix-client.out")" = "1" ] || fail "$label: UDP $port echo failed"
-  pass "$label: UDP $port from $src to $dst received echo reply"
+  pass "$label: UDP $port from $src ($ns) to $dst received echo reply"
 }
 
 udp_dropped() {
   label=$1
-  src=$2
-  dst=$3
-  port=$4
-  out_prefix=$5
+  ns=$2
+  src=$3
+  dst=$4
+  port=$5
+  out_prefix=$6
   start_udp_server b "$dst" "$port" 1 1500 "$WORK/$out_prefix-server.out"
-  run_udp_client a "$src" 0 "$dst" "$port" 1 600 "$WORK/$out_prefix-client.out"
+  run_udp_client "$ns" "$src" 0 "$dst" "$port" 1 600 "$WORK/$out_prefix-client.out"
   finish_udp_server
   [ "$(line_count '^reply ' "$WORK/$out_prefix-client.out")" = "0" ] || fail "$label: UDP $port unexpectedly replied"
-  pass "$label: UDP $port from $src to $dst received no reply"
+  pass "$label: UDP $port from $src ($ns) to $dst received no reply"
 }
 
 apply_firewall() {
@@ -322,8 +331,13 @@ main() {
   tcp_allowed "baseline" a 100.64.0.1 100.64.0.2 23
   tcp_allowed "baseline" a 100.64.0.1 100.64.0.2 3306
   tcp_allowed "baseline" c 100.64.0.3 100.64.0.2 22
-  udp_allowed "baseline" 100.64.0.1 100.64.0.2 53 base53
-  pass "baseline: a and c reach b over WireGuard before the firewall, including open listeners on denied ports"
+  tcp_allowed "baseline-ipv6" a fd00::1 fd00::2 22
+  tcp_allowed "baseline-ipv6" a fd00::1 fd00::2 23
+  tcp_allowed "baseline-ipv6" a fd00::1 fd00::2 3306
+  tcp_allowed "baseline-ipv6" c fd00::3 fd00::2 22
+  udp_allowed "baseline" a 100.64.0.1 100.64.0.2 53 base53
+  udp_allowed "baseline-ipv6" a fd00::1 fd00::2 53 base53v6
+  pass "baseline: a and c reach b over WireGuard v4 and v6 before the firewall, including open listeners on denied ports"
 
   log "== malformed CLI input =="
   if apply_firewall "$WORK/bad-policy.json" 2>"$WORK/bad.err"; then
@@ -339,6 +353,45 @@ main() {
   grep -q 'apply_firewall:' "$WORK/missing.err" || fail "missing options produced no diagnostic"
   pass "missing required options refused with diagnostic and nonzero exit"
 
+  ln -s "$WORK/policy.json" "$WORK/policy-link.json"
+  ln -s "$WORK/devices.json" "$WORK/devices-link.json"
+  mkfifo "$WORK/policy.fifo"
+  if apply_firewall "$WORK/policy-link.json" 2>"$WORK/symlink.err"; then
+    fail "symlinked policy file was accepted"
+  fi
+  log "symlink-policy stderr: $(cat "$WORK/symlink.err")"
+  grep -q 'apply_firewall:' "$WORK/symlink.err" || fail "symlinked policy produced no diagnostic"
+  if ip netns exec b "$XSH" "$ROOT/src/policy/apply_firewall.xsh"       --interface wg0 --self beta --policy "$WORK/policy.json" --devices "$WORK/devices-link.json" 2>"$WORK/symlink-dev.err"; then
+    fail "symlinked devices file was accepted"
+  fi
+  log "symlink-devices stderr: $(cat "$WORK/symlink-dev.err")"
+  grep -q 'apply_firewall:' "$WORK/symlink-dev.err" || fail "symlinked devices produced no diagnostic"
+  if ip netns exec b timeout 5 "$XSH" "$ROOT/src/policy/apply_firewall.xsh"       --interface wg0 --self beta --policy "$WORK/policy.fifo" --devices "$WORK/devices.json" 2>"$WORK/fifo.err"; then
+    fail "FIFO policy file was accepted"
+  fi
+  log "fifo stderr: $(cat "$WORK/fifo.err")"
+  grep -q 'apply_firewall:' "$WORK/fifo.err" || fail "FIFO policy produced no diagnostic"
+  if apply_firewall "$WORK" 2>"$WORK/dir.err"; then
+    fail "directory policy path was accepted"
+  fi
+  log "directory stderr: $(cat "$WORK/dir.err")"
+  grep -q 'apply_firewall:' "$WORK/dir.err" || fail "directory policy produced no diagnostic"
+  if apply_firewall /dev/null 2>"$WORK/chr.err"; then
+    fail "character device policy path was accepted"
+  fi
+  log "char-device stderr: $(cat "$WORK/chr.err")"
+  grep -q 'apply_firewall:' "$WORK/chr.err" || fail "character device policy produced no diagnostic"
+  head -c 4194305 /dev/zero > "$WORK/huge-policy.json"
+  if apply_firewall "$WORK/huge-policy.json" 2>"$WORK/huge.err"; then
+    fail "oversized policy file was accepted"
+  fi
+  log "oversized stderr: $(cat "$WORK/huge.err")"
+  grep -q 'apply_firewall:' "$WORK/huge.err" || fail "oversized policy produced no diagnostic"
+  if ip netns exec b nft list ruleset | grep -q 'table inet xnet'; then
+    fail "malformed inputs created table xnet"
+  fi
+  pass "symlink, FIFO, directory, device and >4 MiB policy/devices inputs refused with diagnostics; no table created"
+
   log "== apply firewall policy on b =="
   apply_firewall "$WORK/policy.json"
   pass "apply_firewall applied policy on b for self beta (table xnet)"
@@ -353,8 +406,11 @@ main() {
   tcp_allowed "allowed" a 100.64.0.1 100.64.0.2 22
   tcp_allowed "allowed" a 100.64.0.1 100.64.0.2 80
   tcp_allowed "allowed" a 100.64.0.1 100.64.0.2 8080
-  udp_allowed "allowed" 100.64.0.1 100.64.0.2 9999 allow9999
-  udp_allowed "allowed-ipv6" fd00::1 fd00::2 9999 allow9999v6
+  tcp_allowed "allowed-ipv6" a fd00::1 fd00::2 22
+  tcp_allowed "allowed-ipv6" a fd00::1 fd00::2 80
+  tcp_allowed "allowed-ipv6" a fd00::1 fd00::2 8080
+  udp_allowed "allowed" a 100.64.0.1 100.64.0.2 9999 allow9999
+  udp_allowed "allowed-ipv6" a fd00::1 fd00::2 9999 allow9999v6
 
   log "== denied traffic after apply =="
   tcp_dropped "denied" a 100.64.0.1 100.64.0.2 23
@@ -362,7 +418,16 @@ main() {
   local23=$(ip netns exec b sh -c "printf 'local' | timeout 2 busybox nc -n -w 1 100.64.0.2 23" 2>/dev/null || true)
   [ "$local23" = "local" ] || fail "listener on b port 23 is not alive"
   pass "listener on b port 23 is alive locally while remote wg0 traffic is dropped"
-  udp_dropped "denied-udp" 100.64.0.1 100.64.0.2 53 drop53
+  udp_dropped "denied-udp" a 100.64.0.1 100.64.0.2 53 drop53
+  capture_b_start "$WORK/denied-v6-port.pcap" ip6 and src host fd00::1 and tcp dst port 23
+  tcp_dropped "denied-ipv6-port" a fd00::1 fd00::2 23
+  capture_b_finish "$WORK/denied-v6-port.pcap"
+  denied_v6_port_pkts=$CAPTURE_PKTS
+  log "capture b wg0 fd00::1 tcp/23 packets=$denied_v6_port_pkts"
+  [ "$denied_v6_port_pkts" -ge 1 ] || fail "IPv6 denied-port packet did not reach wg0"
+  pass "denied IPv6 destination port: TCP 23 from fd00::1 to fd00::2 reached wg0 and was dropped"
+  tcp_dropped "denied-explicit-first-match-ipv6" a fd00::1 fd00::2 3306
+  udp_dropped "denied-udp-ipv6" a fd00::1 fd00::2 53 drop53v6
 
   log "== source policy and spoofing =="
   capture_b_start "$WORK/unlisted.pcap" ip src 100.64.0.3 and tcp dst port 22
@@ -372,6 +437,13 @@ main() {
   log "capture b wg0 src 100.64.0.3 tcp/22 packets=$unlisted_pkts"
   [ "$unlisted_pkts" -ge 1 ] || fail "unlisted peer packet did not reach wg0 before firewall drop"
   pass "firewall source match: packet from gamma arrived on wg0 but was dropped (no alpha source match)"
+  capture_b_start "$WORK/unlisted-v6.pcap" ip6 and src host fd00::3 and tcp dst port 22
+  tcp_dropped "unlisted-ipv6" c fd00::3 fd00::2 22
+  capture_b_finish "$WORK/unlisted-v6.pcap"
+  unlisted_v6_pkts=$CAPTURE_PKTS
+  log "capture b wg0 src fd00::3 tcp/22 packets=$unlisted_v6_pkts"
+  [ "$unlisted_v6_pkts" -ge 1 ] || fail "IPv6 unlisted peer packet did not reach wg0 before firewall drop"
+  pass "firewall source match: IPv6 packet from fd00::3 arrived on wg0 but was dropped (no alpha IPv6 source match)"
 
   ip -n c addr add 100.64.0.1/32 dev lo
   capture_b_start "$WORK/spoof.pcap" ip src 100.64.0.1 and tcp dst port 22
@@ -393,10 +465,28 @@ main() {
   pass "firewall source match: packet with unbound source 100.64.0.99 reached wg0 and was dropped"
   ip -n c addr del 100.64.0.99/32 dev lo
 
+  ip -n c addr add fd00::1/128 dev lo
+  capture_b_start "$WORK/spoof-v6.pcap" ip6 and src host fd00::1 and tcp dst port 22
+  tcp_dropped "spoof-alpha-ipv6" c fd00::1 fd00::2 22
+  capture_b_finish "$WORK/spoof-v6.pcap"
+  spoof_v6_pkts=$CAPTURE_PKTS
+  log "capture b wg0 src fd00::1 tcp/22 packets=$spoof_v6_pkts"
+  [ "$spoof_v6_pkts" = "0" ] || fail "spoofed IPv6 source fd00::1 reached wg0 on b"
+  pass "WireGuard allowed-ips rejects gamma using alpha's IPv6 source address fd00::1"
+  ip -n c addr del fd00::1/128 dev lo
+
   log "== empty policy default deny =="
   apply_firewall "$WORK/empty-policy.json"
   tcp_dropped "empty-policy" a 100.64.0.1 100.64.0.2 22
-  pass "empty policy denies traffic from alpha to beta port 22 (default deny)"
+  tcp_dropped "empty-policy-ipv6" a fd00::1 fd00::2 22
+  pass "empty policy denies v4 and v6 traffic from alpha to beta port 22 (default deny)"
+
+  log "== wildcard source rule over IPv4 and IPv6 =="
+  apply_firewall "$WORK/wildcard-policy.json"
+  udp_allowed "wildcard-ipv4" a 100.64.0.1 100.64.0.2 9999 wild4
+  udp_allowed "wildcard-ipv6" c fd00::3 fd00::2 9999 wild6
+  tcp_dropped "wildcard-denies-other" a 100.64.0.1 100.64.0.2 22
+  pass "wildcard source rule accepts UDP 9999 from any listed device over IPv4 and IPv6 and leaves other ports to default deny"
 
   log "== clear firewall and positive control =="
   clear_firewall
@@ -409,8 +499,11 @@ main() {
   pass "clear is idempotent when table xnet is absent"
   tcp_allowed "after-clear" a 100.64.0.1 100.64.0.2 23
   tcp_allowed "after-clear" a 100.64.0.1 100.64.0.2 3306
-  udp_allowed "after-clear" 100.64.0.1 100.64.0.2 53 after53
-  pass "positive control: previously denied ports 23, 3306 and UDP 53 work after clear"
+  tcp_allowed "after-clear-ipv6" a fd00::1 fd00::2 23
+  tcp_allowed "after-clear-ipv6" a fd00::1 fd00::2 3306
+  udp_allowed "after-clear" a 100.64.0.1 100.64.0.2 53 after53
+  udp_allowed "after-clear-ipv6" a fd00::1 fd00::2 53 after53v6
+  pass "positive control: previously denied v4 and v6 ports 23, 3306 and UDP 53 work after clear"
   log "ALL FIREWALL RECEIPT CHECKS PASSED"
 }
 

@@ -7,6 +7,12 @@
 ##! leading guard so the underlay WireGuard socket and local traffic keep
 ##! working; every policy rule matches the mesh interface and unmatched mesh
 ##! traffic falls through to the drop policy.
+##!
+##! Rules with an unknown device name are refused by the compiler. The
+##! encoded rules are applied as one atomic nftables transaction when they fit
+##! within MAX_BATCH_BYTES (4 MiB); larger valid policies are split into
+##! ordered batches appended to the default-drop chain, so a failure after the
+##! first batch leaves a more restrictive table rather than an open one.
 
 use bytes
 use contracts.error as xerr
@@ -113,8 +119,9 @@ const IPPROTO_ICMPV6 = 58
 
 const IFNAMSIZ = 15
 const FIRST_SEQ = 1
-const MAX_BATCH_BYTES = 65536
-const MAX_REPLY_BYTES = 65536
+const MAX_BATCH_BYTES = 4194304
+const BATCH_MARKER_BYTES = 20
+const MAX_REPLY_BYTES = 262144
 const REPLY_TIMEOUT_MS = 5000
 
 ## One encoded nftables batch and its generation sentinel request.
@@ -186,8 +193,33 @@ pure covers_destination(destinations: List[Str], self_device: Str) -> Bool {
   "*" in destinations or self_device in destinations
 }
 
+pure validate_rule_references(
+  policy: pol.Policy,
+  self_device: Str,
+  devices: List[pol.DeviceAddress],
+) -> Result[Unit, Error] {
+  var known: Map[Bool] = {}
+  known[self_device] = true
+  for entry in devices { known[entry.device] = true }
+  for rule in policy.rules {
+    for name in rule.sources {
+      if name != "*" and !(name in known) {
+        return Err(xerr.XnetError.Invalid(f"rule {rule.id} names unknown source device {name}"))
+      }
+    }
+    for name in rule.destinations {
+      if name != "*" and !(name in known) {
+        return Err(xerr.XnetError.Invalid(f"rule {rule.id} names unknown destination device {name}"))
+      }
+    }
+  }
+  Ok(())
+}
+
 ## Returns the ordered policy rules whose destinations cover `self_device` or
-## `*`. Callers enforce default deny for unmatched traffic.
+## `*`. Every concrete device name in a rule must be listed in `devices` or
+## be `self_device`; an unknown name is refused instead of compiling to no
+## selectors. Callers enforce default deny for unmatched traffic.
 export pure ingress_rules(
   policy: pol.Policy,
   self_device: Str,
@@ -195,6 +227,7 @@ export pure ingress_rules(
 ) -> Result[List[pol.Rule], Error] {
   let _ = pol.validate_policy(policy)?
   let _ = validate_devices(self_device, devices)?
+  let _ = validate_rule_references(policy, self_device, devices)?
   Ok([rule for rule in policy.rules if covers_destination(rule.destinations, self_device)])
 }
 
@@ -447,15 +480,13 @@ pure rule_message(expressions: List[Bytes], seq: Int) -> Result[Bytes, Error] {
   nl_message(nft_message_type(NFT_MSG_NEWRULE), FLAGS_NEWRULE, seq, NFPROTO_INET, 0, attrs)
 }
 
-pure compile_rule_messages(
+pure compile_rule_expression_sets(
   interface: Str,
   rule: pol.Rule,
   devices: List[pol.DeviceAddress],
-  start_seq: Int,
-) -> Result[List[Bytes], Error] {
+) -> Result[List[List[Bytes]], Error] {
   let selectors = source_selectors(rule.sources, devices)?
-  var messages: List[Bytes] = []
-  var seq = start_seq
+  var sets: List[List[Bytes]] = []
   for selector in selectors {
     let base = rule_base_expressions(interface, selector)?
     for variant in protocol_variants(rule, selector.family)? {
@@ -464,11 +495,10 @@ pure compile_rule_messages(
         expressions = [@expressions, expression]
       }
       expressions = [@expressions, verdict_expression(rule.action)?]
-      messages = [@messages, rule_message(expressions, seq)?]
-      seq += 1
+      sets = [@sets, expressions]
     }
   }
-  Ok(messages)
+  Ok(sets)
 }
 
 pure guard_rule_message(interface: Str, seq: Int) -> Result[Bytes, Error] {
@@ -509,25 +539,50 @@ pure sentinel_message(seq: Int) -> Result[Bytes, Error] {
 
 pure append_chunk(state: EncodedBatch, chunk: Bytes) -> Result[EncodedBatch, Error] {
   let total = state.total + chunk.len()
-  if total > MAX_BATCH_BYTES {
-    return Err(xerr.XnetError.Bounds(limit: MAX_BATCH_BYTES, received: total))
+  if total + BATCH_MARKER_BYTES > MAX_BATCH_BYTES {
+    return Err(xerr.XnetError.Bounds(limit: MAX_BATCH_BYTES, received: total + BATCH_MARKER_BYTES))
   }
   var chunks = state.chunks
   chunks = [@chunks, chunk]
   Ok(EncodedBatch(chunks: chunks, total: total))
 }
 
-## Encodes the nftables batch that atomically replaces the xnet table. When
-## `delete_existing` is true the batch starts by deleting the existing table;
-## a missing table makes the kernel refuse the batch with ENOENT, so callers
-## retry once without the delete.
-export pure encode_apply_batch(
+pure chunk_fits(state: EncodedBatch, chunk: Bytes) -> Bool {
+  state.total + chunk.len() + BATCH_MARKER_BYTES <= MAX_BATCH_BYTES
+}
+
+pure finish_batch(state: EncodedBatch, seq: Int) -> Result[NetlinkBatch, Error] {
+  let end = batch_marker(NFNL_MSG_BATCH_END, seq)?
+  let total = state.total + end.len()
+  if total > MAX_BATCH_BYTES {
+    return Err(xerr.XnetError.Bounds(limit: MAX_BATCH_BYTES, received: total))
+  }
+  var chunks = state.chunks
+  chunks = [@chunks, end]
+  let sentinel_seq = seq + 1
+  let sentinel = sentinel_message(sentinel_seq)?
+  Ok(NetlinkBatch(
+    batch: join(chunks)?,
+    sentinel: sentinel,
+    first_op_seq: FIRST_SEQ + 1,
+    last_op_seq: seq - 1,
+    sentinel_seq: sentinel_seq,
+  ))
+}
+
+## Encodes the nftables operations that install the xnet table. Policies whose
+## encoded rule messages exceed MAX_BATCH_BYTES are split into ordered
+## batches: the first batch replaces (or creates) the table and chain with the
+## interface guard and the leading rules; later batches append the remaining
+## rules in first-match order to the default-drop chain. A later batch failing
+## leaves the earlier batches' restrictive rules active and returns an error.
+export pure encode_apply_batches(
   interface: Str,
   self_device: Str,
   policy: pol.Policy,
   devices: List[pol.DeviceAddress],
   delete_existing: Bool,
-) -> Result[NetlinkBatch, Error] {
+) -> Result[List[NetlinkBatch], Error] {
   guard interface_ok(interface) else {
     return Err(xerr.XnetError.Invalid(f"invalid interface name {interface}"))
   }
@@ -536,10 +591,9 @@ export pure encode_apply_batch(
   for entry in devices {
     if entry.device == self_device { self_active = entry.active }
   }
-  var seq = FIRST_SEQ
-  let begin = batch_marker(NFNL_MSG_BATCH_BEGIN, seq)?
-  seq += 1
+  let begin = batch_marker(NFNL_MSG_BATCH_BEGIN, FIRST_SEQ)?
   var state = EncodedBatch(chunks: [begin], total: begin.len())
+  var seq = FIRST_SEQ + 1
   if delete_existing {
     state = append_chunk(state, table_message(NFT_MSG_DELTABLE, FLAGS_DELTABLE, seq)?)?
     seq += 1
@@ -550,26 +604,52 @@ export pure encode_apply_batch(
   seq += 1
   state = append_chunk(state, guard_rule_message(interface, seq)?)?
   seq += 1
+  var batches: List[NetlinkBatch] = []
   if self_active {
     for rule in rules {
-      for message in compile_rule_messages(interface, rule, devices, seq)? {
-        state = append_chunk(state, message)?
-        seq += 1
+      for expressions in compile_rule_expression_sets(interface, rule, devices)? {
+        let message = rule_message(expressions, seq)?
+        if chunk_fits(state, message) {
+          state = append_chunk(state, message)?
+          seq += 1
+        } else {
+          batches = [@batches, finish_batch(state, seq)?]
+          let next_begin = batch_marker(NFNL_MSG_BATCH_BEGIN, FIRST_SEQ)?
+          seq = FIRST_SEQ + 1
+          state = EncodedBatch(chunks: [next_begin], total: next_begin.len())
+          let retried = rule_message(expressions, seq)?
+          if !chunk_fits(state, retried) {
+            return Err(xerr.XnetError.Bounds(
+              limit: MAX_BATCH_BYTES,
+              received: state.total + retried.len() + BATCH_MARKER_BYTES,
+            ))
+          }
+          state = append_chunk(state, retried)?
+          seq += 1
+        }
       }
     }
   }
-  let last_op_seq = seq - 1
-  state = append_chunk(state, batch_marker(NFNL_MSG_BATCH_END, seq)?)?
-  seq += 1
-  let sentinel_seq = seq
-  let sentinel = sentinel_message(sentinel_seq)?
-  Ok(NetlinkBatch(
-    batch: join(state.chunks)?,
-    sentinel: sentinel,
-    first_op_seq: FIRST_SEQ + 1,
-    last_op_seq: last_op_seq,
-    sentinel_seq: sentinel_seq,
-  ))
+  batches = [@batches, finish_batch(state, seq)?]
+  Ok(batches)
+}
+
+## Encodes one nftables batch that installs the xnet table. Policies that
+## fit in one atomic batch (up to MAX_BATCH_BYTES) are supported; use
+## `encode_apply_batches` for larger policies, which segments them into
+## ordered transactions.
+export pure encode_apply_batch(
+  interface: Str,
+  self_device: Str,
+  policy: pol.Policy,
+  devices: List[pol.DeviceAddress],
+  delete_existing: Bool,
+) -> Result[NetlinkBatch, Error] {
+  let batches = encode_apply_batches(interface, self_device, policy, devices, delete_existing)?
+  if batches.len() == 1 { return Ok(batches[0]) }
+  var total = 0
+  for batch in batches { total += batch.batch.len() }
+  Err(xerr.XnetError.Bounds(limit: MAX_BATCH_BYTES, received: total))
 }
 
 ## Encodes the nftables batch that deletes the xnet table.
@@ -657,6 +737,15 @@ proc exchange_batch(encoded: NetlinkBatch) -> Result[Int, Error] {
   defer unix.close_fd(fd)
   let port_id = linux.getsockname(fd)?.port
   linux.set_socket_timeout(fd, constants.SO_RCVTIMEO, REPLY_TIMEOUT_MS)?
+  let wanted = encoded.batch.len() + 65536
+  match linux.setsockopt_int(fd, constants.SOL_SOCKET, constants.SO_SNDBUFFORCE, wanted) {
+    Ok(_) => {}
+    Err(_) => { let _ = linux.setsockopt_int(fd, constants.SOL_SOCKET, constants.SO_SNDBUF, wanted)? }
+  }
+  match linux.setsockopt_int(fd, constants.SOL_SOCKET, constants.SO_RCVBUFFORCE, 1048576) {
+    Ok(_) => {}
+    Err(_) => { let _ = linux.setsockopt_int(fd, constants.SOL_SOCKET, constants.SO_RCVBUF, 1048576)? }
+  }
   let kernel = {family: "netlink", address: "", port: 0, scope_id: 0}
   let sent = linux.sendto(fd, encoded.batch, kernel)?
   if sent != encoded.batch.len() {
@@ -680,20 +769,31 @@ proc exchange_batch(encoded: NetlinkBatch) -> Result[Int, Error] {
   Ok(state.first_errno)
 }
 
+proc apply_batch_list(batches: List[NetlinkBatch]) -> Result[Int, Error] {
+  for batch in batches {
+    let errno = exchange_batch(batch)?
+    if errno != 0 { return Ok(errno) }
+  }
+  Ok(0)
+}
+
 ## Installs the xnet ingress firewall on `interface` for `self_device`.
-## Replaces an existing table atomically; a missing table is created.
+## Replaces an existing table atomically when the encoded rules fit one batch;
+## larger policies apply ordered batches to a default-drop table, so a failure
+## after the first batch leaves a more restrictive table. A missing table is
+## created.
 export proc apply(
   interface: Str,
   self_device: Str,
   policy: pol.Policy,
   devices: List[pol.DeviceAddress],
 ) -> Result[Unit, Error] {
-  let replace = encode_apply_batch(interface, self_device, policy, devices, true)?
-  match exchange_batch(replace) {
+  let replace = encode_apply_batches(interface, self_device, policy, devices, true)?
+  match apply_batch_list(replace) {
     Ok(0) => Ok(())
     Ok(2) => {
-      let create = encode_apply_batch(interface, self_device, policy, devices, false)?
-      match exchange_batch(create) {
+      let create = encode_apply_batches(interface, self_device, policy, devices, false)?
+      match apply_batch_list(create) {
         Ok(0) => Ok(())
         Ok(errno) => Err(xerr.XnetError.Unsupported(f"nftables rejected the firewall batch with errno {errno}")),
         Err(failure) => Err(failure),

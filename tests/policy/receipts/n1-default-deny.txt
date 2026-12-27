@@ -5,16 +5,18 @@ base-image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe24
 harness-image: xnet-netns:alpine3.25-n0
 xsh-host-path: /home/josh/repos/boss/.work/tools/release-52c07face589edfd1638557c3671e714f11185bc/xsh
 xsh-sha256: 405b53f1065022436fc780f93b8eabfd57e85c0abc35fd7c0ad4f6c7e47f9d13
-worktree-source: n1-c at base main 5a11651
+worktree-source: n1-c follow-up on origin/main ec5f3cc
 build-command: docker build --pull=false -t xnet-netns:alpine3.25-n0 -f tests/netns/Dockerfile tests/netns
 run-command: docker run --rm --privileged --network none -v /home/josh/xnet-n1-c:/xnet:ro -v /home/josh/repos/boss/.work/tools/release-52c07face589edfd1638557c3671e714f11185bc/xsh:/xsh:ro xnet-netns:alpine3.25-n0 sh /xnet/tests/policy/receipt-firewall.sh
-harness-sha256: 684b8d46edf9bb1520e1fa549d126b44f4dfec87a5e32398a076f1a4f6da9f0d
-built-image-id: sha256:b5bc5d82ae9a3298a0d047f360a9ddd192471ce88563e4d1ac6fe086c5f26227
+harness-sha256: b74e01c7db22f5f442f2288ae6282030d365354176f1e022a1eb53f911fb360a
+firewall-module-sha256: 344a4071e2d4082ed5f33610b645a1a6ae2d8be1d05b36c1529b026599ad858d
+apply-firewall-sha256: c18d02cc0f5eaeabd1167628a12f943cc363204fe92fa40370274c3e2f198320
+built-image-id: sha256:f574f15859b7b7b24a7f3d16c86ac4b29d40167fb20c2fcf1e0fd9db8c75b1cc
 == harness ==
 == environment ==
 kernel: Linux 7.3.9-0-stable x86_64
 alpine-release: 3.25.1
-host-netns: net:[4026532840]
+host-netns: net:[4026532843]
 host-links: lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> ;
 apk-iproute2: iproute2
 apk-wireguard-tools: wireguard-tools
@@ -60,13 +62,25 @@ PASS: baseline: TCP 22 from 100.64.0.1 to 100.64.0.2 reached listener
 PASS: baseline: TCP 23 from 100.64.0.1 to 100.64.0.2 reached listener
 PASS: baseline: TCP 3306 from 100.64.0.1 to 100.64.0.2 reached listener
 PASS: baseline: TCP 22 from 100.64.0.3 to 100.64.0.2 reached listener
-PASS: baseline: UDP 53 from 100.64.0.1 to 100.64.0.2 received echo reply
-PASS: baseline: a and c reach b over WireGuard before the firewall, including open listeners on denied ports
+PASS: baseline-ipv6: TCP 22 from fd00::1 to fd00::2 reached listener
+PASS: baseline-ipv6: TCP 23 from fd00::1 to fd00::2 reached listener
+PASS: baseline-ipv6: TCP 3306 from fd00::1 to fd00::2 reached listener
+PASS: baseline-ipv6: TCP 22 from fd00::3 to fd00::2 reached listener
+PASS: baseline: UDP 53 from 100.64.0.1 (a) to 100.64.0.2 received echo reply
+PASS: baseline-ipv6: UDP 53 from fd00::1 (a) to fd00::2 received echo reply
+PASS: baseline: a and c reach b over WireGuard v4 and v6 before the firewall, including open listeners on denied ports
 == malformed CLI input ==
 bad-policy stderr: apply_firewall: invalid port range 30-20
 PASS: malformed policy refused with diagnostic and nonzero exit
 missing-args stderr: apply_firewall: --interface, --self, --policy and --devices are required unless --clear is given
 PASS: missing required options refused with diagnostic and nonzero exit
+symlink-policy stderr: apply_firewall: /tmp/xnet-firewall.HgGPco/policy-link.json: Symbolic link loop (os error 40)
+symlink-devices stderr: apply_firewall: /tmp/xnet-firewall.HgGPco/devices-link.json: Symbolic link loop (os error 40)
+fifo stderr: apply_firewall: /tmp/xnet-firewall.HgGPco/policy.fifo is not a regular file
+directory stderr: apply_firewall: /tmp/xnet-firewall.HgGPco is not a regular file
+char-device stderr: apply_firewall: /dev/null is not a regular file
+oversized stderr: apply_firewall: XnetError.Bounds
+PASS: symlink, FIFO, directory, device and >4 MiB policy/devices inputs refused with diagnostics; no table created
 == apply firewall policy on b ==
 PASS: apply_firewall applied policy on b for self beta (table xnet)
 == nft ruleset on b after idempotent replace ==
@@ -93,35 +107,61 @@ PASS: apply is idempotent: one xnet table remains after a second apply
 PASS: allowed: TCP 22 from 100.64.0.1 to 100.64.0.2 reached listener
 PASS: allowed: TCP 80 from 100.64.0.1 to 100.64.0.2 reached listener
 PASS: allowed: TCP 8080 from 100.64.0.1 to 100.64.0.2 reached listener
-PASS: allowed: UDP 9999 from 100.64.0.1 to 100.64.0.2 received echo reply
-PASS: allowed-ipv6: UDP 9999 from fd00::1 to fd00::2 received echo reply
+PASS: allowed-ipv6: TCP 22 from fd00::1 to fd00::2 reached listener
+PASS: allowed-ipv6: TCP 80 from fd00::1 to fd00::2 reached listener
+PASS: allowed-ipv6: TCP 8080 from fd00::1 to fd00::2 reached listener
+PASS: allowed: UDP 9999 from 100.64.0.1 (a) to 100.64.0.2 received echo reply
+PASS: allowed-ipv6: UDP 9999 from fd00::1 (a) to fd00::2 received echo reply
 == denied traffic after apply ==
 PASS: denied: TCP 23 from 100.64.0.1 to 100.64.0.2 timed out with no reply
 PASS: denied-explicit-first-match: TCP 3306 from 100.64.0.1 to 100.64.0.2 timed out with no reply
 PASS: listener on b port 23 is alive locally while remote wg0 traffic is dropped
-PASS: denied-udp: UDP 53 from 100.64.0.1 to 100.64.0.2 received no reply
+PASS: denied-udp: UDP 53 from 100.64.0.1 (a) to 100.64.0.2 received no reply
+PASS: denied-ipv6-port: TCP 23 from fd00::1 to fd00::2 timed out with no reply
+capture packets=1 filter-file=/tmp/xnet-firewall.HgGPco/denied-v6-port.pcap
+capture b wg0 fd00::1 tcp/23 packets=1
+PASS: denied IPv6 destination port: TCP 23 from fd00::1 to fd00::2 reached wg0 and was dropped
+PASS: denied-explicit-first-match-ipv6: TCP 3306 from fd00::1 to fd00::2 timed out with no reply
+PASS: denied-udp-ipv6: UDP 53 from fd00::1 (a) to fd00::2 received no reply
 == source policy and spoofing ==
 PASS: unlisted-peer: TCP 22 from 100.64.0.3 to 100.64.0.2 timed out with no reply
-capture packets=1 filter-file=/tmp/xnet-firewall.PLGDDN/unlisted.pcap
+capture packets=1 filter-file=/tmp/xnet-firewall.HgGPco/unlisted.pcap
 capture b wg0 src 100.64.0.3 tcp/22 packets=1
 PASS: firewall source match: packet from gamma arrived on wg0 but was dropped (no alpha source match)
+PASS: unlisted-ipv6: TCP 22 from fd00::3 to fd00::2 timed out with no reply
+capture packets=1 filter-file=/tmp/xnet-firewall.HgGPco/unlisted-v6.pcap
+capture b wg0 src fd00::3 tcp/22 packets=1
+PASS: firewall source match: IPv6 packet from fd00::3 arrived on wg0 but was dropped (no alpha IPv6 source match)
 PASS: spoof-alpha: TCP 22 from 100.64.0.1 to 100.64.0.2 timed out with no reply
-capture packets=0 filter-file=/tmp/xnet-firewall.PLGDDN/spoof.pcap
+capture packets=0 filter-file=/tmp/xnet-firewall.HgGPco/spoof.pcap
 capture b wg0 src 100.64.0.1 tcp/22 packets=0
 PASS: WireGuard allowed-ips rejects gamma using alpha's source address 100.64.0.1
 PASS: unbound-source: TCP 22 from 100.64.0.99 to 100.64.0.2 timed out with no reply
-capture packets=1 filter-file=/tmp/xnet-firewall.PLGDDN/unbound.pcap
+capture packets=1 filter-file=/tmp/xnet-firewall.HgGPco/unbound.pcap
 capture b wg0 src 100.64.0.99 tcp/22 packets=1
 PASS: firewall source match: packet with unbound source 100.64.0.99 reached wg0 and was dropped
+PASS: spoof-alpha-ipv6: TCP 22 from fd00::1 to fd00::2 timed out with no reply
+capture packets=0 filter-file=/tmp/xnet-firewall.HgGPco/spoof-v6.pcap
+capture b wg0 src fd00::1 tcp/22 packets=0
+PASS: WireGuard allowed-ips rejects gamma using alpha's IPv6 source address fd00::1
 == empty policy default deny ==
 PASS: empty-policy: TCP 22 from 100.64.0.1 to 100.64.0.2 timed out with no reply
-PASS: empty policy denies traffic from alpha to beta port 22 (default deny)
+PASS: empty-policy-ipv6: TCP 22 from fd00::1 to fd00::2 timed out with no reply
+PASS: empty policy denies v4 and v6 traffic from alpha to beta port 22 (default deny)
+== wildcard source rule over IPv4 and IPv6 ==
+PASS: wildcard-ipv4: UDP 9999 from 100.64.0.1 (a) to 100.64.0.2 received echo reply
+PASS: wildcard-ipv6: UDP 9999 from fd00::3 (c) to fd00::2 received echo reply
+PASS: wildcard-denies-other: TCP 22 from 100.64.0.1 to 100.64.0.2 timed out with no reply
+PASS: wildcard source rule accepts UDP 9999 from any listed device over IPv4 and IPv6 and leaves other ports to default deny
 == clear firewall and positive control ==
 PASS: clear removed the xnet table
 PASS: nft list ruleset on b has no table xnet after clear
 PASS: clear is idempotent when table xnet is absent
 PASS: after-clear: TCP 23 from 100.64.0.1 to 100.64.0.2 reached listener
 PASS: after-clear: TCP 3306 from 100.64.0.1 to 100.64.0.2 reached listener
-PASS: after-clear: UDP 53 from 100.64.0.1 to 100.64.0.2 received echo reply
-PASS: positive control: previously denied ports 23, 3306 and UDP 53 work after clear
+PASS: after-clear-ipv6: TCP 23 from fd00::1 to fd00::2 reached listener
+PASS: after-clear-ipv6: TCP 3306 from fd00::1 to fd00::2 reached listener
+PASS: after-clear: UDP 53 from 100.64.0.1 (a) to 100.64.0.2 received echo reply
+PASS: after-clear-ipv6: UDP 53 from fd00::1 (a) to fd00::2 received echo reply
+PASS: positive control: previously denied v4 and v6 ports 23, 3306 and UDP 53 work after clear
 ALL FIREWALL RECEIPT CHECKS PASSED

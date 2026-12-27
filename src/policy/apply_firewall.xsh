@@ -5,34 +5,65 @@
 ##!   xsh src/policy/apply_firewall.xsh --clear
 ##!
 ##! `devices.json` is a JSON list of contracts.policy.DeviceAddress;
-##! `policy.json` is a contracts.policy.Policy. Both inputs are size-bounded
+##! `policy.json` is a contracts.policy.Policy. Both inputs must be regular,
+##! non-symlink files of at most 4 MiB; they are opened with O_NOFOLLOW and
+##! O_NONBLOCK, checked with fstat, read with a byte bound before JSON decode
 ##! and validated before any kernel request. `--clear` removes the xnet table
 ##! and succeeds when it is absent.
 
+use bytes
 use contracts.error as xerr
 use contracts.policy as pol
-use fs
 use json
 use policy.firewall
+use unix
 
-const MAX_INPUT_BYTES = 1048576
+const MAX_INPUT_BYTES = 4194304
+const READ_CHUNK_BYTES = 65536
 
-proc read_policy(path: Path) -> Result[pol.Policy, Error] {
-  let info = fs.stat(path)?
-  if info.size > MAX_INPUT_BYTES {
+proc read_bounded_text(path: Path) -> Result[Str, Error] {
+  let fd = unix.open_fd(path, flags: ["nofollow", "nonblock"])?
+  defer unix.close_fd(fd)
+  let info = unix.fd_stat(fd)?
+  if info.kind != "file" {
+    return Err(xerr.XnetError.Invalid(f"{path.display()} is not a regular file"))
+  }
+  if info.size < 0 or info.size > MAX_INPUT_BYTES {
     return Err(xerr.XnetError.Bounds(limit: MAX_INPUT_BYTES, received: info.size))
   }
-  let policy = json.read(path)?.require(pol.Policy)?
+  var chunks: List[Bytes] = []
+  var total = 0
+  var offset = 0
+  var running = true
+  while running {
+    var want = READ_CHUNK_BYTES
+    if MAX_INPUT_BYTES + 1 - offset < want { want = MAX_INPUT_BYTES + 1 - offset }
+    let chunk = unix.read_fd(fd, want)?
+    if chunk.len() == 0 {
+      running = false
+    } else {
+      offset += chunk.len()
+      if offset > MAX_INPUT_BYTES {
+        return Err(xerr.XnetError.Bounds(limit: MAX_INPUT_BYTES, received: offset))
+      }
+      chunks = [@chunks, chunk]
+      total = offset
+    }
+  }
+  let raw = if total == 0 { bytes.zero(0)? } else { bytes.concat(chunks) }
+  raw.utf8()
+}
+
+proc read_policy(path: Path) -> Result[pol.Policy, Error] {
+  let text = read_bounded_text(path)?
+  let policy = json.decode(text)?.require(pol.Policy)?
   let _ = pol.validate_policy(policy)?
   Ok(policy)
 }
 
 proc read_devices(path: Path) -> Result[List[pol.DeviceAddress], Error] {
-  let info = fs.stat(path)?
-  if info.size > MAX_INPUT_BYTES {
-    return Err(xerr.XnetError.Bounds(limit: MAX_INPUT_BYTES, received: info.size))
-  }
-  Ok(json.read(path)?.require()?)
+  let text = read_bounded_text(path)?
+  Ok(json.decode(text)?.require()?)
 }
 
 proc apply_files(

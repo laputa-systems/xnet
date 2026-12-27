@@ -462,3 +462,98 @@ test clear_batch_and_reply_parser {
   let oversize = bytes.concat([bytes.pack_le(100, 4)?, bytes.zero(16)?])
   assert fw.parse_replies(oversize, 4242, encoded, initial) is Err(_)
 }
+
+test unknown_device_names_are_refused {
+  let sources = pol.Policy(rules: [rule("ghost-src", ["ghost"], ["beta"], .Tcp, [port(22, 22)], .Accept)])
+  assert fw.ingress_rules(sources, "beta", devices()) is Err(_)
+  assert fw.encode_apply_batch("wg0", "beta", sources, devices(), false) is Err(_)
+  let destinations = pol.Policy(rules: [rule("ghost-dst", ["alpha"], ["beta", "ghost"], .Tcp, [port(22, 22)], .Accept)])
+  assert fw.ingress_rules(destinations, "beta", devices()) is Err(_)
+  assert fw.encode_apply_batch("wg0", "beta", destinations, devices(), false) is Err(_)
+  let elsewhere = pol.Policy(rules: [rule("ghost-other", ["alpha"], ["gamma", "ghost"], .Tcp, [port(22, 22)], .Accept)])
+  assert fw.ingress_rules(elsewhere, "alpha", devices()) is Err(_)
+  let wildcard_mixed = pol.Policy(rules: [rule("ghost-mixed", ["*", "ghost"], ["beta"], .Tcp, [port(22, 22)], .Accept)])
+  assert fw.ingress_rules(wildcard_mixed, "beta", devices()) is Err(_)
+  let wildcard = pol.Policy(rules: [rule("wild", ["*"], ["*"], .Tcp, [port(22, 22)], .Accept)])
+  assert fw.ingress_rules(wildcard, "beta", devices())?.len() == 1
+  let known_inactive = pol.Policy(rules: [rule("inactive", ["gamma"], ["beta"], .Tcp, [port(22, 22)], .Accept)])
+  assert fw.ingress_rules(known_inactive, "beta", devices())?.len() == 1
+  let encoded = fw.encode_apply_batch("wg0", "beta", known_inactive, devices(), false)?
+  let messages = parse_messages(encoded.batch)?
+  assert [m for m in messages if m.kind == 2560 + 6].len() == 1
+}
+
+test large_policy_encodes_within_contract_limits {
+  let rules: List[pol.Rule] = collect {
+    for index in range(pol.MAX_RULES) {
+      let port_number = 1 + index % 60000
+      yield rule(f"r{index}", ["alpha"], ["beta"], .Tcp, [port(port_number, port_number)], .Accept)
+    }
+  }
+  let encoded = fw.encode_apply_batch("wg0", "beta", pol.Policy(rules: rules), devices(), false)?
+  assert encoded.batch.len() > 65536
+  assert encoded.first_op_seq == 2
+  assert encoded.last_op_seq == 4 + pol.MAX_RULES * 2
+  assert encoded.sentinel_seq == encoded.last_op_seq + 2
+  let messages = parse_messages(encoded.batch)?
+  assert messages.len() == encoded.last_op_seq + 1
+  assert messages[0].kind == 16 and messages[0].seq == 1
+  assert messages[1].kind == 2560 + 0 and messages[2].kind == 2560 + 3
+  assert messages[3].kind == 2560 + 6 and messages[3].seq == 4
+  let rule_messages = [m for m in messages if m.kind == 2560 + 6]
+  assert rule_messages.len() == 1 + pol.MAX_RULES * 2
+  assert rule_messages[0].seq == 4
+  assert rule_messages[1].seq == 5
+  assert rule_messages[rule_messages.len() - 1].seq == encoded.last_op_seq
+  let last = rule_messages[rule_messages.len() - 1]
+  let exprs = rule_expressions(last)?
+  assert cmp_value(exprs[3])? == bytes.from_ints([10])?
+  assert immediate_verdict(exprs[exprs.len() - 1])? == 1
+  let sentinel_messages = parse_messages(encoded.sentinel)?
+  assert sentinel_messages[0].seq == encoded.sentinel_seq
+}
+
+test oversized_policy_splits_into_ordered_batches {
+  let ranges: List[pol.PortRange] = [port(1 + j * 10, 5 + j * 10) for j in range(pol.MAX_RANGES)]
+  let rules: List[pol.Rule] = collect {
+    for index in range(32) {
+      yield rule(f"big{index}", ["alpha"], ["beta"], .All, ranges, .Accept)
+    }
+  }
+  let batches = fw.encode_apply_batches("wg0", "beta", pol.Policy(rules: rules), devices(), true)?
+  assert batches.len() >= 2
+  var total_rule_messages = 0
+  var index = 0
+  for batch in batches {
+    assert batch.batch.len() <= 4194304
+    assert batch.first_op_seq == 2
+    assert batch.sentinel_seq == batch.last_op_seq + 2
+    let messages = parse_messages(batch.batch)?
+    assert messages.len() == batch.last_op_seq + 1
+    assert messages[0].kind == 16 and messages[0].seq == 1
+    let end = messages[messages.len() - 1]
+    assert end.kind == 17 and end.seq == batch.last_op_seq + 1
+    if index == 0 {
+      assert messages[1].kind == 2560 + 2
+      assert messages[2].kind == 2560 + 0
+      assert messages[3].kind == 2560 + 3
+      assert messages[4].kind == 2560 + 6
+    } else {
+      assert messages[1].kind == 2560 + 6 and messages[1].seq == 2
+    }
+    let rule_messages = [m for m in messages if m.kind == 2560 + 6]
+    total_rule_messages += rule_messages.len()
+    if index == 0 {
+      assert rule_messages.len() > 1
+      let first_rule = rule_expressions(rule_messages[1])?
+      assert cmp_value(first_rule[3])? == bytes.from_ints([2])?
+      assert immediate_verdict(first_rule[first_rule.len() - 1])? == 1
+    }
+    if index == batches.len() - 1 {
+      let last_rule = rule_expressions(rule_messages[rule_messages.len() - 1])?
+      assert immediate_verdict(last_rule[last_rule.len() - 1])? == 1
+    }
+    index += 1
+  }
+  assert total_rule_messages == 1 + 32 * 2 * 2 * pol.MAX_RANGES
+}

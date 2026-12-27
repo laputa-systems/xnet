@@ -1,8 +1,8 @@
 == xnet N4-B receipt: N4-B invariants and negatives ==
 case: N4-F-NEG-002
-date: 2026-12-27T18:42:35Z
-source_commit: 57380ad277e198095d34eab44c7ff71d74582afe
-source_merge_base: f22f87f9f74b859166856dbfeccdde05a2a043ea
+date: 2026-12-27T19:26:48Z
+source_commit: c7e0e26da716414e05016bb2596f8fc9b5f206cd
+source_merge_base: fdbb0ca3d5c8c17b41d581b150a103220d4f7e22
 container_image: xnet-netns:alpine3.25-n3
 container_image_id: sha256:4832509d6c51bc3d3d858985ce643d9f650e3c76f3dc59cb9e62baf2f7e2f97c
 host_kernel: Linux 7.3.9-0-stable x86_64
@@ -33,168 +33,421 @@ xd_mount: /xd ro,relatime,discard
 usr_mount: /usr-stage ro,relatime,discard
 out_mount: /out rw,relatime,discard
 container_home_fingerprint_before: files=0 digest=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+container_tmp_fingerprint_before: files=0 digest=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
 xsh_cache_home: /run/n4b/xsh-cache
+tmpdir: /run/n4b/tmp
 package_openssl_dev: openssl-dev
 package_openssl_libs_static: openssl-libs-static
 package_build_base: build-base
 honesty_boundary: same-uid cgroup leaf/direct; no distinct execution Unix account; logical exec-<session> only
 note: keys, nonces, ticket bytes, seeds and session tokens are generated at run time and never printed; assertions use ids/digests
 
+PASS isolation: CapEff=0000000000000000 (--cap-drop ALL)
+PASS isolation: NoNewPrivs=1 (--security-opt no-new-privileges)
+PASS isolation: --network none leaves only the lo link in the container
+PASS isolation: /xnet, /xd, /usr-stage and /tools are mounted read-only
 + /tools/xsh /xnet/integrations/n4b/host.xsh --state /run/n4b/invariants/default-off/state --registry /run/n4b/invariants/default-off/missing.sqlite --host-device svc --host-seed-file /run/n4b/invariants/default-off/missing.seed --keytool /run/n4b/bin/xnet-keytool --admit-script /usr-stage/dotfiles/base/.local/bin/agent-admit --xd-root /xd --xsh-runtime /tools/xsh --listen 127.0.0.1:0 --ready-file /run/n4b/invariants/default-off/host.ready --stop-file /run/n4b/invariants/default-off/host.stop
 N4-B disabled (default-off)
 PASS default-off: host without --enable-n4b exits 2 with N4-B disabled (default-off) and creates nothing
 + /tools/xsh /xnet/dev/n4/synthetic/mkregistry.xsh setup --registry /run/n4b/invariants/admission-refuse/registry.sqlite --state /run/n4b/invariants/admission-refuse/state --keytool /run/n4b/bin/xnet-keytool --devices svc,alpha,beta --leases svc=1800000,alpha=1800000,beta=1800000
-device=svc seed=/run/n4b/invariants/admission-refuse/state/keys/svc.ed_seed lease_expires_ms=1798398755200 v4=100.64.0.1 v6=fd00::1
-device=alpha seed=/run/n4b/invariants/admission-refuse/state/keys/alpha.ed_seed lease_expires_ms=1798398755200 v4=100.64.0.2 v6=fd00::2
-device=beta seed=/run/n4b/invariants/admission-refuse/state/keys/beta.ed_seed lease_expires_ms=1798398755200 v4=100.64.0.3 v6=fd00::3
+device=svc seed=/run/n4b/invariants/admission-refuse/state/keys/svc.ed_seed lease_expires_ms=1798401408310 v4=100.64.0.1 v6=fd00::1
+device=alpha seed=/run/n4b/invariants/admission-refuse/state/keys/alpha.ed_seed lease_expires_ms=1798401408310 v4=100.64.0.2 v6=fd00::2
+device=beta seed=/run/n4b/invariants/admission-refuse/state/keys/beta.ed_seed lease_expires_ms=1798401408310 v4=100.64.0.3 v6=fd00::3
 setup ok devices=3 registry=/run/n4b/invariants/admission-refuse/registry.sqlite state=/run/n4b/invariants/admission-refuse/state
 PASS fixture: mkregistry enrolled svc/alpha/beta with 0600 seeds under --state
-PASS container has no /sys/fs/cgroup/experimental; custom registry declares memory_reserved/cpu_lanes for host 627c07c05c2c
+PASS container has no /sys/fs/cgroup/experimental; custom registry declares memory_reserved/cpu_lanes for host 4ee033cd63a9
 + env USR_ADMISSION_REGISTRY=/run/n4b/invariants/admission-refuse/custom-registry.json XDG_STATE_HOME=/run/n4b/invariants/admission-refuse/xdg-admit XDG_RUNTIME_DIR=/run/n4b/invariants/admission-refuse/runtime-admit sh /usr-stage/dotfiles/base/.local/bin/agent-admit --class qualification --name xnet-n4b-refuse --memory-max 64M -- /bin/sh -c echo should-not-run
 agent-admit: this host declares admission limits, but /sys/fs/cgroup/experimental does not hold work to 64431333376 bytes; /bin/sh did not start
 PASS real usr agent-admit exits 78 with limits-declaring registry and no cgroup tree; command did not start
-host-start: ready=127.0.0.1:39107 pid=1115
+host-start: ready=127.0.0.1:36231 pid=1253
+PASS pre-init under the default registry ran init once and cached the XD store identity (store-identity.json)
+host-start: ready=127.0.0.1:36753 pid=1276
 + /tools/xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4b/invariants/admission-refuse/state --registry /run/n4b/invariants/admission-refuse/registry.sqlite --host-device svc --host-keytool /run/n4b/bin/xnet-keytool --host-seed-file /run/n4b/invariants/admission-refuse/state/keys/svc.ed_seed --subject alpha --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --out /run/n4b/invariants/admission-refuse/t-alpha.bin
-ticket id=pair-307b77730547c45e expires_ms=1798397555382 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
-PASS ticket-create alpha for admission-78 host (id=pair-307b77730547c45e mode=600)
-+ /tools/xsh /xnet/integrations/n4b/client.xsh attach --state /run/n4b/invariants/admission-refuse/state --registry /run/n4b/invariants/admission-refuse/registry.sqlite --device alpha --seed-file /run/n4b/invariants/admission-refuse/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:39107 --ticket /run/n4b/invariants/admission-refuse/t-alpha.bin --expect error9:admission refused
-attach session=sess-91b0fcc754010b2d phase=1 result=error:9:admission refused: 78 agent-admit: this host declares admission limits, but /sys/fs/cgroup/experimental does not hold work to 64431333376 bytes; /tools/xsh did not start
-PASS host SessionAttach returned Error 9 admission refused: 78 for session sess-91b0fcc754010b2d
-+ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/invariants/admission-refuse/host-state/n4b/sessions/sess-91b0fcc754010b2d.json
+ticket id=pair-71be694f3eaeed0f expires_ms=1798400210662 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for admission-78 host (id=pair-71be694f3eaeed0f mode=600)
++ /tools/xsh /xnet/integrations/n4b/client.xsh attach --state /run/n4b/invariants/admission-refuse/state --registry /run/n4b/invariants/admission-refuse/registry.sqlite --device alpha --seed-file /run/n4b/invariants/admission-refuse/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:36753 --ticket /run/n4b/invariants/admission-refuse/t-alpha.bin --expect error9:admission refused
+attach session=sess-a2567b5dbb82a06b phase=1 result=error:9:admission refused: 78 agent-admit: this host declares admission limits, but /sys/fs/cgroup/experimental does not hold work to 64431333376 bytes; /tools/xsh did not start
+PASS host SessionAttach returned Error 9 admission refused: 78 for session sess-a2567b5dbb82a06b
++ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/invariants/admission-refuse/host-state/n4b/sessions/sess-a2567b5dbb82a06b.json
 session_keys=admitted,device,expected_digest,expires_ms,id,issued_ms,marker_dir,marker_name,operation,ops,phase,xd_store
 session_key_count=12 session_expected_count=12 session_keys_exact=1 session_unknown_keys= session_missing_keys= session_ledger_keys= session_ledger_absent=1
-session_id=sess-91b0fcc754010b2d session_phase=ready session_marker_name=marker-sess-91b0fcc754010b2d-session.script session_operation=session.script session_admitted=false
-session_expected_digest_len=64 session_xd_store=/run/n4b/invariants/admission-refuse/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/invariants/admission-refuse/host-state/n4b/host/sess-91b0fcc754010b2d/markers
-PASS admission-78 session: session record 0600/dir 0700 exact contract keys, phase=ready, no ledger
-PASS session stays ready after admission refusal 78
+session_id=sess-a2567b5dbb82a06b session_phase=ready session_marker_name=marker-sess-a2567b5dbb82a06b-session.script session_operation=session.script session_admitted=false
+session_expected_digest_len=64 session_xd_store=/run/n4b/invariants/admission-refuse/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/invariants/admission-refuse/host-state/n4b/host/sess-a2567b5dbb82a06b/markers
+PASS admission-78 session: session record 0600/dir 0700 exact contract keys, phase=ready, admitted=false, no ledger
+PASS session stays ready and not admitted after admission refusal 78
 PASS admission refusal 78 created no marker and no owner report
++ /tools/xsh /xnet/dev/n4/synthetic/mkregistry.xsh setup --registry /run/n4b/invariants/admission-69/registry.sqlite --state /run/n4b/invariants/admission-69/state --keytool /run/n4b/bin/xnet-keytool --devices svc,alpha,beta --leases svc=1800000,alpha=1800000,beta=1800000
+device=svc seed=/run/n4b/invariants/admission-69/state/keys/svc.ed_seed lease_expires_ms=1798401411088 v4=100.64.0.1 v6=fd00::1
+device=alpha seed=/run/n4b/invariants/admission-69/state/keys/alpha.ed_seed lease_expires_ms=1798401411088 v4=100.64.0.2 v6=fd00::2
+device=beta seed=/run/n4b/invariants/admission-69/state/keys/beta.ed_seed lease_expires_ms=1798401411088 v4=100.64.0.3 v6=fd00::3
+setup ok devices=3 registry=/run/n4b/invariants/admission-69/registry.sqlite state=/run/n4b/invariants/admission-69/state
+PASS fixture: mkregistry enrolled svc/alpha/beta with 0600 seeds under --state
+host-start: ready=127.0.0.1:43239 pid=1388
+host-start: ready=127.0.0.1:41553 pid=1409
++ /tools/xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4b/invariants/admission-69/state --registry /run/n4b/invariants/admission-69/registry.sqlite --host-device svc --host-keytool /run/n4b/bin/xnet-keytool --host-seed-file /run/n4b/invariants/admission-69/state/keys/svc.ed_seed --subject alpha --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --out /run/n4b/invariants/admission-69/t-alpha.bin
+ticket id=pair-ae1d2fc7b97f5337 expires_ms=1798400212233 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for admission-69 host (id=pair-ae1d2fc7b97f5337 mode=600)
++ /tools/xsh /xnet/integrations/n4b/client.xsh attach --state /run/n4b/invariants/admission-69/state --registry /run/n4b/invariants/admission-69/registry.sqlite --device alpha --seed-file /run/n4b/invariants/admission-69/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:41553 --ticket /run/n4b/invariants/admission-69/t-alpha.bin --expect error9:admission refused
+attach session=sess-6d10e547f8d7977d phase=1 result=error:9:admission refused: 69 agent-admit: 100000T never fits: this host has 64431333376 bytes for work; /tools/xsh did not start
+PASS host SessionAttach with --memory-max 100000T returned Error 9 admission refused: 69 never fits for session sess-6d10e547f8d7977d
++ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/invariants/admission-69/host-state/n4b/sessions/sess-6d10e547f8d7977d.json
+session_keys=admitted,device,expected_digest,expires_ms,id,issued_ms,marker_dir,marker_name,operation,ops,phase,xd_store
+session_key_count=12 session_expected_count=12 session_keys_exact=1 session_unknown_keys= session_missing_keys= session_ledger_keys= session_ledger_absent=1
+session_id=sess-6d10e547f8d7977d session_phase=ready session_marker_name=marker-sess-6d10e547f8d7977d-session.script session_operation=session.script session_admitted=false
+session_expected_digest_len=64 session_xd_store=/run/n4b/invariants/admission-69/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/invariants/admission-69/host-state/n4b/host/sess-6d10e547f8d7977d/markers
+PASS admission-69 session: session record 0600/dir 0700 exact contract keys, phase=ready, admitted=false, no ledger
+PASS session stays ready and not admitted after admission refusal 69
+PASS admission refusal 69 created no marker and no owner report
++ /tools/xsh /xnet/dev/n4/synthetic/mkregistry.xsh setup --registry /run/n4b/invariants/admission-75/registry.sqlite --state /run/n4b/invariants/admission-75/state --keytool /run/n4b/bin/xnet-keytool --devices svc,alpha,beta --leases svc=1800000,alpha=1800000,beta=1800000
+device=svc seed=/run/n4b/invariants/admission-75/state/keys/svc.ed_seed lease_expires_ms=1798401412594 v4=100.64.0.1 v6=fd00::1
+device=alpha seed=/run/n4b/invariants/admission-75/state/keys/alpha.ed_seed lease_expires_ms=1798401412594 v4=100.64.0.2 v6=fd00::2
+device=beta seed=/run/n4b/invariants/admission-75/state/keys/beta.ed_seed lease_expires_ms=1798401412594 v4=100.64.0.3 v6=fd00::3
+setup ok devices=3 registry=/run/n4b/invariants/admission-75/registry.sqlite state=/run/n4b/invariants/admission-75/state
+PASS fixture: mkregistry enrolled svc/alpha/beta with 0600 seeds under --state
+host-start: ready=127.0.0.1:42933 pid=1522
+host-start: ready=127.0.0.1:33763 pid=1546
++ /tools/xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4b/invariants/admission-75/state --registry /run/n4b/invariants/admission-75/registry.sqlite --host-device svc --host-keytool /run/n4b/bin/xnet-keytool --host-seed-file /run/n4b/invariants/admission-75/state/keys/svc.ed_seed --subject alpha --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --out /run/n4b/invariants/admission-75/t-alpha.bin
+ticket id=pair-8a7e9c0c68986336 expires_ms=1798400213598 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for admission-75 host (id=pair-8a7e9c0c68986336 mode=600)
++ /tools/xsh /xnet/integrations/n4b/client.xsh attach --state /run/n4b/invariants/admission-75/state --registry /run/n4b/invariants/admission-75/registry.sqlite --device alpha --seed-file /run/n4b/invariants/admission-75/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:33763 --ticket /run/n4b/invariants/admission-75/t-alpha.bin --expect error9:admission refused
+attach session=sess-4a5a915d40e06d2c phase=1 result=error:9:admission refused: 75 agent-admit: the tree has no room for this leaf; command did not start
+PASS host SessionAttach maps a wrapper exit 75 to Error 9 admission refused: 75 for session sess-4a5a915d40e06d2c
+evidence: admission_75=wrapper_override (a real agent-admit exit 75 needs a full cgroup tree budget or a disk floor below threshold; host mapping of exit 75 exercised through the wrapper)
++ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/invariants/admission-75/host-state/n4b/sessions/sess-4a5a915d40e06d2c.json
+session_keys=admitted,device,expected_digest,expires_ms,id,issued_ms,marker_dir,marker_name,operation,ops,phase,xd_store
+session_key_count=12 session_expected_count=12 session_keys_exact=1 session_unknown_keys= session_missing_keys= session_ledger_keys= session_ledger_absent=1
+session_id=sess-4a5a915d40e06d2c session_phase=ready session_marker_name=marker-sess-4a5a915d40e06d2c-session.script session_operation=session.script session_admitted=false
+session_expected_digest_len=64 session_xd_store=/run/n4b/invariants/admission-75/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/invariants/admission-75/host-state/n4b/host/sess-4a5a915d40e06d2c/markers
+PASS admission-75 session: session record 0600/dir 0700 exact contract keys, phase=ready, admitted=false, no ledger
+PASS admission refusal 75 left the session ready and not admitted with no marker
++ /tools/xsh /xnet/dev/n4/synthetic/mkregistry.xsh setup --registry /run/n4b/invariants/wrapper-exit-70/registry.sqlite --state /run/n4b/invariants/wrapper-exit-70/state --keytool /run/n4b/bin/xnet-keytool --devices svc,alpha,beta --leases svc=1800000,alpha=1800000,beta=1800000
+device=svc seed=/run/n4b/invariants/wrapper-exit-70/state/keys/svc.ed_seed lease_expires_ms=1798401413934 v4=100.64.0.1 v6=fd00::1
+device=alpha seed=/run/n4b/invariants/wrapper-exit-70/state/keys/alpha.ed_seed lease_expires_ms=1798401413934 v4=100.64.0.2 v6=fd00::2
+device=beta seed=/run/n4b/invariants/wrapper-exit-70/state/keys/beta.ed_seed lease_expires_ms=1798401413934 v4=100.64.0.3 v6=fd00::3
+setup ok devices=3 registry=/run/n4b/invariants/wrapper-exit-70/registry.sqlite state=/run/n4b/invariants/wrapper-exit-70/state
+PASS fixture: mkregistry enrolled svc/alpha/beta with 0600 seeds under --state
+host-start: ready=127.0.0.1:41887 pid=1648
+host-start: ready=127.0.0.1:41241 pid=1674
++ /tools/xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4b/invariants/wrapper-exit-70/state --registry /run/n4b/invariants/wrapper-exit-70/registry.sqlite --host-device svc --host-keytool /run/n4b/bin/xnet-keytool --host-seed-file /run/n4b/invariants/wrapper-exit-70/state/keys/svc.ed_seed --subject alpha --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --out /run/n4b/invariants/wrapper-exit-70/t-alpha.bin
+ticket id=pair-9a84a3aa7c1a8522 expires_ms=1798400215781 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for wrapper-exit-70 host (id=pair-9a84a3aa7c1a8522 mode=600)
++ /tools/xsh /xnet/integrations/n4b/client.xsh attach --state /run/n4b/invariants/wrapper-exit-70/state --registry /run/n4b/invariants/wrapper-exit-70/registry.sqlite --device alpha --seed-file /run/n4b/invariants/wrapper-exit-70/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:41241 --ticket /run/n4b/invariants/wrapper-exit-70/t-alpha.bin --expect error11:admission wrapper failed
+attach session=sess-2a8b7ecd27496cf5 phase=1 result=error:11:admission wrapper failed (70)
+PASS S4 negative: wrapper exit 70 without a ready marker maps to Error 11 admission wrapper failed (70) for session sess-2a8b7ecd27496cf5
++ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/invariants/wrapper-exit-70/host-state/n4b/sessions/sess-2a8b7ecd27496cf5.json
+session_keys=admitted,device,expected_digest,expires_ms,id,issued_ms,marker_dir,marker_name,operation,ops,phase,xd_store
+session_key_count=12 session_expected_count=12 session_keys_exact=1 session_unknown_keys= session_missing_keys= session_ledger_keys= session_ledger_absent=1
+session_id=sess-2a8b7ecd27496cf5 session_phase=ready session_marker_name=marker-sess-2a8b7ecd27496cf5-session.script session_operation=session.script session_admitted=false
+session_expected_digest_len=64 session_xd_store=/run/n4b/invariants/wrapper-exit-70/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/invariants/wrapper-exit-70/host-state/n4b/host/sess-2a8b7ecd27496cf5/markers
+PASS wrapper-70 session: session record 0600/dir 0700 exact contract keys, phase=ready, admitted=false, no ledger
+PASS wrapper exit 70 without ready left the session ready and not admitted with no marker or report
 + /tools/xsh /xnet/dev/n4/synthetic/mkregistry.xsh setup --registry /run/n4b/invariants/admit-wrapper/registry.sqlite --state /run/n4b/invariants/admit-wrapper/state --keytool /run/n4b/bin/xnet-keytool --devices svc,alpha,beta --leases svc=1800000,alpha=1800000,beta=1800000
-device=svc seed=/run/n4b/invariants/admit-wrapper/state/keys/svc.ed_seed lease_expires_ms=1798398755572 v4=100.64.0.1 v6=fd00::1
-device=alpha seed=/run/n4b/invariants/admit-wrapper/state/keys/alpha.ed_seed lease_expires_ms=1798398755572 v4=100.64.0.2 v6=fd00::2
-device=beta seed=/run/n4b/invariants/admit-wrapper/state/keys/beta.ed_seed lease_expires_ms=1798398755572 v4=100.64.0.3 v6=fd00::3
+device=svc seed=/run/n4b/invariants/admit-wrapper/state/keys/svc.ed_seed lease_expires_ms=1798401416317 v4=100.64.0.1 v6=fd00::1
+device=alpha seed=/run/n4b/invariants/admit-wrapper/state/keys/alpha.ed_seed lease_expires_ms=1798401416317 v4=100.64.0.2 v6=fd00::2
+device=beta seed=/run/n4b/invariants/admit-wrapper/state/keys/beta.ed_seed lease_expires_ms=1798401416317 v4=100.64.0.3 v6=fd00::3
 setup ok devices=3 registry=/run/n4b/invariants/admit-wrapper/registry.sqlite state=/run/n4b/invariants/admit-wrapper/state
 PASS fixture: mkregistry enrolled svc/alpha/beta with 0600 seeds under --state
-host-start: ready=127.0.0.1:37657 pid=1228
+host-start: ready=127.0.0.1:36421 pid=1778
 + /tools/xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4b/invariants/admit-wrapper/state --registry /run/n4b/invariants/admit-wrapper/registry.sqlite --host-device svc --host-keytool /run/n4b/bin/xnet-keytool --host-seed-file /run/n4b/invariants/admit-wrapper/state/keys/svc.ed_seed --subject alpha --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --out /run/n4b/invariants/admit-wrapper/t-alpha.bin
-ticket id=pair-0c7f48d729ba8dfd expires_ms=1798397555750 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
-PASS ticket-create alpha for admit-wrapper host (id=pair-0c7f48d729ba8dfd mode=600)
-+ /tools/xsh /xnet/integrations/n4b/client.xsh attach --state /run/n4b/invariants/admit-wrapper/state --registry /run/n4b/invariants/admit-wrapper/registry.sqlite --device alpha --seed-file /run/n4b/invariants/admit-wrapper/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:37657 --ticket /run/n4b/invariants/admit-wrapper/t-alpha.bin
-attach session=sess-4776659145cd699a phase=4 result=ok
+ticket id=pair-8a24727dff55f9d4 expires_ms=1798400217181 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for admit-wrapper host (id=pair-8a24727dff55f9d4 mode=600)
++ /tools/xsh /xnet/integrations/n4b/client.xsh attach --state /run/n4b/invariants/admit-wrapper/state --registry /run/n4b/invariants/admit-wrapper/registry.sqlite --device alpha --seed-file /run/n4b/invariants/admit-wrapper/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:36421 --ticket /run/n4b/invariants/admit-wrapper/t-alpha.bin
+attach session=sess-c5a9cf231f08dbe5 phase=4 result=ok
 PASS attach through the admit-script wrapper returned result=ok phase=4
 + admit wrapper log
-ADMIT-CALLED args=--class qualification --name xnet-n4b-sess-4776659145cd699a --memory-max 64M --ready /run/n4b/invariants/admit-wrapper/host-state/n4b/host/sess-4776659145cd699a/admit.ready -- /tools/xsh /xnet/integrations/n4b/owner.xsh drive --store /run/n4b/invariants/admit-wrapper/host-state/n4b/xd/fleet.sqlite --marker-dir /run/n4b/invariants/admit-wrapper/host-state/n4b/host/sess-4776659145cd699a/markers --out /run/n4b/invariants/admit-wrapper/host-state/n4b/host/sess-4776659145cd699a/report.json --session sess-4776659145cd699a
-PASS host invoked the real usr agent-admit through the admit-script wrapper (logged args=ADMIT-CALLED args=--class qualification --name xnet-n4b-sess-4776659145cd699a --memory-max 64M --ready /run/n4b/invariants/admit-wrapper/host-state/n4b/host/sess-4776659145cd699a/admit.ready -- /tools/xsh /xnet/integrations/n4b/owner.xsh drive --store /run/n4b/invariants/admit-wrapper/host-state/n4b/xd/fleet.sqlite --marker-dir /run/n4b/invariants/admit-wrapper/host-state/n4b/host/sess-4776659145cd699a/markers --out /run/n4b/invariants/admit-wrapper/host-state/n4b/host/sess-4776659145cd699a/report.json --session sess-4776659145cd699a)
-+ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/invariants/admit-wrapper/host-state/n4b/sessions/sess-4776659145cd699a.json
+ADMIT-CALLED args=--class bench --name xnet-n4b-init-3f3e68810c4f --memory-max 64M --ready /run/n4b/invariants/admit-wrapper/host-state/n4b/host/init.ready -- /tools/xsh /xnet/integrations/n4b/owner.xsh init --store /run/n4b/invariants/admit-wrapper/host-state/n4b/xd/fleet.sqlite
+ADMIT-CALLED args=--class qualification --name xnet-n4b-sess-c5a9cf231f08dbe5 --memory-max 64M --ready /run/n4b/invariants/admit-wrapper/host-state/n4b/host/sess-c5a9cf231f08dbe5/admit.ready -- /tools/xsh /xnet/integrations/n4b/owner.xsh drive --store /run/n4b/invariants/admit-wrapper/host-state/n4b/xd/fleet.sqlite --marker-dir /run/n4b/invariants/admit-wrapper/host-state/n4b/host/sess-c5a9cf231f08dbe5/markers --out /run/n4b/invariants/admit-wrapper/host-state/n4b/host/sess-c5a9cf231f08dbe5/report.json --session sess-c5a9cf231f08dbe5
+PASS host invoked the real usr agent-admit through the admit-script wrapper (logged args=ADMIT-CALLED args=--class qualification --name xnet-n4b-sess-c5a9cf231f08dbe5 --memory-max 64M --ready /run/n4b/invariants/admit-wrapper/host-state/n4b/host/sess-c5a9cf231f08dbe5/admit.ready -- /tools/xsh /xnet/integrations/n4b/owner.xsh drive --store /run/n4b/invariants/admit-wrapper/host-state/n4b/xd/fleet.sqlite --marker-dir /run/n4b/invariants/admit-wrapper/host-state/n4b/host/sess-c5a9cf231f08dbe5/markers --out /run/n4b/invariants/admit-wrapper/host-state/n4b/host/sess-c5a9cf231f08dbe5/report.json --session sess-c5a9cf231f08dbe5)
+PASS host startup init also ran through the admit-script wrapper (bench class xnet-n4b-init-*)
++ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/invariants/admit-wrapper/host-state/n4b/sessions/sess-c5a9cf231f08dbe5.json
 session_keys=admitted,device,expected_digest,expires_ms,id,issued_ms,marker_dir,marker_name,operation,ops,phase,xd_store
 session_key_count=12 session_expected_count=12 session_keys_exact=1 session_unknown_keys= session_missing_keys= session_ledger_keys= session_ledger_absent=1
-session_id=sess-4776659145cd699a session_phase=done session_marker_name=marker-sess-4776659145cd699a-session.script session_operation=session.script session_admitted=true
-session_expected_digest_len=64 session_xd_store=/run/n4b/invariants/admit-wrapper/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/invariants/admit-wrapper/host-state/n4b/host/sess-4776659145cd699a/markers
-PASS admit-wrapper session: session record 0600/dir 0700 exact contract keys, phase=done, no ledger
-+ /tools/xsh /xnet/dev/n4b/probe.xsh report /run/n4b/invariants/admit-wrapper/host-state/n4b/host/sess-4776659145cd699a/report.json
+session_id=sess-c5a9cf231f08dbe5 session_phase=done session_marker_name=marker-sess-c5a9cf231f08dbe5-session.script session_operation=session.script session_admitted=true
+session_expected_digest_len=64 session_xd_store=/run/n4b/invariants/admit-wrapper/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/invariants/admit-wrapper/host-state/n4b/host/sess-c5a9cf231f08dbe5/markers
+PASS admit-wrapper session: session record 0600/dir 0700 exact contract keys, phase=done, admitted=true, no ledger
++ /tools/xsh /xnet/dev/n4b/probe.xsh report /run/n4b/invariants/admit-wrapper/host-state/n4b/host/sess-c5a9cf231f08dbe5/report.json
 report_generation=2 report_submitted=true report_status=done report_verdict=completed report_marker_count=1 report_outcome_present=1 report_keys=generation,marker_count,outcome,status,submitted,verdict
 evidence: admit-wrapper owner report: report_generation=2 report_submitted=true report_status=done report_verdict=completed report_marker_count=1 report_outcome_present=1 report_keys=generation,marker_count,outcome,status,submitted,verdict
 PASS admit-wrapper: owner report generation/submitted=true/status=done/verdict=completed/marker_count=1
-evidence: marker path=/run/n4b/invariants/admit-wrapper/host-state/n4b/host/sess-4776659145cd699a/markers/marker-sess-4776659145cd699a-session.script sha256=f7b52d7802f19e40abe0694f05510f33ff6cca02e29d2b4f3712aef00156b973 content=45b9008d4e67be56734b4f758df68153/session-task#1.ce5f73bef63e62bed242a0821111cd628992efccfd252593e9c3c10749a37099|sess-4776659145cd699a|session.script
-PASS admit-wrapper marker raw: exactly one host-only marker marker-sess-4776659145cd699a-session.script mode 0600 in 0700 dir
+evidence: marker path=/run/n4b/invariants/admit-wrapper/host-state/n4b/host/sess-c5a9cf231f08dbe5/markers/marker-sess-c5a9cf231f08dbe5-session.script sha256=e54f251b62d6067e96e168e839a33db5d6e9075fce8e0d52a168fffa89ff029f stat=113377686:150:2026-12-27 19:26:57.651670005 +0000 content=c03ea6e2ba6148a4ada87aba2db5f67b/session-task#1.f28d8a7f3e6da2345f83dbc37931182ea5171c6b9c66c5c3c644e08ad08da602|sess-c5a9cf231f08dbe5|session.script
+PASS admit-wrapper marker raw: exactly one host-only marker marker-sess-c5a9cf231f08dbe5-session.script mode 0600 in 0700 dir
 PASS admit-wrapper marker: marker content shape ok (key|session|session.script)
 PASS wrapper exec'd real agent-admit and the admitted owner completed with one marker
 evidence: container agent-admit ran the direct path (registry host unmatched, no cgroup tree); no jobs.tsv line in container, host-side jobs.tsv recorded in the host admission section
 + /tools/xsh /xnet/dev/n4/synthetic/mkregistry.xsh setup --registry /run/n4b/invariants/rollback/registry.sqlite --state /run/n4b/invariants/rollback/state --keytool /run/n4b/bin/xnet-keytool --devices svc,alpha,beta --leases svc=1800000,alpha=1800000,beta=1800000
-device=svc seed=/run/n4b/invariants/rollback/state/keys/svc.ed_seed lease_expires_ms=1798398755968 v4=100.64.0.1 v6=fd00::1
-device=alpha seed=/run/n4b/invariants/rollback/state/keys/alpha.ed_seed lease_expires_ms=1798398755968 v4=100.64.0.2 v6=fd00::2
-device=beta seed=/run/n4b/invariants/rollback/state/keys/beta.ed_seed lease_expires_ms=1798398755968 v4=100.64.0.3 v6=fd00::3
+device=svc seed=/run/n4b/invariants/rollback/state/keys/svc.ed_seed lease_expires_ms=1798401418023 v4=100.64.0.1 v6=fd00::1
+device=alpha seed=/run/n4b/invariants/rollback/state/keys/alpha.ed_seed lease_expires_ms=1798401418023 v4=100.64.0.2 v6=fd00::2
+device=beta seed=/run/n4b/invariants/rollback/state/keys/beta.ed_seed lease_expires_ms=1798401418023 v4=100.64.0.3 v6=fd00::3
 setup ok devices=3 registry=/run/n4b/invariants/rollback/registry.sqlite state=/run/n4b/invariants/rollback/state
 PASS fixture: mkregistry enrolled svc/alpha/beta with 0600 seeds under --state
-host-start: ready=127.0.0.1:39257 pid=1373
+host-start: ready=127.0.0.1:34559 pid=1940
 + /tools/xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4b/invariants/rollback/state --registry /run/n4b/invariants/rollback/registry.sqlite --host-device svc --host-keytool /run/n4b/bin/xnet-keytool --host-seed-file /run/n4b/invariants/rollback/state/keys/svc.ed_seed --subject alpha --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --out /run/n4b/invariants/rollback/t-alpha.bin
-ticket id=pair-760b23bfa3e81fb4 expires_ms=1798397556134 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
-PASS ticket-create alpha for rollback host (id=pair-760b23bfa3e81fb4 mode=600)
-+ /tools/xsh /xnet/integrations/n4b/client.xsh attach --state /run/n4b/invariants/rollback/state --registry /run/n4b/invariants/rollback/registry.sqlite --device alpha --seed-file /run/n4b/invariants/rollback/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:39257 --ticket /run/n4b/invariants/rollback/t-alpha.bin
-attach session=sess-73af61e10d3ac162 phase=4 result=ok
+ticket id=pair-ccfa48d83bb7cdbc expires_ms=1798400219651 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for rollback host (id=pair-ccfa48d83bb7cdbc mode=600)
++ /tools/xsh /xnet/integrations/n4b/client.xsh attach --state /run/n4b/invariants/rollback/state --registry /run/n4b/invariants/rollback/registry.sqlite --device alpha --seed-file /run/n4b/invariants/rollback/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:34559 --ticket /run/n4b/invariants/rollback/t-alpha.bin
+attach session=sess-ebb8b3cbbef9db03 phase=4 result=ok
 PASS rollback store: xd store /run/n4b/invariants/rollback/host-state/n4b/xd/fleet.sqlite mode 0600 in 0700 dir
-+ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/invariants/rollback/host-state/n4b/sessions/sess-73af61e10d3ac162.json
++ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/invariants/rollback/host-state/n4b/sessions/sess-ebb8b3cbbef9db03.json
 session_keys=admitted,device,expected_digest,expires_ms,id,issued_ms,marker_dir,marker_name,operation,ops,phase,xd_store
 session_key_count=12 session_expected_count=12 session_keys_exact=1 session_unknown_keys= session_missing_keys= session_ledger_keys= session_ledger_absent=1
-session_id=sess-73af61e10d3ac162 session_phase=done session_marker_name=marker-sess-73af61e10d3ac162-session.script session_operation=session.script session_admitted=true
-session_expected_digest_len=64 session_xd_store=/run/n4b/invariants/rollback/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/invariants/rollback/host-state/n4b/host/sess-73af61e10d3ac162/markers
-PASS rollback session: session record 0600/dir 0700 exact contract keys, phase=done, no ledger
-evidence: marker path=/run/n4b/invariants/rollback/host-state/n4b/host/sess-73af61e10d3ac162/markers/marker-sess-73af61e10d3ac162-session.script sha256=80eef625e9123f9fe46445ffd97c02763aa5704fffc06767a7dba03c3b51df68 content=36e900d288e1bf754972976bcfe5d8c4/session-task#1.fdbac57c97c04243f3bc59b66e65d080ad0971a707cf84fce911205caeb7048a|sess-73af61e10d3ac162|session.script
-PASS rollback marker raw: exactly one host-only marker marker-sess-73af61e10d3ac162-session.script mode 0600 in 0700 dir
+session_id=sess-ebb8b3cbbef9db03 session_phase=done session_marker_name=marker-sess-ebb8b3cbbef9db03-session.script session_operation=session.script session_admitted=true
+session_expected_digest_len=64 session_xd_store=/run/n4b/invariants/rollback/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/invariants/rollback/host-state/n4b/host/sess-ebb8b3cbbef9db03/markers
+PASS rollback session: session record 0600/dir 0700 exact contract keys, phase=done, admitted=true, no ledger
+evidence: marker path=/run/n4b/invariants/rollback/host-state/n4b/host/sess-ebb8b3cbbef9db03/markers/marker-sess-ebb8b3cbbef9db03-session.script sha256=6ba6a65625a9978ac688e5fb40a52b3ac22ac0e194ea5c843aa9c773b3413d4c stat=113377729:150:2026-12-27 19:26:59.900970015 +0000 content=7e8a55ba0c14fa336b6673515a62b5ce/session-task#1.86652c38dfa288a0e7715d2d3386ae28bb243c6c22a0cace616928478d15e0fd|sess-ebb8b3cbbef9db03|session.script
+PASS rollback marker raw: exactly one host-only marker marker-sess-ebb8b3cbbef9db03-session.script mode 0600 in 0700 dir
 PASS rollback marker: marker content shape ok (key|session|session.script)
+PASS pairing ticket state lives only at host-state/n4b/pairing/ticket-state.json (S7)
 PASS rollback fixture holds its scratch XD store under the state dir before rollback
-PASS rollback removed the scratch XD store and marker dirs under the state dir; no XD store remains outside scratch
+PASS rollback removed the scratch XD store, ticket state and marker dirs under the state dir; no XD store remains outside scratch
++ /tools/xsh /xnet/dev/n4/synthetic/mkregistry.xsh setup --registry /run/n4b/invariants/negatives/registry.sqlite --state /run/n4b/invariants/negatives/state --keytool /run/n4b/bin/xnet-keytool --devices svc,alpha,beta --leases svc=1800000,alpha=1800000,beta=1800000
+device=svc seed=/run/n4b/invariants/negatives/state/keys/svc.ed_seed lease_expires_ms=1798401420146 v4=100.64.0.1 v6=fd00::1
+device=alpha seed=/run/n4b/invariants/negatives/state/keys/alpha.ed_seed lease_expires_ms=1798401420146 v4=100.64.0.2 v6=fd00::2
+device=beta seed=/run/n4b/invariants/negatives/state/keys/beta.ed_seed lease_expires_ms=1798401420146 v4=100.64.0.3 v6=fd00::3
+setup ok devices=3 registry=/run/n4b/invariants/negatives/registry.sqlite state=/run/n4b/invariants/negatives/state
+PASS fixture: mkregistry enrolled svc/alpha/beta with 0600 seeds under --state
++ /tools/xsh /xnet/integrations/n4b/host.xsh --enable-n4b --state /run/n4b/invariants/negatives/listen-state --registry /run/n4b/invariants/negatives/registry.sqlite --host-device svc --host-seed-file /run/n4b/invariants/negatives/state/keys/svc.ed_seed --keytool /run/n4b/bin/xnet-keytool --admit-script /usr-stage/dotfiles/base/.local/bin/agent-admit --xd-root /xd --xsh-runtime /tools/xsh --listen 0.0.0.0:0 --ready-file /run/n4b/invariants/negatives/listen.ready --stop-file /run/n4b/invariants/negatives/listen.stop
+host refused: --listen host must be 127.0.0.1
+PASS host refuses a non-loopback --listen with exit 2 and creates nothing
++ /tools/xsh /xnet/integrations/n4b/host.xsh --enable-n4b
+host missing required arguments
+PASS host with missing required args exits 2 (S8)
+host-start: ready=127.0.0.1:43413 pid=2118
++ /tools/xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4b/invariants/negatives/state --registry /run/n4b/invariants/negatives/registry.sqlite --host-device svc --host-keytool /run/n4b/bin/xnet-keytool --host-seed-file /run/n4b/invariants/negatives/state/keys/svc.ed_seed --subject alpha --ops 1,2 --out /run/n4b/invariants/negatives/t-scope.bin
+ticket id=pair-aeeba41c8c7f8fa6 expires_ms=1798400220910 ops=1,2
+PASS ticket-create alpha ops=1,2 (PairRequest,SessionList only) (id=pair-aeeba41c8c7f8fa6 mode=600)
++ /tools/xsh /xnet/integrations/n4b/client.xsh attach --state /run/n4b/invariants/negatives/state --registry /run/n4b/invariants/negatives/registry.sqlite --device alpha --seed-file /run/n4b/invariants/negatives/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:43413 --ticket /run/n4b/invariants/negatives/t-scope.bin --expect error2:op is outside the ticket scope
+attach session=sess-12261171ee5ecb9d phase=0 result=error:2:op is outside the ticket scope
+PASS SessionAttach outside the ticket op scope refused with Error 2 for session sess-12261171ee5ecb9d
++ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/invariants/negatives/host-state/n4b/sessions/sess-12261171ee5ecb9d.json
+session_keys=admitted,device,expected_digest,expires_ms,id,issued_ms,marker_dir,marker_name,operation,ops,phase,xd_store
+session_key_count=12 session_expected_count=12 session_keys_exact=1 session_unknown_keys= session_missing_keys= session_ledger_keys= session_ledger_absent=1
+session_id=sess-12261171ee5ecb9d session_phase=ready session_marker_name=marker-sess-12261171ee5ecb9d-session.script session_operation=session.script session_admitted=false
+session_expected_digest_len=64 session_xd_store=/run/n4b/invariants/negatives/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/invariants/negatives/host-state/n4b/host/sess-12261171ee5ecb9d/markers
+PASS out-of-scope session: session record 0600/dir 0700 exact contract keys, phase=ready, admitted=false, no ledger
+PASS out-of-scope attach left the session ready and not admitted
++ /tools/xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4b/invariants/negatives/state --registry /run/n4b/invariants/negatives/registry.sqlite --host-device svc --host-keytool /run/n4b/bin/xnet-keytool --host-seed-file /run/n4b/invariants/negatives/state/keys/svc.ed_seed --subject alpha --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --out /run/n4b/invariants/negatives/t-second.bin
+ticket id=pair-dcd6e07d17f87da9 expires_ms=1798400221213 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha fresh ticket for conflict (id=pair-dcd6e07d17f87da9 mode=600)
++ /tools/xsh /xnet/integrations/n4b/client.xsh attach --state /run/n4b/invariants/negatives/state --registry /run/n4b/invariants/negatives/registry.sqlite --device alpha --seed-file /run/n4b/invariants/negatives/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:43413 --ticket /run/n4b/invariants/negatives/t-second.bin --expect error8:state already has a session
+attach session=- phase=0 result=error:8:state already has a session
+PASS second PairRequest kind 1 refused with Error 8 state already has a session, no session id printed, no record and no ticket-state change
++ /tools/xsh /xnet/integrations/n4b/client.xsh attach --state /run/n4b/invariants/negatives/state --registry /run/n4b/invariants/negatives/registry.sqlite --device alpha --seed-file /run/n4b/invariants/negatives/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:43413 --ticket /run/n4b/invariants/negatives/t-second.bin --expect error8:state already has a session
+attach session=- phase=0 result=error:8:state already has a session
+PASS the conflicted ticket is not consumed (retry returns Error 8 again, not already consumed)
++ /tools/xsh /xnet/integrations/n4b/client.xsh attach --state /run/n4b/invariants/negatives/state --registry /run/n4b/invariants/negatives/registry.sqlite --device alpha --seed-file /run/n4b/invariants/negatives/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:43413 --ticket /run/n4b/invariants/negatives/t-second.bin --resume --expect error1:session token device mismatch
+attach session=- phase=0 result=error:1:session token device mismatch
+PASS session record device mismatch against the token refused with Error 1
++ /tools/xsh /xnet/integrations/n4b/client.xsh attach --state /run/n4b/invariants/negatives/state --registry /run/n4b/invariants/negatives/registry.sqlite --device alpha --seed-file /run/n4b/invariants/negatives/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:43413 --ticket /run/n4b/invariants/negatives/t-second.bin --resume --expect error1:session token ops mismatch
+attach session=- phase=0 result=error:1:session token ops mismatch
+PASS session record ops mismatch against the token refused with Error 1
++ /tools/xsh /xnet/integrations/n4b/client.xsh attach --state /run/n4b/invariants/negatives/state --registry /run/n4b/invariants/negatives/registry.sqlite --device alpha --seed-file /run/n4b/invariants/negatives/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:43413 --ticket /run/n4b/invariants/negatives/t-second.bin --resume --expect error1:session token expiry mismatch
+attach session=- phase=0 result=error:1:session token expiry mismatch
+PASS session record expiry mismatch against the token refused with Error 1
++ /tools/xsh /xnet/integrations/n4b/client.xsh attach --state /run/n4b/invariants/negatives/forged-state --registry /run/n4b/invariants/negatives/registry.sqlite --device alpha --seed-file /run/n4b/invariants/negatives/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:43413 --ticket /run/n4b/invariants/negatives/t-second.bin --resume
+attach session=- phase=0 result=error:11:token version 5
+PASS forged session token refused (no authentication; error code 1 or 11)
++ /tools/xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4b/invariants/negatives/state --registry /run/n4b/invariants/negatives/registry.sqlite --host-device svc --host-keytool /run/n4b/bin/xnet-keytool --host-seed-file /run/n4b/invariants/negatives/state/keys/svc.ed_seed --subject alpha --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --out /run/n4b/invariants/negatives/t-expired.bin --ttl-ms 200
+ticket id=pair-128d8c2cfa7f1937 expires_ms=1798399621903 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha ttl-ms 200 for the expired-ticket negative (id=pair-128d8c2cfa7f1937 mode=600)
++ /tools/xsh /xnet/integrations/n4b/client.xsh attach --state /run/n4b/invariants/negatives/state --registry /run/n4b/invariants/negatives/registry.sqlite --device alpha --seed-file /run/n4b/invariants/negatives/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:43413 --ticket /run/n4b/invariants/negatives/t-expired.bin --expect error3:expire
+attach session=- phase=0 result=error:3:authority expired at 1798399621903 before 1798399622300
+PASS expired ticket refused with Error 3
++ /tools/xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4b/invariants/negatives/state --registry /run/n4b/invariants/negatives/registry.sqlite --host-device svc --host-keytool /run/n4b/bin/xnet-keytool --host-seed-file /run/n4b/invariants/negatives/state/keys/svc.ed_seed --subject beta --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --out /run/n4b/invariants/negatives/t-beta.bin
+ticket id=pair-0c13e1d94943ddda expires_ms=1798400222370 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create beta for the wrong-subject negative (id=pair-0c13e1d94943ddda mode=600)
++ /tools/xsh /xnet/integrations/n4b/client.xsh attach --state /run/n4b/invariants/negatives/state --registry /run/n4b/invariants/negatives/registry.sqlite --device alpha --seed-file /run/n4b/invariants/negatives/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:43413 --ticket /run/n4b/invariants/negatives/t-beta.bin --expect error1
+attach session=- phase=0 result=error:1:ticket authorization signature is invalid
+PASS ticket issued for beta presented by alpha refused with Error 1 and no session created
+PASS negatives: host log records host listening=127.0.0.1 port=<n>
++ /tools/xsh /xnet/dev/n4/synthetic/mkregistry.xsh setup --registry /run/n4b/invariants/wire-probe/registry.sqlite --state /run/n4b/invariants/wire-probe/state --keytool /run/n4b/bin/xnet-keytool --devices svc,alpha,beta --leases svc=1800000,alpha=1800000,beta=1800000
+device=svc seed=/run/n4b/invariants/wire-probe/state/keys/svc.ed_seed lease_expires_ms=1798401422690 v4=100.64.0.1 v6=fd00::1
+device=alpha seed=/run/n4b/invariants/wire-probe/state/keys/alpha.ed_seed lease_expires_ms=1798401422690 v4=100.64.0.2 v6=fd00::2
+device=beta seed=/run/n4b/invariants/wire-probe/state/keys/beta.ed_seed lease_expires_ms=1798401422690 v4=100.64.0.3 v6=fd00::3
+setup ok devices=3 registry=/run/n4b/invariants/wire-probe/registry.sqlite state=/run/n4b/invariants/wire-probe/state
+PASS fixture: mkregistry enrolled svc/alpha/beta with 0600 seeds under --state
+host-start: ready=127.0.0.1:37435 pid=2406
++ /tools/xsh /xnet/dev/n4b/wire_probe.xsh unauthenticated --state /run/n4b/invariants/wire-probe/probe-state --device alpha --seed-file /run/n4b/invariants/wire-probe/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:37435 --ticket /run/n4b/invariants/wire-probe/t-alpha.bin
+unauthenticated code=1 text=unauthenticated session request
+PASS unauthenticated SessionList before PairRequest refused with Error 1 and created no session
++ /tools/xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4b/invariants/wire-probe/state --registry /run/n4b/invariants/wire-probe/registry.sqlite --host-device svc --host-keytool /run/n4b/bin/xnet-keytool --host-seed-file /run/n4b/invariants/wire-probe/state/keys/svc.ed_seed --subject alpha --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --out /run/n4b/invariants/wire-probe/t-alpha.bin
+ticket id=pair-b1e69528fa3e9fda expires_ms=1798400223937 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for the mismatched-id probe (id=pair-b1e69528fa3e9fda mode=600)
++ /tools/xsh /xnet/dev/n4b/wire_probe.xsh mismatched-id --state /run/n4b/invariants/wire-probe/probe-state --device alpha --seed-file /run/n4b/invariants/wire-probe/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:37435 --ticket /run/n4b/invariants/wire-probe/t-alpha.bin
+mismatched_id code=2 text=session is not bound to this token
+session=sess-44d633e243c33748 after_mismatch_list=ok count=1
+PASS SessionAttach with a mismatched id refused with Error 2 and the connection stayed usable
++ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/invariants/wire-probe/host-state/n4b/sessions/sess-44d633e243c33748.json
+session_keys=admitted,device,expected_digest,expires_ms,id,issued_ms,marker_dir,marker_name,operation,ops,phase,xd_store
+session_key_count=12 session_expected_count=12 session_keys_exact=1 session_unknown_keys= session_missing_keys= session_ledger_keys= session_ledger_absent=1
+session_id=sess-44d633e243c33748 session_phase=ready session_marker_name=marker-sess-44d633e243c33748-session.script session_operation=session.script session_admitted=false
+session_expected_digest_len=64 session_xd_store=/run/n4b/invariants/wire-probe/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/invariants/wire-probe/host-state/n4b/host/sess-44d633e243c33748/markers
+PASS wire-probe session: session record 0600/dir 0700 exact contract keys, phase=ready, admitted=false, no ledger
+PASS wire-probe session stays ready and not admitted after the refused attach
+PASS wire-probe: host log records host listening=127.0.0.1 port=<n>
++ /tools/xsh /xnet/dev/n4/synthetic/mkregistry.xsh setup --registry /run/n4b/invariants/resolve-rejected/registry.sqlite --state /run/n4b/invariants/resolve-rejected/state --keytool /run/n4b/bin/xnet-keytool --devices svc,alpha,beta --leases svc=1800000,alpha=1800000,beta=1800000
+device=svc seed=/run/n4b/invariants/resolve-rejected/state/keys/svc.ed_seed lease_expires_ms=1798401424262 v4=100.64.0.1 v6=fd00::1
+device=alpha seed=/run/n4b/invariants/resolve-rejected/state/keys/alpha.ed_seed lease_expires_ms=1798401424262 v4=100.64.0.2 v6=fd00::2
+device=beta seed=/run/n4b/invariants/resolve-rejected/state/keys/beta.ed_seed lease_expires_ms=1798401424262 v4=100.64.0.3 v6=fd00::3
+setup ok devices=3 registry=/run/n4b/invariants/resolve-rejected/registry.sqlite state=/run/n4b/invariants/resolve-rejected/state
+PASS fixture: mkregistry enrolled svc/alpha/beta with 0600 seeds under --state
+host-start: ready=127.0.0.1:38357 pid=2524
++ /tools/xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4b/invariants/resolve-rejected/state --registry /run/n4b/invariants/resolve-rejected/registry.sqlite --host-device svc --host-keytool /run/n4b/bin/xnet-keytool --host-seed-file /run/n4b/invariants/resolve-rejected/state/keys/svc.ed_seed --subject alpha --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --out /run/n4b/invariants/resolve-rejected/t-alpha.bin
+ticket id=pair-cb322dd04c420cf9 expires_ms=1798400226861 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for resolve-rejected host (id=pair-cb322dd04c420cf9 mode=600)
++ /tools/xsh /xnet/integrations/n4b/client.xsh attach --state /run/n4b/invariants/resolve-rejected/state --registry /run/n4b/invariants/resolve-rejected/registry.sqlite --device alpha --seed-file /run/n4b/invariants/resolve-rejected/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:38357 --ticket /run/n4b/invariants/resolve-rejected/t-alpha.bin --expect error11:owner crashed
+attach session=sess-d6a660a302d41f0c phase=1 result=error:11:owner crashed (70); reconcile required
+PASS resolve-rejected scenario: crash-once attach returned Error 11 owner crashed (70) for session sess-d6a660a302d41f0c
++ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/invariants/resolve-rejected/host-state/n4b/sessions/sess-d6a660a302d41f0c.json
+session_keys=admitted,device,expected_digest,expires_ms,id,issued_ms,marker_dir,marker_name,operation,ops,phase,xd_store
+session_key_count=12 session_expected_count=12 session_keys_exact=1 session_unknown_keys= session_missing_keys= session_ledger_keys= session_ledger_absent=1
+session_id=sess-d6a660a302d41f0c session_phase=ready session_marker_name=marker-sess-d6a660a302d41f0c-session.script session_operation=session.script session_admitted=true
+session_expected_digest_len=64 session_xd_store=/run/n4b/invariants/resolve-rejected/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/invariants/resolve-rejected/host-state/n4b/host/sess-d6a660a302d41f0c/markers
+PASS resolve-rejected crash session: session record 0600/dir 0700 exact contract keys, phase=ready, admitted=true, no ledger
+evidence: marker path=/run/n4b/invariants/resolve-rejected/host-state/n4b/host/sess-d6a660a302d41f0c/markers/marker-sess-d6a660a302d41f0c-session.script sha256=5e8b1674878a1123cc9729b52883947a051155fc230a32679e82738768950772 stat=113377844:150:2026-12-27 19:27:08.086345892 +0000 content=0ad5f769e66623338cd65f68fe813011/session-task#1.36b350147983187311922535e01394da8894a41b40e39b0076f62f001d507ba1|sess-d6a660a302d41f0c|session.script
+PASS resolve-rejected crash marker raw: exactly one host-only marker marker-sess-d6a660a302d41f0c-session.script mode 0600 in 0700 dir
+PASS resolve-rejected crash marker: marker content shape ok (key|session|session.script)
+evidence: resolve_rejected_tampered_marker path=/run/n4b/invariants/resolve-rejected/host-state/n4b/host/sess-d6a660a302d41f0c/markers/marker-sess-d6a660a302d41f0c-session.script sha256=51e72780d4d5a20a43699675d7fe18da97118b2d802c255ae0c75ddf2bba1206 stat=113377844:30:2026-12-27 19:27:08.277258586 +0000
++ /tools/xsh /xnet/integrations/n4b/client.xsh attach --state /run/n4b/invariants/resolve-rejected/state --registry /run/n4b/invariants/resolve-rejected/registry.sqlite --device alpha --seed-file /run/n4b/invariants/resolve-rejected/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:38357 --ticket /run/n4b/invariants/resolve-rejected/t-alpha.bin --resume --expect error11:owner did not complete
+attach session=sess-d6a660a302d41f0c phase=2 result=error:11:owner did not complete: status=idle verdict=null
+PASS resolve-rejected: tampered marker settled Doubt, effect unknown, task not done
++ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/invariants/resolve-rejected/host-state/n4b/sessions/sess-d6a660a302d41f0c.json
+session_keys=admitted,device,expected_digest,expires_ms,id,issued_ms,marker_dir,marker_name,operation,ops,phase,xd_store
+session_key_count=12 session_expected_count=12 session_keys_exact=1 session_unknown_keys= session_missing_keys= session_ledger_keys= session_ledger_absent=1
+session_id=sess-d6a660a302d41f0c session_phase=running session_marker_name=marker-sess-d6a660a302d41f0c-session.script session_operation=session.script session_admitted=true
+session_expected_digest_len=64 session_xd_store=/run/n4b/invariants/resolve-rejected/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/invariants/resolve-rejected/host-state/n4b/host/sess-d6a660a302d41f0c/markers
+PASS resolve-rejected doubt session: session record 0600/dir 0700 exact contract keys, phase=running, admitted=true, no ledger
++ /tools/xsh /xnet/integrations/n4b/client.xsh unresolved --xd-root /xd --xsh-runtime /tools/xsh --store /run/n4b/invariants/resolve-rejected/host-state/n4b/xd/fleet.sqlite
+unresolved lines=1
+unresolved {"attempt":1,"attempts":2,"cleanup":0,"delay":0,"digest":"36b350147983187311922535e01394da8894a41b40e39b0076f62f001d507ba1","note":"marker digest mismatch","number":1,"operation":"session.script","payload":"{\"marker_name\":\"marker-sess-d6a660a302d41f0c-session.script\",\"session_id\":\"sess-d6a660a302d41f0c\"}","policy":"once","probes":1,"result":null,"state":"unknown","task":"session-task","ticket":0}
++ /tools/xsh /xnet/integrations/n4b/client.xsh resolve --xd-root /xd --xsh-runtime /tools/xsh --store /run/n4b/invariants/resolve-rejected/host-state/n4b/xd/fleet.sqlite --task session-task --number 1 --finding rejected --json rejected-by-operator
+resolve task=session-task number=1 finding=rejected result=ok
+PASS xd.xsh resolve rejected settled session-task#1 rejected with operator note
++ /tools/xsh /xnet/integrations/n4b/client.xsh attach --state /run/n4b/invariants/resolve-rejected/state --registry /run/n4b/invariants/resolve-rejected/registry.sqlite --device alpha --seed-file /run/n4b/invariants/resolve-rejected/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:38357 --ticket /run/n4b/invariants/resolve-rejected/t-alpha.bin --resume --expect error11:owner did not complete
+attach session=sess-d6a660a302d41f0c phase=4 result=error:11:owner did not complete: status=done verdict=failed
+PASS M1 negative: attach after resolve rejected finished Failed (verdict=failed) and returned Error 11
++ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/invariants/resolve-rejected/host-state/n4b/sessions/sess-d6a660a302d41f0c.json
+session_keys=admitted,device,expected_digest,expires_ms,id,issued_ms,marker_dir,marker_name,operation,ops,phase,xd_store
+session_key_count=12 session_expected_count=12 session_keys_exact=1 session_unknown_keys= session_missing_keys= session_ledger_keys= session_ledger_absent=1
+session_id=sess-d6a660a302d41f0c session_phase=done session_marker_name=marker-sess-d6a660a302d41f0c-session.script session_operation=session.script session_admitted=true
+session_expected_digest_len=64 session_xd_store=/run/n4b/invariants/resolve-rejected/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/invariants/resolve-rejected/host-state/n4b/host/sess-d6a660a302d41f0c/markers
+PASS resolve-rejected session: session record 0600/dir 0700 exact contract keys, phase=done, admitted=true, no ledger
+PASS resolve-rejected session record phase is done with a non-completed verdict
++ /tools/xsh /xnet/dev/n4b/probe.xsh report /run/n4b/invariants/resolve-rejected/host-state/n4b/host/sess-d6a660a302d41f0c/report.json
+report_generation=4 report_submitted=false report_status=done report_verdict=failed report_marker_count=1 report_outcome_present=1 report_keys=generation,marker_count,outcome,status,submitted,verdict
+evidence: resolve-rejected owner report: report_generation=4 report_submitted=false report_status=done report_verdict=failed report_marker_count=1 report_outcome_present=1 report_keys=generation,marker_count,outcome,status,submitted,verdict
+PASS resolve-rejected: owner report generation/submitted=false/status=done/verdict=failed/marker_count=1
+evidence: marker path=/run/n4b/invariants/resolve-rejected/host-state/n4b/host/sess-d6a660a302d41f0c/markers/marker-sess-d6a660a302d41f0c-session.script sha256=51e72780d4d5a20a43699675d7fe18da97118b2d802c255ae0c75ddf2bba1206 stat=113377844:30:2026-12-27 19:27:08.277258586 +0000 content=tampered-marker|wrong|content
+PASS resolve-rejected marker: exactly one host-only marker marker-sess-d6a660a302d41f0c-session.script mode 0600 in 0700 dir
+PASS resolve-rejected owner did not rewrite the tampered marker (sha/content/stat unchanged)
++ /tools/xsh /xnet/dev/n4b/probe.xsh checkpoint /run/n4b/evidence/show-rejected.json
+task_id=session-task task_phase=done task_verdict=failed
+checkpoint_present=0 checkpoint_bytes=0 checkpoint_key_count=0 checkpoint_keys=
+effect_count=1 effect_numbers=1 effect_states=rejected effect_attempts=1 effect_operations=session.script
+PASS resolve-rejected store shows task verdict failed, effect rejected (attempt 1), no checkpoint
++ /tools/xsh /xnet/integrations/n4b/client.xsh observe --xd-root /xd --xsh-runtime /tools/xsh --store /run/n4b/invariants/resolve-rejected/host-state/n4b/xd/fleet.sqlite
+observe lines=1
+observe task=session-task kind=xnet.session phase=done verdict=failed effects=1
+PASS resolve-rejected observe shows session-task phase done verdict failed
++ /tools/xsh /xnet/integrations/n4b/client.xsh attach --state /run/n4b/invariants/resolve-rejected/state --registry /run/n4b/invariants/resolve-rejected/registry.sqlite --device alpha --seed-file /run/n4b/invariants/resolve-rejected/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:38357 --ticket /run/n4b/invariants/resolve-rejected/t-alpha.bin --resume --expect error11:owner did not complete
+attach session=sess-d6a660a302d41f0c phase=4 result=error:11:owner did not complete: status=done verdict=failed
+PASS S5 negative: repeated attach on a Done failed session keeps returning Error 11
+PASS resolve-rejected: host log records host listening=127.0.0.1 port=<n>
 PASS mount /xnet is read-only and rejects writes (options=ro,relatime,discard)
 PASS mount /xd is read-only and rejects writes (options=ro,relatime,discard)
 PASS mount /usr-stage is read-only and rejects writes (options=ro,relatime,discard)
+PASS mount /tools is read-only and rejects writes (options=ro,relatime,discard)
 PASS no continuation.json exists anywhere under scratch state (/run/n4b)
-+ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/invariants/admission-refuse/host-state/n4b/sessions/sess-91b0fcc754010b2d.json
++ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/invariants/admission-69/host-state/n4b/sessions/sess-6d10e547f8d7977d.json
 session_keys=admitted,device,expected_digest,expires_ms,id,issued_ms,marker_dir,marker_name,operation,ops,phase,xd_store
 session_key_count=12 session_expected_count=12 session_keys_exact=1 session_unknown_keys= session_missing_keys= session_ledger_keys= session_ledger_absent=1
-session_id=sess-91b0fcc754010b2d session_phase=ready session_marker_name=marker-sess-91b0fcc754010b2d-session.script session_operation=session.script session_admitted=false
-session_expected_digest_len=64 session_xd_store=/run/n4b/invariants/admission-refuse/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/invariants/admission-refuse/host-state/n4b/host/sess-91b0fcc754010b2d/markers
-+ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/invariants/admit-wrapper/host-state/n4b/sessions/sess-4776659145cd699a.json
+session_id=sess-6d10e547f8d7977d session_phase=ready session_marker_name=marker-sess-6d10e547f8d7977d-session.script session_operation=session.script session_admitted=false
+session_expected_digest_len=64 session_xd_store=/run/n4b/invariants/admission-69/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/invariants/admission-69/host-state/n4b/host/sess-6d10e547f8d7977d/markers
++ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/invariants/admission-75/host-state/n4b/sessions/sess-4a5a915d40e06d2c.json
 session_keys=admitted,device,expected_digest,expires_ms,id,issued_ms,marker_dir,marker_name,operation,ops,phase,xd_store
 session_key_count=12 session_expected_count=12 session_keys_exact=1 session_unknown_keys= session_missing_keys= session_ledger_keys= session_ledger_absent=1
-session_id=sess-4776659145cd699a session_phase=done session_marker_name=marker-sess-4776659145cd699a-session.script session_operation=session.script session_admitted=true
-session_expected_digest_len=64 session_xd_store=/run/n4b/invariants/admit-wrapper/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/invariants/admit-wrapper/host-state/n4b/host/sess-4776659145cd699a/markers
-+ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/xd-session/crash/host-state/n4b/sessions/sess-b62b5159c65e1e4b.json
+session_id=sess-4a5a915d40e06d2c session_phase=ready session_marker_name=marker-sess-4a5a915d40e06d2c-session.script session_operation=session.script session_admitted=false
+session_expected_digest_len=64 session_xd_store=/run/n4b/invariants/admission-75/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/invariants/admission-75/host-state/n4b/host/sess-4a5a915d40e06d2c/markers
++ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/invariants/admission-refuse/host-state/n4b/sessions/sess-a2567b5dbb82a06b.json
 session_keys=admitted,device,expected_digest,expires_ms,id,issued_ms,marker_dir,marker_name,operation,ops,phase,xd_store
 session_key_count=12 session_expected_count=12 session_keys_exact=1 session_unknown_keys= session_missing_keys= session_ledger_keys= session_ledger_absent=1
-session_id=sess-b62b5159c65e1e4b session_phase=done session_marker_name=marker-sess-b62b5159c65e1e4b-session.script session_operation=session.script session_admitted=true
-session_expected_digest_len=64 session_xd_store=/run/n4b/xd-session/crash/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/xd-session/crash/host-state/n4b/host/sess-b62b5159c65e1e4b/markers
-+ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/xd-session/doubt/host-state/n4b/sessions/sess-61f73dc1a8b9ee06.json
+session_id=sess-a2567b5dbb82a06b session_phase=ready session_marker_name=marker-sess-a2567b5dbb82a06b-session.script session_operation=session.script session_admitted=false
+session_expected_digest_len=64 session_xd_store=/run/n4b/invariants/admission-refuse/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/invariants/admission-refuse/host-state/n4b/host/sess-a2567b5dbb82a06b/markers
++ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/invariants/admit-wrapper/host-state/n4b/sessions/sess-c5a9cf231f08dbe5.json
 session_keys=admitted,device,expected_digest,expires_ms,id,issued_ms,marker_dir,marker_name,operation,ops,phase,xd_store
 session_key_count=12 session_expected_count=12 session_keys_exact=1 session_unknown_keys= session_missing_keys= session_ledger_keys= session_ledger_absent=1
-session_id=sess-61f73dc1a8b9ee06 session_phase=done session_marker_name=marker-sess-61f73dc1a8b9ee06-session.script session_operation=session.script session_admitted=true
-session_expected_digest_len=64 session_xd_store=/run/n4b/xd-session/doubt/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/xd-session/doubt/host-state/n4b/host/sess-61f73dc1a8b9ee06/markers
-+ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/xd-session/normal/host-state/n4b/sessions/sess-3e2110dd875808fe.json
+session_id=sess-c5a9cf231f08dbe5 session_phase=done session_marker_name=marker-sess-c5a9cf231f08dbe5-session.script session_operation=session.script session_admitted=true
+session_expected_digest_len=64 session_xd_store=/run/n4b/invariants/admit-wrapper/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/invariants/admit-wrapper/host-state/n4b/host/sess-c5a9cf231f08dbe5/markers
++ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/invariants/negatives/host-state/n4b/sessions/sess-12261171ee5ecb9d.json
 session_keys=admitted,device,expected_digest,expires_ms,id,issued_ms,marker_dir,marker_name,operation,ops,phase,xd_store
 session_key_count=12 session_expected_count=12 session_keys_exact=1 session_unknown_keys= session_missing_keys= session_ledger_keys= session_ledger_absent=1
-session_id=sess-3e2110dd875808fe session_phase=ready session_marker_name=marker-sess-3e2110dd875808fe-session.script session_operation=session.script session_admitted=false
-session_expected_digest_len=64 session_xd_store=/run/n4b/xd-session/normal/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/xd-session/normal/host-state/n4b/host/sess-3e2110dd875808fe/markers
-+ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/xd-session/normal/host-state/n4b/sessions/sess-8a65fc5f7938741e.json
+session_id=sess-12261171ee5ecb9d session_phase=ready session_marker_name=marker-sess-12261171ee5ecb9d-session.script session_operation=session.script session_admitted=false
+session_expected_digest_len=64 session_xd_store=/run/n4b/invariants/negatives/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/invariants/negatives/host-state/n4b/host/sess-12261171ee5ecb9d/markers
++ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/invariants/resolve-rejected/host-state/n4b/sessions/sess-d6a660a302d41f0c.json
 session_keys=admitted,device,expected_digest,expires_ms,id,issued_ms,marker_dir,marker_name,operation,ops,phase,xd_store
 session_key_count=12 session_expected_count=12 session_keys_exact=1 session_unknown_keys= session_missing_keys= session_ledger_keys= session_ledger_absent=1
-session_id=sess-8a65fc5f7938741e session_phase=ready session_marker_name=marker-sess-8a65fc5f7938741e-session.script session_operation=session.script session_admitted=false
-session_expected_digest_len=64 session_xd_store=/run/n4b/xd-session/normal/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/xd-session/normal/host-state/n4b/host/sess-8a65fc5f7938741e/markers
-+ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/xd-session/normal/host-state/n4b/sessions/sess-d72d7040bd0d54b0.json
+session_id=sess-d6a660a302d41f0c session_phase=done session_marker_name=marker-sess-d6a660a302d41f0c-session.script session_operation=session.script session_admitted=true
+session_expected_digest_len=64 session_xd_store=/run/n4b/invariants/resolve-rejected/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/invariants/resolve-rejected/host-state/n4b/host/sess-d6a660a302d41f0c/markers
++ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/invariants/wire-probe/host-state/n4b/sessions/sess-44d633e243c33748.json
 session_keys=admitted,device,expected_digest,expires_ms,id,issued_ms,marker_dir,marker_name,operation,ops,phase,xd_store
 session_key_count=12 session_expected_count=12 session_keys_exact=1 session_unknown_keys= session_missing_keys= session_ledger_keys= session_ledger_absent=1
-session_id=sess-d72d7040bd0d54b0 session_phase=done session_marker_name=marker-sess-d72d7040bd0d54b0-session.script session_operation=session.script session_admitted=true
-session_expected_digest_len=64 session_xd_store=/run/n4b/xd-session/normal/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/xd-session/normal/host-state/n4b/host/sess-d72d7040bd0d54b0/markers
-PASS no second ledger: 7 session records hold only contract fields with no effect/continuation ledger
+session_id=sess-44d633e243c33748 session_phase=ready session_marker_name=marker-sess-44d633e243c33748-session.script session_operation=session.script session_admitted=false
+session_expected_digest_len=64 session_xd_store=/run/n4b/invariants/wire-probe/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/invariants/wire-probe/host-state/n4b/host/sess-44d633e243c33748/markers
++ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/invariants/wrapper-exit-70/host-state/n4b/sessions/sess-2a8b7ecd27496cf5.json
+session_keys=admitted,device,expected_digest,expires_ms,id,issued_ms,marker_dir,marker_name,operation,ops,phase,xd_store
+session_key_count=12 session_expected_count=12 session_keys_exact=1 session_unknown_keys= session_missing_keys= session_ledger_keys= session_ledger_absent=1
+session_id=sess-2a8b7ecd27496cf5 session_phase=ready session_marker_name=marker-sess-2a8b7ecd27496cf5-session.script session_operation=session.script session_admitted=false
+session_expected_digest_len=64 session_xd_store=/run/n4b/invariants/wrapper-exit-70/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/invariants/wrapper-exit-70/host-state/n4b/host/sess-2a8b7ecd27496cf5/markers
++ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/xd-session/crash/host-state/n4b/sessions/sess-0a9a0555b7678d08.json
+session_keys=admitted,device,expected_digest,expires_ms,id,issued_ms,marker_dir,marker_name,operation,ops,phase,xd_store
+session_key_count=12 session_expected_count=12 session_keys_exact=1 session_unknown_keys= session_missing_keys= session_ledger_keys= session_ledger_absent=1
+session_id=sess-0a9a0555b7678d08 session_phase=done session_marker_name=marker-sess-0a9a0555b7678d08-session.script session_operation=session.script session_admitted=true
+session_expected_digest_len=64 session_xd_store=/run/n4b/xd-session/crash/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/xd-session/crash/host-state/n4b/host/sess-0a9a0555b7678d08/markers
++ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/xd-session/doubt/host-state/n4b/sessions/sess-c15bfea586a74a26.json
+session_keys=admitted,device,expected_digest,expires_ms,id,issued_ms,marker_dir,marker_name,operation,ops,phase,xd_store
+session_key_count=12 session_expected_count=12 session_keys_exact=1 session_unknown_keys= session_missing_keys= session_ledger_keys= session_ledger_absent=1
+session_id=sess-c15bfea586a74a26 session_phase=done session_marker_name=marker-sess-c15bfea586a74a26-session.script session_operation=session.script session_admitted=true
+session_expected_digest_len=64 session_xd_store=/run/n4b/xd-session/doubt/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/xd-session/doubt/host-state/n4b/host/sess-c15bfea586a74a26/markers
++ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/xd-session/normal/host-state/n4b/sessions/sess-ab43455289ae2f76.json
+session_keys=admitted,device,expected_digest,expires_ms,id,issued_ms,marker_dir,marker_name,operation,ops,phase,xd_store
+session_key_count=12 session_expected_count=12 session_keys_exact=1 session_unknown_keys= session_missing_keys= session_ledger_keys= session_ledger_absent=1
+session_id=sess-ab43455289ae2f76 session_phase=done session_marker_name=marker-sess-ab43455289ae2f76-session.script session_operation=session.script session_admitted=true
+session_expected_digest_len=64 session_xd_store=/run/n4b/xd-session/normal/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/xd-session/normal/host-state/n4b/host/sess-ab43455289ae2f76/markers
+PASS no second ledger: 11 session records hold only contract fields with no effect/continuation ledger
 + /tools/xsh /xnet/dev/n4b/probe.xsh checkpoint /run/n4b/evidence/show-crash.json
 task_id=session-task task_phase=performing task_verdict=null
-checkpoint_present=1 checkpoint_bytes=230 checkpoint_digest=873052393a10061baf4c72dd44838c250501c92a8f44b1afeec59a75283bf3f5 checkpoint_key_count=5 checkpoint_keys=expected_digest,marker_name,operation,session_id,stage
+checkpoint_present=1 checkpoint_bytes=230 checkpoint_digest=02a5ca946b38a5ef20a85e3a2293d583a7e5588e03e14a7615480f5f5088f911 checkpoint_key_count=5 checkpoint_keys=expected_digest,marker_name,operation,session_id,stage
 checkpoint_fields_lengths=session_id:21,marker_name:43,expected_digest:64,stage:7,operation:14
 checkpoint_stage=perform checkpoint_operation=session.script
-effect_count=1 effect_numbers=1 effect_states=started effect_operations=session.script
+effect_count=1 effect_numbers=1 effect_states=started effect_attempts=1 effect_operations=session.script
 PASS invariant crash checkpoint: checkpoint plain JSON 230B < 65536B with keys expected_digest,marker_name,operation,session_id,stage (ids/digests/state-machine only)
 + /tools/xsh /xnet/dev/n4b/probe.xsh checkpoint /run/n4b/evidence/show-doubt.json
 task_id=session-task task_phase=performing task_verdict=null
-checkpoint_present=1 checkpoint_bytes=230 checkpoint_digest=4082408bdd3a3c96a0fe1a53d5f520d5c621e52cac700e3ff2f1274a21d89656 checkpoint_key_count=5 checkpoint_keys=expected_digest,marker_name,operation,session_id,stage
+checkpoint_present=1 checkpoint_bytes=230 checkpoint_digest=b84aa2edeaec1083103ccf902787d3b9f58145adf9d66cefb005943818d9dd87 checkpoint_key_count=5 checkpoint_keys=expected_digest,marker_name,operation,session_id,stage
 checkpoint_fields_lengths=session_id:21,marker_name:43,expected_digest:64,stage:7,operation:14
 checkpoint_stage=perform checkpoint_operation=session.script
-effect_count=1 effect_numbers=1 effect_states=unknown effect_operations=session.script
+effect_count=1 effect_numbers=1 effect_states=unknown effect_attempts=1 effect_operations=session.script
 PASS invariant doubt checkpoint: checkpoint plain JSON 230B < 65536B with keys expected_digest,marker_name,operation,session_id,stage (ids/digests/state-machine only)
-evidence: secret_candidates seeds=18 ticket_files_or_ids=16 tokens=6
-PASS no secrets in checkpoints or stores: 40 ticket/seed/token values absent from 5 store(s), observe/show JSON and sqlite bytes (16 targets)
+evidence: secret_candidates seeds=36 ticket_files=15 tokens=12 (ticket ids are identifiers and printed in receipts; excluded)
+PASS secret scan covers session records, owner reports, host logs, receipts, wrapper log, limit registry, observe/show JSON and the rollback store copy
+evidence: secret_scan stores=11 targets=171 scanned_values=63 excluded_secret_sources=seeds,tickets,client-state tokens,xsh-cache
+PASS no secrets in checkpoints, stores or receipts: 63 seed/ticket/token values absent from 11 store(s) and 171 scanned files (observe/show JSON, sqlite/wal/shm, session records, reports, host logs, receipts, wrapper log, registries)
 evidence: xd_tree_digest_before=1b1dd5c879a700100686d31d7f5aa4bc1693076d33fa99c0d61451b15ba0dbf1 xd_tree_digest_after=1b1dd5c879a700100686d31d7f5aa4bc1693076d33fa99c0d61451b15ba0dbf1
 evidence: usr_tree_digest_before=e0e86af8b72e2077323eec1a2ee34834e4cafc501e7f561ca7642406ed33b1ee usr_tree_digest_after=e0e86af8b72e2077323eec1a2ee34834e4cafc501e7f561ca7642406ed33b1ee
-evidence: repo_tree_digest_before=b4e01564128a4f4cc7e3b9e92dcd2afa192f447bc04f58c386817c109ba41942 repo_tree_digest_after=b4e01564128a4f4cc7e3b9e92dcd2afa192f447bc04f58c386817c109ba41942
+evidence: repo_tree_digest_before=ba5e26e43943a979832ce783fe55052ff1dd4c9942f0b0b81157b1e89e73018c repo_tree_digest_after=ba5e26e43943a979832ce783fe55052ff1dd4c9942f0b0b81157b1e89e73018c
 PASS no xd edits: /xd tree digest identical before/after (1b1dd5c879a700100686d31d7f5aa4bc1693076d33fa99c0d61451b15ba0dbf1) and staged tree has no .git
 PASS staged usr tree digest identical before/after (e0e86af8b72e2077323eec1a2ee34834e4cafc501e7f561ca7642406ed33b1ee)
-PASS mounted /xnet worktree digest identical before/after (b4e01564128a4f4cc7e3b9e92dcd2afa192f447bc04f58c386817c109ba41942)
+PASS mounted /xnet worktree digest identical before/after (ba5e26e43943a979832ce783fe55052ff1dd4c9942f0b0b81157b1e89e73018c)
 evidence: container_home_fingerprint_before=files=0 digest=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 container_home_fingerprint_after=files=0 digest=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
-evidence: xsh_cache_home=/run/n4b/xsh-cache xsh_cache_files=22
-PASS container HOME fingerprint unchanged with XDG_CACHE_HOME under scratch (no writes outside scratch state and /out)
-evidence: writes confined to /run/n4b (state, xsh module cache) and /out (receipts); /xnet,/xd,/usr-stage read-only
+evidence: container_tmp_fingerprint_before=files=0 digest=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 container_tmp_fingerprint_after=files=0 digest=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+evidence: xsh_cache_home=/run/n4b/xsh-cache xsh_cache_files=25 tmpdir=/run/n4b/tmp
+PASS container HOME and /tmp fingerprints unchanged with XDG_CACHE_HOME and TMPDIR under scratch (no writes outside scratch state and /out)
+evidence: writes confined to /run/n4b (state, xsh module cache, TMPDIR) and /out (receipts); /xnet,/xd,/usr-stage,/tools read-only
 honesty_boundary: same-uid cgroup leaf/direct; no distinct execution Unix account; logical exec-<session> only
-PASS_COUNT=38 FAIL_COUNT=0
+PASS_COUNT=108 FAIL_COUNT=0
 
 == xnet N4-B host-side admission (threadripper host) ==
 case: N4-F-NEG-002
-date: 2026-12-27T18:42:42Z
+date: 2026-12-27T19:29:56Z
 host_os: Linux 7.3.9-0-stable x86_64
 host_user: josh
 usr_commit: 0fea5af06949466ee9bc32de5c1f79682e04f90e
@@ -205,7 +458,7 @@ cgroup_tree: /sys/fs/cgroup/experimental
 honesty_boundary: same-uid cgroup leaf/direct; no distinct execution Unix account; logical exec-<session> only
 
 PASS host admission prerequisites present: staged agent-admit, registry, cgroup tree, launcher
-evidence: home_agent_admit_state_before=tree:9209295174b25616c3e091c86830b85b46a42e7dfcb4518a2e5843057bc18959 home_cache_agent_admit_before=tree:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 leaf_before=absent leaf_probe_before=absent
+evidence: home_agent_admit_state_before=tree:54fe7676f9009c7b637f7df016b46839019bcd969ddf479d87934eb84a68e141 home_cache_agent_admit_before=tree:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 leaf_before=absent leaf_probe_before=absent
 + USR_ADMISSION_REGISTRY=/home/josh/repos/boss/.work/tmp/xnet-n4b-e/usr/tools/sync/hosts.json XDG_STATE_HOME=/home/josh/repos/boss/.work/tmp/xnet-n4b-e/scratch-host/xdg /home/josh/repos/boss/.work/tmp/xnet-n4b-e/usr/dotfiles/base/.local/bin/agent-admit --class bench --name xnet-n4b-probe --memory-max 64M -- /bin/sh -c 'echo xnet-n4b-admitted'
 xnet-n4b-admitted
 exit_status=0
@@ -219,8 +472,8 @@ exit_status=0
 PASS real cgroup leaf observed inside the job: /proc/self/cgroup names xnet-n4b-probe-leaf and memory.max=67108864
 PASS leaf cgroup probe leaf auto-removed after the job ended
 + jobs.tsv under scratch XDG_STATE_HOME
-2026-12-27T18:42:43Z	bench	xnet-n4b-probe	67108864	67108864	0	1	1626112	-	0	0
-2026-12-27T18:42:44Z	bench	xnet-n4b-probe-leaf	67108864	67108864	0	1	1642496	-	0	0
+2026-12-27T19:29:57Z	bench	xnet-n4b-probe	67108864	67108864	0	1	1581056	-	0	0
+2026-12-27T19:29:58Z	bench	xnet-n4b-probe-leaf	67108864	67108864	0	1	741376	-	0	0
 PASS agent-admit jobs.tsv under scratch records the xnet-n4b-probe leaf line (requested=granted=67108864)
 PASS agent-admit jobs.tsv under scratch records the xnet-n4b-probe-leaf line
 + /home/josh/repos/boss/.work/tmp/xnet-n4b-e/usr/dotfiles/base/.local/bin/agent-admit --class bench --name xnet-n4b-probe --memory-max 100000T -- /bin/sh -c 'echo should-not-run'
@@ -229,18 +482,66 @@ exit_status=69
 PASS 100000T request refused with exit 69 and never fits; command did not start
 PASS 100000T refusal left no cgroup leaf
 PASS 100000T refusal added no jobs.tsv line (final refusals are not recorded, per usr docs)
-evidence: home_agent_admit_state_after=tree:9209295174b25616c3e091c86830b85b46a42e7dfcb4518a2e5843057bc18959 home_cache_agent_admit_after=tree:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 leaf_after=absent leaf_probe_after=absent
+evidence: home_agent_admit_state_after=tree:54fe7676f9009c7b637f7df016b46839019bcd969ddf479d87934eb84a68e141 home_cache_agent_admit_after=tree:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 leaf_after=absent leaf_probe_after=absent
 PASS our probe job lines are absent from persistent HOME agent-admit jobs.tsv; job log stays under scratch XDG_STATE_HOME
 evidence: home_agent_admit_state_unchanged=1
 PASS no cgroup leaves remain after the host admission probes
-admission=real
 honesty_boundary: same-uid cgroup leaf/direct; no distinct execution Unix account; logical exec-<session> only
 evidence: probe_exit=0 oversized_exit=69 leaf_removed=1 jobs_under_scratch=1
+admission=real
+PASS_COUNT=12 FAIL_COUNT=0
+
+== xnet N4-B host-tree exercise (threadripper host, real cgroup tree) ==
+case: N4-F-NEG-002
+date: 2026-12-27T19:29:59Z
+host_os: Linux 7.3.9-0-stable x86_64
+host_user: josh
+xsh_version: xsh 0.0.1 (12ec751eb459b63b7dc98f3336f4f07507a530ba)
+xd_root: /home/josh/repos/boss/.work/tmp/xnet-n4b-e/xd
+usr_agent_admit_sha256: 406284c652ea30b31734e3c2a664ab91b2ea794c94edabb30b4ac93ddb8c6294
+keytool_sha256: 2c8930406771775cb215cb4c869db5fffb7d8c8b0e8f9c50630a1713aa5f6a77
+registry: /home/josh/repos/boss/.work/tmp/xnet-n4b-e/usr/tools/sync/hosts.json
+memory_max: 256M
+cgroup_tree: /sys/fs/cgroup/experimental
+scratch: /home/josh/repos/boss/.work/tmp/xnet-n4b-e/scratch-host/tree
+honesty_boundary: same-uid cgroup leaf/direct; no distinct execution Unix account; logical exec-<session> only
+
+PASS host-tree prerequisites present: staged repo host/client/owner, usr agent-admit, cgroup tree, keytool
+device=svc seed=/home/josh/repos/boss/.work/tmp/xnet-n4b-e/scratch-host/tree/fixture-state/keys/svc.ed_seed lease_expires_ms=1798401599539 v4=100.64.0.1 v6=fd00::1
+device=alpha seed=/home/josh/repos/boss/.work/tmp/xnet-n4b-e/scratch-host/tree/fixture-state/keys/alpha.ed_seed lease_expires_ms=1798401599539 v4=100.64.0.2 v6=fd00::2
+device=beta seed=/home/josh/repos/boss/.work/tmp/xnet-n4b-e/scratch-host/tree/fixture-state/keys/beta.ed_seed lease_expires_ms=1798401599539 v4=100.64.0.3 v6=fd00::3
+setup ok devices=3 registry=/home/josh/repos/boss/.work/tmp/xnet-n4b-e/scratch-host/tree/registry.sqlite state=/home/josh/repos/boss/.work/tmp/xnet-n4b-e/scratch-host/tree/fixture-state
+PASS host-tree fixture registry enrolled svc/alpha/beta with the container-built keytool
+ticket id=pair-b1cb3ae3d22dfbad expires_ms=1798400400040 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha succeeded for the host-tree fixture
+host-start: ready=127.0.0.1:39197 pid=3856140
+PASS host.xsh started on the threadripper host with real usr agent-admit and wrote its ready file
++ client attach
+attach session=sess-964c6f8b73432723 phase=4 result=ok
+PASS client attach against the host-tree host returned phase=4 result=ok for session sess-964c6f8b73432723
+session_keys=admitted,device,expected_digest,expires_ms,id,issued_ms,marker_dir,marker_name,operation,ops,phase,xd_store
+session_key_count=12 session_expected_count=12 session_keys_exact=1 session_unknown_keys= session_missing_keys= session_ledger_keys= session_ledger_absent=1
+session_id=sess-964c6f8b73432723 session_phase=done session_marker_name=marker-sess-964c6f8b73432723-session.script session_operation=session.script session_admitted=true
+session_expected_digest_len=64 session_xd_store=/home/josh/repos/boss/.work/tmp/xnet-n4b-e/scratch-host/tree/host-state/n4b/xd/fleet.sqlite session_marker_dir=/home/josh/repos/boss/.work/tmp/xnet-n4b-e/scratch-host/tree/host-state/n4b/host/sess-964c6f8b73432723/markers
+PASS host-tree session record 0600 exact contract keys, admitted=true, no ledger
+report_generation=2 report_submitted=true report_status=done report_verdict=completed report_marker_count=1 report_outcome_present=1 report_keys=generation,marker_count,outcome,status,submitted,verdict
+PASS host-tree owner report records done/completed with marker_count=1
+PASS host-tree host-only marker has expected name, mode 0600 and content shape (count 1)
++ agent-admit jobs.tsv under scratch XDG_STATE_HOME
+2026-12-27T19:30:01Z	bench	xnet-n4b-init-ce9c0de7a2a0	268435456	268435456	0	1	6742016	-	0	131072
+2026-12-27T19:30:01Z	qualification	xnet-n4b-sess-964c6f8b73432723	268435456	268435456	0	1	6217728	-	-	-
+PASS agent-admit jobs.tsv records the startup init leaf (bench class, xnet-n4b-init-*)
+PASS agent-admit jobs.tsv records the session owner leaf (qualification class, requested=268435456 bytes)
+PASS real cgroup leaves created for init and the session owner were auto-removed after the jobs ended
+PASS host-tree host stopped via its stop file
+evidence: host_tree_session=sess-964c6f8b73432723 host_tree_jobs_init=1 host_tree_jobs_session=1 host_tree_leaves_removed=1
+honesty_boundary: same-uid cgroup leaf/direct; no distinct execution Unix account; logical exec-<session> only
+host_tree_admission=real
 PASS_COUNT=12 FAIL_COUNT=0
 
 == xnet N4-B driver fingerprint (threadripper host) ==
 case: N4-F-NEG-002
-date: 2026-12-27T18:42:45Z
+date: 2026-12-27T19:30:04Z
 staged_usr: /home/josh/repos/boss/.work/tmp/xnet-n4b-e/usr
 staged_xd: /home/josh/repos/boss/.work/tmp/xnet-n4b-e/xd
 before_begin
@@ -255,7 +556,7 @@ fp_xd_tools_policy=absent
 fp_home_work_worker_bridge=absent
 fp_home_harnesses_json=absent
 fp_home_tools_policy=absent
-fp_home_claude_glob_0_dir=manifest:9fee359e0ae6012fb0a26ef8f29e3b5ddcfe70bdbf86b880ade4b6b4a88000f4:files=24281
+fp_home_claude_glob_0_dir=manifest:925030baf7f53846570ae9cf0e8c426544d195ebf2b6f9b398211bf15dc674c1:files=24281
 fp_home_claude_glob_1_file=sha256:303826d6a8ecf1baa42c03aa4d0ef6b4ef1b8269b2af1e666dbf3407b71f6259
 fp_consumer_boss_worker_bridge=tree:c1944dcc86e4d471b8974b00acbdc3de8f4b45386524674cc441a14bb1e2ec63
 fp_consumer_usr_worker_bridge=tree:bdd8aa7c5ff3d2bf3ca91102bde8eef0f9cd0f6bc25e28e46627e7319706ebcb
@@ -274,7 +575,7 @@ fp_xd_tools_policy=absent
 fp_home_work_worker_bridge=absent
 fp_home_harnesses_json=absent
 fp_home_tools_policy=absent
-fp_home_claude_glob_0_dir=manifest:9fee359e0ae6012fb0a26ef8f29e3b5ddcfe70bdbf86b880ade4b6b4a88000f4:files=24281
+fp_home_claude_glob_0_dir=manifest:925030baf7f53846570ae9cf0e8c426544d195ebf2b6f9b398211bf15dc674c1:files=24281
 fp_home_claude_glob_1_file=sha256:303826d6a8ecf1baa42c03aa4d0ef6b4ef1b8269b2af1e666dbf3407b71f6259
 fp_consumer_boss_worker_bridge=tree:c1944dcc86e4d471b8974b00acbdc3de8f4b45386524674cc441a14bb1e2ec63
 fp_consumer_usr_worker_bridge=tree:bdd8aa7c5ff3d2bf3ca91102bde8eef0f9cd0f6bc25e28e46627e7319706ebcb

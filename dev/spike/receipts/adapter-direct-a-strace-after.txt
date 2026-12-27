@@ -1,0 +1,9 @@
+reason=signal mode=direct switches=0 relay_connected=0
+from_wg_pkts=2218328 from_wg_bytes=3098400804
+direct_tx_pkts=2218328 direct_tx_bytes=3098400804
+direct_rx_pkts=599658 direct_rx_bytes=57698636
+relay_tx_frames=0 relay_tx_bytes=0
+relay_rx_frames=0 relay_rx_bytes=0
+to_wg_pkts=599658 to_wg_bytes=57698636
+wg_init_seen=1 wg_response_seen=0 wg_transport_seen=2218327 wg_other_seen=0
+drops=0 marker_hits=0 utime_ms=7520 stime_ms=5210 rchar=13723 wchar=1737

@@ -6,11 +6,11 @@ XSH-native encrypted mesh networking: cryptographic device identity, stable IPv4
 
 | Path | Contents |
 | --- | --- |
-| `src/contracts/` | Shared typed boundaries: identity, control map and registry, policy, packet classification, relay, path selection, DNS, subnet routes |
+| `src/contracts/` | Shared typed boundaries: identity, control map and registry, policy, packet classification, relay, path selection, DNS, subnet routes, wire framing and payload codecs |
 | `tests/contracts/` | XSH tests for the boundary contracts |
 | `dev/` | Bootstrap (`acquire`, `check-runtime.xsh`), capability probes and harnesses |
 | `conformance/` | Frozen qualification case IDs and baseline; see [docs/acceptance.md](docs/acceptance.md) |
-| `docs/` | Roadmap, threat model, capability research, backend decision |
+| `docs/` | Roadmap, threat model, capability research, backend decision, N0 review record |
 
 ## Bootstrap
 

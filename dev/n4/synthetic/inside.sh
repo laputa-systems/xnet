@@ -20,9 +20,10 @@ ALL_OPS="1,2,3,4,5,6,7,8,9,10,11,12,13,14,15"
 RESUME_SCENARIO=${XNET_N4_RESUME_SCENARIO:-continuation-resume}
 
 missing=""
-for rel in integrations/n4/pairing.xsh integrations/n4/stream.xsh integrations/n4/admission.xsh \
-  integrations/n4/continuation.xsh integrations/n4/session.xsh integrations/n4/consumer.xsh; do
-  if [ ! -s "$REPO/$rel" ]; then
+for rel in integrations/n4/pairing.xsh integrations/n4/stream.xsh integrations/n4/framing.xsh \
+  integrations/n4/admission.xsh integrations/n4/continuation.xsh integrations/n4/session.xsh \
+  integrations/n4/consumer.xsh; do
+  if [ ! -e "$REPO/$rel" ]; then
     missing="$missing $rel"
   fi
 done
@@ -221,23 +222,17 @@ expect_fail() {
   pass "$label"
 }
 
-expect_ok_or_refusal() {
-  label=$1
-  ok_pattern=$2
-  refusal_pattern=$3
-  shift 3
-  run_logged "$@"
-  if [ "$CMD_STATUS" -eq 0 ]; then
-    if ! printf '%s\n' "$CMD_OUTPUT" | grep -Eq -- "$ok_pattern"; then
-      fail "$label succeeded without expected output /$ok_pattern/"
-    fi
-    pass "$label (scenario asserted the refusal)"
-  else
-    if ! printf '%s\n' "$CMD_OUTPUT" | grep -Eqi -- "$refusal_pattern"; then
-      fail "$label failed without expected diagnostic /$refusal_pattern/"
-    fi
-    pass "$label (client refused)"
+log_evidence() {
+  le_pattern=$1
+  le_label=$2
+  set +e
+  le_line=$(printf '%s\n' "$CMD_OUTPUT" | grep -E -m1 -- "$le_pattern")
+  le_status=$?
+  set -e
+  if [ "$le_status" -ne 0 ] || [ -z "$le_line" ]; then
+    fail "missing evidence line for $le_label (/$le_pattern/)"
   fi
+  log "evidence: $le_label: $le_line"
 }
 
 ticket_create_cmd() {
@@ -370,6 +365,23 @@ host_stop() {
   fi
 }
 
+host_wait_exit() {
+  hw_label=$1
+  hi=0
+  while [ "$hi" -lt 200 ] && kill -0 "$HOST_PID" 2>/dev/null; do
+    hi=$((hi + 1))
+    sleep 0.05
+  done
+  if kill -0 "$HOST_PID" 2>/dev/null; then
+    fail "$hw_label: host did not exit within timeout"
+  fi
+  set +e
+  wait "$HOST_PID" 2>/dev/null
+  HOST_EXIT_STATUS=$?
+  set -e
+  HOST_PID=""
+}
+
 dump_host_log() {
   hdir=$1
   printf '+ host log (tail)\n' >> "$RECEIPT"
@@ -382,12 +394,11 @@ client_run() {
   cticket=$3
   cscenario=$4
   cworkdir=$5
-  shift 5
   mkdir -p "$cworkdir"
   chmod 700 "$cworkdir"
   set -- "$XSH" "$CONSUMER" client --state "$cdir/state" --registry "$cdir/registry.sqlite" \
     --device "$cdevice" --seed-file "$cdir/state/keys/$cdevice.ed_seed" --keytool "$KEYTOOL" \
-    --host-addr "$HOST_ADDR" --ticket "$cticket" --scenario "$cscenario" --workdir "$cworkdir" "$@"
+    --host-addr "$HOST_ADDR" --ticket "$cticket" --scenario "$cscenario" --workdir "$cworkdir"
   run_logged "$@"
 }
 
@@ -402,13 +413,43 @@ count_session_dirs() {
   printf '%d\n' "$cn"
 }
 
-count_files() {
-  cfdir=$1
-  cfn=0
-  for cf in "$cfdir"/*; do
-    if [ -f "$cf" ]; then cfn=$((cfn + 1)); fi
-  done
-  printf '%d\n' "$cfn"
+count_markers() {
+  cstate=$1
+  cm=0
+  if [ -d "$cstate/sessions" ]; then
+    set +e
+    cfound=$(find "$cstate/sessions" -type f -name 'marker-*' 2>/dev/null)
+    cscan=$?
+    set -e
+    if [ "$cscan" -ne 0 ]; then
+      fail "marker scan failed under $cstate/sessions"
+    fi
+    if [ -n "$cfound" ]; then
+      for _marker in $cfound; do
+        cm=$((cm + 1))
+      done
+    fi
+  fi
+  printf '%d\n' "$cm"
+}
+
+show_device_expired() {
+  sde_label=$1
+  sde_dir=$2
+  sde_device=$3
+  run_logged "$XSH" "$MKREG" show --registry "$sde_dir/registry.sqlite" --device "$sde_device"
+  if [ "$CMD_STATUS" -ne 0 ]; then
+    fail "$sde_label: mkregistry show $sde_device failed"
+  fi
+  log_evidence "^device=$sde_device " "$sde_label"
+  sde_expires=$(printf '%s\n' "$CMD_OUTPUT" | sed -n 's/.*lease_expires_ms=\([0-9][0-9]*\).*/\1/p')
+  sde_now=$(printf '%s\n' "$CMD_OUTPUT" | sed -n 's/.*now_ms=\([0-9][0-9]*\).*/\1/p')
+  [ -n "$sde_expires" ] || fail "$sde_label: missing lease_expires_ms"
+  [ -n "$sde_now" ] || fail "$sde_label: missing now_ms"
+  if [ "$sde_now" -lt "$sde_expires" ]; then
+    fail "$sde_label: lease is not expired yet (now=$sde_now expires=$sde_expires)"
+  fi
+  pass "$sde_device lease is expired in the registry (now_ms=$sde_now >= expires_ms=$sde_expires)"
 }
 
 section_pairing() {
@@ -423,52 +464,73 @@ section_pairing() {
   log "evidence: ticket_alpha_id=$TICKET_ID ticket_alpha_mode=$TICKET_MODE"
   client_run "$PREFIX" alpha "$PREFIX/t-alpha.bin" pair "$PREFIX/work/pair-alpha"
   expect_ok "client pair succeeds for alpha with a fresh ticket" "scenario=pair ok"
+  log_evidence '^pair session=' "pair-alpha"
 
   client_run "$PREFIX" alpha "$PREFIX/t-alpha.bin" pair "$PREFIX/work/pair-reuse"
   expect_fail "ticket reuse refused (second pair with the same ticket)" \
-    "consum|reus|used|redeem|invalid|denied|refus"
+    "already consumed|remote error 8|consum|reus"
 
   create_ticket_ok "ticket-create alpha with ttl-ms 200" \
     "$PREFIX/state" "$PREFIX/registry.sqlite" alpha "$ALL_OPS" 200 "$PREFIX/t-expired.bin"
   sleep 0.5
   client_run "$PREFIX" alpha "$PREFIX/t-expired.bin" pair "$PREFIX/work/pair-expired"
-  expect_fail "expired ticket refused (ttl-ms=200 after 500ms)" "expir|refus|denied"
+  expect_fail "expired ticket refused (ttl-ms=200 after 500ms)" "remote error 3|expired|expir"
 
-  create_ticket_ok "ticket-create alpha limited to SessionList scope (ops=1,2)" \
+  create_ticket_ok "ticket-create alpha limited to ops=1,2 (PairRequest,SessionList)" \
     "$PREFIX/state" "$PREFIX/registry.sqlite" alpha "1,2" 60000 "$PREFIX/t-scope.bin"
-  client_run "$PREFIX" alpha "$PREFIX/t-scope.bin" files "$PREFIX/work/scope"
-  expect_fail "wrong-scope FileList refused (forbidden code 2)" \
-    "forbidden|code=2|not authorized|scope|denied|refus"
+  client_run "$PREFIX" alpha "$PREFIX/t-scope.bin" scope "$PREFIX/work/scope"
+  expect_ok "wrong-scope FileList refused with Error forbidden (code 2) by scope scenario" "scenario=scope ok"
+  log_evidence '^scope_allowed=' "scope"
+  require_code=$(printf '%s\n' "$CMD_OUTPUT" | grep -E -m1 '^scope_allowed=' | sed -n 's/.*code=\([0-9][0-9]*\).*/\1/p')
+  if [ "$require_code" != 2 ]; then
+    fail "scope scenario reported code=$require_code, expected 2"
+  fi
+  pass "wrong-scope op returned Error code 2 (forbidden)"
 
-  create_ticket_ok "ticket-create alpha for wrong-subject redemption test" \
+  create_ticket_ok "ticket-create alpha for wrong-subject redemption" \
     "$PREFIX/state" "$PREFIX/registry.sqlite" alpha "$ALL_OPS" 60000 "$PREFIX/t-wrong-subject.bin"
   client_run "$PREFIX" beta "$PREFIX/t-wrong-subject.bin" pair "$PREFIX/work/wrong-subject"
   expect_fail "wrong-subject redemption refused (beta presents alpha's ticket)" \
-    "subject|proof|signature|invalid|denied|refus|wrong|unauthenticated"
+    "remote error 1|signature|unauthenticated|invalid|denied"
+  client_run "$PREFIX" alpha "$PREFIX/t-wrong-subject.bin" pair "$PREFIX/work/pair-after-wrong-subject"
+  expect_ok "refused redemption did not consume ticket; alpha pairs with the same ticket" "scenario=pair ok"
 
-  client_run "$PREFIX" alpha "$PREFIX/t-wrong-subject.bin" pair "$PREFIX/work/pair-fresh-alpha"
-  expect_ok "refused redemption did not consume ticket; fresh re-pair succeeds for valid alpha" "scenario=pair ok"
-
-  create_ticket_ok "ticket-create alpha for ticket-revoke test" \
-    "$PREFIX/state" "$PREFIX/registry.sqlite" alpha "$ALL_OPS" 60000 "$PREFIX/t-revoke.bin"
+  create_ticket_ok "ticket-create alpha for ticket-revoke" \
+    "$PREFIX/state" "$PREFIX/registry.sqlite" alpha "$ALL_OPS" 60000 "$PREFIX/t-ticket-revoke.bin"
   ticket_revoke_id=$TICKET_ID
   expect_status_ok "ticket-revoke marks unused ticket revoked" \
     "$XSH" "$CONSUMER" ticket-revoke --state "$PREFIX/state" --ticket "$ticket_revoke_id"
   log "evidence: ticket_revoke_id=$ticket_revoke_id"
-  client_run "$PREFIX" alpha "$PREFIX/t-revoke.bin" pair "$PREFIX/work/pair-ticket-revoked"
-  expect_fail "ticket-revoke makes unused ticket refused" "revok|invalid|denied|refus|unauthenticated"
+  client_run "$PREFIX" alpha "$PREFIX/t-ticket-revoke.bin" pair "$PREFIX/work/pair-ticket-revoked"
+  expect_fail "ticket-revoke makes unused ticket refused" "remote error 4|revoked|revok"
+
+  create_ticket_ok "ticket-create alpha fresh ticket after ticket-revoke" \
+    "$PREFIX/state" "$PREFIX/registry.sqlite" alpha "$ALL_OPS" 60000 "$PREFIX/t-fresh-alpha.bin"
+  client_run "$PREFIX" alpha "$PREFIX/t-fresh-alpha.bin" pair "$PREFIX/work/pair-fresh-alpha"
+  expect_ok "fresh re-pair succeeds for still-valid alpha with a new ticket" "scenario=pair ok"
+
+  create_ticket_ok "ticket-create beta fresh ticket while lease is live" \
+    "$PREFIX/state" "$PREFIX/registry.sqlite" beta "$ALL_OPS" 60000 "$PREFIX/t-beta-fresh.bin"
+  client_run "$PREFIX" beta "$PREFIX/t-beta-fresh.bin" pair "$PREFIX/work/pair-beta-fresh"
+  expect_ok "fresh pair succeeds for beta within its lease" "scenario=pair ok"
+  create_ticket_ok "ticket-create beta ticket that outlives its short lease" \
+    "$PREFIX/state" "$PREFIX/registry.sqlite" beta "$ALL_OPS" 60000 "$PREFIX/t-beta-expire.bin"
 
   create_ticket_ok "ticket-create alpha before controller revocation" \
     "$PREFIX/state" "$PREFIX/registry.sqlite" alpha "$ALL_OPS" 60000 "$PREFIX/t-pre-revoke.bin"
-  create_ticket_ok "ticket-create alpha for existing-token pairing" \
-    "$PREFIX/state" "$PREFIX/registry.sqlite" alpha "$ALL_OPS" 60000 "$PREFIX/t-token.bin"
-  client_run "$PREFIX" alpha "$PREFIX/t-token.bin" pair "$PREFIX/work/pair-token"
-  expect_ok "pair succeeds for alpha before revocation (session token exists)" "scenario=pair ok"
+  create_ticket_ok "ticket-create alpha for client revoke scenario" \
+    "$PREFIX/state" "$PREFIX/registry.sqlite" alpha "$ALL_OPS" 60000 "$PREFIX/t-device-revoke.bin"
+  client_run "$PREFIX" alpha "$PREFIX/t-device-revoke.bin" revoke "$PREFIX/work/revoke-device"
+  expect_ok "client revoke scenario pairs, revokes alpha in registry, existing token refused with Error 4" \
+    "after_revoke_code=4"
+  log_evidence '^redeem=ok after_revoke_code=' "revoke-scenario"
+  if ! printf '%s\n' "$CMD_OUTPUT" | grep -Eq -- '^scenario=revoke ok$'; then
+    fail "revoke scenario missing scenario=revoke ok"
+  fi
+  pass "revoke scenario reported ok after Error 4 on the existing token"
 
   expect_ok "controller revokes alpha via store.registry.revoke_device" "revoked device=alpha" \
     "$XSH" "$MKREG" revoke --registry "$PREFIX/registry.sqlite" --device alpha
-  log "evidence: alpha_revoked=yes"
-
   ticket_create_cmd "$PREFIX/state" "$PREFIX/registry.sqlite" alpha "$ALL_OPS" 60000 "$PREFIX/t-after-revoke.bin"
   if [ "$CMD_STATUS" -eq 0 ]; then
     fail "ticket-create for revoked subject unexpectedly succeeded"
@@ -479,19 +541,10 @@ section_pairing() {
   pass "ticket-create for revoked subject refused"
 
   client_run "$PREFIX" alpha "$PREFIX/t-pre-revoke.bin" pair "$PREFIX/work/pair-revoked"
-  expect_fail "pair refused when device was revoked after ticket issue" "revok|denied|inactive|refus"
+  expect_fail "pair with pre-revoke ticket refused after device revocation" "remote error 4|revoked|revok"
 
-  client_run "$PREFIX" alpha "$PREFIX/t-pre-revoke.bin" revoke "$PREFIX/work/revoke"
-  expect_ok_or_refusal "client revoke scenario refuses existing token after revoke" \
-    "scenario=revoke ok" "revok|inactive|denied"
-
-  create_ticket_ok "ticket-create beta fresh ticket while lease is live" \
-    "$PREFIX/state" "$PREFIX/registry.sqlite" beta "$ALL_OPS" 60000 "$PREFIX/t-beta-fresh.bin"
-  client_run "$PREFIX" beta "$PREFIX/t-beta-fresh.bin" pair "$PREFIX/work/pair-beta-fresh"
-  expect_ok "fresh re-pair succeeds for still-valid beta with a new ticket" "scenario=pair ok"
-
-  create_ticket_ok "ticket-create beta before lease expiry (ticket ttl outlives lease)" \
-    "$PREFIX/state" "$PREFIX/registry.sqlite" beta "$ALL_OPS" 60000 "$PREFIX/t-beta-expire.bin"
+  client_run "$PREFIX" alpha "$PREFIX/t-pre-revoke.bin" revoke "$PREFIX/work/revoke-refused"
+  expect_ok "revoke scenario refuses already-revoked device redemption with Error 4" "redeem=refused code=4"
 
   now_s=$(date +%s)
   remain_s=$((beta_started + 14 - now_s))
@@ -499,15 +552,11 @@ section_pairing() {
     log "waiting ${remain_s}s for beta short lease to expire"
     sleep "$remain_s"
   fi
-  run_logged "$XSH" "$MKREG" show --registry "$PREFIX/registry.sqlite" --device beta
-  if [ "$CMD_STATUS" -ne 0 ]; then
-    fail "mkregistry show beta failed"
-  fi
-  log "evidence: beta_registry $(printf '%s' "$CMD_OUTPUT" | tr '\n' ';')"
+  show_device_expired "beta-lease-expired" "$PREFIX" beta
   sessions_before=$(count_session_dirs "$PREFIX/state")
   client_run "$PREFIX" beta "$PREFIX/t-beta-expire.bin" pair "$PREFIX/work/pair-beta-expired"
   expect_fail "lease-expired device refused (beta presents ticket issued before expiry)" \
-    "expir|lease|refus|denied"
+    "remote error 3|lease expired|expired|expir"
   sessions_after=$(count_session_dirs "$PREFIX/state")
   if [ "$sessions_before" != "$sessions_after" ]; then
     fail "lease-expired pair changed host session count ($sessions_before -> $sessions_after)"
@@ -528,20 +577,23 @@ section_session_ops() {
   create_ticket_ok "ticket-create alpha for files scenario" \
     "$PREFIX/state" "$PREFIX/registry.sqlite" alpha "$ALL_OPS" 60000 "$PREFIX/t-files.bin"
   client_run "$PREFIX" alpha "$PREFIX/t-files.bin" files "$PREFIX/work/files"
-  expect_ok "files scenario: FileList root, FilePut/FileGet sha256 roundtrip, sha mismatch, traversal/absolute/symlink, oversize bounds refused" \
+  expect_ok "files scenario: FileList root/nested, FilePut/FileGet sha256 roundtrip, bad sha, traversal/absolute/symlink, missing refused" \
     "scenario=files ok"
+  log_evidence '^files bytes=' "files"
 
   create_ticket_ok "ticket-create alpha for terminal scenario" \
     "$PREFIX/state" "$PREFIX/registry.sqlite" alpha "$ALL_OPS" 60000 "$PREFIX/t-terminal.bin"
   client_run "$PREFIX" alpha "$PREFIX/t-terminal.bin" terminal "$PREFIX/work/terminal"
   expect_ok "terminal scenario: attach, sequenced input/output from_seq, resize ack, detach and reattach history" \
     "scenario=terminal ok"
+  log_evidence '^terminal term=' "terminal"
 
   create_ticket_ok "ticket-create alpha for reconnect scenario" \
     "$PREFIX/state" "$PREFIX/registry.sqlite" alpha "$ALL_OPS" 60000 "$PREFIX/t-reconnect.bin"
   client_run "$PREFIX" alpha "$PREFIX/t-reconnect.bin" reconnect "$PREFIX/work/reconnect"
-  expect_ok "reconnect scenario: direct to relay reauth and back, cursor resume, no duplicate op, session phase" \
+  expect_ok "reconnect scenario: direct to relay reauth, cursor resume, single once echo" \
     "scenario=reconnect ok"
+  log_evidence '^path=direct->relay' "reconnect"
 
   host_stop "$PREFIX"
   dump_host_log "$PREFIX"
@@ -556,53 +608,35 @@ section_session_ops() {
   create_ticket_ok "ticket-create alpha for continuation-crash" \
     "$CDIR/state" "$CDIR/registry.sqlite" alpha "$ALL_OPS" 60000 "$CDIR/t-crash.bin"
   client_run "$CDIR" alpha "$CDIR/t-crash.bin" continuation-crash "$CWORK"
-  crash_status=$CMD_STATUS
-  crash_output=$CMD_OUTPUT
-  hi=0
-  while [ "$hi" -lt 200 ] && kill -0 "$HOST_PID" 2>/dev/null; do
-    hi=$((hi + 1))
-    sleep 0.05
-  done
-  if kill -0 "$HOST_PID" 2>/dev/null; then
-    fail "host did not exit after XNET_N4_CRASH_AFTER_MARKER=1"
+  expect_ok "continuation-crash: client observes host exit after marker write and reports one marker" \
+    "scenario=continuation-crash ok"
+  log_evidence '^crash=1 ' "continuation-crash"
+  host_wait_exit "continuation-crash"
+  log "evidence: crash_host_exit_status=$HOST_EXIT_STATUS"
+  if [ "$HOST_EXIT_STATUS" -ne 70 ]; then
+    fail "crash host exit status $HOST_EXIT_STATUS, expected 70 (XNET_N4_CRASH_AFTER_MARKER)"
   fi
-  wait "$HOST_PID" 2>/dev/null || true
-  HOST_PID=""
-  pass "crash host exited after writing marker with XNET_N4_CRASH_AFTER_MARKER=1"
-  if [ "$crash_status" -eq 0 ]; then
-    if ! printf '%s\n' "$crash_output" | grep -Eq -- "scenario=continuation-crash ok"; then
-      fail "continuation-crash exited 0 without scenario=continuation-crash ok"
-    fi
-    pass "client observed disconnect during continuation-crash (scenario reported ok)"
-  else
-    if ! printf '%s\n' "$crash_output" | grep -Eqi -- "disconnect|closed|reset|eof|crash|broken|timeout|error|refus"; then
-      fail "continuation-crash failed without a disconnect diagnostic"
-    fi
-    pass "client observed host disconnect during continuation-crash (status=$crash_status)"
+  pass "crash host exited with status 70 after writing marker before settle"
+  markers_crash=$(count_markers "$CDIR/state")
+  if [ "$markers_crash" != "1" ]; then
+    fail "marker file count in session workdir after crash is $markers_crash, expected exactly 1"
   fi
-  marker_crash=$(count_files "$CWORK")
-  if [ "$marker_crash" != "1" ]; then
-    fail "marker file count after crash is $marker_crash, expected exactly 1"
-  fi
-  pass "marker file count after crash is exactly 1"
-  log "evidence: marker_files_after_crash=$marker_crash"
+  pass "marker file count in session workdir after crash is exactly 1"
+  log "evidence: marker_files_after_crash=$markers_crash"
 
   host_start "$CDIR" 0
-  create_ticket_ok "ticket-create alpha for continuation resume" \
+  create_ticket_ok "ticket-create alpha for continuation-resume" \
     "$CDIR/state" "$CDIR/registry.sqlite" alpha "$ALL_OPS" 60000 "$CDIR/t-resume.bin"
   client_run "$CDIR" alpha "$CDIR/t-resume.bin" "$RESUME_SCENARIO" "$CWORK"
-  expect_ok "continuation resume: pending effect becomes doubt, settled Applied after marker verification, task completes" \
+  expect_ok "continuation-resume: pending effect resolved to applied after marker verification" \
     "scenario=$RESUME_SCENARIO ok"
-  if ! printf '%s\n' "$CMD_OUTPUT" | grep -Eqi -- "doubt|resolved|settled|applied"; then
-    fail "continuation resume output does not report doubt resolution/applied"
+  log_evidence '^doubt_resolved=' "continuation-resume"
+  markers_resume=$(count_markers "$CDIR/state")
+  if [ "$markers_resume" != "1" ]; then
+    fail "marker file count in session workdir after resume is $markers_resume, expected exactly 1"
   fi
-  pass "continuation resume output reports doubt resolved/applied"
-  marker_resume=$(count_files "$CWORK")
-  if [ "$marker_resume" != "1" ]; then
-    fail "marker file count after resume is $marker_resume, expected exactly 1"
-  fi
-  pass "marker file count after resume is exactly 1 (no blind replay)"
-  log "evidence: marker_files_after_resume=$marker_resume"
+  pass "marker file count in session workdir after resume is exactly 1 (no blind replay)"
+  log "evidence: marker_files_after_resume=$markers_resume"
   cont="$CDIR/state/continuation.json"
   [ -f "$cont" ] || fail "continuation state file missing at $cont"
   printf '+ continuation.json\n' >> "$RECEIPT"
@@ -614,8 +648,11 @@ section_session_ops() {
   if grep -Eq '"state"[[:space:]]*:[[:space:]]*"pending"' "$cont"; then
     fail "continuation.json still has a pending effect"
   fi
-  pass "continuation.json records effect state applied with no pending effect"
-  log "evidence: continuation_effect_state=applied"
+  if ! grep -Eq '"phase"[[:space:]]*:[[:space:]]*"done"' "$cont"; then
+    fail "continuation.json task phase is not done"
+  fi
+  pass "continuation.json records effect state applied and task phase done with no pending effect"
+  log "evidence: continuation_effect_state=applied task_phase=done"
   host_stop "$CDIR"
   dump_host_log "$CDIR"
 }
@@ -631,18 +668,20 @@ section_privileges() {
 
   create_ticket_ok "ticket-create alpha for privileges scenario" \
     "$PREFIX/state" "$PREFIX/registry.sqlite" alpha "$ALL_OPS" 60000 "$PREFIX/t-priv.bin"
-  client_run "$PREFIX" alpha "$PREFIX/t-priv.bin" privileges "$PREFIX/work/privileges"
-  expect_ok "privileges scenario: admission refusals 69/75/78, account separation, lease bounds, no lease minting, state confinement" \
-    "scenario=privileges ok"
-
   create_ticket_ok "ticket-create beta before lease expiry for privileges check" \
     "$PREFIX/state" "$PREFIX/registry.sqlite" beta "$ALL_OPS" 60000 "$PREFIX/t-beta-priv.bin"
   create_ticket_ok "ticket-create alpha before revocation for privileges check" \
     "$PREFIX/state" "$PREFIX/registry.sqlite" alpha "$ALL_OPS" 60000 "$PREFIX/t-alpha-revoked.bin"
+
+  client_run "$PREFIX" alpha "$PREFIX/t-priv.bin" privileges "$PREFIX/work/privileges"
+  expect_ok "privileges scenario: admission refusals 69/75/78, account separation, lease bounded, unauth refused" \
+    "scenario=privileges ok"
+  log_evidence '^over_host=' "privileges"
+
   expect_ok "controller revokes alpha for execution refusal" "revoked device=alpha" \
     "$XSH" "$MKREG" revoke --registry "$PREFIX/registry.sqlite" --device alpha
   client_run "$PREFIX" alpha "$PREFIX/t-alpha-revoked.bin" privileges "$PREFIX/work/privileges-revoked"
-  expect_fail "revoked device cannot execute (revoked refusal)" "revok|denied|inactive|refus"
+  expect_fail "revoked device cannot execute (pair refused with revoked error)" "remote error 4|revoked|revok"
 
   now_s=$(date +%s)
   remain_s=$((beta_started + 14 - now_s))
@@ -650,8 +689,10 @@ section_privileges() {
     log "waiting ${remain_s}s for beta short lease to expire"
     sleep "$remain_s"
   fi
+  show_device_expired "beta-privileges-lease-expired" "$PREFIX" beta
   client_run "$PREFIX" beta "$PREFIX/t-beta-priv.bin" privileges "$PREFIX/work/privileges-expired"
-  expect_fail "expired lease cannot execute (expired/lease refusal)" "expir|lease|refus|denied"
+  expect_fail "expired lease cannot execute (pair refused with expired/lease error)" \
+    "remote error 3|lease expired|expired|expir"
 
   if (printf 'probe\n' > "$REPO/.n4-write-probe") 2>/dev/null; then
     rm -f "$REPO/.n4-write-probe"

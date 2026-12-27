@@ -1,0 +1,246 @@
+== xnet N4-B receipt: N4-B isolated XD session ==
+case: N4-F-UNIT-003
+date: 2026-12-27T18:42:32Z
+source_commit: 57380ad277e198095d34eab44c7ff71d74582afe
+source_merge_base: f22f87f9f74b859166856dbfeccdde05a2a043ea
+container_image: xnet-netns:alpine3.25-n3
+container_image_id: sha256:4832509d6c51bc3d3d858985ce643d9f650e3c76f3dc59cb9e62baf2f7e2f97c
+host_kernel: Linux 7.3.9-0-stable x86_64
+alpine_release: 3.25.1
+xsh_version: xsh 0.0.1 (12ec751eb459b63b7dc98f3336f4f07507a530ba)
+xsh_sha256: b45f096f9ef065e94fb0ab8650437fc42a529ec2dfc43b5434a0268946285dfa
+xsh_expected_sha256: b45f096f9ef065e94fb0ab8650437fc42a529ec2dfc43b5434a0268946285dfa
+xsht_version: xsht 0.0.1 (12ec751eb459b63b7dc98f3336f4f07507a530ba)
+xsht_sha256: 611766bed8f86dac0ed4cc156fe37b1f6f015eb1e4c4c3ead9c1824285f7f807
+keytool_sha256: 2c8930406771775cb215cb4c869db5fffb7d8c8b0e8f9c50630a1713aa5f6a77
+openssl_version: OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)
+cc_version: cc (Alpine 15.2.0) 15.2.0
+xd_commit: 5a11842052c047b147553ee16e42a96d885f1c93
+xd_tree_sha256: 1b1dd5c879a700100686d31d7f5aa4bc1693076d33fa99c0d61451b15ba0dbf1
+usr_commit: 0fea5af06949466ee9bc32de5c1f79682e04f90e
+agent_admit_sha256: 406284c652ea30b31734e3c2a664ab91b2ea794c94edabb30b4ac93ddb8c6294
+path_runtime: /tools:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+path_xsh_resolved: /tools/xsh
+path_xsht_resolved: /tools/xsht
+container_flags: --rm --network none --cap-drop ALL --security-opt no-new-privileges -v /home/josh/repos/boss/.work/tmp/xnet-n4b-e/repo:/xnet:ro -v /home/josh/repos/boss/.work/tmp/xnet-n4b-e/xd:/xd:ro -v /home/josh/repos/boss/.work/tmp/xnet-n4b-e/usr:/usr-stage:ro -v /home/josh/repos/boss/.work/tmp/xnet-n4b-tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba:/tools:ro -v /home/josh/repos/boss/.work/tmp/xnet-n4b-e/out:/out
+container_uid: 0
+container_caps_effective: 0000000000000000
+container_no_new_privs: 1
+container_network: none (measured links: lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> ;)
+container_cgroup_experimental: absent
+repo_mount: /xnet ro,relatime,discard
+xd_mount: /xd ro,relatime,discard
+usr_mount: /usr-stage ro,relatime,discard
+out_mount: /out rw,relatime,discard
+container_home_fingerprint_before: files=0 digest=e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+xsh_cache_home: /run/n4b/xsh-cache
+package_openssl_dev: openssl-dev
+package_openssl_libs_static: openssl-libs-static
+package_build_base: build-base
+honesty_boundary: same-uid cgroup leaf/direct; no distinct execution Unix account; logical exec-<session> only
+note: keys, nonces, ticket bytes, seeds and session tokens are generated at run time and never printed; assertions use ids/digests
+
+PASS keytool built and smoke-checked under pinned image (sha256=2c8930406771775cb215cb4c869db5fffb7d8c8b0e8f9c50630a1713aa5f6a77)
++ /tools/xsh /xnet/dev/n4/synthetic/mkregistry.xsh setup --registry /run/n4b/xd-session/normal/registry.sqlite --state /run/n4b/xd-session/normal/state --keytool /run/n4b/bin/xnet-keytool --devices svc,alpha,beta --leases svc=1800000,alpha=1800000,beta=1800000
+device=svc seed=/run/n4b/xd-session/normal/state/keys/svc.ed_seed lease_expires_ms=1798398752343 v4=100.64.0.1 v6=fd00::1
+device=alpha seed=/run/n4b/xd-session/normal/state/keys/alpha.ed_seed lease_expires_ms=1798398752343 v4=100.64.0.2 v6=fd00::2
+device=beta seed=/run/n4b/xd-session/normal/state/keys/beta.ed_seed lease_expires_ms=1798398752343 v4=100.64.0.3 v6=fd00::3
+setup ok devices=3 registry=/run/n4b/xd-session/normal/registry.sqlite state=/run/n4b/xd-session/normal/state
+PASS fixture: mkregistry enrolled svc/alpha/beta with 0600 seeds under --state
+host-start: ready=127.0.0.1:45351 pid=130
++ /tools/xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4b/xd-session/normal/state --registry /run/n4b/xd-session/normal/registry.sqlite --host-device svc --host-keytool /run/n4b/bin/xnet-keytool --host-seed-file /run/n4b/xd-session/normal/state/keys/svc.ed_seed --subject alpha --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --out /run/n4b/xd-session/normal/t-alpha.bin
+ticket id=pair-cabd365346ab6516 expires_ms=1798397553208 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for normal attach (id=pair-cabd365346ab6516 mode=600)
++ /tools/xsh /xnet/integrations/n4b/client.xsh attach --state /run/n4b/xd-session/normal/state --registry /run/n4b/xd-session/normal/registry.sqlite --device alpha --seed-file /run/n4b/xd-session/normal/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:45351 --ticket /run/n4b/xd-session/normal/t-alpha.bin
+attach session=sess-d72d7040bd0d54b0 phase=4 result=ok
+PASS client attach (pair kind 1 + SessionAttach) returned result=ok phase=4 (done) for session sess-d72d7040bd0d54b0
++ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/xd-session/normal/host-state/n4b/sessions/sess-d72d7040bd0d54b0.json
+session_keys=admitted,device,expected_digest,expires_ms,id,issued_ms,marker_dir,marker_name,operation,ops,phase,xd_store
+session_key_count=12 session_expected_count=12 session_keys_exact=1 session_unknown_keys= session_missing_keys= session_ledger_keys= session_ledger_absent=1
+session_id=sess-d72d7040bd0d54b0 session_phase=done session_marker_name=marker-sess-d72d7040bd0d54b0-session.script session_operation=session.script session_admitted=true
+session_expected_digest_len=64 session_xd_store=/run/n4b/xd-session/normal/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/xd-session/normal/host-state/n4b/host/sess-d72d7040bd0d54b0/markers
+PASS normal attach session: session record 0600/dir 0700 exact contract keys, phase=done, no ledger
+PASS normal attach session record phase is done
++ /tools/xsh /xnet/dev/n4b/probe.xsh report /run/n4b/xd-session/normal/host-state/n4b/host/sess-d72d7040bd0d54b0/report.json
+report_generation=2 report_submitted=true report_status=done report_verdict=completed report_marker_count=1 report_outcome_present=1 report_keys=generation,marker_count,outcome,status,submitted,verdict
+evidence: normal attach owner report: report_generation=2 report_submitted=true report_status=done report_verdict=completed report_marker_count=1 report_outcome_present=1 report_keys=generation,marker_count,outcome,status,submitted,verdict
+PASS normal attach: owner report generation/submitted=true/status=done/verdict=completed/marker_count=1
+evidence: marker path=/run/n4b/xd-session/normal/host-state/n4b/host/sess-d72d7040bd0d54b0/markers/marker-sess-d72d7040bd0d54b0-session.script sha256=8d11fc9f1600a50d2a3dbd61c7ce8b8bc96ac9082c788b60156d8e6f97ed107e content=d54f66cdb6b12ccf7daf85864c081ebc/session-task#1.ceafba3d920fc0d9ba95f20213e007438c7382fd1e2ec16b4fa21ea565ee362a|sess-d72d7040bd0d54b0|session.script
+PASS normal attach marker raw: exactly one host-only marker marker-sess-d72d7040bd0d54b0-session.script mode 0600 in 0700 dir
+PASS normal attach marker: marker content shape ok (key|session|session.script)
+PASS normal attach store: xd store /run/n4b/xd-session/normal/host-state/n4b/xd/fleet.sqlite mode 0600 in 0700 dir
++ /tools/xsh /xnet/integrations/n4b/client.xsh observe --xd-root /xd --xsh-runtime /tools/xsh --store /run/n4b/xd-session/normal/host-state/n4b/xd/fleet.sqlite
+observe lines=1
+observe task=session-task kind=xnet.session phase=done verdict=completed effects=1
+evidence: normal attach observe: observe lines=1
+PASS normal attach: client observe shows session-task kind xnet.session phase done verdict completed
++ /tools/xsh /xnet/dev/n4b/probe.xsh checkpoint /run/n4b/evidence/show-final-normal attach.json
+task_id=session-task task_phase=done task_verdict=completed
+checkpoint_present=0 checkpoint_bytes=0 checkpoint_key_count=0 checkpoint_keys=
+effect_count=1 effect_numbers=1 effect_states=applied effect_operations=session.script
+PASS normal attach: xd show shows session-task done/completed with session.script applied and no checkpoint left
++ /tools/xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4b/xd-session/normal/state --registry /run/n4b/xd-session/normal/registry.sqlite --host-device svc --host-keytool /run/n4b/bin/xnet-keytool --host-seed-file /run/n4b/xd-session/normal/state/keys/svc.ed_seed --subject alpha --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --out /run/n4b/xd-session/normal/t-list.bin
+ticket id=pair-99df46536778734b expires_ms=1798397553727 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for SessionList (id=pair-99df46536778734b mode=600)
++ /tools/xsh /xnet/integrations/n4b/client.xsh list --state /run/n4b/xd-session/normal/state --registry /run/n4b/xd-session/normal/registry.sqlite --device alpha --seed-file /run/n4b/xd-session/normal/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:45351 --ticket /run/n4b/xd-session/normal/t-list.bin
+list count=2
+session id=sess-3e2110dd875808fe phase=1 command=session.script
+session id=sess-d72d7040bd0d54b0 phase=4 command=session.script
+PASS client list (SessionList) exited 0 and lists session sess-d72d7040bd0d54b0 phase=4 command=session.script
++ /tools/xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4b/xd-session/normal/state --registry /run/n4b/xd-session/normal/registry.sqlite --host-device svc --host-keytool /run/n4b/bin/xnet-keytool --host-seed-file /run/n4b/xd-session/normal/state/keys/svc.ed_seed --subject alpha --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --out /run/n4b/xd-session/normal/t-ping.bin
+ticket id=pair-8f710f244ce3111b expires_ms=1798397553805 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for Ping (id=pair-8f710f244ce3111b mode=600)
++ /tools/xsh /xnet/integrations/n4b/client.xsh ping --state /run/n4b/xd-session/normal/state --registry /run/n4b/xd-session/normal/registry.sqlite --device alpha --seed-file /run/n4b/xd-session/normal/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:45351 --ticket /run/n4b/xd-session/normal/t-ping.bin
+ping session=sess-8a65fc5f7938741e result=ok
+PASS client ping (PairRequest + Ping) echoed the nonce (result=ok)
+PASS normal: host log records host listening=127.0.0.1 port=<n>
++ /tools/xsh /xnet/dev/n4/synthetic/mkregistry.xsh setup --registry /run/n4b/xd-session/crash/registry.sqlite --state /run/n4b/xd-session/crash/state --keytool /run/n4b/bin/xnet-keytool --devices svc,alpha,beta --leases svc=1800000,alpha=1800000,beta=1800000
+device=svc seed=/run/n4b/xd-session/crash/state/keys/svc.ed_seed lease_expires_ms=1798398753978 v4=100.64.0.1 v6=fd00::1
+device=alpha seed=/run/n4b/xd-session/crash/state/keys/alpha.ed_seed lease_expires_ms=1798398753978 v4=100.64.0.2 v6=fd00::2
+device=beta seed=/run/n4b/xd-session/crash/state/keys/beta.ed_seed lease_expires_ms=1798398753978 v4=100.64.0.3 v6=fd00::3
+setup ok devices=3 registry=/run/n4b/xd-session/crash/registry.sqlite state=/run/n4b/xd-session/crash/state
+PASS fixture: mkregistry enrolled svc/alpha/beta with 0600 seeds under --state
+host-start: ready=127.0.0.1:38349 pid=367
++ /tools/xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4b/xd-session/crash/state --registry /run/n4b/xd-session/crash/registry.sqlite --host-device svc --host-keytool /run/n4b/bin/xnet-keytool --host-seed-file /run/n4b/xd-session/crash/state/keys/svc.ed_seed --subject alpha --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --out /run/n4b/xd-session/crash/t-alpha.bin
+ticket id=pair-413456fbafa20480 expires_ms=1798397554193 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for crash-once (id=pair-413456fbafa20480 mode=600)
++ /tools/xsh /xnet/integrations/n4b/client.xsh attach --state /run/n4b/xd-session/crash/state --registry /run/n4b/xd-session/crash/registry.sqlite --device alpha --seed-file /run/n4b/xd-session/crash/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:38349 --ticket /run/n4b/xd-session/crash/t-alpha.bin --expect error11:owner crashed
+attach session=sess-b62b5159c65e1e4b phase=1 result=error:11:owner crashed (70); reconcile required
+PASS crash-once attach returned Error 11 owner crashed (70); reconcile required for session sess-b62b5159c65e1e4b
++ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/xd-session/crash/host-state/n4b/sessions/sess-b62b5159c65e1e4b.json
+session_keys=admitted,device,expected_digest,expires_ms,id,issued_ms,marker_dir,marker_name,operation,ops,phase,xd_store
+session_key_count=12 session_expected_count=12 session_keys_exact=1 session_unknown_keys= session_missing_keys= session_ledger_keys= session_ledger_absent=1
+session_id=sess-b62b5159c65e1e4b session_phase=ready session_marker_name=marker-sess-b62b5159c65e1e4b-session.script session_operation=session.script session_admitted=true
+session_expected_digest_len=64 session_xd_store=/run/n4b/xd-session/crash/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/xd-session/crash/host-state/n4b/host/sess-b62b5159c65e1e4b/markers
+PASS crash-once session: session record 0600/dir 0700 exact contract keys, phase=ready, no ledger
+PASS crash-once session record stays ready (reconcile required)
+evidence: marker path=/run/n4b/xd-session/crash/host-state/n4b/host/sess-b62b5159c65e1e4b/markers/marker-sess-b62b5159c65e1e4b-session.script sha256=f1657ca710e9448d3afb4fc81e930de97f7a395f141fb5fd964ef4e032b8fe85 content=fcdf93cfaf8deaa0125385ef5dec5714/session-task#1.cc2ffe39413c293c4787e15073cb42394f11724f9e436a8fc8b973eab9e505a4|sess-b62b5159c65e1e4b|session.script
+PASS crash-once marker raw: exactly one host-only marker marker-sess-b62b5159c65e1e4b-session.script mode 0600 in 0700 dir
+PASS crash-once marker: marker content shape ok (key|session|session.script)
++ /tools/xsh /xnet/dev/n4b/probe.xsh checkpoint /run/n4b/evidence/show-crash.json
+task_id=session-task task_phase=performing task_verdict=null
+checkpoint_present=1 checkpoint_bytes=230 checkpoint_digest=873052393a10061baf4c72dd44838c250501c92a8f44b1afeec59a75283bf3f5 checkpoint_key_count=5 checkpoint_keys=expected_digest,marker_name,operation,session_id,stage
+checkpoint_fields_lengths=session_id:21,marker_name:43,expected_digest:64,stage:7,operation:14
+checkpoint_stage=perform checkpoint_operation=session.script
+effect_count=1 effect_numbers=1 effect_states=started effect_operations=session.script
+PASS crash-once: checkpoint plain JSON 230B < 65536B with keys expected_digest,marker_name,operation,session_id,stage (ids/digests/state-machine only)
+PASS crash-once store holds the perform checkpoint with the effect in flight before reconcile
++ /tools/xsh /xnet/integrations/n4b/client.xsh attach --state /run/n4b/xd-session/crash/state --registry /run/n4b/xd-session/crash/registry.sqlite --device alpha --seed-file /run/n4b/xd-session/crash/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:38349 --ticket /run/n4b/xd-session/crash/t-alpha.bin --resume
+attach session=sess-b62b5159c65e1e4b phase=4 result=ok
+PASS re-attach (--resume, new owner) reconciled through XD and returned result=ok phase=4
++ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/xd-session/crash/host-state/n4b/sessions/sess-b62b5159c65e1e4b.json
+session_keys=admitted,device,expected_digest,expires_ms,id,issued_ms,marker_dir,marker_name,operation,ops,phase,xd_store
+session_key_count=12 session_expected_count=12 session_keys_exact=1 session_unknown_keys= session_missing_keys= session_ledger_keys= session_ledger_absent=1
+session_id=sess-b62b5159c65e1e4b session_phase=done session_marker_name=marker-sess-b62b5159c65e1e4b-session.script session_operation=session.script session_admitted=true
+session_expected_digest_len=64 session_xd_store=/run/n4b/xd-session/crash/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/xd-session/crash/host-state/n4b/host/sess-b62b5159c65e1e4b/markers
+PASS reconcile session: session record 0600/dir 0700 exact contract keys, phase=done, no ledger
+PASS reconciled session record phase is done
++ /tools/xsh /xnet/dev/n4b/probe.xsh report /run/n4b/xd-session/crash/host-state/n4b/host/sess-b62b5159c65e1e4b/report.json
+report_generation=3 report_submitted=false report_status=done report_verdict=completed report_marker_count=1 report_outcome_present=1 report_keys=generation,marker_count,outcome,status,submitted,verdict
+evidence: reconcile owner report: report_generation=3 report_submitted=false report_status=done report_verdict=completed report_marker_count=1 report_outcome_present=1 report_keys=generation,marker_count,outcome,status,submitted,verdict
+PASS reconcile: owner report generation/submitted=false/status=done/verdict=completed/marker_count=1
+evidence: marker path=/run/n4b/xd-session/crash/host-state/n4b/host/sess-b62b5159c65e1e4b/markers/marker-sess-b62b5159c65e1e4b-session.script sha256=f1657ca710e9448d3afb4fc81e930de97f7a395f141fb5fd964ef4e032b8fe85 content=fcdf93cfaf8deaa0125385ef5dec5714/session-task#1.cc2ffe39413c293c4787e15073cb42394f11724f9e436a8fc8b973eab9e505a4|sess-b62b5159c65e1e4b|session.script
+PASS reconcile marker raw: exactly one host-only marker marker-sess-b62b5159c65e1e4b-session.script mode 0600 in 0700 dir
+PASS reconcile marker: marker content shape ok (key|session|session.script)
+PASS reconcile kept marker count exactly 1 and marker content unchanged (no blind replay)
++ /tools/xsh /xnet/integrations/n4b/client.xsh observe --xd-root /xd --xsh-runtime /tools/xsh --store /run/n4b/xd-session/crash/host-state/n4b/xd/fleet.sqlite
+observe lines=1
+observe task=session-task kind=xnet.session phase=done verdict=completed effects=1
+evidence: reconcile observe: observe lines=1
+PASS reconcile: client observe shows session-task kind xnet.session phase done verdict completed
++ /tools/xsh /xnet/dev/n4b/probe.xsh checkpoint /run/n4b/evidence/show-final-reconcile.json
+task_id=session-task task_phase=done task_verdict=completed
+checkpoint_present=0 checkpoint_bytes=0 checkpoint_key_count=0 checkpoint_keys=
+effect_count=1 effect_numbers=1 effect_states=applied effect_operations=session.script
+PASS reconcile: xd show shows session-task done/completed with session.script applied and no checkpoint left
++ /tools/xsh /xnet/dev/n4/synthetic/mkregistry.xsh setup --registry /run/n4b/xd-session/doubt/registry.sqlite --state /run/n4b/xd-session/doubt/state --keytool /run/n4b/bin/xnet-keytool --devices svc,alpha,beta --leases svc=1800000,alpha=1800000,beta=1800000
+device=svc seed=/run/n4b/xd-session/doubt/state/keys/svc.ed_seed lease_expires_ms=1798398754505 v4=100.64.0.1 v6=fd00::1
+device=alpha seed=/run/n4b/xd-session/doubt/state/keys/alpha.ed_seed lease_expires_ms=1798398754505 v4=100.64.0.2 v6=fd00::2
+device=beta seed=/run/n4b/xd-session/doubt/state/keys/beta.ed_seed lease_expires_ms=1798398754505 v4=100.64.0.3 v6=fd00::3
+setup ok devices=3 registry=/run/n4b/xd-session/doubt/registry.sqlite state=/run/n4b/xd-session/doubt/state
+PASS fixture: mkregistry enrolled svc/alpha/beta with 0600 seeds under --state
+host-start: ready=127.0.0.1:45413 pid=639
++ /tools/xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4b/xd-session/doubt/state --registry /run/n4b/xd-session/doubt/registry.sqlite --host-device svc --host-keytool /run/n4b/bin/xnet-keytool --host-seed-file /run/n4b/xd-session/doubt/state/keys/svc.ed_seed --subject alpha --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --out /run/n4b/xd-session/doubt/t-alpha.bin
+ticket id=pair-83d9dff38c0c511d expires_ms=1798397554681 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for doubt tamper (id=pair-83d9dff38c0c511d mode=600)
++ /tools/xsh /xnet/integrations/n4b/client.xsh attach --state /run/n4b/xd-session/doubt/state --registry /run/n4b/xd-session/doubt/registry.sqlite --device alpha --seed-file /run/n4b/xd-session/doubt/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:45413 --ticket /run/n4b/xd-session/doubt/t-alpha.bin --expect error11:owner crashed
+attach session=sess-61f73dc1a8b9ee06 phase=1 result=error:11:owner crashed (70); reconcile required
+PASS doubt scenario: crash-once first attach returned Error 11 owner crashed (70) for session sess-61f73dc1a8b9ee06
++ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/xd-session/doubt/host-state/n4b/sessions/sess-61f73dc1a8b9ee06.json
+session_keys=admitted,device,expected_digest,expires_ms,id,issued_ms,marker_dir,marker_name,operation,ops,phase,xd_store
+session_key_count=12 session_expected_count=12 session_keys_exact=1 session_unknown_keys= session_missing_keys= session_ledger_keys= session_ledger_absent=1
+session_id=sess-61f73dc1a8b9ee06 session_phase=ready session_marker_name=marker-sess-61f73dc1a8b9ee06-session.script session_operation=session.script session_admitted=true
+session_expected_digest_len=64 session_xd_store=/run/n4b/xd-session/doubt/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/xd-session/doubt/host-state/n4b/host/sess-61f73dc1a8b9ee06/markers
+PASS doubt crash session: session record 0600/dir 0700 exact contract keys, phase=ready, no ledger
+evidence: marker path=/run/n4b/xd-session/doubt/host-state/n4b/host/sess-61f73dc1a8b9ee06/markers/marker-sess-61f73dc1a8b9ee06-session.script sha256=46f6ac3e763d5dabd514420c8f070ad6e1794455a21c83e22937b73574ad33f4 content=d33340a61d5ac5498cfd7a294e4a9bc8/session-task#1.0aabf31a6c382fcba6cc04aa98a9f744b37259c941ee33e82cf06304d84a79d6|sess-61f73dc1a8b9ee06|session.script
+PASS doubt crash marker raw: exactly one host-only marker marker-sess-61f73dc1a8b9ee06-session.script mode 0600 in 0700 dir
+PASS doubt crash marker: marker content shape ok (key|session|session.script)
+evidence: tampered_marker path=/run/n4b/xd-session/doubt/host-state/n4b/host/sess-61f73dc1a8b9ee06/markers/marker-sess-61f73dc1a8b9ee06-session.script sha256=51e72780d4d5a20a43699675d7fe18da97118b2d802c255ae0c75ddf2bba1206 content=tampered-marker|wrong|content
+PASS operator tampered the host-only marker content before re-attach (sha256=51e72780d4d5a20a43699675d7fe18da97118b2d802c255ae0c75ddf2bba1206)
++ /tools/xsh /xnet/integrations/n4b/client.xsh attach --state /run/n4b/xd-session/doubt/state --registry /run/n4b/xd-session/doubt/registry.sqlite --device alpha --seed-file /run/n4b/xd-session/doubt/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:45413 --ticket /run/n4b/xd-session/doubt/t-alpha.bin --resume --expect error11:owner did not complete
+attach session=sess-61f73dc1a8b9ee06 phase=2 result=error:11:owner did not complete: status=idle verdict=null
+PASS doubt re-attach settled Doubt: owner stopped idle and host returned Error 11 owner did not complete
++ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/xd-session/doubt/host-state/n4b/sessions/sess-61f73dc1a8b9ee06.json
+session_keys=admitted,device,expected_digest,expires_ms,id,issued_ms,marker_dir,marker_name,operation,ops,phase,xd_store
+session_key_count=12 session_expected_count=12 session_keys_exact=1 session_unknown_keys= session_missing_keys= session_ledger_keys= session_ledger_absent=1
+session_id=sess-61f73dc1a8b9ee06 session_phase=running session_marker_name=marker-sess-61f73dc1a8b9ee06-session.script session_operation=session.script session_admitted=true
+session_expected_digest_len=64 session_xd_store=/run/n4b/xd-session/doubt/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/xd-session/doubt/host-state/n4b/host/sess-61f73dc1a8b9ee06/markers
+PASS doubt session: session record 0600/dir 0700 exact contract keys, phase=running, no ledger
+PASS doubt session record phase is running (task not done)
++ /tools/xsh /xnet/dev/n4b/probe.xsh report /run/n4b/xd-session/doubt/host-state/n4b/host/sess-61f73dc1a8b9ee06/report.json
+report_generation=3 report_submitted=false report_status=idle report_verdict=null report_marker_count=1 report_outcome_present=0 report_keys=generation,marker_count,outcome,status,submitted,verdict
+evidence: doubt idle owner report: report_generation=3 report_submitted=false report_status=idle report_verdict=null report_marker_count=1 report_outcome_present=0 report_keys=generation,marker_count,outcome,status,submitted,verdict
+PASS doubt idle: owner report generation/submitted=false/status=idle/verdict=null/marker_count=1
+evidence: marker path=/run/n4b/xd-session/doubt/host-state/n4b/host/sess-61f73dc1a8b9ee06/markers/marker-sess-61f73dc1a8b9ee06-session.script sha256=51e72780d4d5a20a43699675d7fe18da97118b2d802c255ae0c75ddf2bba1206 content=tampered-marker|wrong|content
+PASS doubt marker: exactly one host-only marker marker-sess-61f73dc1a8b9ee06-session.script mode 0600 in 0700 dir
+PASS doubt owner did not rewrite the tampered marker (count 1, content unchanged)
++ /tools/xsh /xnet/dev/n4b/probe.xsh checkpoint /run/n4b/evidence/show-doubt.json
+task_id=session-task task_phase=performing task_verdict=null
+checkpoint_present=1 checkpoint_bytes=230 checkpoint_digest=4082408bdd3a3c96a0fe1a53d5f520d5c621e52cac700e3ff2f1274a21d89656 checkpoint_key_count=5 checkpoint_keys=expected_digest,marker_name,operation,session_id,stage
+checkpoint_fields_lengths=session_id:21,marker_name:43,expected_digest:64,stage:7,operation:14
+checkpoint_stage=perform checkpoint_operation=session.script
+effect_count=1 effect_numbers=1 effect_states=unknown effect_operations=session.script
+PASS doubt: checkpoint plain JSON 230B < 65536B with keys expected_digest,marker_name,operation,session_id,stage (ids/digests/state-machine only)
+PASS doubt store leaves the effect unknown and the task not done
++ /tools/xsh /xnet/integrations/n4b/client.xsh observe --xd-root /xd --xsh-runtime /tools/xsh --store /run/n4b/xd-session/doubt/host-state/n4b/xd/fleet.sqlite
+observe lines=1
+observe task=session-task kind=xnet.session phase=performing verdict=null effects=1
+PASS doubt observe shows session-task performing verdict null (not done)
++ /tools/xsh /xnet/integrations/n4b/client.xsh unresolved --xd-root /xd --xsh-runtime /tools/xsh --store /run/n4b/xd-session/doubt/host-state/n4b/xd/fleet.sqlite
+unresolved lines=1
+unresolved {"attempt":1,"attempts":2,"cleanup":0,"delay":0,"digest":"0aabf31a6c382fcba6cc04aa98a9f744b37259c941ee33e82cf06304d84a79d6","note":"marker digest mismatch","number":1,"operation":"session.script","payload":"{\"marker_name\":\"marker-sess-61f73dc1a8b9ee06-session.script\",\"session_id\":\"sess-61f73dc1a8b9ee06\"}","policy":"once","probes":1,"result":null,"state":"unknown","task":"session-task","ticket":0}
+PASS client unresolved lists effect session-task#1 in state unknown
++ /tools/xsh /xnet/integrations/n4b/client.xsh resolve --xd-root /xd --xsh-runtime /tools/xsh --store /run/n4b/xd-session/doubt/host-state/n4b/xd/fleet.sqlite --task session-task --number 1 --finding applied --json {"resolved":"by-operator"}
+resolve task=session-task number=1 finding=applied result=ok
+PASS xd.xsh resolve settled session-task#1 applied with operator note (via client resolve)
++ /tools/xsh /xnet/integrations/n4b/client.xsh unresolved --xd-root /xd --xsh-runtime /tools/xsh --store /run/n4b/xd-session/doubt/host-state/n4b/xd/fleet.sqlite
+unresolved lines=0
+PASS client unresolved lines=0 after resolve
++ /tools/xsh /xnet/integrations/n4b/client.xsh attach --state /run/n4b/xd-session/doubt/state --registry /run/n4b/xd-session/doubt/registry.sqlite --device alpha --seed-file /run/n4b/xd-session/doubt/state/keys/alpha.ed_seed --keytool /run/n4b/bin/xnet-keytool --host-addr 127.0.0.1:45413 --ticket /run/n4b/xd-session/doubt/t-alpha.bin --resume
+attach session=sess-61f73dc1a8b9ee06 phase=4 result=ok
+PASS new owner attach after resolve completed the task (result=ok phase=4)
++ /tools/xsh /xnet/dev/n4b/probe.xsh session /run/n4b/xd-session/doubt/host-state/n4b/sessions/sess-61f73dc1a8b9ee06.json
+session_keys=admitted,device,expected_digest,expires_ms,id,issued_ms,marker_dir,marker_name,operation,ops,phase,xd_store
+session_key_count=12 session_expected_count=12 session_keys_exact=1 session_unknown_keys= session_missing_keys= session_ledger_keys= session_ledger_absent=1
+session_id=sess-61f73dc1a8b9ee06 session_phase=done session_marker_name=marker-sess-61f73dc1a8b9ee06-session.script session_operation=session.script session_admitted=true
+session_expected_digest_len=64 session_xd_store=/run/n4b/xd-session/doubt/host-state/n4b/xd/fleet.sqlite session_marker_dir=/run/n4b/xd-session/doubt/host-state/n4b/host/sess-61f73dc1a8b9ee06/markers
+PASS resolved session: session record 0600/dir 0700 exact contract keys, phase=done, no ledger
+PASS resolved session record phase is done
++ /tools/xsh /xnet/dev/n4b/probe.xsh report /run/n4b/xd-session/doubt/host-state/n4b/host/sess-61f73dc1a8b9ee06/report.json
+report_generation=4 report_submitted=false report_status=done report_verdict=completed report_marker_count=1 report_outcome_present=1 report_keys=generation,marker_count,outcome,status,submitted,verdict
+evidence: resolved owner report: report_generation=4 report_submitted=false report_status=done report_verdict=completed report_marker_count=1 report_outcome_present=1 report_keys=generation,marker_count,outcome,status,submitted,verdict
+PASS resolved: owner report generation/submitted=false/status=done/verdict=completed/marker_count=1
+evidence: marker path=/run/n4b/xd-session/doubt/host-state/n4b/host/sess-61f73dc1a8b9ee06/markers/marker-sess-61f73dc1a8b9ee06-session.script sha256=51e72780d4d5a20a43699675d7fe18da97118b2d802c255ae0c75ddf2bba1206 content=tampered-marker|wrong|content
+PASS resolved marker: exactly one host-only marker marker-sess-61f73dc1a8b9ee06-session.script mode 0600 in 0700 dir
+PASS marker content stayed the tampered bytes after resolve and completion (no rewrite, no blind repeat)
++ /tools/xsh /xnet/integrations/n4b/client.xsh observe --xd-root /xd --xsh-runtime /tools/xsh --store /run/n4b/xd-session/doubt/host-state/n4b/xd/fleet.sqlite
+observe lines=1
+observe task=session-task kind=xnet.session phase=done verdict=completed effects=1
+evidence: resolved observe: observe lines=1
+PASS resolved: client observe shows session-task kind xnet.session phase done verdict completed
++ /tools/xsh /xnet/dev/n4b/probe.xsh checkpoint /run/n4b/evidence/show-final-resolved.json
+task_id=session-task task_phase=done task_verdict=completed
+checkpoint_present=0 checkpoint_bytes=0 checkpoint_key_count=0 checkpoint_keys=
+effect_count=1 effect_numbers=1 effect_states=applied effect_operations=session.script
+PASS resolved: xd show shows session-task done/completed with session.script applied and no checkpoint left
+PASS_COUNT=62 FAIL_COUNT=0

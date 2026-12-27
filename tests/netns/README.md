@@ -185,6 +185,12 @@ namespaces, kernel WireGuard, nftables and tcpdump.
   the binary built in the container by `native/adapter/build.sh` (from a
   writable copy of the staged repo) and `state_dir` under the work directory.
   Gamma is a stock kernel WireGuard peer configured with pinned `ip`/`wg`.
+- The harness asserts fixture permissions before use: config JSON files are
+  root-owned regular files mode 0600, each `state_dir` is a root-owned
+  directory mode 0700, and `adapter_binary` is a root-owned regular file that
+  is owner-executable and not group or world writable. Routes in each config
+  are exactly the union of the peer `allowed_ips`, enforced by
+  `contracts.node.validate_node` in `selfcheck`.
 - `selfcheck` validates every generated config fixture through
   `contracts.node.validate_node` with `/xsh`, and dry-runs the topology,
   `probe`, HTTP and SSH helpers without needing lanes B/C.

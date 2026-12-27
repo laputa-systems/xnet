@@ -1,6 +1,6 @@
 == environment ==
-xnet-commit: f5630bf661cbd8866930378fd249edc962ad6247
-xnet-image-id: sha256:fc6721cb028a87ffd5cbc17e23d617b69c45fd52207cdde0bdfe90dcd8cb5565
+xnet-commit: 8870d11ea11c3f3bf33ca02943b0d32c743a474b
+xnet-image-id: sha256:3ef762f14d22859dcb10eec29c97046dbade085ba0250bb36113e98daafcf6cc
 xnet-root: /xnet
 base-image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 kernel: Linux 7.3.9-0-stable x86_64
@@ -31,15 +31,19 @@ $ ip -n hub link set p-a master br0
 $ ip -n hub link set p-b master br0
 topology: hub bridge br0; a=10.99.1.1/24 b=10.99.1.2/24
 keys: generated dev-only WireGuard keypairs for alpha, beta, gamma (private keys not recorded)
-staging repository copy for adapter build: /xnet -> /tmp/xnet-n1-teardown-restart.gjPkCa/build-repo
-$ (cd /tmp/xnet-n1-teardown-restart.gjPkCa/build-repo && sh native/adapter/build.sh)
-adapter-binary: /tmp/xnet-n1-teardown-restart.gjPkCa/build-repo/native/adapter/xnet-adapter bytes=305864
-configs: wrote NodeConfig JSON files for alpha and beta in /tmp/xnet-n1-teardown-restart.gjPkCa/config (gamma_peer=no; private keys not recorded)
-firewall-fixtures: /tmp/xnet-n1-teardown-restart.gjPkCa/firewall/policy.json /tmp/xnet-n1-teardown-restart.gjPkCa/firewall/devices.json
+staging repository copy for adapter build: /xnet -> /tmp/xnet-n1-teardown-restart.LocpcB/build-repo
+$ (cd /tmp/xnet-n1-teardown-restart.LocpcB/build-repo && sh native/adapter/build.sh)
+adapter-binary-permissions: /tmp/xnet-n1-teardown-restart.LocpcB/build-repo/native/adapter/xnet-adapter uid=0 mode=700
+adapter-binary: /tmp/xnet-n1-teardown-restart.LocpcB/build-repo/native/adapter/xnet-adapter bytes=242024
+config-permissions: alpha.json=0:600 regular file beta.json=0:600 regular file
+state-dir-permissions: /tmp/xnet-n1-teardown-restart.LocpcB/state/alpha uid=0 mode=700
+state-dir-permissions: /tmp/xnet-n1-teardown-restart.LocpcB/state/beta uid=0 mode=700
+configs: wrote NodeConfig JSON files for alpha and beta in /tmp/xnet-n1-teardown-restart.LocpcB/config (gamma_peer=no; private keys not recorded)
+firewall-fixtures: /tmp/xnet-n1-teardown-restart.LocpcB/firewall/policy.json /tmp/xnet-n1-teardown-restart.LocpcB/firewall/devices.json
 == N1-E-NETNS-004 cycle 1: bring up alpha and beta ==
-$ ip netns exec a /xsh /xnet/src/node/node.xsh up --config /tmp/xnet-n1-teardown-restart.gjPkCa/config/alpha.json
+$ ip netns exec a /xsh /xnet/src/node/node.xsh up --config /tmp/xnet-n1-teardown-restart.LocpcB/config/alpha.json
 up device=alpha interface=wg0 peers=1
-$ ip netns exec b /xsh /xnet/src/node/node.xsh up --config /tmp/xnet-n1-teardown-restart.gjPkCa/config/beta.json
+$ ip netns exec b /xsh /xnet/src/node/node.xsh up --config /tmp/xnet-n1-teardown-restart.LocpcB/config/beta.json
 up device=beta interface=wg0 peers=1
 $ ip -n a link show wg0
 2: wg0: <POINTOPOINT,NOARP,UP,LOWER_UP> mtu 1420 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000
@@ -58,8 +62,8 @@ $ ip -n a -6 route show
 fd00::1 dev wg0 proto kernel metric 256 pref medium
 fd00::2 dev wg0 proto static metric 1024 pref medium
 fe80::/64 dev eth0 proto kernel metric 256 pref medium
-adapters: ns=a device=alpha count=1 expected>=1 pids=393
-$ ip netns exec a /xsh /xnet/src/node/node.xsh status --config /tmp/xnet-n1-teardown-restart.gjPkCa/config/alpha.json
+adapters: ns=a device=alpha count=1 expected>=1 pids=438
+$ ip netns exec a /xsh /xnet/src/node/node.xsh status --config /tmp/xnet-n1-teardown-restart.LocpcB/config/alpha.json
 converged device=alpha interface=wg0 addresses=2 routes=2 peers=1 adapters=1
 status-converged: ns=a device=alpha exit=0
 $ ip -n b link show wg0
@@ -79,23 +83,23 @@ $ ip -n b -6 route show
 fd00::1 dev wg0 proto static metric 1024 pref medium
 fd00::2 dev wg0 proto kernel metric 256 pref medium
 fe80::/64 dev eth0 proto kernel metric 256 pref medium
-adapters: ns=b device=beta count=1 expected>=1 pids=398
-$ ip netns exec b /xsh /xnet/src/node/node.xsh status --config /tmp/xnet-n1-teardown-restart.gjPkCa/config/beta.json
+adapters: ns=b device=beta count=1 expected>=1 pids=443
+$ ip netns exec b /xsh /xnet/src/node/node.xsh status --config /tmp/xnet-n1-teardown-restart.LocpcB/config/beta.json
 converged device=beta interface=wg0 addresses=2 routes=2 peers=1 adapters=1
 status-converged: ns=b device=beta exit=0
-$ ip netns exec a /xsh /xnet/src/policy/apply_firewall.xsh --interface wg0 --self alpha --policy /tmp/xnet-n1-teardown-restart.gjPkCa/firewall/policy.json --devices /tmp/xnet-n1-teardown-restart.gjPkCa/firewall/devices.json
+$ ip netns exec a /xsh /xnet/src/policy/apply_firewall.xsh --interface wg0 --self alpha --policy /tmp/xnet-n1-teardown-restart.LocpcB/firewall/policy.json --devices /tmp/xnet-n1-teardown-restart.LocpcB/firewall/devices.json
 $ ip netns exec a nft list tables
 table inet xnet
 firewall-table: present in a
-$ ip netns exec b /xsh /xnet/src/policy/apply_firewall.xsh --interface wg0 --self beta --policy /tmp/xnet-n1-teardown-restart.gjPkCa/firewall/policy.json --devices /tmp/xnet-n1-teardown-restart.gjPkCa/firewall/devices.json
+$ ip netns exec b /xsh /xnet/src/policy/apply_firewall.xsh --interface wg0 --self beta --policy /tmp/xnet-n1-teardown-restart.LocpcB/firewall/policy.json --devices /tmp/xnet-n1-teardown-restart.LocpcB/firewall/devices.json
 $ ip netns exec b nft list tables
 table inet xnet
 firewall-table: present in b
 -- cycle 1: mesh UDP echo (N0 udp_probe) --
 $ ip netns exec b /xsh /xnet/tests/netns/udp_probe server 100.64.0.2 9301 1 3000 &
 $ ip netns exec a /xsh /xnet/tests/netns/udp_probe client 100.64.0.1 0 100.64.0.2 9301 1 3000
-udp-server: ready 100.64.0.2 9301;recv 1 100.64.0.1 57755 12 xnet-probe-0;done 1;
-udp-client: ready 100.64.0.1 57755;reply 1 100.64.0.2 9301 12 xnet-probe-0;done 1 1;
+udp-server: ready 100.64.0.2 9301;recv 1 100.64.0.1 51731 12 xnet-probe-0;done 1;
+udp-client: ready 100.64.0.1 51731;reply 1 100.64.0.2 9301 12 xnet-probe-0;done 1 1;
 -- cycle 1: mesh TCP echo --
 $ ip netns exec b /xsh /xnet/tests/n1/probe tcp-server 100.64.0.2 9302 3000 &
 probe-server-ready: ready 100.64.0.2 9302;
@@ -105,9 +109,9 @@ tcp-echo: a -> b delivered payload bytes=28
 probe-server-done: ready 100.64.0.2 9302;echoed 28;
 PASS: N1-E-NETNS-004 cycle 1: node up converges and mesh UDP/TCP echo works
 == N1-E-NETNS-004 cycle 1: bring down alpha and beta ==
-$ ip netns exec a /xsh /xnet/src/node/node.xsh down --config /tmp/xnet-n1-teardown-restart.gjPkCa/config/alpha.json
+$ ip netns exec a /xsh /xnet/src/node/node.xsh down --config /tmp/xnet-n1-teardown-restart.LocpcB/config/alpha.json
 down device=alpha interface=wg0
-$ ip netns exec b /xsh /xnet/src/node/node.xsh down --config /tmp/xnet-n1-teardown-restart.gjPkCa/config/beta.json
+$ ip netns exec b /xsh /xnet/src/node/node.xsh down --config /tmp/xnet-n1-teardown-restart.LocpcB/config/beta.json
 down device=beta interface=wg0
 $ ip -n a link show wg0
 Device "wg0" does not exist.
@@ -120,10 +124,10 @@ $ ip -n a addr show
     inet6 ::1/128 scope host proto kernel_lo 
        valid_lft forever preferred_lft forever
 8: eth0@if9: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default qlen 1000
-    link/ether c2:3c:1d:2d:cc:8d brd ff:ff:ff:ff:ff:ff link-netns hub
+    link/ether de:72:67:81:4d:f7 brd ff:ff:ff:ff:ff:ff link-netns hub
     inet 10.99.1.1/24 scope global eth0
        valid_lft forever preferred_lft forever
-    inet6 fe80::c03c:1dff:fe2d:cc8d/64 scope link tentative proto kernel_ll 
+    inet6 fe80::dc72:67ff:fe81:4df7/64 scope link tentative proto kernel_ll 
        valid_lft forever preferred_lft forever
 addresses-gone: a 100.64.0.1 fd00::1
 $ ip -n a route show
@@ -131,7 +135,7 @@ $ ip -n a route show
 $ ip -n a -6 route show
 fe80::/64 dev eth0 proto kernel metric 256 pref medium
 routes-gone: a 100.64.0.2 fd00::2
-state-files-gone: alpha other-files=/tmp/xnet-n1-teardown-restart.gjPkCa/state/alpha/adapter-beta.log 
+state-files-gone: alpha other-files=/tmp/xnet-n1-teardown-restart.LocpcB/state/alpha/adapter-beta.log 
 adapters-gone: a
 $ ip -n b link show wg0
 Device "wg0" does not exist.
@@ -144,10 +148,10 @@ $ ip -n b addr show
     inet6 ::1/128 scope host proto kernel_lo 
        valid_lft forever preferred_lft forever
 10: eth0@if11: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default qlen 1000
-    link/ether 9a:e9:f2:94:80:d4 brd ff:ff:ff:ff:ff:ff link-netns hub
+    link/ether d2:d3:6e:4e:39:72 brd ff:ff:ff:ff:ff:ff link-netns hub
     inet 10.99.1.2/24 scope global eth0
        valid_lft forever preferred_lft forever
-    inet6 fe80::98e9:f2ff:fe94:80d4/64 scope link tentative proto kernel_ll 
+    inet6 fe80::d0d3:6eff:fe4e:3972/64 scope link tentative proto kernel_ll 
        valid_lft forever preferred_lft forever
 addresses-gone: b 100.64.0.2 fd00::2
 $ ip -n b route show
@@ -155,7 +159,7 @@ $ ip -n b route show
 $ ip -n b -6 route show
 fe80::/64 dev eth0 proto kernel metric 256 pref medium
 routes-gone: b 100.64.0.1 fd00::1
-state-files-gone: beta other-files=/tmp/xnet-n1-teardown-restart.gjPkCa/state/beta/adapter-alpha.log 
+state-files-gone: beta other-files=/tmp/xnet-n1-teardown-restart.LocpcB/state/beta/adapter-alpha.log 
 adapters-gone: b
 adapters-none: container
 $ ip netns exec a nft list tables
@@ -179,7 +183,7 @@ $ ip netns exec a ip -6 route get fd00::2
 RTNETLINK answers: Network unreachable
 route-get-failed: a fd00::2 exit=2
 $ ip netns exec a /xsh /xnet/tests/netns/udp_probe client 0.0.0.0 0 100.64.0.2 9301 1 400
-ready 0.0.0.0 58952
+ready 0.0.0.0 59525
 err: net-io: send_to: 100.64.0.2:9301: Network unreachable (os error 101)
 executable: /xsh
 at /xnet/tests/netns/udp_probe:64:13-64:55
@@ -187,9 +191,9 @@ stale-packet-exit=3
 stale-packet: no reply from 100.64.0.2:9301 after teardown
 PASS: N1-E-NETNS-004 cycle 1: node down removes interface, addresses, routes, adapters, state files and firewall table; stale mesh packet fails
 == N1-E-NETNS-004: idempotent and misdirected down ==
-$ ip netns exec a /xsh /xnet/src/node/node.xsh down --config /tmp/xnet-n1-teardown-restart.gjPkCa/config/alpha.json
+$ ip netns exec a /xsh /xnet/src/node/node.xsh down --config /tmp/xnet-n1-teardown-restart.LocpcB/config/alpha.json
 down device=alpha interface=wg0
-$ ip netns exec b /xsh /xnet/src/node/node.xsh down --config /tmp/xnet-n1-teardown-restart.gjPkCa/config/beta.json
+$ ip netns exec b /xsh /xnet/src/node/node.xsh down --config /tmp/xnet-n1-teardown-restart.LocpcB/config/beta.json
 down device=beta interface=wg0
 $ ip -n a link show wg0
 Device "wg0" does not exist.
@@ -202,10 +206,10 @@ $ ip -n a addr show
     inet6 ::1/128 scope host proto kernel_lo 
        valid_lft forever preferred_lft forever
 8: eth0@if9: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default qlen 1000
-    link/ether c2:3c:1d:2d:cc:8d brd ff:ff:ff:ff:ff:ff link-netns hub
+    link/ether de:72:67:81:4d:f7 brd ff:ff:ff:ff:ff:ff link-netns hub
     inet 10.99.1.1/24 scope global eth0
        valid_lft forever preferred_lft forever
-    inet6 fe80::c03c:1dff:fe2d:cc8d/64 scope link tentative proto kernel_ll 
+    inet6 fe80::dc72:67ff:fe81:4df7/64 scope link tentative proto kernel_ll 
        valid_lft forever preferred_lft forever
 addresses-gone: a 100.64.0.1 fd00::1
 $ ip -n a route show
@@ -213,7 +217,7 @@ $ ip -n a route show
 $ ip -n a -6 route show
 fe80::/64 dev eth0 proto kernel metric 256 pref medium
 routes-gone: a 100.64.0.2 fd00::2
-state-files-gone: alpha other-files=/tmp/xnet-n1-teardown-restart.gjPkCa/state/alpha/adapter-beta.log 
+state-files-gone: alpha other-files=/tmp/xnet-n1-teardown-restart.LocpcB/state/alpha/adapter-beta.log 
 adapters-gone: a
 $ ip -n b link show wg0
 Device "wg0" does not exist.
@@ -226,10 +230,10 @@ $ ip -n b addr show
     inet6 ::1/128 scope host proto kernel_lo 
        valid_lft forever preferred_lft forever
 10: eth0@if11: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default qlen 1000
-    link/ether 9a:e9:f2:94:80:d4 brd ff:ff:ff:ff:ff:ff link-netns hub
+    link/ether d2:d3:6e:4e:39:72 brd ff:ff:ff:ff:ff:ff link-netns hub
     inet 10.99.1.2/24 scope global eth0
        valid_lft forever preferred_lft forever
-    inet6 fe80::98e9:f2ff:fe94:80d4/64 scope link tentative proto kernel_ll 
+    inet6 fe80::d0d3:6eff:fe4e:3972/64 scope link proto kernel_ll 
        valid_lft forever preferred_lft forever
 addresses-gone: b 100.64.0.2 fd00::2
 $ ip -n b route show
@@ -237,11 +241,11 @@ $ ip -n b route show
 $ ip -n b -6 route show
 fe80::/64 dev eth0 proto kernel metric 256 pref medium
 routes-gone: b 100.64.0.1 fd00::1
-state-files-gone: beta other-files=/tmp/xnet-n1-teardown-restart.gjPkCa/state/beta/adapter-alpha.log 
+state-files-gone: beta other-files=/tmp/xnet-n1-teardown-restart.LocpcB/state/beta/adapter-alpha.log 
 adapters-gone: b
 adapters-none: container
-$ ip netns exec a /xsh /xnet/src/node/node.xsh down --config /tmp/xnet-n1-teardown-restart.gjPkCa/config/does-not-exist.json
-config error: No such file or directory (os error 2)
+$ ip netns exec a /xsh /xnet/src/node/node.xsh down --config /tmp/xnet-n1-teardown-restart.LocpcB/config/does-not-exist.json
+config error: /tmp/xnet-n1-teardown-restart.LocpcB/config/does-not-exist.json: No such file or directory (os error 2)
 failed-down-exit=2
 $ ip -n a link show wg0
 Device "wg0" does not exist.
@@ -254,10 +258,10 @@ $ ip -n a addr show
     inet6 ::1/128 scope host proto kernel_lo 
        valid_lft forever preferred_lft forever
 8: eth0@if9: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default qlen 1000
-    link/ether c2:3c:1d:2d:cc:8d brd ff:ff:ff:ff:ff:ff link-netns hub
+    link/ether de:72:67:81:4d:f7 brd ff:ff:ff:ff:ff:ff link-netns hub
     inet 10.99.1.1/24 scope global eth0
        valid_lft forever preferred_lft forever
-    inet6 fe80::c03c:1dff:fe2d:cc8d/64 scope link tentative proto kernel_ll 
+    inet6 fe80::dc72:67ff:fe81:4df7/64 scope link tentative proto kernel_ll 
        valid_lft forever preferred_lft forever
 addresses-gone: a 100.64.0.1 fd00::1
 $ ip -n a route show
@@ -265,9 +269,9 @@ $ ip -n a route show
 $ ip -n a -6 route show
 fe80::/64 dev eth0 proto kernel metric 256 pref medium
 routes-gone: a 100.64.0.2 fd00::2
-state-files-gone: alpha other-files=/tmp/xnet-n1-teardown-restart.gjPkCa/state/alpha/adapter-beta.log 
+state-files-gone: alpha other-files=/tmp/xnet-n1-teardown-restart.LocpcB/state/alpha/adapter-beta.log 
 adapters-gone: a
-$ ip netns exec a /xsh /xnet/src/node/node.xsh down --config /tmp/xnet-n1-teardown-restart.gjPkCa/config/beta.json
+$ ip netns exec a /xsh /xnet/src/node/node.xsh down --config /tmp/xnet-n1-teardown-restart.LocpcB/config/beta.json
 down device=beta interface=wg0
 misdirected-down-exit=0
 $ ip -n a link show wg0
@@ -281,10 +285,10 @@ $ ip -n a addr show
     inet6 ::1/128 scope host proto kernel_lo 
        valid_lft forever preferred_lft forever
 8: eth0@if9: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default qlen 1000
-    link/ether c2:3c:1d:2d:cc:8d brd ff:ff:ff:ff:ff:ff link-netns hub
+    link/ether de:72:67:81:4d:f7 brd ff:ff:ff:ff:ff:ff link-netns hub
     inet 10.99.1.1/24 scope global eth0
        valid_lft forever preferred_lft forever
-    inet6 fe80::c03c:1dff:fe2d:cc8d/64 scope link tentative proto kernel_ll 
+    inet6 fe80::dc72:67ff:fe81:4df7/64 scope link tentative proto kernel_ll 
        valid_lft forever preferred_lft forever
 addresses-gone: a 100.64.0.1 fd00::1
 $ ip -n a route show
@@ -292,7 +296,7 @@ $ ip -n a route show
 $ ip -n a -6 route show
 fe80::/64 dev eth0 proto kernel metric 256 pref medium
 routes-gone: a 100.64.0.2 fd00::2
-state-files-gone: alpha other-files=/tmp/xnet-n1-teardown-restart.gjPkCa/state/alpha/adapter-beta.log 
+state-files-gone: alpha other-files=/tmp/xnet-n1-teardown-restart.LocpcB/state/alpha/adapter-beta.log 
 adapters-gone: a
 $ ip -n b link show wg0
 Device "wg0" does not exist.
@@ -305,10 +309,10 @@ $ ip -n b addr show
     inet6 ::1/128 scope host proto kernel_lo 
        valid_lft forever preferred_lft forever
 10: eth0@if11: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default qlen 1000
-    link/ether 9a:e9:f2:94:80:d4 brd ff:ff:ff:ff:ff:ff link-netns hub
+    link/ether d2:d3:6e:4e:39:72 brd ff:ff:ff:ff:ff:ff link-netns hub
     inet 10.99.1.2/24 scope global eth0
        valid_lft forever preferred_lft forever
-    inet6 fe80::98e9:f2ff:fe94:80d4/64 scope link tentative proto kernel_ll 
+    inet6 fe80::d0d3:6eff:fe4e:3972/64 scope link proto kernel_ll 
        valid_lft forever preferred_lft forever
 addresses-gone: b 100.64.0.2 fd00::2
 $ ip -n b route show
@@ -316,14 +320,14 @@ $ ip -n b route show
 $ ip -n b -6 route show
 fe80::/64 dev eth0 proto kernel metric 256 pref medium
 routes-gone: b 100.64.0.1 fd00::1
-state-files-gone: beta other-files=/tmp/xnet-n1-teardown-restart.gjPkCa/state/beta/adapter-alpha.log 
+state-files-gone: beta other-files=/tmp/xnet-n1-teardown-restart.LocpcB/state/beta/adapter-alpha.log 
 adapters-gone: b
 adapters-none: container
 PASS: N1-E-NETNS-004 idempotent, failed and misdirected down are safe with no leftover processes
 == N1-E-NETNS-004 cycle 2: bring up alpha and beta ==
-$ ip netns exec a /xsh /xnet/src/node/node.xsh up --config /tmp/xnet-n1-teardown-restart.gjPkCa/config/alpha.json
+$ ip netns exec a /xsh /xnet/src/node/node.xsh up --config /tmp/xnet-n1-teardown-restart.LocpcB/config/alpha.json
 up device=alpha interface=wg0 peers=1
-$ ip netns exec b /xsh /xnet/src/node/node.xsh up --config /tmp/xnet-n1-teardown-restart.gjPkCa/config/beta.json
+$ ip netns exec b /xsh /xnet/src/node/node.xsh up --config /tmp/xnet-n1-teardown-restart.LocpcB/config/beta.json
 up device=beta interface=wg0 peers=1
 $ ip -n a link show wg0
 3: wg0: <POINTOPOINT,NOARP,UP,LOWER_UP> mtu 1420 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000
@@ -342,8 +346,8 @@ $ ip -n a -6 route show
 fd00::1 dev wg0 proto kernel metric 256 pref medium
 fd00::2 dev wg0 proto static metric 1024 pref medium
 fe80::/64 dev eth0 proto kernel metric 256 pref medium
-adapters: ns=a device=alpha count=1 expected>=1 pids=898
-$ ip netns exec a /xsh /xnet/src/node/node.xsh status --config /tmp/xnet-n1-teardown-restart.gjPkCa/config/alpha.json
+adapters: ns=a device=alpha count=1 expected>=1 pids=943
+$ ip netns exec a /xsh /xnet/src/node/node.xsh status --config /tmp/xnet-n1-teardown-restart.LocpcB/config/alpha.json
 converged device=alpha interface=wg0 addresses=2 routes=2 peers=1 adapters=1
 status-converged: ns=a device=alpha exit=0
 $ ip -n b link show wg0
@@ -363,23 +367,23 @@ $ ip -n b -6 route show
 fd00::1 dev wg0 proto static metric 1024 pref medium
 fd00::2 dev wg0 proto kernel metric 256 pref medium
 fe80::/64 dev eth0 proto kernel metric 256 pref medium
-adapters: ns=b device=beta count=1 expected>=1 pids=903
-$ ip netns exec b /xsh /xnet/src/node/node.xsh status --config /tmp/xnet-n1-teardown-restart.gjPkCa/config/beta.json
+adapters: ns=b device=beta count=1 expected>=1 pids=948
+$ ip netns exec b /xsh /xnet/src/node/node.xsh status --config /tmp/xnet-n1-teardown-restart.LocpcB/config/beta.json
 converged device=beta interface=wg0 addresses=2 routes=2 peers=1 adapters=1
 status-converged: ns=b device=beta exit=0
-$ ip netns exec a /xsh /xnet/src/policy/apply_firewall.xsh --interface wg0 --self alpha --policy /tmp/xnet-n1-teardown-restart.gjPkCa/firewall/policy.json --devices /tmp/xnet-n1-teardown-restart.gjPkCa/firewall/devices.json
+$ ip netns exec a /xsh /xnet/src/policy/apply_firewall.xsh --interface wg0 --self alpha --policy /tmp/xnet-n1-teardown-restart.LocpcB/firewall/policy.json --devices /tmp/xnet-n1-teardown-restart.LocpcB/firewall/devices.json
 $ ip netns exec a nft list tables
 table inet xnet
 firewall-table: present in a
-$ ip netns exec b /xsh /xnet/src/policy/apply_firewall.xsh --interface wg0 --self beta --policy /tmp/xnet-n1-teardown-restart.gjPkCa/firewall/policy.json --devices /tmp/xnet-n1-teardown-restart.gjPkCa/firewall/devices.json
+$ ip netns exec b /xsh /xnet/src/policy/apply_firewall.xsh --interface wg0 --self beta --policy /tmp/xnet-n1-teardown-restart.LocpcB/firewall/policy.json --devices /tmp/xnet-n1-teardown-restart.LocpcB/firewall/devices.json
 $ ip netns exec b nft list tables
 table inet xnet
 firewall-table: present in b
 -- cycle 2: mesh UDP echo (N0 udp_probe) --
 $ ip netns exec b /xsh /xnet/tests/netns/udp_probe server 100.64.0.2 9301 1 3000 &
 $ ip netns exec a /xsh /xnet/tests/netns/udp_probe client 100.64.0.1 0 100.64.0.2 9301 1 3000
-udp-server: ready 100.64.0.2 9301;recv 1 100.64.0.1 34738 12 xnet-probe-0;done 1;
-udp-client: ready 100.64.0.1 34738;reply 1 100.64.0.2 9301 12 xnet-probe-0;done 1 1;
+udp-server: ready 100.64.0.2 9301;recv 1 100.64.0.1 47751 12 xnet-probe-0;done 1;
+udp-client: ready 100.64.0.1 47751;reply 1 100.64.0.2 9301 12 xnet-probe-0;done 1 1;
 -- cycle 2: mesh TCP echo --
 $ ip netns exec b /xsh /xnet/tests/n1/probe tcp-server 100.64.0.2 9302 3000 &
 probe-server-ready: ready 100.64.0.2 9302;
@@ -389,9 +393,9 @@ tcp-echo: a -> b delivered payload bytes=28
 probe-server-done: ready 100.64.0.2 9302;echoed 28;
 PASS: N1-E-NETNS-004 cycle 2: node up converges and mesh UDP/TCP echo works
 == N1-E-NETNS-004 cycle 2: bring down alpha and beta ==
-$ ip netns exec a /xsh /xnet/src/node/node.xsh down --config /tmp/xnet-n1-teardown-restart.gjPkCa/config/alpha.json
+$ ip netns exec a /xsh /xnet/src/node/node.xsh down --config /tmp/xnet-n1-teardown-restart.LocpcB/config/alpha.json
 down device=alpha interface=wg0
-$ ip netns exec b /xsh /xnet/src/node/node.xsh down --config /tmp/xnet-n1-teardown-restart.gjPkCa/config/beta.json
+$ ip netns exec b /xsh /xnet/src/node/node.xsh down --config /tmp/xnet-n1-teardown-restart.LocpcB/config/beta.json
 down device=beta interface=wg0
 $ ip -n a link show wg0
 Device "wg0" does not exist.
@@ -404,10 +408,10 @@ $ ip -n a addr show
     inet6 ::1/128 scope host proto kernel_lo 
        valid_lft forever preferred_lft forever
 8: eth0@if9: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default qlen 1000
-    link/ether c2:3c:1d:2d:cc:8d brd ff:ff:ff:ff:ff:ff link-netns hub
+    link/ether de:72:67:81:4d:f7 brd ff:ff:ff:ff:ff:ff link-netns hub
     inet 10.99.1.1/24 scope global eth0
        valid_lft forever preferred_lft forever
-    inet6 fe80::c03c:1dff:fe2d:cc8d/64 scope link tentative proto kernel_ll 
+    inet6 fe80::dc72:67ff:fe81:4df7/64 scope link proto kernel_ll 
        valid_lft forever preferred_lft forever
 addresses-gone: a 100.64.0.1 fd00::1
 $ ip -n a route show
@@ -415,7 +419,7 @@ $ ip -n a route show
 $ ip -n a -6 route show
 fe80::/64 dev eth0 proto kernel metric 256 pref medium
 routes-gone: a 100.64.0.2 fd00::2
-state-files-gone: alpha other-files=/tmp/xnet-n1-teardown-restart.gjPkCa/state/alpha/adapter-beta.log 
+state-files-gone: alpha other-files=/tmp/xnet-n1-teardown-restart.LocpcB/state/alpha/adapter-beta.log 
 adapters-gone: a
 $ ip -n b link show wg0
 Device "wg0" does not exist.
@@ -428,10 +432,10 @@ $ ip -n b addr show
     inet6 ::1/128 scope host proto kernel_lo 
        valid_lft forever preferred_lft forever
 10: eth0@if11: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc noqueue state UP group default qlen 1000
-    link/ether 9a:e9:f2:94:80:d4 brd ff:ff:ff:ff:ff:ff link-netns hub
+    link/ether d2:d3:6e:4e:39:72 brd ff:ff:ff:ff:ff:ff link-netns hub
     inet 10.99.1.2/24 scope global eth0
        valid_lft forever preferred_lft forever
-    inet6 fe80::98e9:f2ff:fe94:80d4/64 scope link proto kernel_ll 
+    inet6 fe80::d0d3:6eff:fe4e:3972/64 scope link proto kernel_ll 
        valid_lft forever preferred_lft forever
 addresses-gone: b 100.64.0.2 fd00::2
 $ ip -n b route show
@@ -439,7 +443,7 @@ $ ip -n b route show
 $ ip -n b -6 route show
 fe80::/64 dev eth0 proto kernel metric 256 pref medium
 routes-gone: b 100.64.0.1 fd00::1
-state-files-gone: beta other-files=/tmp/xnet-n1-teardown-restart.gjPkCa/state/beta/adapter-alpha.log 
+state-files-gone: beta other-files=/tmp/xnet-n1-teardown-restart.LocpcB/state/beta/adapter-alpha.log 
 adapters-gone: b
 adapters-none: container
 $ ip netns exec a nft list tables
@@ -463,7 +467,7 @@ $ ip netns exec a ip -6 route get fd00::2
 RTNETLINK answers: Network unreachable
 route-get-failed: a fd00::2 exit=2
 $ ip netns exec a /xsh /xnet/tests/netns/udp_probe client 0.0.0.0 0 100.64.0.2 9301 1 400
-ready 0.0.0.0 55331
+ready 0.0.0.0 38744
 err: net-io: send_to: 100.64.0.2:9301: Network unreachable (os error 101)
 executable: /xsh
 at /xnet/tests/netns/udp_probe:64:13-64:55

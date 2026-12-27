@@ -90,9 +90,9 @@ proc join_failures(failures: List[Str]) -> Str {
   out
 }
 
-proc derive_local_keys(config: node.AgentConfig, keytool: Path, tmp_dir: Path) -> Result[LocalKeys, Error] {
-  let control_text = lib.derive_ed_public(keytool, config.control_seed, tmp_dir)?
-  let wg_text = lib.derive_wg_public(keytool, config.wg_private_key, tmp_dir)?
+proc derive_local_keys(config: node.AgentConfig, keytool: Path) -> Result[LocalKeys, Error] {
+  let control_text = lib.derive_ed_public(keytool, config.control_seed)?
+  let wg_text = lib.derive_wg_public(keytool, config.wg_private_key)?
   Ok(LocalKeys(
     control_public: id.key_from_text(control_text)?,
     wg_public: id.key_from_text(wg_text)?,
@@ -747,8 +747,8 @@ proc enroll_command(agent_path: Str, invitation_path: Str, config: node.AgentCon
   let tmp_dir = fp"{config.state_dir}"
   let wg = keys.wg_keygen(keytool)?
   let ed = keys.ed_keygen(keytool)?
-  let derived_wg = lib.derive_wg_public(keytool, wg.private, tmp_dir)?
-  let derived_control = lib.derive_ed_public(keytool, ed.seed, tmp_dir)?
+  let derived_wg = lib.derive_wg_public(keytool, wg.private)?
+  let derived_control = lib.derive_ed_public(keytool, ed.seed)?
   if derived_wg != wg.public or derived_control != ed.public {
     return Err(xerr.XnetError.Invalid("generated keys and derived public keys disagree"))
   }
@@ -797,14 +797,14 @@ proc rotate_command(agent_path: Str, config: node.AgentConfig) -> Result[Unit, E
   let anchor = apply.controller_anchor(config.controller)?
   let current_opt = load_map_for(config)?
   let old_seed = id.key_from_text(config.control_seed)?
-  let old_keys = derive_local_keys(config, keytool, tmp_dir)?
+  let old_keys = derive_local_keys(config, keytool)?
   if let current = current_opt {
     apply.self_keys_match(current.self, config.device, old_keys.control_public, old_keys.wg_public)?
   }
   let wg = keys.wg_keygen(keytool)?
   let ed = keys.ed_keygen(keytool)?
-  let derived_wg = lib.derive_wg_public(keytool, wg.private, tmp_dir)?
-  let derived_control = lib.derive_ed_public(keytool, ed.seed, tmp_dir)?
+  let derived_wg = lib.derive_wg_public(keytool, wg.private)?
+  let derived_control = lib.derive_ed_public(keytool, ed.seed)?
   if derived_wg != wg.public or derived_control != ed.public {
     return Err(xerr.XnetError.Invalid("generated keys and derived public keys disagree"))
   }
@@ -856,7 +856,7 @@ proc sync_command(config: node.AgentConfig, now_ms: Int, force_relay: Bool) -> R
   apply.verify_controller_ca(config.controller, digest)?
   let anchor = apply.controller_anchor(config.controller)?
   let seed = id.key_from_text(config.control_seed)?
-  let local = derive_local_keys(config, keytool, tmp_dir)?
+  let local = derive_local_keys(config, keytool)?
   let stored_opt = load_map_for(config)?
   if let stored = stored_opt {
     apply.self_keys_match(stored.self, config.device, local.control_public, local.wg_public)?
@@ -984,7 +984,7 @@ proc status_command(config: node.AgentConfig, now_ms: Int, force_relay: Bool) ->
   }
   var local_keys_opt: LocalKeys? = null
   if keytool_ok {
-    match derive_local_keys(config, fp"{config.keytool_binary}", fp"{config.state_dir}") {
+    match derive_local_keys(config, fp"{config.keytool_binary}") {
       Ok(found) => { local_keys_opt = found }
       Err(problem) => { failures = [@failures, f"local keys: {describe_error(problem)}"] }
     }

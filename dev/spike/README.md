@@ -38,6 +38,12 @@ throwaway privileged Alpine container at the digest pinned in
 - `tools/*.c`: small dev-only measurement helpers (TCP/UDP echo and RTT
   percentile sampler, classic pcap classifier/marker checker, local UDP adapter
   with direct/TLS-relay forwarding and counters, minimal TLS relay).
+- `reproducible-build.sh`: host driver for N0-B-UNIT-001. Builds `tools/*.c`
+  twice in fresh throwaway containers and rebuilds pinned `boringtun-cli` in a
+  fresh container, records the XSH tool SHA-256 pins verified by
+  `dev/check-runtime.xsh`, and writes `receipts/reproducible-build.txt`.
+  `repro-build-inner.sh` and `repro-boringtun-inner.sh` run inside the
+  containers.
 - `receipts/`: committed raw outputs used by `docs/backend-decision.md`.
 
 ## Running

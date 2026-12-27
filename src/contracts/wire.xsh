@@ -3,17 +3,22 @@
 ##! The control channel is a length-prefixed binary envelope inside the
 ##! authenticated TLS stream. The relay uses its own length-prefixed binary
 ##! envelope over TLS so relayed WireGuard packets stay opaque bytes. Every
-##! reader enforces an explicit bound before allocating or copying.
+##! reader enforces an explicit bound before allocating or copying. Payload
+##! bodies for snapshots, deltas and invitations are defined in
+##! `contracts.codec`.
 
 use bytes
 use contracts.error as xerr
+use contracts.identity as id
 
-## Largest control envelope body, in bytes.
-export const CONTROL_BYTES = 1048576
+## Largest control envelope body, in bytes: a full snapshot of `MAX_PEERS`
+## maximum-size peer records plus header fits inside this bound.
+export const CONTROL_BYTES = 4194304
 
-## Largest relay frame payload, in bytes: one maximum-size IPv4/IPv6 datagram plus
-## room for the WireGuard transport header and authentication tag.
-export const RELAY_BYTES = 65536
+## Largest relay frame payload, in bytes: one maximum-size IPv4/IPv6 datagram
+## (65535 bytes) padded to the 16-byte WireGuard block boundary, plus the 16-byte
+## transport header and 16-byte authentication tag = 65568.
+export const RELAY_BYTES = 65568
 
 ## Control envelope protocol version.
 export const VERSION = 1
@@ -27,13 +32,16 @@ export enum ControlKind: Str {
 ## One control envelope: a checked kind and its bounded body.
 export type ControlFrame = {kind: ControlKind, body: Bytes}
 
-## Envelope family carried by the relay channel.
+## Envelope family carried by the relay channel. `Bind` carries the device name
+## and grant token; `Send` and `Deliver` carry the authenticated sender and the
+## destination device name around an opaque payload.
 export enum RelayKind: Str {
   Bind = "bind", BindAck = "bind-ack", Send = "send", Deliver = "deliver", Keepalive = "keepalive", Rejected = "rejected"
 }
 
-## One relay envelope. `payload` is opaque bytes: a relay never parses or decrypts it.
-export type RelayFrame = {kind: RelayKind, payload: Bytes}
+## One relay envelope. `device` is the binding's device; `peer` is the destination
+## device for `Send` and `Deliver`; `payload` is opaque.
+export type RelayFrame = {kind: RelayKind, device: Str?, peer: Str?, payload: Bytes}
 
 ## Encodes a control envelope: one version byte, one kind byte, a big-endian
 ## 32-bit body length, then the body.
@@ -59,27 +67,96 @@ export pure decode_control(data: Bytes) -> Result[ControlFrame, Error] {
   Ok(ControlFrame(kind: kind, body: data.slice(6, size)))
 }
 
-## Encodes one relay envelope: a big-endian 32-bit body length, one kind byte,
-## then the payload. A relay enforces `RELAY_BYTES` before reading.
-export pure encode_relay(kind: RelayKind, payload: Bytes) -> Result[Bytes, Error] {
+## Encodes one relay envelope: a big-endian 32-bit body length, one kind byte, a
+## device-name length byte and bytes (0 for none), a peer-name length byte and
+## bytes (0 for none), then the opaque payload. Field requirements:
+## Bind: device and non-empty payload (the grant token); BindAck: device;
+## Send/Deliver: device, peer and non-empty payload; Keepalive: device only;
+## Rejected: device, non-empty UTF-8 reason in payload.
+export pure encode_relay(kind: RelayKind, device: Str?, peer: Str?, payload: Bytes) -> Result[Bytes, Error] {
   if payload.len() > RELAY_BYTES {
     return Err(xerr.XnetError.Bounds(limit: RELAY_BYTES, received: payload.len()))
   }
-  let size = bytes.pack_be(payload.len() + 1, 4)?
-  let code = bytes.from_ints([relay_code(kind)])?
-  Ok(bytes.concat([size, code, payload]))
+  let device_bytes = relay_name_field(device)?
+  let peer_bytes = relay_name_field(peer)?
+  let shape = relay_shape_ok(kind, device, peer, payload)?
+  let _ = shape
+  let body_len = 3 + device_bytes.len() + peer_bytes.len() + payload.len()
+  let size = bytes.pack_be(body_len, 4)?
+  let head = bytes.concat([size, bytes.from_ints([relay_code(kind), device_bytes.len(), peer_bytes.len()])?])
+  Ok(bytes.concat([head, device_bytes, peer_bytes, payload]))
 }
 
-## Decodes one complete relay envelope; trailing bytes are refused.
+## Decodes one complete relay envelope from untrusted bytes; trailing bytes,
+## oversized bodies, malformed names and kind/field mismatches are refused.
 export pure decode_relay(data: Bytes) -> Result[RelayFrame, Error] {
-  if data.len() < 5 { return Err(xerr.XnetError.Invalid("relay frame is shorter than its header")) }
+  if data.len() < 7 { return Err(xerr.XnetError.Invalid("relay frame is shorter than its header")) }
   let declared = bytes.unpack_be(data, 4, 0)?
-  if declared < 1 { return Err(xerr.XnetError.Invalid("relay frame declares an empty body")) }
-  if declared - 1 > RELAY_BYTES { return Err(xerr.XnetError.Bounds(limit: RELAY_BYTES, received: declared - 1)) }
+  if declared < 3 { return Err(xerr.XnetError.Invalid("relay frame declares an empty body")) }
+  if declared - 3 > 2 * id.NAME_BYTES + RELAY_BYTES {
+    return Err(xerr.XnetError.Bounds(limit: 2 * id.NAME_BYTES + RELAY_BYTES, received: declared - 3))
+  }
   if data.len() != 4 + declared { return Err(xerr.XnetError.Invalid(f"relay frame declares {declared} bytes, carries {data.len() - 4}")) }
   let code = byte(data, 4)?
   guard let kind = relay_kind(code) else { return Err(xerr.XnetError.Invalid(f"relay frame kind {code}")) }
-  Ok(RelayFrame(kind: kind, payload: data.slice(5, declared - 1)))
+  let device_len = byte(data, 5)?
+  let peer_len = byte(data, 6)?
+  if device_len > id.NAME_BYTES or peer_len > id.NAME_BYTES {
+    var longest = device_len
+    if peer_len > longest { longest = peer_len }
+    return Err(xerr.XnetError.Bounds(limit: id.NAME_BYTES, received: longest))
+  }
+  let names_len = 7 + device_len + peer_len
+  if names_len > 4 + declared { return Err(xerr.XnetError.Invalid("relay frame names exceed its body")) }
+  if declared - 3 - device_len - peer_len > RELAY_BYTES {
+    return Err(xerr.XnetError.Bounds(limit: RELAY_BYTES, received: declared - 3 - device_len - peer_len))
+  }
+  let device = relay_name_value(data.slice(7, device_len))?
+  let peer = relay_name_value(data.slice(7 + device_len, peer_len))?
+  let payload = data.slice(names_len, declared - 3 - device_len - peer_len)
+  let _ = relay_shape_ok(kind, device, peer, payload)?
+  Ok(RelayFrame(kind: kind, device: device, peer: peer, payload: payload))
+}
+
+pure relay_name_field(name: Str?) -> Result[Bytes, Error] {
+  if let value = name {
+    guard id.name_ok(value) else { return Err(xerr.XnetError.Invalid(f"invalid device name {value}")) }
+    Ok(bytes.from_text(value))
+  } else {
+    Ok(bytes.zero(0)?)
+  }
+}
+
+pure relay_name_value(raw: Bytes) -> Result[Str?, Error] {
+  if raw.len() == 0 { return Ok(null) }
+  let text = raw.utf8()?
+  guard id.name_ok(text) else { return Err(xerr.XnetError.Invalid(f"invalid device name {text}")) }
+  Ok(text)
+}
+
+pure relay_shape_ok(kind: RelayKind, device: Str?, peer: Str?, payload: Bytes) -> Result[Unit, Error] {
+  if device == null { return Err(xerr.XnetError.Invalid("a relay frame needs a device")) }
+  match kind {
+    Bind => {
+      if peer != null or payload.len() == 0 { return Err(xerr.XnetError.Invalid("a bind carries a device and grant token only")) }
+    }
+    BindAck => {
+      if peer != null { return Err(xerr.XnetError.Invalid("a bind acknowledgement carries a device only")) }
+    }
+    Send => {
+      if peer == null or payload.len() == 0 { return Err(xerr.XnetError.Invalid("a send needs a destination and payload")) }
+    }
+    Deliver => {
+      if peer == null or payload.len() == 0 { return Err(xerr.XnetError.Invalid("a delivery needs a destination and payload")) }
+    }
+    Keepalive => {
+      if peer != null or payload.len() != 0 { return Err(xerr.XnetError.Invalid("a keepalive carries a device only")) }
+    }
+    Rejected => {
+      if peer != null or payload.len() == 0 or payload.len() > 256 { return Err(xerr.XnetError.Invalid("a rejection carries a short reason")) }
+    }
+  }
+  Ok(())
 }
 
 pure byte(data: Bytes, index: Int) -> Result[Int, Error] {

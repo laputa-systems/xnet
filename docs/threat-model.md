@@ -45,7 +45,7 @@ Assumptions:
 
 ### Server impersonation and owner trust
 
-- The enrollment invitation carries the controller's identity (X.509 CA or pinned certificate set) and endpoint. The node pins that trust anchor; TLS server verification cannot be disabled by configuration.
+- The enrollment invitation carries the controller's identity (CA-bundle digest) and control endpoint as a `TrustAnchor` (`contracts/control.xsh`). The node pins that anchor once; `require_anchor` refuses any other identity, and TLS server verification cannot be disabled by configuration.
 - Controller key rotation or migration is an explicit owner action that requires re-issuing the pin; nodes refuse an unexpected controller identity instead of silently trusting a new one.
 - Peer maps are accepted only inside the authenticated channel, with strictly increasing generation, bounded issue/expiry windows and bounded clock skew (`src/contracts/control.xsh`).
 - **Residual**: the owner controls the invitation channel; an attacker who steals an invitation can enroll one device before it is used (see malicious enrollment). Trust in the controller's pinned key is owner trust.
@@ -53,37 +53,39 @@ Assumptions:
 ### Malicious enrollment
 
 - Invitations are one-use, expiring and consumed atomically; an expired or used invitation is refused (`enroll`, `invitation_live`).
-- A device generates its keys locally and proves possession of the control key. The WireGuard key is bound to the device identity by an Ed25519 signature over the canonical `xnet-wg-binding-v1` message (`binding_message`, `verify_binding`); the controller and every peer verify this binding. A malicious enrollment therefore cannot register a WireGuard key for a device without that device's control key, and the controller cannot forge or swap a binding.
+- A device generates its keys locally and proves possession of the control key. The WireGuard key is bound to the device identity by an Ed25519 signature over the canonical `xnet-wg-binding-v1` message (`binding_message`, `verify_binding`); the controller and every peer verify this binding. Control public keys must be canonical non-small-order Ed25519 encodings; xnet checks this itself (`identity.ed25519_public_ok`) because the pinned runtime verifier accepts small-order keys. Enrollment also requires a fresh proof signed over the invitation id, the invitation nonce and the device's control key (`enroll_proof_message`, `verify_enroll_proof`), so a static binding copied from a peer map cannot enroll a device. A malicious enrollment therefore cannot register a WireGuard key or control key without the device's private key, and the controller cannot forge or swap a binding. Invitations carry the controller trust anchor (name, CA-bundle SHA-256 and control endpoint) and are one-use, bounded and checked against both their window and the pinned anchor (`validate_invitation`, `invitation_live`, `require_anchor`).
 - Device names, addresses and prefixes are validated and must not collide with existing leases or routes (`validate_peer`, `validate_snapshot`, `validate_routes`).
 - Enrollment grants no access by itself: ACL evaluation denies unmatched traffic by default, and an invitation does not create ACL rules.
 - **Residual**: a stolen unused invitation can enroll one device named by the attacker within its lifetime; keep invitation lifetimes short and deliver them out of band. The controller bounds outstanding invitations by policy (N2).
 
 ### Revocation, key rotation and offline partitions
 
-- Revocation is permanent until explicit re-enrollment; revocation and rotation bump the map generation so stale maps are rejected as `Stale`.
-- Rotation replaces both keys and requires a fresh binding under the new control key; the retired WireGuard key is refused (`rotate`).
-- Every map, peer lease and relay grant has an explicit expiry (`MAX_LEASE_MS`, peer `expires_ms`, `MAX_TOKEN_MS`). `active_peers` drops peers whose lease or enclosing map expired.
+- Revocation is permanent until explicit re-enrollment; revocation and rotation bump the map generation and issue time so stale maps and deltas are rejected as `Stale`.
+- Rotation replaces both keys, requires a fresh binding under the new control key, and a continuity signature by the previous control key over the canonical `xnet-rotation-v1` message (`rotation_message`, `verify_rotation`); the retired keys are refused if reintroduced (`rotate`, delta `apply`).
+- Every map, peer lease and relay grant has an explicit expiry: map and self lease `MAX_LEASE_MS`, peer `expires_ms` at most the map's expiry and after its issue time, invitation `MAX_INVITE_MS`, relay grant and binding bounds in `contracts/relay.xsh`. `active_peers` drops peers whose lease or enclosing map expired; `self_live` and `map_live` bound the node's own authority.
+- Nodes record the greatest observed time alongside the map (`observe`) and persist that high-water mark with it; expiry is judged against the greater of the supplied time and the high-water mark, so a wall clock that moves backwards (suspend, NTP, manual change) never revives an expired lease.
 - Controller outage: nodes may keep using paths authorized by their current map only until the map or peer lease expires; there is no new admission while offline, and an expired map authorizes no peers. Revocation reaches online nodes on the next authenticated map update and reaches offline nodes no later than lease expiry; the revocation window is therefore bounded by `MAX_LEASE_MS` plus `MAX_SKEW_MS`.
 - **Residual**: an offline node keeps serving existing sessions until its lease expires; the revocation SLA is bounded by lease expiry, not instantaneous.
 
 ### Controller compromise
 
 - The controller can deny service, publish policy and ACL changes, allocate or withhold addresses, serve stale maps within the expiry window, and observe metadata (which devices exist, endpoints, timings, policy).
-- The controller cannot learn device private keys, decrypt WireGuard traffic, or forge a device's signature. It cannot substitute a WireGuard key in a peer map without a valid device binding (`verify_binding`); a map carrying an unbound key fails `validate_peer` on every node.
+- The controller cannot learn device private keys, decrypt WireGuard traffic, or forge a device's signature. It cannot substitute a WireGuard key in a peer map without a valid device binding (`verify_binding`), and it cannot replace a peer's control key or WireGuard key in a delta without a continuity proof signed by the previous control key (`verify_rotation`); a map or delta carrying an unbound or unproved key change fails `validate_peer`/`apply` on every node. Snapshots must have strictly newer generation and issue time; retired keys are remembered and refused. Control frames carry typed, length-prefixed payloads (`contracts/codec.xsh`, `contracts/payloads.xsh`) whose decoders validate bounds, names, addresses and keys before `apply` sees them.
 - The controller signs relay admission grants (`issue_grant`/`admit_grant`, HMAC with a relay key); a compromised controller can admit rogue devices to the relay but still cannot decrypt their traffic.
 - Controller data stores contain public keys, bindings, invitations, leases, ACLs and DNS records; private keys are never stored there. The durable registry is transactionally updated with auditable epochs (N2).
 - **Residual**: metadata exposure and denial of service are inherent to a membership controller. Recovery from a compromised controller is an owner action: rotate the controller key, re-pin nodes, revoke and re-enroll devices.
 
 ### Relay compromise or hostile relay
 
-- The relay forwards opaque payloads bounded by `wire.RELAY_BYTES` between bound devices; `route` checks both bindings and expiry and never inspects payload bytes.
-- Admission uses short-lived HMAC grants (`GRANT_MAX_MS`), verified in constant time; malformed, tampered and expired grants are refused.
-- One binding per device, bounded table size (`MAX_BINDINGS`), bounded binding lifetime (`MAX_BINDING_MS`), per-client token-bucket quotas (`quota`/`charge`) and backpressure limit abuse.
-- A hostile relay can drop, delay, duplicate or reorder packets and observe metadata, but cannot forge WireGuard packets (AEAD and anti-replay are end-to-end) or read plaintext. Relay recursion is prevented by architecture: relay frames only carry WireGuard packets, not relay control traffic.
+- The relay forwards opaque payloads bounded by `wire.RELAY_BYTES` between bound devices; `route` checks both bindings and expiry and never inspects payload bytes. The sender identity is the relay's authenticated connection identity established by `bind`, never a value taken from a payload.
+- Admission uses short-lived HMAC grants (`GRANT_MAX_MS`) bound to one relay identity with an issued/expiry window and a fresh 16-byte nonce, verified in constant time; malformed, tampered, expired, future-issued and other-relay grants are refused. `bind` consumes the grant nonce once (remembered until grant expiry), so a captured token cannot bind or rebind a second time, and assigns `bound_ms`/`expires_ms` itself within `MAX_BINDING_MS`.
+- One binding per device, bounded table size (`MAX_BINDINGS`), bounded binding lifetime (`MAX_BINDING_MS`), per-client token-bucket quotas (`quota`/`charge`, bounded capacity/rate, backwards time refused, refill capped to avoid overflow) and backpressure limit abuse.
+- A hostile relay can drop, delay, duplicate or reorder packets and observe metadata, but cannot forge WireGuard packets (AEAD and anti-replay are end-to-end) or read plaintext. Relay recursion is prevented by architecture: relay frames carry opaque payload bytes that endpoints fill only with WireGuard packets, never relay control traffic; the relay cannot and does not verify WireGuard structure.
 - **Residual**: relay learns which devices talk and when, plus their source addresses if direct IPv4/IPv6 is visible; traffic volume is visible.
 
 ### Local privilege boundary and rootless API
 
+- ACL evaluation takes the authenticated transport peer identity separately from packet addresses (`policy.Request.peer`): the source address must be bound to that authenticated peer, the destination address must resolve to one active device, and a mismatch is a spoofing refusal. Any error in evaluation is deny.
 - Privilege separation: unprivileged service logic performs key lifecycle, policy evaluation, map handling, discovery, relay client and diagnostics. The narrow privileged helper performs only typed network configuration operations (rtnetlink addresses/routes, generic-netlink WireGuard configuration, TUN, firewall primitives) with argument validation, no shell-outs (`ip`/`wg`/`nft`) and no arbitrary ioctl passthrough.
 - The rootless API authenticates local clients by peer credentials and applies the same identity and ACL semantics as the virtual interface; unauthorized peers are refused before any stream is opened.
 - Secrets are stored with mode 0600 (or platform keystore) owned by the service account and never written to logs or diagnostics. Memory is not promised to be zeroized beyond the guarantees of the underlying vetted code.
@@ -91,9 +93,9 @@ Assumptions:
 
 ### DNS and routing leaks
 
-- Mesh zone names resolve only from the mesh zone; split-DNS suffixes go only to their configured servers; every other name goes to the system resolver (`scope`). Mesh and split suffixes overlapping each other are refused at configuration time (`validate_split`), so no query can match two scopes.
-- Responses and lookups are validated (canonical names, record kinds, TTL bounds). No wildcard catch-all is emitted.
-- Subnet routes are explicit, owned by a device, and overlapping routes or routes shadowing a mesh address are refused (`validate_routes`). There is no automatic exit-node or default route.
+- Queries are canonicalized before scoping (DNS is case-insensitive; one trailing dot is dropped): mixed-case and dotted names for a mesh name still resolve in the mesh zone (`canonical_name`). Mesh zone names resolve only from the mesh zone; split-DNS suffixes go only to their configured servers; every other well-formed name goes to the system resolver (`scope`). Malformed queries and any configuration error return an error that callers must treat as deny, never as "use the system resolver". Mesh and split suffixes overlapping each other are refused at configuration time (`validate_split`), so no query can match two scopes.
+- Responses and lookups are validated (canonical names, record kinds, TTL bounds); mesh `A`/`AAAA` records must hold canonical mesh addresses, and split-DNS servers must be unicast hosts (no loopback, unspecified, multicast or link-local). No wildcard catch-all is emitted.
+- Subnet routes are explicit, owned by a named active device, and must be canonical and non-default: `0.0.0.0/0` and `::/0` are refused, overlapping routes, routes of unknown devices and routes shadowing a mesh address are refused (`validate_routes`). There is no automatic exit-node or default route.
 - **Residual**: the system resolver is trusted for non-mesh names; local stub-resolver behavior is tested in N2/N3 qualification.
 
 ### Key lifecycle and cryptography misuse
@@ -107,12 +109,14 @@ Assumptions:
 
 - Map generations are monotonic; a stale or gapped delta is refused (`Stale`). Snapshots must have a newer generation. Issue times more than `MAX_SKEW_MS` ahead are refused; expired updates are refused.
 - Path timers use monotonic milliseconds; wall-clock lease arithmetic is bounded and never extends authority.
-- All untrusted structures are bounded: control frames (`CONTROL_BYTES`), relay frames (`RELAY_BYTES`), WireGuard packets (`PACKET_MAX_BYTES`), peers (`MAX_PEERS`), rules (`MAX_RULES`), routes (`MAX_ROUTES`), records (`MAX_RECORDS`), bindings (`MAX_BINDINGS`), invitations (N2), quotas.
+- All untrusted structures are bounded: control frames (`CONTROL_BYTES`), relay frames and payloads (`RELAY_BYTES`), WireGuard packets (`PACKET_MAX_BYTES`, exact handshake sizes, 16-byte transport block alignment), peers and per-delta lists (`MAX_PEERS`), rules and names (`MAX_RULES`, `MAX_NAMES`), routes (`MAX_ROUTES`), DNS records and split rules (`MAX_RECORDS`, `MAX_SPLIT`), bindings and remembered grant nonces (`MAX_BINDINGS`), invitations (`MAX_INVITE_MS`), quotas (`MAX_QUOTA`). Decoders refuse truncated, trailing, oversized and malformed payloads (`contracts/codec.xsh`, `contracts/payloads.xsh`).
 - **Residual**: an on-path attacker can still cause loss and delay; bounded keepalives and fallback limit the impact.
 
 ## Independent review
 
 Before N7, an independent reviewer must examine controller trust, ACL/revocation semantics, key lifecycle, relay authentication, memory safety of native adapters and platform privilege boundaries, with every must-fix resolved. Security-sensitive changes (controller trust, ACL/revocation, key lifecycle, relay auth, native parsers, privilege separation) require independent review before merge.
+
+The N0 independent review of the contracts and this document produced must-fix findings on controller key substitution, small-order keys, invitation validity, peer/self lease bounds, IPv6 and key uniqueness, ACL identity input, relay admission/binding, relay/control payload schemas, unproved rebinding, DNS canonicalization and framing limits. Their resolutions are recorded in docs/reviews/n0-contract-review.md.
 
 ## Open N0 decisions
 

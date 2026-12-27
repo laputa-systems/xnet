@@ -1,0 +1,41 @@
+# xnet acceptance and qualification denominator
+
+[conformance/cases.json](../conformance/cases.json) is the frozen qualification matrix: every case has an ID, a milestone (N0–N7), a lane (A–F), the requirement it evidences from [docs/roadmap.md](roadmap.md), its method, the evidence path, and a baseline status. Case IDs are frozen at the N0 checkpoint; additions are allowed, removals or renames need coordinator approval.
+
+## Report classes
+
+Every report separates four classes and never treats one as another:
+
+- **Proven**: a mechanical check or formal model establishes the property under the stated assumptions, with the command and output committed as evidence.
+- **Tested**: an executable test or real-environment run demonstrates the behavior; the receipt names the environment, version pins and seed or fixture.
+- **Unverified**: implemented or planned but not run, or run only outside the stated environment; carries the exact blocker.
+- **Unsupported**: outside the promised scope or impossible on the stated target; recorded with the reason and the roadmap scope boundary it falls under.
+
+A skipped required gate is never reported as passing. A baseline entry that only names a planned case is not evidence.
+
+## Denominators
+
+- The denominator for a milestone is the set of cases tagged with that milestone in `conformance/cases.json`, grouped by method (contract/unit, model/property, namespace/real-kernel, relay/TLS, fuzz/parser, negative/security, benchmark, review).
+- A milestone gate passes only when every case for it is `passing` or explicitly `unsupported` with an owner-approved scope note; `planned`, `implemented` without a receipt, and `failing` count as not passed.
+- Tests not listed in the matrix are supporting evidence, not denominator entries. The denominator is never reduced after a milestone is declared; new cases are added as `planned` and gated by the same rules.
+- Default-deny claims require a negative test for each admission path (control enrollment, peer map application, relay bind/route, policy evaluation, DNS scoping, subnet routes); absence of a positive test is not evidence of denial.
+
+## Evidence rules
+
+- Every receipt records the exact commit, the binaries or container images used (with digests), host and kernel or OS version, seed where randomness is involved, and the observed output. Numbers in the matrix or docs are copied from committed receipts, never estimated silently; estimates are labeled.
+- Development-only tools and reference sources are pinned in `sources.lock.json` (inputs, references, devtools) and never enter the shipped Linux closure.
+- Performance numbers follow the roadmap's comparison rules: identical hardware, MTU, payload, concurrency, path and impairment; uncontended hosts; baseline retained; misses explained.
+- Security-sensitive changes (controller trust, ACL/revocation, key lifecycle, relay authentication, memory safety, platform privileges) carry an independent review record under `docs/reviews/` before merge or before the relevant gate.
+
+## N0 baseline at freeze
+
+The N0 matrix records the state at the freeze commit:
+
+- Contract boundary tests: the `xsht test` count and `xsht check .` result at the freeze commit.
+- Backend spike: stock WireGuard interop, kernel baseline, local UDP adapter direct and relayed, vetted userspace backend, and the backend decision with measured numbers, all under `dev/spike/receipts/` and summarized in `docs/backend-decision.md`.
+- Simulator, namespace harness and bench skeleton: cases point at `tests/model/`, `tests/netns/` receipts and `dev/bench/`.
+- Items that require N1–N7 implementation remain `planned` with their frozen IDs.
+
+## Revision discipline
+
+The matrix is data, not prose: edits change entries and their evidence pointers. The freeze commit and its SHA are recorded in the message that announces the checkpoint; later additions are new entries with their own evidence, and existing IDs keep their meaning.

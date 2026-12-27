@@ -1,8 +1,8 @@
 == xnet N4 synthetic receipt: N4-F-UNIT-001 pairing and revoke ==
 case: N4-F-UNIT-001
-date: 2026-12-27T17:19:16Z
-source_commit: f3931e94c26a969bc69c07a12251b7d1b7340698
-source_merge_base: 8ffd7fe5aab22657dd95bd32d934073373fdd5ee
+date: 2026-12-27T17:27:37Z
+source_commit: f730ef32e843bf3cb7daf980e805d257127043dc
+source_merge_base: d8b4f5dcfe18e62b95484b1c0de721b2e7251f87
 container_image: xnet-netns:alpine3.25-n3
 container_image_id: sha256:4832509d6c51bc3d3d858985ce643d9f650e3c76f3dc59cb9e62baf2f7e2f97c
 host_kernel: Linux 7.3.9-0-stable x86_64
@@ -27,129 +27,133 @@ package_build_base: build-base
 note: keys, nonces, ticket ids and session ids are generated at run time; integration scenarios assert protocol behavior
 
 + /xsh /xnet/dev/n4/synthetic/mkregistry.xsh setup --registry /run/n4/pairing/registry.sqlite --state /run/n4/pairing/state --keytool /run/n4/bin/xnet-keytool --devices svc,alpha,beta --leases svc=600000,alpha=600000,beta=12000
-device=svc seed=/run/n4/pairing/state/keys/svc.ed_seed lease_expires_ms=1798392556184 v4=100.64.0.1 v6=fd00::1
-device=alpha seed=/run/n4/pairing/state/keys/alpha.ed_seed lease_expires_ms=1798392556184 v4=100.64.0.2 v6=fd00::2
-device=beta seed=/run/n4/pairing/state/keys/beta.ed_seed lease_expires_ms=1798391968184 v4=100.64.0.3 v6=fd00::3
+device=svc seed=/run/n4/pairing/state/keys/svc.ed_seed lease_expires_ms=1798393057512 v4=100.64.0.1 v6=fd00::1
+device=alpha seed=/run/n4/pairing/state/keys/alpha.ed_seed lease_expires_ms=1798393057512 v4=100.64.0.2 v6=fd00::2
+device=beta seed=/run/n4/pairing/state/keys/beta.ed_seed lease_expires_ms=1798392469512 v4=100.64.0.3 v6=fd00::3
 setup ok devices=3 registry=/run/n4/pairing/registry.sqlite state=/run/n4/pairing/state
 PASS fixture: keytool ed-keygen/wg-keygen wrote svc/alpha/beta seeds mode 0600 under --state
-host-start: ready=127.0.0.1:42687 pid=88
-host-addr: 127.0.0.1:42687
+host-start: ready=127.0.0.1:35323 pid=88
+host-addr: 127.0.0.1:35323
 + /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/pairing/state/keys/svc.ed_seed --subject alpha --out /run/n4/pairing/t-alpha.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
-ticket id=pair-909353689c4a0c9b expires_ms=1798392556184 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
-PASS ticket-create alpha with session/file/terminal ops (id=pair-909353689c4a0c9b mode=600)
-evidence: ticket_alpha_id=pair-909353689c4a0c9b ticket_alpha_mode=600
-+ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device alpha --seed-file /run/n4/pairing/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:42687 --ticket /run/n4/pairing/t-alpha.bin --scenario pair --workdir /run/n4/pairing/work/pair-alpha
-pair session=sess-c03c4315c2170f56 expires_ms=1798392556184 phase=2 sessions=1
+ticket id=pair-569007cb3e07aa3b expires_ms=1798393057512 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha with session/file/terminal ops (id=pair-569007cb3e07aa3b mode=600)
+evidence: ticket_alpha_id=pair-569007cb3e07aa3b ticket_alpha_mode=600
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device alpha --seed-file /run/n4/pairing/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:35323 --ticket /run/n4/pairing/t-alpha.bin --scenario pair --workdir /run/n4/pairing/work/pair-alpha
+pair session=sess-c749d92890d91027 expires_ms=1798393057512 phase=2 sessions=1
 scenario=pair ok
 PASS client pair succeeds for alpha with a fresh ticket
-evidence: pair-alpha: pair session=sess-c03c4315c2170f56 expires_ms=1798392556184 phase=2 sessions=1
-+ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device alpha --seed-file /run/n4/pairing/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:42687 --ticket /run/n4/pairing/t-alpha.bin --scenario pair --workdir /run/n4/pairing/work/pair-reuse
-n4 consumer client failed: pair: remote error 8 ticket pair-909353689c4a0c9b was already consumed
+evidence: pair-alpha: pair session=sess-c749d92890d91027 expires_ms=1798393057512 phase=2 sessions=1
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device alpha --seed-file /run/n4/pairing/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:35323 --ticket /run/n4/pairing/t-alpha.bin --scenario pair --workdir /run/n4/pairing/work/pair-reuse
+n4 consumer client failed: pair: remote error 8 ticket pair-569007cb3e07aa3b was already consumed
 PASS ticket reuse refused (second pair with the same ticket)
 + /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/pairing/state/keys/svc.ed_seed --subject alpha --out /run/n4/pairing/t-expired.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --ttl-ms 200
-ticket id=pair-c881dd10953b8514 expires_ms=1798391957367 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
-PASS ticket-create alpha with ttl-ms 200 (id=pair-c881dd10953b8514 mode=600)
-+ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device alpha --seed-file /run/n4/pairing/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:42687 --ticket /run/n4/pairing/t-expired.bin --scenario pair --workdir /run/n4/pairing/work/pair-expired
-n4 consumer client failed: pair: remote error 3 authority expired at 1798391957367 before 1798391957728
+ticket id=pair-7e92e84921e5fe0d expires_ms=1798392458394 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha with ttl-ms 200 (id=pair-7e92e84921e5fe0d mode=600)
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device alpha --seed-file /run/n4/pairing/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:35323 --ticket /run/n4/pairing/t-expired.bin --scenario pair --workdir /run/n4/pairing/work/pair-expired
+n4 consumer client failed: pair: remote error 3 authority expired at 1798392458394 before 1798392458962
 PASS expired ticket refused (ttl-ms=200 after 500ms)
 + /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/pairing/state/keys/svc.ed_seed --subject alpha --out /run/n4/pairing/t-wrong-subject.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --ttl-ms 60000
-ticket id=pair-db03245a74aabaef expires_ms=1798392017776 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
-PASS ticket-create alpha for wrong-subject redemption (id=pair-db03245a74aabaef mode=600)
-+ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device beta --seed-file /run/n4/pairing/state/keys/beta.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:42687 --ticket /run/n4/pairing/t-wrong-subject.bin --scenario pair --workdir /run/n4/pairing/work/wrong-subject
+ticket id=pair-2dbbeec6b4cd21d4 expires_ms=1798392519101 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for wrong-subject redemption (id=pair-2dbbeec6b4cd21d4 mode=600)
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device beta --seed-file /run/n4/pairing/state/keys/beta.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:35323 --ticket /run/n4/pairing/t-wrong-subject.bin --scenario pair --workdir /run/n4/pairing/work/wrong-subject
 n4 consumer client failed: pair: remote error 1 ticket authorization signature is invalid
 PASS wrong-subject redemption refused (beta presents alpha's ticket)
-+ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device alpha --seed-file /run/n4/pairing/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:42687 --ticket /run/n4/pairing/t-wrong-subject.bin --scenario pair --workdir /run/n4/pairing/work/pair-after-wrong-subject
-pair session=sess-55e49d8b74f358f9 expires_ms=1798392017776 phase=2 sessions=2
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device alpha --seed-file /run/n4/pairing/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:35323 --ticket /run/n4/pairing/t-wrong-subject.bin --scenario pair --workdir /run/n4/pairing/work/pair-after-wrong-subject
+pair session=sess-4d07e598bd9b43b3 expires_ms=1798392519101 phase=2 sessions=2
 scenario=pair ok
 PASS refused redemption did not consume ticket; alpha pairs with the same ticket
 + /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/pairing/state/keys/svc.ed_seed --subject alpha --out /run/n4/pairing/t-ticket-revoke.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --ttl-ms 60000
-ticket id=pair-a4f6508d2a434728 expires_ms=1798392017995 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
-PASS ticket-create alpha for ticket-revoke (id=pair-a4f6508d2a434728 mode=600)
-+ /xsh /xnet/integrations/n4/consumer.xsh ticket-revoke --state /run/n4/pairing/state --ticket pair-a4f6508d2a434728
-ticket id=pair-a4f6508d2a434728 revoked=1
+ticket id=pair-b8d71d38ffb8873a expires_ms=1798392519657 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for ticket-revoke (id=pair-b8d71d38ffb8873a mode=600)
++ /xsh /xnet/integrations/n4/consumer.xsh ticket-revoke --state /run/n4/pairing/state --ticket pair-b8d71d38ffb8873a
+ticket id=pair-b8d71d38ffb8873a revoked=1
 PASS ticket-revoke marks unused ticket revoked
-evidence: ticket_revoke_id=pair-a4f6508d2a434728
-+ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device alpha --seed-file /run/n4/pairing/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:42687 --ticket /run/n4/pairing/t-ticket-revoke.bin --scenario pair --workdir /run/n4/pairing/work/pair-ticket-revoked
-n4 consumer client failed: pair: remote error 4 ticket pair-a4f6508d2a434728 is revoked
+evidence: ticket_revoke_id=pair-b8d71d38ffb8873a
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device alpha --seed-file /run/n4/pairing/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:35323 --ticket /run/n4/pairing/t-ticket-revoke.bin --scenario pair --workdir /run/n4/pairing/work/pair-ticket-revoked
+n4 consumer client failed: pair: remote error 4 ticket pair-b8d71d38ffb8873a is revoked
 PASS ticket-revoke makes unused ticket refused
 + /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/pairing/state/keys/svc.ed_seed --subject alpha --out /run/n4/pairing/t-fresh-alpha.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --ttl-ms 60000
-ticket id=pair-37cb04d9b1a285ec expires_ms=1798392018122 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
-PASS ticket-create alpha fresh ticket after ticket-revoke (id=pair-37cb04d9b1a285ec mode=600)
-+ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device alpha --seed-file /run/n4/pairing/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:42687 --ticket /run/n4/pairing/t-fresh-alpha.bin --scenario pair --workdir /run/n4/pairing/work/pair-fresh-alpha
-pair session=sess-bb5b40d1cd33b038 expires_ms=1798392018122 phase=2 sessions=3
+ticket id=pair-d9d03103f1d98cd5 expires_ms=1798392519780 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha fresh ticket after ticket-revoke (id=pair-d9d03103f1d98cd5 mode=600)
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device alpha --seed-file /run/n4/pairing/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:35323 --ticket /run/n4/pairing/t-fresh-alpha.bin --scenario pair --workdir /run/n4/pairing/work/pair-fresh-alpha
+pair session=sess-02395756d7e0538c expires_ms=1798392519780 phase=2 sessions=3
 scenario=pair ok
 PASS fresh re-pair succeeds for still-valid alpha with a new ticket
 + /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/pairing/state/keys/svc.ed_seed --subject alpha --out /run/n4/pairing/t-session-revoke.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --ttl-ms 60000
-ticket id=pair-379d6f6a037c1ac7 expires_ms=1798392018301 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
-PASS ticket-create alpha for session-revoke (id=pair-379d6f6a037c1ac7 mode=600)
-+ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device alpha --seed-file /run/n4/pairing/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:42687 --ticket /run/n4/pairing/t-session-revoke.bin --scenario pair --workdir /run/n4/pairing/work/pair-session-revoke
-pair session=sess-22472d7ff117e6e6 expires_ms=1798392018301 phase=2 sessions=4
+ticket id=pair-a98b3234f5fb96bf expires_ms=1798392520587 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for session-revoke (id=pair-a98b3234f5fb96bf mode=600)
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device alpha --seed-file /run/n4/pairing/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:35323 --ticket /run/n4/pairing/t-session-revoke.bin --scenario pair --workdir /run/n4/pairing/work/pair-session-revoke
+pair session=sess-82e9e7bb1f973842 expires_ms=1798392520587 phase=2 sessions=4
 scenario=pair ok
 PASS pair for session-revoke scenario succeeds
-+ /xsh /xnet/integrations/n4/consumer.xsh session-revoke --state /run/n4/pairing/state --session sess-22472d7ff117e6e6
-session id=sess-22472d7ff117e6e6 revoked=1
-PASS session-revoke marks live session revoked (id=sess-22472d7ff117e6e6)
-+ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device alpha --seed-file /run/n4/pairing/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:42687 --ticket /run/n4/pairing/t-session-revoke.bin --scenario continuation-resume --workdir /run/n4/pairing/work/session-revoked
-n4 consumer client failed: reattach: remote error 4 session sess-22472d7ff117e6e6 is revoked
++ /xsh /xnet/integrations/n4/consumer.xsh session-revoke --state /run/n4/pairing/state --session sess-82e9e7bb1f973842
+session id=sess-82e9e7bb1f973842 revoked=1
+PASS session-revoke marks live session revoked (id=sess-82e9e7bb1f973842)
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device alpha --seed-file /run/n4/pairing/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:35323 --ticket /run/n4/pairing/t-session-revoke.bin --scenario continuation-resume --workdir /run/n4/pairing/work/session-revoked
+n4 consumer client failed: reattach: remote error 4 session sess-82e9e7bb1f973842 is revoked
 PASS session-revoke makes existing token reattach refused with Error 4
 + /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/pairing/state/keys/svc.ed_seed --subject beta --out /run/n4/pairing/t-beta-fresh.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --ttl-ms 60000
-ticket id=pair-27c5699180fd71f0 expires_ms=1798391968184 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
-PASS ticket-create beta fresh ticket while lease is live (id=pair-27c5699180fd71f0 mode=600)
-+ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device beta --seed-file /run/n4/pairing/state/keys/beta.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:42687 --ticket /run/n4/pairing/t-beta-fresh.bin --scenario pair --workdir /run/n4/pairing/work/pair-beta-fresh
-pair session=sess-f0d0f0e1de315d60 expires_ms=1798391968184 phase=2 sessions=1
+ticket id=pair-9657228f660d3561 expires_ms=1798392469512 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create beta fresh ticket while lease is live (id=pair-9657228f660d3561 mode=600)
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device beta --seed-file /run/n4/pairing/state/keys/beta.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:35323 --ticket /run/n4/pairing/t-beta-fresh.bin --scenario pair --workdir /run/n4/pairing/work/pair-beta-fresh
+pair session=sess-f00b045348d0813d expires_ms=1798392469512 phase=2 sessions=1
 scenario=pair ok
 PASS fresh pair succeeds for beta within its lease
 + /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/pairing/state/keys/svc.ed_seed --subject beta --out /run/n4/pairing/t-beta-expire.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --ttl-ms 60000
-ticket id=pair-a8f512a11f6d22e6 expires_ms=1798391968184 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
-PASS ticket-create beta ticket that outlives its short lease (id=pair-a8f512a11f6d22e6 mode=600)
+ticket id=pair-4561b10c2f8d7644 expires_ms=1798392469512 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create beta ticket that outlives its short lease (id=pair-4561b10c2f8d7644 mode=600)
 + /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/pairing/state/keys/svc.ed_seed --subject alpha --out /run/n4/pairing/t-pre-revoke.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --ttl-ms 60000
-ticket id=pair-9525b376f64e3315 expires_ms=1798392018781 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
-PASS ticket-create alpha before controller revocation (id=pair-9525b376f64e3315 mode=600)
+ticket id=pair-919949f1b8691278 expires_ms=1798392522132 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha before controller revocation (id=pair-919949f1b8691278 mode=600)
 + /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/pairing/state/keys/svc.ed_seed --subject alpha --out /run/n4/pairing/t-device-revoke.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --ttl-ms 60000
-ticket id=pair-22d6b0994cb86fe0 expires_ms=1798392018833 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
-PASS ticket-create alpha for client revoke scenario (id=pair-22d6b0994cb86fe0 mode=600)
-+ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device alpha --seed-file /run/n4/pairing/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:42687 --ticket /run/n4/pairing/t-device-revoke.bin --scenario revoke --workdir /run/n4/pairing/work/revoke-device
+ticket id=pair-35b07edd144be67d expires_ms=1798392522337 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for client revoke scenario (id=pair-35b07edd144be67d mode=600)
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device alpha --seed-file /run/n4/pairing/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:35323 --ticket /run/n4/pairing/t-device-revoke.bin --scenario revoke --workdir /run/n4/pairing/work/revoke-device
 redeem=ok after_revoke_code=4
 scenario=revoke ok
 PASS client revoke scenario pairs, revokes alpha in registry, existing token refused with Error 4
 evidence: revoke-scenario: redeem=ok after_revoke_code=4
 PASS revoke scenario reported ok after Error 4 on the existing token
 + /xsh /xnet/dev/n4/synthetic/mkregistry.xsh revoke --registry /run/n4/pairing/registry.sqlite --device alpha
-revoked device=alpha revoked_at_ms=1798391958936 active=false generation=4
+revoked device=alpha revoked_at_ms=1798392462850 active=false generation=4
 PASS controller revokes alpha via store.registry.revoke_device
 + /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/pairing/state/keys/svc.ed_seed --subject alpha --out /run/n4/pairing/t-after-revoke.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --ttl-ms 60000
 n4 consumer ticket-create failed: subject device alpha is revoked
 PASS ticket-create for revoked subject refused
-+ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device alpha --seed-file /run/n4/pairing/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:42687 --ticket /run/n4/pairing/t-pre-revoke.bin --scenario pair --workdir /run/n4/pairing/work/pair-revoked
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device alpha --seed-file /run/n4/pairing/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:35323 --ticket /run/n4/pairing/t-pre-revoke.bin --scenario pair --workdir /run/n4/pairing/work/pair-revoked
 n4 consumer client failed: pair: remote error 4 device alpha is revoked
 PASS pair with pre-revoke ticket refused after device revocation
-+ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device alpha --seed-file /run/n4/pairing/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:42687 --ticket /run/n4/pairing/t-pre-revoke.bin --scenario revoke --workdir /run/n4/pairing/work/revoke-refused
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device alpha --seed-file /run/n4/pairing/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:35323 --ticket /run/n4/pairing/t-pre-revoke.bin --scenario revoke --workdir /run/n4/pairing/work/revoke-refused
 redeem=refused code=4 text=device alpha is revoked
 scenario=revoke ok
 PASS revoke scenario refuses already-revoked device redemption with Error 4
-waiting 11s for beta short lease to expire
+waiting 8s for beta short lease to expire
 + /xsh /xnet/dev/n4/synthetic/mkregistry.xsh show --registry /run/n4/pairing/registry.sqlite --device beta
-device=beta active=true revoked_at_ms=-1 lease_issued_ms=1798391956184 lease_expires_ms=1798391968184 generation=4 now_ms=1798391970130
-evidence: beta-lease-expired: device=beta active=true revoked_at_ms=-1 lease_issued_ms=1798391956184 lease_expires_ms=1798391968184 generation=4 now_ms=1798391970130
-PASS beta lease is expired in the registry (now_ms=1798391970130 >= expires_ms=1798391968184)
-+ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device beta --seed-file /run/n4/pairing/state/keys/beta.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:42687 --ticket /run/n4/pairing/t-beta-expire.bin --scenario pair --workdir /run/n4/pairing/work/pair-beta-expired
-n4 consumer client failed: pair: remote error 3 authority expired at 1798391968184 before 1798391970169
+device=beta active=true revoked_at_ms=-1 lease_issued_ms=1798392457512 lease_expires_ms=1798392469512 generation=4 now_ms=1798392471203
+evidence: beta-lease-expired: device=beta active=true revoked_at_ms=-1 lease_issued_ms=1798392457512 lease_expires_ms=1798392469512 generation=4 now_ms=1798392471203
+PASS beta lease is expired in the registry (now_ms=1798392471203 >= expires_ms=1798392469512)
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device beta --seed-file /run/n4/pairing/state/keys/beta.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:35323 --ticket /run/n4/pairing/t-beta-expire.bin --scenario pair --workdir /run/n4/pairing/work/pair-beta-expired
+n4 consumer client failed: pair: remote error 3 authority expired at 1798392469512 before 1798392471221
 PASS lease-expired device refused (beta presents ticket issued before expiry)
 PASS host state shows no new session for expired lease (sessions=6)
 evidence: beta_lease_expired_sessions_before=6 sessions_after=6
 + /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/pairing/state/keys/svc.ed_seed --subject svc --out /run/n4/pairing/t-scope.bin --ops 1,2 --ttl-ms 60000
-ticket id=pair-d59fdf3a008f668c expires_ms=1798392030214 ops=1,2
-PASS ticket-create svc limited to ops=1,2 (PairRequest,SessionList) (id=pair-d59fdf3a008f668c mode=600)
-+ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device svc --seed-file /run/n4/pairing/state/keys/svc.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:42687 --ticket /run/n4/pairing/t-scope.bin --scenario scope --workdir /run/n4/pairing/work/scope
+ticket id=pair-30332ff0d349a7af expires_ms=1798392531243 ops=1,2
+PASS ticket-create svc limited to ops=1,2 (PairRequest,SessionList) (id=pair-30332ff0d349a7af mode=600)
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device svc --seed-file /run/n4/pairing/state/keys/svc.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:35323 --ticket /run/n4/pairing/t-scope.bin --scenario scope --workdir /run/n4/pairing/work/scope
 scope_allowed=2 scope_refused=6 code=2
 scenario=scope ok
 PASS wrong-scope FileList refused with Error forbidden (code 2) by scope scenario
 evidence: scope: scope_allowed=2 scope_refused=6 code=2
 PASS wrong-scope op returned Error code 2 (forbidden)
 + /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/pairing/state/keys/svc.ed_seed --subject svc --out /run/n4/pairing/t-after-scope.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --ttl-ms 60000
-ticket id=pair-df2a4312517de1f6 expires_ms=1798392030356 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
-PASS ticket-create svc fresh ticket after an unattached session exists (id=pair-df2a4312517de1f6 mode=600)
-+ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device svc --seed-file /run/n4/pairing/state/keys/svc.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:42687 --ticket /run/n4/pairing/t-after-scope.bin --scenario pair --workdir /run/n4/pairing/work/pair-after-scope
-n4 consumer client failed: attach: remote error 8 action effect key does not match the task step
-FAIL pair and attach after an unattached scope session does not mix continuation tasks failed with status 1
-PASS_COUNT=36 FAIL_COUNT=1
+ticket id=pair-11dde295c4be8f25 expires_ms=1798392531338 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create svc fresh ticket after an unattached session exists (id=pair-11dde295c4be8f25 mode=600)
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/pairing/state --registry /run/n4/pairing/registry.sqlite --device svc --seed-file /run/n4/pairing/state/keys/svc.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:35323 --ticket /run/n4/pairing/t-after-scope.bin --scenario pair --workdir /run/n4/pairing/work/pair-after-scope
+pair session=sess-121cc1c2dcc8f526 expires_ms=1798392531338 phase=2 sessions=2
+scenario=pair ok
+PASS pair and attach after an unattached scope session does not mix continuation tasks
++ host log (tail)
+host listening=127.0.0.1 port=35323
+PASS host log records host listening=<addr> port=<n> after exit
+PASS_COUNT=38 FAIL_COUNT=0

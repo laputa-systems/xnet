@@ -88,6 +88,18 @@ evidence; untested-in-progress cases are `implemented`; broken cases are
 `failing`; unimplemented or unverified cases are `planned`; unsupported cases
 are named in notes with their owner decision.
 
+## N1 progress at `1c955de`
+
+- `N1-B-NETNS-001` (`dev/n1/receipts/n1-two-peers.txt`, 15 PASS), `N1-B-NETNS-002`
+  (`dev/n1/receipts/n1-applications.txt`, 13 PASS) and `N1-B-NETNS-003`
+  (`dev/n1/receipts/n1-stock-wireguard.txt`, 17 PASS) are `passing` from lane B's
+  receipts at `a3557a0`/`934a0a9`.
+- `N1-C-NEG-001` (`tests/policy/receipts/n1-default-deny.txt`, 37 PASS) is
+  `passing` from lane C's receipt at `a5d9779`.
+- `N1-E-NETNS-004` and `N1-E-NEG-001` remain `planned` pending the independent
+  lane E receipt run (`tests/netns/run-n1.sh`).
+- `xsht check .` clean (79 files); `xsht test` 168 passed at `1c955de`.
+
 ## Baseline facts at the N0 freeze
 
 - Contract and interface tests at `7474124`: `xsht test tests/contracts tests/bootstrap/lock.xsh`

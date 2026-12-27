@@ -53,7 +53,7 @@
     "pending_lane_b": [
       "none; N0-B-UNIT-001 recorded at a77d816"
     ],
-    "note": "All N0 cases are passing at the freeze commit; N0 baseline: 34 passing of 75 matrix cases, N1-N7 remain planned (N4-N7 skeletons). Contract tests at 7474124: 64; current merged tree: 148 tests including 26 lane C, 26 lane D, 2 fuzz corpus, 28 lane E model/matrix."
+    "note": "N0 complete at a3b7b80; N1 in progress at 1c955de: N1-B-NETNS-001/002/003 and N1-C-NEG-001 passing from committed receipts; N1-E-NETNS-004 and N1-E-NEG-001 pending lane E receipt run; N1-F-* planned."
   },
   "cases": [
     {
@@ -540,10 +540,17 @@
       "requirement": "docs/roadmap.md N1 exit evidence: two isolated Linux peers with stable v4/v6",
       "method": "netns real-kernel",
       "evidence": [
-        "tests/netns/receipts/pending-lane-b/n1-two-peers.txt (placeholder)"
+        "dev/n1/receipts/n1-two-peers.txt",
+        "dev/n1/run.sh",
+        "dev/n1/inside.sh",
+        "src/node/node.xsh",
+        "src/platform/linux/wg.xsh",
+        "src/platform/linux/rtnetlink.xsh",
+        "native/adapter/adapter.c",
+        "docs/n1-implementation.md"
       ],
-      "status": "planned",
-      "notes": "N0 namespace harness primitives are passing in N0-E-NETNS-001; mesh implementation is N1."
+      "status": "passing",
+      "notes": "Receipt recorded at a3557a0 (commit 934a0a9): namespaces a/b on veth underlay 10.99.1.0/24; node CLI up/status/down via kernel WireGuard generic netlink, rtnetlink IPv4/IPv6 addresses and /32,/128 routes, direct UDP adapter; mesh 100.64.0.1/2 and fd00::1/2 ping, UDP and TCP echo; up idempotence and status failure after down; 15 PASS, 0 FAIL."
     },
     {
       "id": "N1-B-NETNS-002",
@@ -553,10 +560,12 @@
       "requirement": "docs/roadmap.md N1 exit evidence: actual SSH/HTTP/TCP/UDP",
       "method": "netns real-kernel",
       "evidence": [
-        "tests/netns/receipts/pending-lane-b/n1-applications.txt (placeholder)"
+        "dev/n1/receipts/n1-applications.txt",
+        "dev/n1/run.sh",
+        "dev/n1/inside.sh"
       ],
-      "status": "planned",
-      "notes": "Requires N1 mesh dataplane."
+      "status": "passing",
+      "notes": "Receipt recorded at a3557a0: OpenSSH 10.6p2 remote command and file transfer over mesh IPv4 and IPv6, busybox httpd HTTP GET over IPv4 and IPv6, TCP and UDP echo; 13 PASS, 0 FAIL."
     },
     {
       "id": "N1-B-NETNS-003",
@@ -566,10 +575,12 @@
       "requirement": "docs/roadmap.md N1 exit evidence: interoperability with stock WireGuard",
       "method": "netns real-kernel",
       "evidence": [
-        "tests/netns/receipts/pending-lane-b/n1-stock-wireguard.txt (placeholder)"
+        "dev/n1/receipts/n1-stock-wireguard.txt",
+        "dev/n1/run.sh",
+        "dev/n1/inside.sh"
       ],
-      "status": "planned",
-      "notes": "N0 kernel WireGuard packet exchange is passing in N0-E-NETNS-002; xnet peer interoperability is N1."
+      "status": "passing",
+      "notes": "Receipt recorded at a3557a0: third namespace gamma configured with stock wg tool; gamma as initiator and alpha as initiator, fresh handshake timestamps advance, bidirectional ping/TCP/UDP over mv4/v6, adapter counters both ways; 17 PASS, 0 FAIL."
     },
     {
       "id": "N1-C-NEG-001",
@@ -579,10 +590,14 @@
       "requirement": "docs/roadmap.md N1 exit evidence: default deny, route isolation",
       "method": "negative/security",
       "evidence": [
-        "tests/netns/receipts/pending-lane-c/n1-default-deny.txt (placeholder)"
+        "tests/policy/receipts/n1-default-deny.txt",
+        "tests/policy/receipt-firewall.sh",
+        "src/policy/firewall.xsh",
+        "src/policy/apply_firewall.xsh",
+        "tests/policy/firewall.xsh"
       ],
-      "status": "planned",
-      "notes": "Policy contract tests pass at baseline; dataplane enforcement is N1."
+      "status": "passing",
+      "notes": "Receipt recorded at a5d9779 on Alpine 3.25.1 kernel 7.3.9: nftables ingress via NETLINK_NETFILTER from XSH apply_firewall (no nft shell-out); allowed TCP 22/80/8080 and UDP 9999, denied TCP 23 and explicit deny-before-accept 3306, denied UDP 53, empty-policy default deny, unlisted peer/unbound source dropped, WireGuard allowed-ips source spoof refusal, no default routes, forwarding 0, mesh-only routes, clear positive control; 37 PASS, 0 FAIL."
     },
     {
       "id": "N1-E-NETNS-004",

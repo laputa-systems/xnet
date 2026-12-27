@@ -1,7 +1,7 @@
 case=N3-D-NETNS-001
 title=relay transport in real namespaces (XSH relay clients; adapter relay receipt pending)
-date=2026-12-27T10:29:24Z
-source_commit=1d597b38432c6e2a1ffbe69538280c06c2ef42f6
+date=2026-12-27T11:22:25Z
+source_commit=48e69194ef354eef156a38daf9204271584da18b
 image=alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 kernel=Linux 7.3.9-0-stable x86_64
 xsh_version=xsh 0.0.1 (52c07face589edfd1638557c3671e714f11185bc)
@@ -16,7 +16,7 @@ nft_version=nftables v1.1.7 (Commodore Bullmoose #8)
 marker=XNET-PLAINTEXT-MARKER-7c91e4b2c3d5
 certificate=subject=CN=relay.xnet.test
 issuer=CN=xnet-n3-dev-ca
-sha256 Fingerprint=73:15:19:69:3A:FA:88:42:7F:32:32:10:20:A3:96:ED:96:2A:AC:08:68:95:64:42:70:15:04:93:25:3C:71:8D
+sha256 Fingerprint=F2:7D:27:98:51:17:48:AA:DD:03:57:AC:04:14:54:A5:30:0A:A7:AB:E2:2A:05:CB:38:E1:2F:07:23:98:8D:79
 PASS netns-relay direct-udp-blocked nft_drops_observed=yes
 PASS netns-relay alpha->beta frame=0 bytes=38 marker_embedded=yes
 PASS netns-relay alpha->beta frame=1 bytes=50 marker_embedded=yes
@@ -27,8 +27,8 @@ PASS netns-relay alpha->beta frame=1 bytes=50 marker_roundtrip=yes
 PASS netns-relay beta->alpha frame=0 bytes=38 marker_embedded=yes
 PASS netns-relay beta->alpha frame=1 bytes=50 marker_embedded=yes
 PASS netns-relay tls-relay-forwarded-opaque markers_marker_hits=0 relay_log_marker_hits=0
-PASS netns-relay relay-summary relay summary accepted=2 binds=2 rejections=0 forwarded_frames=4 forwarded_bytes=176 backpressure=0
-relay_summary=relay summary accepted=2 binds=2 rejections=0 forwarded_frames=4 forwarded_bytes=176 backpressure=0
+PASS netns-relay relay-summary relay summary accepted=2 binds=2 rejections=0 forwarded_frames=4 forwarded_bytes=240 backpressure=0
+relay_summary=relay summary accepted=2 binds=2 rejections=0 forwarded_frames=4 forwarded_bytes=240 backpressure=0
 relay_log_marker_hits=0
 --- relay header-only log ---
 relay listening=0.0.0.0:18443 relay=relay-a
@@ -42,7 +42,7 @@ relay frame kind=Send device=beta peer=alpha payload_bytes=38 result=Deliver
 relay frame kind=Deliver device=beta peer=alpha payload_bytes=38 result=Queued
 relay frame kind=Send device=beta peer=alpha payload_bytes=50 result=Deliver
 relay frame kind=Deliver device=beta peer=alpha payload_bytes=50 result=Queued
-relay summary accepted=2 binds=2 rejections=0 forwarded_frames=4 forwarded_bytes=176 backpressure=0
+relay summary accepted=2 binds=2 rejections=0 forwarded_frames=4 forwarded_bytes=240 backpressure=0
 --- ra nft counter ---
 table inet directblock {
 	chain output {

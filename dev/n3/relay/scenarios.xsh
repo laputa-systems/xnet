@@ -14,6 +14,7 @@ use contracts.error as xerr
 use contracts.identity as id
 use contracts.relay as relay
 use contracts.wire as wire
+use net
 use random
 use relay.client as client
 use relay.frames as frames
@@ -62,6 +63,16 @@ proc fresh_grant(key: Bytes, device: Str) -> Result[Bytes, Error] {
 
 proc connect(port: Int, ca: Str) -> Result[TcpConnection, Error] {
   client.connect_tls("127.0.0.1", port, "localhost", fp"{ca}", 5s)
+}
+
+proc expect_bind_rejected(conn: TcpConnection) -> Result[Str, Error] {
+  let frame = client.recv_frame(conn, 5s)?
+  if frame.kind != .Rejected { return Err(xerr.XnetError.Invalid("relay did not reject the bind")) }
+  let reason = frames.rejected_text(frame)?
+  if reason != "relay bind rejected" {
+    return Err(xerr.XnetError.Invalid(f"bind rejection text {reason} is not uniform"))
+  }
+  Ok(reason)
 }
 
 proc expect_rejected(conn: TcpConnection, fragment: Str) -> Result[Str, Error] {
@@ -135,7 +146,7 @@ proc admission(port: Int, ca: Str, grant_text: Str) -> Result[Unit, Error] {
   let last = good.byte_at(good.len() - 1) ?? 0
   let tampered = bytes.concat([good.slice(0, good.len() - 1), bytes.from_ints([(last + 1) % 256])?])
   client.send_frame(tampered_conn, .Bind, "alpha", null, tampered, 5s)?
-  let tampered_reason = expect_rejected(tampered_conn, "signature does not verify")?
+  let tampered_reason = expect_bind_rejected(tampered_conn)?
   let _ = tampered_conn.close()
   print f"PASS relay-admission tampered_grant_rejected reason={tampered_reason}"
 
@@ -143,19 +154,40 @@ proc admission(port: Int, ca: Str, grant_text: Str) -> Result[Unit, Error] {
   let now_ms = time.now()
   let expired_token = relay.issue_grant(key, "relay-a", "alpha", random.secure_bytes(relay.NONCE_BYTES)?, now_ms - 10000, now_ms - 5000)?
   client.send_frame(expired_conn, .Bind, "alpha", null, expired_token, 5s)?
-  let expired_reason = expect_rejected(expired_conn, "expired")?
+  let expired_reason = expect_bind_rejected(expired_conn)?
   let _ = expired_conn.close()
   print f"PASS relay-admission expired_grant_rejected reason={expired_reason}"
+
+  let ghost_conn = connect(port, ca)?
+  client.send_frame(ghost_conn, .Bind, "ghost", null, fresh_grant(key, "ghost")?, 5s)?
+  let ghost_reason = expect_bind_rejected(ghost_conn)?
+  let _ = ghost_conn.close()
+  print f"PASS relay-admission unknown_device_rejected reason={ghost_reason} uniform=yes"
 
   let first = connect(port, ca)?
   let reuse_token = fresh_grant(key, "alpha")?
   assert client.bind(first, "alpha", reuse_token, 5s)? == "alpha"
   let second = connect(port, ca)?
   client.send_frame(second, .Bind, "alpha", null, reuse_token, 5s)?
-  let reused_reason = expect_rejected(second, "already used")?
+  let reused_reason = expect_bind_rejected(second)?
   let _ = second.close()
   let _ = first.close()
   print f"PASS relay-admission reused_grant_rejected reason={reused_reason}"
+
+  let owner = connect(port, ca)?
+  let owner_beta = connect(port, ca)?
+  assert client.bind(owner, "alpha", fresh_grant(key, "alpha")?, 5s)? == "alpha"
+  assert client.bind(owner_beta, "beta", fresh_grant(key, "beta")?, 5s)? == "beta"
+  let duplicate = connect(port, ca)?
+  client.send_frame(duplicate, .Bind, "alpha", null, fresh_grant(key, "alpha")?, 5s)?
+  let duplicate_reason = expect_bind_rejected(duplicate)?
+  let _ = duplicate.close()
+  client.send_payload(owner, "alpha", "beta", bytes.from_text("still-owner"), 5s)?
+  let delivered = client.recv_deliver(owner_beta, 5s)?
+  assert delivered.from == "alpha" and delivered.to == "beta"
+  let _ = owner.close()
+  let _ = owner_beta.close()
+  print f"PASS relay-admission duplicate_bind_rejected reason={duplicate_reason} owner_kept=yes"
 
   let unbound = connect(port, ca)?
   client.send_frame(unbound, .Send, "alpha", "beta", bytes.from_text("unbound"), 5s)?
@@ -262,6 +294,84 @@ proc backpressure(port: Int, ca: Str, grant_text: Str) -> Result[Unit, Error] {
   Ok(())
 }
 
+proc hardening(port: Int, ca: Str, grant_text: Str) -> Result[Unit, Error] {
+  let key = id.key_from_text(grant_text)?
+  let alpha = connect(port, ca)?
+  let beta = connect(port, ca)?
+  defer {
+    let _ = alpha.close()
+    let _ = beta.close()
+  }
+  assert client.bind(alpha, "alpha", fresh_grant(key, "alpha")?, 5s)? == "alpha"
+  assert client.bind(beta, "beta", fresh_grant(key, "beta")?, 5s)? == "beta"
+  let duplicate = connect(port, ca)?
+  client.send_frame(duplicate, .Bind, "alpha", null, fresh_grant(key, "alpha")?, 5s)?
+  let reason = expect_bind_rejected(duplicate)?
+  let _ = duplicate.close()
+  client.send_payload(alpha, "alpha", "beta", bytes.from_text("after-duplicate"), 5s)?
+  let got = client.recv_deliver(beta, 5s)?
+  assert got.from == "alpha" and got.to == "beta" and got.payload == bytes.from_text("after-duplicate")
+  print f"PASS relay-hardening duplicate-bind-rejected reason={reason} owner-binding-kept=yes"
+  Ok(())
+}
+
+proc stall(port: Int, ca: Str, grant_text: Str) -> Result[Unit, Error] {
+  let key = id.key_from_text(grant_text)?
+  let raw = net.connect("127.0.0.1", port, timeout: 3s)?
+  defer { let _ = raw.close() }
+  let _ = time.sleep(120ms)?
+  let started = time.monotonic()?
+  let alpha = connect(port, ca)?
+  let beta = connect(port, ca)?
+  defer {
+    let _ = alpha.close()
+    let _ = beta.close()
+  }
+  assert client.bind(alpha, "alpha", fresh_grant(key, "alpha")?, 5s)? == "alpha"
+  assert client.bind(beta, "beta", fresh_grant(key, "beta")?, 5s)? == "beta"
+  client.send_payload(alpha, "alpha", "beta", bytes.from_text("after-stall"), 5s)?
+  let got = client.recv_deliver(beta, 5s)?
+  assert got.from == "alpha" and got.to == "beta"
+  let elapsed_ms = (time.monotonic()? - started) / 1000000
+  print f"PASS relay-hardening stalled-tls-handshake-did-not-block elapsed_ms={elapsed_ms} delivered=yes"
+  Ok(())
+}
+
+proc cap(port: Int, ca: Str, grant_text: Str) -> Result[Unit, Error] {
+  let key = id.key_from_text(grant_text)?
+  let first = connect(port, ca)?
+  assert client.bind(first, "alpha", fresh_grant(key, "alpha")?, 5s)? == "alpha"
+  let second = client.connect_tls("127.0.0.1", port, "localhost", fp"{ca}", 1s)
+  assert second is Err(_)
+  client.keepalive(first, "alpha", 5s)?
+  let _ = first.close()
+  print "PASS relay-hardening connection-cap-excess-closed first-session-kept=yes"
+  Ok(())
+}
+
+proc idle(port: Int, ca: Str, grant_text: Str) -> Result[Unit, Error] {
+  let key = id.key_from_text(grant_text)?
+  let silent = connect(port, ca)?
+  let _ = time.sleep(500ms)?
+  let now_ms = time.now()
+  let bind_outcome = try { client.bind(silent, "alpha", fresh_grant(key, "alpha")?, 1s)? }
+  assert bind_outcome is Err(_)
+  let _ = silent.close()
+  print "PASS relay-hardening unauthenticated-timeout closed-silent-connection=yes"
+  let bound = connect(port, ca)?
+  assert client.bind(bound, "alpha", fresh_grant(key, "alpha")?, 5s)? == "alpha"
+  let _ = time.sleep(500ms)?
+  let _ = try { client.keepalive(bound, "alpha", 500ms) }
+  let recv_outcome = try { client.recv_frame(bound, 500ms)? }
+  match recv_outcome {
+    Ok(_) => { return Err(xerr.XnetError.Invalid("idle bound connection stayed open")) }
+    Err(_) => ()
+  }
+  let _ = bound.close()
+  print "PASS relay-hardening idle-timeout closed-bound-connection=yes"
+  Ok(())
+}
+
 proc usage() {
   eprint "usage: scenarios.xsh SUBCOMMAND ..."
   exit 2
@@ -295,6 +405,22 @@ let outcome = match command {
   "backpressure" => {
     if args.len() != 4 { usage() }
     backpressure(port, args[2], args[3])
+  }
+  "hardening" => {
+    if args.len() != 4 { usage() }
+    hardening(port, args[2], args[3])
+  }
+  "stall" => {
+    if args.len() != 4 { usage() }
+    stall(port, args[2], args[3])
+  }
+  "cap" => {
+    if args.len() != 4 { usage() }
+    cap(port, args[2], args[3])
+  }
+  "idle" => {
+    if args.len() != 4 { usage() }
+    idle(port, args[2], args[3])
   }
   else => Err(xerr.XnetError.Invalid(f"unknown scenario {command}"))
 }

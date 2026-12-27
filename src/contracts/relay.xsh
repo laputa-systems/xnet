@@ -20,6 +20,9 @@ export const MAX_BINDINGS = 4096
 ## Longest a relay binding stays valid without renewal, in milliseconds.
 export const MAX_BINDING_MS = 600000
 
+## Most consumed grant nonces one relay remembers at once.
+export const MAX_USED_NONCES = 8192
+
 ## Longest a relay grant stays valid, in milliseconds.
 export const GRANT_MAX_MS = 3600000
 
@@ -140,7 +143,9 @@ export pure validate_binding(binding: Binding, now_ms: Int) -> Result[Binding, E
 ## verify for this relay, be unused, and the requested lifetime must be within
 ## `MAX_BINDING_MS`; the relay assigns `bound_ms` and `expires_ms` itself. A
 ## consumed grant nonce is remembered until its grant expires, so a stolen token
-## cannot bind or rebind a second time.
+## cannot bind or rebind a second time. Expired bindings are pruned on each
+## bind; consumed nonces are bounded by `MAX_USED_NONCES` and pruned only when
+## that cap is reached, so a new admission is refused until an entry expires.
 export pure bind(table: RelayTable, key: Bytes, relay: Str, token: Bytes, endpoint: ctl.Endpoint, lifetime_ms: Int, now_ms: Int) -> Result[RelayTable, Error] {
   let grant = admit_grant(key, relay, token, now_ms)?
   let _ = ctl.validate_endpoint(endpoint)?
@@ -156,11 +161,17 @@ export pure bind(table: RelayTable, key: Bytes, relay: Str, token: Bytes, endpoi
   if !(grant.device in bindings) and bindings.len() >= MAX_BINDINGS {
     return Err(xerr.XnetError.Bounds(limit: MAX_BINDINGS, received: bindings.len() + 1))
   }
-  var nonces: Map[Int] = {}
-  for {key: nonce_name, value} in table.nonces {
-    if value > now_ms { nonces[nonce_name] = value }
+  var nonces: Map[Int] = table.nonces
+  if nonces.len() >= MAX_USED_NONCES {
+    var pruned_nonces: Map[Int] = {}
+    for {key: nonce_name, value} in nonces {
+      if value > now_ms { pruned_nonces[nonce_name] = value }
+    }
+    nonces = pruned_nonces
+    if nonces.len() >= MAX_USED_NONCES {
+      return Err(xerr.XnetError.Bounds(limit: MAX_USED_NONCES, received: nonces.len() + 1))
+    }
   }
-  if nonces.len() >= MAX_BINDINGS * 16 { return Err(xerr.XnetError.Bounds(limit: MAX_BINDINGS * 16, received: nonces.len() + 1)) }
   nonces[grant_nonce] = grant.expires_ms
   let fresh = Binding(device: grant.device, endpoint: endpoint, bound_ms: now_ms, last_rx_ms: now_ms, expires_ms: now_ms + lifetime_ms)
   bindings[grant.device] = fresh

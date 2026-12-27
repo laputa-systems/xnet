@@ -2,18 +2,24 @@
 ##! enforces framing bounds, expiry, quotas and bounded outbound queues.
 ##!
 ##! `serve` serves exactly `ServerConfig.connections` accepted connections with
-##! logical time `ServerConfig.now_ms`; `serve_live` serves 0 (unbounded) or more
-##! connections with wall-clock time until `stop_file` appears, a bounded
-##! connection count finishes, or the deadline passes. Transport endpoints
-##! bound per device are synthetic metadata from `ServerConfig.endpoints`,
-##! because the pinned runtime does not expose a TCP peer address.
+##! logical time `ServerConfig.now_ms`; `serve_live` serves until `stop_file`
+##! appears, a bounded connection budget finishes or the deadline passes, using
+##! wall-clock time. Transport endpoints bound per device are synthetic metadata
+##! from `ServerConfig.endpoints`, because the pinned runtime does not expose a
+##! TCP peer address.
 ##!
-##! Backpressure policy: a Send whose Deliver frame does not fit the
-##! destination's bounded outbound queue is refused with a Rejected frame to
-##! the sender, the frame is dropped, its quota is not charged and the
-##! `backpressure` counter increments. A connection whose own outbound queue
-##! cannot accept a frame is closed. Frame-header logging prints only kind,
-##! device names, payload length and outcome, never payload bytes.
+##! Hardening rules: at most `max_connections` connections are served at once
+##! and excess TCP accepts are closed at once; the pinned TLS accept has no
+##! resumable nonblocking handshake and closes the connection on timeout, so
+##! each accepted connection is handshaken with a bounded 250 ms slice and at
+##! most one accept is processed per loop tick, with `handshake_timeout_ms`
+##! closing connections that stay unauthenticated and `idle_timeout_ms`
+##! closing idle bound ones. A Bind
+##! failure is answered with one uniform rejection text; specific reasons are
+##! only written to the header-only frame log. A second connection cannot
+##! bind a device another live connection owns. Backpressure drops the frame
+##! and sends a non-closing Rejected notification to the sender while counting
+##! it; the sender connection stays open.
 
 use bytes
 use contracts.control as ctl
@@ -30,9 +36,13 @@ use time
 use unix
 
 const MAX_BODY_BYTES = 3 + 2 * id.NAME_BYTES + wire.RELAY_BYTES
+const HANDSHAKE_SLICE_MS = 250
+const MAX_RX_BYTES = 4 + MAX_BODY_BYTES + 65536
+const BIND_REJECTED = "relay bind rejected"
 
 ## Server configuration: grant key and relay identity, logical time, quotas,
-## binding lifetime cap, queue bound, synthetic device endpoints and TLS files.
+## binding lifetime cap, queue bound, synthetic device endpoints, TLS files,
+## connection cap and timeouts.
 export type ServerConfig = {
   key: Bytes,
   relay: Str,
@@ -44,7 +54,9 @@ export type ServerConfig = {
   cert_chain: Path,
   key_file: Path,
   connections: Int,
-  handshake_timeout: Duration,
+  max_connections: Int,
+  handshake_timeout_ms: Int,
+  idle_timeout_ms: Int,
   deadline_ms: Int,
   binding_ms: Int,
 }
@@ -62,13 +74,16 @@ export type ServerSummary = {
 type ConnState = {
   conn: TcpConnection,
   device: Str?,
-  rx: Bytes,
+  rx: List[Bytes],
+  rx_bytes: Int,
   out: queue.OutQueue,
   closing: Bool,
   dead: Bool,
+  created_ms: Int,
+  last_rx_ms: Int,
 }
 
-## Maps a relay failure to bounded rejection text sent in a Rejected frame.
+## Maps a relay failure to bounded rejection text.
 export pure rejection_reason(failure: Error) -> Str {
   match failure {
     xerr.XnetError.Denied { reason } => reason
@@ -81,28 +96,53 @@ export pure rejection_reason(failure: Error) -> Str {
   }
 }
 
-pure empty_bytes() -> Bytes {
-  bytes.zero(0) ?? bytes.from_text("")
+pure make_conn(conn: TcpConnection, now_ms: Int) -> ConnState {
+  ConnState(
+    conn: conn, device: null, rx: [], rx_bytes: 0, out: queue.empty(), closing: false,
+    dead: false, created_ms: now_ms, last_rx_ms: now_ms,
+  )
 }
 
-pure set_rx(state: ConnState, rx: Bytes) -> ConnState {
-  ConnState(conn: state.conn, device: state.device, rx:, out: state.out, closing: state.closing, dead: state.dead)
+pure set_rx_chunks(state: ConnState, rx: List[Bytes], rx_bytes: Int) -> ConnState {
+  ConnState(
+    conn: state.conn, device: state.device, rx:, rx_bytes:, out: state.out,
+    closing: state.closing, dead: state.dead, created_ms: state.created_ms, last_rx_ms: state.last_rx_ms,
+  )
 }
 
 pure set_out(state: ConnState, out: queue.OutQueue) -> ConnState {
-  ConnState(conn: state.conn, device: state.device, rx: state.rx, out:, closing: state.closing, dead: state.dead)
+  ConnState(
+    conn: state.conn, device: state.device, rx: state.rx, rx_bytes: state.rx_bytes, out:,
+    closing: state.closing, dead: state.dead, created_ms: state.created_ms, last_rx_ms: state.last_rx_ms,
+  )
 }
 
 pure set_device(state: ConnState, device: Str) -> ConnState {
-  ConnState(conn: state.conn, device:, rx: state.rx, out: state.out, closing: state.closing, dead: state.dead)
+  ConnState(
+    conn: state.conn, device:, rx: state.rx, rx_bytes: state.rx_bytes, out: state.out,
+    closing: state.closing, dead: state.dead, created_ms: state.created_ms, last_rx_ms: state.last_rx_ms,
+  )
 }
 
 pure set_closing(state: ConnState, closing: Bool) -> ConnState {
-  ConnState(conn: state.conn, device: state.device, rx: state.rx, out: state.out, closing:, dead: state.dead)
+  ConnState(
+    conn: state.conn, device: state.device, rx: state.rx, rx_bytes: state.rx_bytes, out: state.out,
+    closing:, dead: state.dead, created_ms: state.created_ms, last_rx_ms: state.last_rx_ms,
+  )
 }
 
 pure set_dead(state: ConnState, dead: Bool) -> ConnState {
-  ConnState(conn: state.conn, device: state.device, rx: state.rx, out: state.out, closing: state.closing, dead:)
+  ConnState(
+    conn: state.conn, device: state.device, rx: state.rx, rx_bytes: state.rx_bytes, out: state.out,
+    closing: state.closing, dead:, created_ms: state.created_ms, last_rx_ms: state.last_rx_ms,
+  )
+}
+
+pure touch(state: ConnState, now_ms: Int) -> ConnState {
+  ConnState(
+    conn: state.conn, device: state.device, rx: state.rx, rx_bytes: state.rx_bytes, out: state.out,
+    closing: state.closing, dead: state.dead, created_ms: state.created_ms, last_rx_ms: now_ms,
+  )
 }
 
 pure with_out(state: ConnState, chunk: Bytes, limit: Int) -> ConnState {
@@ -122,7 +162,7 @@ pure reply_device(state: ConnState, offered: Str?) -> Str {
 }
 
 pure reject(state: ConnState, device: Str, reason: Str, limit: Int) -> ConnState {
-  let cleared = set_rx(state, empty_bytes())
+  let cleared = set_rx_chunks(state, [], 0)
   match frames.rejected_frame(device, reason) {
     Err(_) => set_dead(cleared, true)
     Ok(frame) => {
@@ -135,6 +175,50 @@ pure reject(state: ConnState, device: Str, reason: Str, limit: Int) -> ConnState
   }
 }
 
+pure notify(state: ConnState, device: Str, reason: Str, limit: Int) -> ConnState {
+  match frames.rejected_frame(device, reason) {
+    Err(_) => set_dead(state, true)
+    Ok(frame) => {
+      if let Ok(out) = queue.push(state.out, frame, limit) {
+        set_out(state, out)
+      } else {
+        set_dead(state, true)
+      }
+    }
+  }
+}
+
+pure owner_index(states: List[ConnState], device: Str) -> Int? {
+  var index = 0
+  while index < states.len() {
+    let state = states[index]
+    if !state.dead and !state.closing {
+      if let bound = state.device {
+        if bound == device { return index }
+      }
+    }
+    index += 1
+  }
+  null
+}
+
+pure owns_binding(states: List[ConnState], index: Int) -> Bool {
+  let state = states[index]
+  if let device = state.device {
+    var other = 0
+    while other < states.len() {
+      if other != index {
+        if let bound = states[other].device {
+          if bound == device { return false }
+        }
+      }
+      other += 1
+    }
+    return true
+  }
+  false
+}
+
 pure config_ok(config: ServerConfig) -> Result[Unit, Error] {
   if config.relay.byte_len() > id.NAME_BYTES or !id.name_ok(config.relay) {
     return Err(xerr.XnetError.Invalid(f"invalid relay name {config.relay}"))
@@ -144,6 +228,16 @@ pure config_ok(config: ServerConfig) -> Result[Unit, Error] {
   if config.queue_limit_bytes < 1 { return Err(xerr.XnetError.Invalid("relay queue limit must be positive")) }
   if config.deadline_ms < 0 { return Err(xerr.XnetError.Invalid("relay deadline is not negative")) }
   if config.connections < 1 { return Err(xerr.XnetError.Invalid("relay must expect at least one connection")) }
+  if config.max_connections < 1 { return Err(xerr.XnetError.Invalid("relay connection cap must be positive")) }
+  if config.max_connections > relay.MAX_BINDINGS {
+    return Err(xerr.XnetError.Bounds(limit: relay.MAX_BINDINGS, received: config.max_connections))
+  }
+  if config.handshake_timeout_ms < 1 or config.handshake_timeout_ms > 60000 {
+    return Err(xerr.XnetError.Bounds(limit: 60000, received: config.handshake_timeout_ms))
+  }
+  if config.idle_timeout_ms < 1 or config.idle_timeout_ms > 3600000 {
+    return Err(xerr.XnetError.Bounds(limit: 3600000, received: config.idle_timeout_ms))
+  }
   if config.binding_ms < 1 or config.binding_ms > relay.MAX_BINDING_MS {
     return Err(xerr.XnetError.Bounds(limit: relay.MAX_BINDING_MS, received: config.binding_ms))
   }
@@ -163,25 +257,25 @@ export proc serve(listener: TcpListener, config: ServerConfig) -> Result[ServerS
   run_relay(listener, config, config.connections, false, null, config.deadline_ms, false, false)
 }
 
-## Serves with wall-clock time until `stop_file` appears, `max_connections`
+## Serves with wall-clock time until `stop_file` appears, `connection_budget`
 ## (when positive) connections have been served and closed, or the deadline
 ## passes. Frame-header logging is enabled by `log_headers`.
 export proc serve_live(
   listener: TcpListener,
   config: ServerConfig,
   stop_file: Path?,
-  max_connections: Int,
+  connection_budget: Int,
   deadline_ms: Int,
   log_headers: Bool,
   stop_on_signal: Bool,
 ) -> Result[ServerSummary, Error] {
-  run_relay(listener, config, max_connections, true, stop_file, deadline_ms, log_headers, stop_on_signal)
+  run_relay(listener, config, connection_budget, true, stop_file, deadline_ms, log_headers, stop_on_signal)
 }
 
 proc run_relay(
   listener: TcpListener,
   config: ServerConfig,
-  max_connections: Int,
+  connection_budget: Int,
   live_clock: Bool,
   stop_file: Path?,
   deadline_ms: Int,
@@ -189,7 +283,7 @@ proc run_relay(
   stop_on_signal: Bool,
 ) -> Result[ServerSummary, Error] {
   let _ = config_ok(config)?
-  if max_connections < 0 { return Err(xerr.XnetError.Invalid("relay connection limit is not negative")) }
+  if connection_budget < 0 { return Err(xerr.XnetError.Invalid("relay connection budget is not negative")) }
   var core = session.open(config.capacity, config.per_second)?
   var states: List[ConnState] = []
   var accepted = 0
@@ -209,55 +303,82 @@ proc run_relay(
       let signals = unix.take_signals() ?? []
       if !signals.is_empty() { stopped = true }
     }
-    if max_connections > 0 and accepted >= max_connections and states.is_empty() { stopped = true }
+    if connection_budget > 0 and accepted >= connection_budget and states.is_empty() { stopped = true }
     if stopped { break }
     if deadline_ms > 0 and time.monotonic()? - started > deadline_ms * 1000000 {
       for state in states { let _ = state.conn.close() }
       return Err(xerr.XnetError.Denied("relay server deadline exceeded"))
     }
     let now_ms = if live_clock { time.now() } else { config.now_ms }
-    let may_accept = max_connections == 0 or accepted < max_connections
+    let may_accept = connection_budget == 0 or accepted < connection_budget
     let conns = [state.conn for state in states]
     var listeners: List[TcpListener] = []
     if may_accept { listeners = [listener] }
     let ready = net.wait_ready(readable: conns, writable: conns, listeners: listeners, timeout: 50ms)?
+    var accepted_this_tick = 0
     for _slot in ready.listeners {
-      let raw = listener.accept(timeout: 0ms)?
-      accepted += 1
-      match raw.tls_accept(config.cert_chain, config.key_file, timeout: config.handshake_timeout) {
-        Ok(_) => {
-          states += [ConnState(
-            conn: raw, device: null, rx: empty_bytes(), out: queue.empty(), closing: false, dead: false,
-          )]
+      if accepted_this_tick >= 1 { break }
+      let outcome = listener.accept(timeout: 0ms)
+      match outcome {
+        Ok(raw) => {
+          accepted_this_tick += 1
+          accepted += 1
+          if states.len() >= config.max_connections {
+            let _ = raw.close()
+            rejections += 1
+            note(log_headers, "relay connection result=OverCapacity")
+          } else {
+            match raw.tls_accept(config.cert_chain, config.key_file, timeout: time.millis(HANDSHAKE_SLICE_MS)) {
+              Ok(_) => {
+                let created = if live_clock { time.now() } else { config.now_ms }
+                states += [make_conn(raw, created)]
+              }
+              Err(_) => {
+                let _ = raw.close()
+                rejections += 1
+                note(log_headers, "relay connection result=TlsRejected")
+              }
+            }
+          }
         }
-        Err(_) => {
-          let _ = raw.close()
-          rejections += 1
-          note(log_headers, "relay connection result=TlsRejected")
-        }
+        Err(NetError.Timeout {..}) => ()
+        Err(_) => ()
       }
     }
     for idx in ready.readable {
       if idx >= conns.len() { continue }
-      if states[idx].dead or states[idx].closing { continue }
-      match states[idx].conn.recv(65536, timeout: 0ms) {
+      let current = states[idx]
+      if current.dead or current.closing { continue }
+      match current.conn.recv(65536, timeout: 0ms) {
         Ok(chunk) => {
           if chunk.len() == 0 {
-            states[idx] = set_dead(states[idx], true)
+            states[idx] = set_dead(current, true)
+          } else if current.rx_bytes + chunk.len() > MAX_RX_BYTES {
+            let reason = "relay receive buffer exceeds bound"
+            states[idx] = reject(touch(current, now_ms), reply_device(current, null), reason, config.queue_limit_bytes)
+            rejections += 1
+            note(log_headers, f"relay frame result=Rejected reason={reason}")
           } else {
-            states[idx] = set_rx(states[idx], bytes.concat([states[idx].rx, chunk]))
+            let touched = touch(current, now_ms)
+            states[idx] = set_rx_chunks(touched, [@touched.rx, chunk], touched.rx_bytes + chunk.len())
           }
         }
         Err(NetError.Timeout {..}) => ()
-        Err(_) => states[idx] = set_dead(states[idx], true)
+        Err(_) => states[idx] = set_dead(current, true)
       }
+      let read_state = states[idx]
+      if read_state.dead or read_state.closing or read_state.rx_bytes < 4 { continue }
+      let flat = if read_state.rx.len() == 1 { read_state.rx[0] } else { bytes.concat(read_state.rx) }
+      var pos = 0
       var parsing = true
       while parsing {
         let state = states[idx]
-        if state.dead or state.rx.len() < 4 {
+        if state.dead or state.closing {
+          parsing = false
+        } else if flat.len() - pos < 4 {
           parsing = false
         } else {
-          let declared = bytes.unpack_be(state.rx, 4, 0)?
+          let declared = bytes.unpack_be(flat, 4, pos)?
           if declared < 3 or declared - 3 > 2 * id.NAME_BYTES + wire.RELAY_BYTES {
             let reason = if declared < 3 { "relay frame declares an empty body" } else { "relay frame exceeds RELAY_BYTES" }
             states[idx] = reject(state, reply_device(state, null), reason, config.queue_limit_bytes)
@@ -266,17 +387,15 @@ proc run_relay(
             parsing = false
           } else {
             let total = 4 + declared
-            if state.rx.len() < total {
+            if flat.len() - pos < total {
               parsing = false
             } else {
-              let raw_frame = state.rx.slice(0, total)
-              let rest = state.rx.slice(total, state.rx.len() - total)
-              states[idx] = set_rx(state, rest)
+              let raw_frame = flat.slice(pos, total)
+              pos += total
               match wire.decode_relay(raw_frame) {
                 Err(failure) => {
-                  let current = states[idx]
                   let reason = rejection_reason(failure)
-                  states[idx] = reject(current, reply_device(current, null), reason, config.queue_limit_bytes)
+                  states[idx] = reject(states[idx], reply_device(states[idx], null), reason, config.queue_limit_bytes)
                   rejections += 1
                   note(log_headers, f"relay frame result=Rejected reason={reason}")
                   parsing = false
@@ -284,36 +403,61 @@ proc run_relay(
                 Ok(frame) => {
                   if frame.kind == .Bind {
                     if let device = frame.device {
-                      match config.endpoints.get(device) {
-                        Ok(endpoint) => {
-                          match engine.bind_for(core, states[idx].device, frame, endpoint, config.key, config.relay, config.binding_ms, now_ms) {
-                            Ok(effect) => {
-                              core = effect.core
-                              states[idx] = set_device(states[idx], effect.device)
-                              states[idx] = with_out(states[idx], effect.ack, config.queue_limit_bytes)
-                              binds += 1
-                              note(log_headers, f"relay frame kind=Bind device={effect.device} grant_bytes={frame.payload.len()} result=BindAck")
-                            }
-                            Err(failure) => {
-                              let reason = rejection_reason(failure)
-                              states[idx] = reject(states[idx], reply_device(states[idx], frame.device), reason, config.queue_limit_bytes)
+                      let existing_owner = owner_index(states, device)
+                      var duplicate = false
+                      if let owned = existing_owner {
+                        if owned != idx { duplicate = true }
+                      }
+                      if duplicate {
+                        states[idx] = reject(states[idx], reply_device(states[idx], frame.device), BIND_REJECTED, config.queue_limit_bytes)
+                        rejections += 1
+                        note(log_headers, f"relay frame kind=Bind device={device} result=Rejected reason=device is already bound to another connection")
+                      } else {
+                        match relay.admit_grant(config.key, config.relay, frame.payload, now_ms) {
+                          Err(failure) => {
+                            let detail = rejection_reason(failure)
+                            states[idx] = reject(states[idx], reply_device(states[idx], frame.device), BIND_REJECTED, config.queue_limit_bytes)
+                            rejections += 1
+                            note(log_headers, f"relay frame kind=Bind device={device} result=Rejected reason={detail}")
+                          }
+                          Ok(verified) => {
+                            if verified.device != device {
+                              states[idx] = reject(states[idx], reply_device(states[idx], frame.device), BIND_REJECTED, config.queue_limit_bytes)
                               rejections += 1
-                              note(log_headers, f"relay frame kind=Bind device={device} result=Rejected reason={reason}")
+                              note(log_headers, f"relay frame kind=Bind device={device} result=Rejected reason=bind device does not match its grant")
+                            } else {
+                              match config.endpoints.get(device) {
+                                Err(_) => {
+                                  states[idx] = reject(states[idx], reply_device(states[idx], frame.device), BIND_REJECTED, config.queue_limit_bytes)
+                                  rejections += 1
+                                  note(log_headers, f"relay frame kind=Bind device={device} result=Rejected reason=relay has no endpoint for this device")
+                                }
+                                Ok(endpoint) => {
+                                  match engine.bind_for(core, states[idx].device, frame, endpoint, config.key, config.relay, config.binding_ms, now_ms) {
+                                    Ok(effect) => {
+                                      core = effect.core
+                                      let bound = set_device(states[idx], effect.device)
+                                      states[idx] = touch(with_out(bound, effect.ack, config.queue_limit_bytes), now_ms)
+                                      binds += 1
+                                      note(log_headers, f"relay frame kind=Bind device={effect.device} grant_bytes={frame.payload.len()} result=BindAck")
+                                    }
+                                    Err(failure) => {
+                                      let detail = rejection_reason(failure)
+                                      states[idx] = reject(states[idx], reply_device(states[idx], frame.device), BIND_REJECTED, config.queue_limit_bytes)
+                                      rejections += 1
+                                      note(log_headers, f"relay frame kind=Bind device={device} result=Rejected reason={detail}")
+                                    }
+                                  }
+                                }
+                              }
                             }
                           }
                         }
-                        Err(_) => {
-                          let reason = "relay has no endpoint for this device"
-                          states[idx] = reject(states[idx], reply_device(states[idx], frame.device), reason, config.queue_limit_bytes)
-                          rejections += 1
-                          note(log_headers, f"relay frame kind=Bind device={device} result=Rejected reason={reason}")
-                        }
                       }
                     } else {
-                      let reason = "a bind needs a device"
-                      states[idx] = reject(states[idx], reply_device(states[idx], null), reason, config.queue_limit_bytes)
+                      states[idx] = reject(states[idx], reply_device(states[idx], null), BIND_REJECTED, config.queue_limit_bytes)
                       rejections += 1
-                      note(log_headers, f"relay frame kind=Bind result=Rejected reason={reason}")
+                      note(log_headers, "relay frame kind=Bind result=Rejected reason=a bind needs a device")
                     }
                   } else if frame.kind == .Send {
                     let offered_device = frame.device ?? frames.UNKNOWN_DEVICE
@@ -327,26 +471,20 @@ proc run_relay(
                         note(log_headers, f"relay frame kind=Send device={offered_device} peer={offered_peer} payload_bytes={payload_bytes} result=Rejected reason={reason}")
                       }
                       Ok(effect) => {
-                        var target_index: Int? = null
-                        for j in range(states.len()) {
-                          if !states[j].dead and !states[j].closing {
-                            if let bound = states[j].device {
-                              if bound == effect.target { target_index = j }
-                            }
-                          }
-                        }
-                        if let target = target_index {
+                        let owner = owner_index(states, effect.target)
+                        if let target = owner {
                           let target_state = states[target]
                           if queue.fits(target_state.out, effect.frame.len(), config.queue_limit_bytes) {
                             states[target] = with_out(target_state, effect.frame, config.queue_limit_bytes)
                             core = effect.core
                             forwarded_frames += 1
                             forwarded_bytes += effect.charged
+                            states[idx] = touch(states[idx], now_ms)
                             note(log_headers, f"relay frame kind=Send device={offered_device} peer={offered_peer} payload_bytes={payload_bytes} result=Deliver")
                             note(log_headers, f"relay frame kind=Deliver device={offered_device} peer={offered_peer} payload_bytes={payload_bytes} result=Queued")
                           } else {
                             let reason = "relay outbound queue is full"
-                            states[idx] = reject(states[idx], reply_device(states[idx], frame.device), reason, config.queue_limit_bytes)
+                            states[idx] = notify(states[idx], reply_device(states[idx], frame.device), reason, config.queue_limit_bytes)
                             rejections += 1
                             backpressure += 1
                             note(log_headers, f"relay frame kind=Send device={offered_device} peer={offered_peer} payload_bytes={payload_bytes} result=Rejected reason={reason}")
@@ -363,6 +501,7 @@ proc run_relay(
                     let offered_device = frame.device ?? frames.UNKNOWN_DEVICE
                     match engine.keepalive(frame, states[idx].device) {
                       Ok(_) => {
+                        states[idx] = touch(states[idx], now_ms)
                         note(log_headers, f"relay frame kind=Keepalive device={offered_device} result=Accepted")
                       }
                       Err(failure) => {
@@ -385,6 +524,16 @@ proc run_relay(
           }
         }
       }
+      if states[idx].dead or states[idx].closing {
+        states[idx] = set_rx_chunks(states[idx], [], 0)
+      } else {
+        let rest_len = flat.len() - pos
+        if rest_len > 0 {
+          states[idx] = set_rx_chunks(states[idx], [flat.slice(pos, rest_len)], rest_len)
+        } else {
+          states[idx] = set_rx_chunks(states[idx], [], 0)
+        }
+      }
     }
     for idx in range(states.len()) {
       let state = states[idx]
@@ -405,11 +554,30 @@ proc run_relay(
       }
     }
     var remaining: List[ConnState] = []
-    for state in states {
-      if state.dead or (state.closing and state.out.bytes == 0) {
+    for idx in range(states.len()) {
+      let state = states[idx]
+      var drop = state.dead or (state.closing and state.out.bytes == 0)
+      var timeout_label = ""
+      if !drop {
+        if state.device == null {
+          if live_clock and now_ms > state.created_ms + config.handshake_timeout_ms {
+            drop = true
+            timeout_label = "UnauthenticatedTimeout"
+          }
+        } else {
+          if live_clock and now_ms > state.last_rx_ms + config.idle_timeout_ms {
+            drop = true
+            timeout_label = "IdleTimeout"
+          }
+        }
+      }
+      if drop {
         let _ = state.conn.shutdown()
         let _ = state.conn.close()
-        if let device = state.device { core = session.disconnect(core, device) }
+        if !timeout_label.is_empty() { note(log_headers, f"relay connection result={timeout_label}") }
+        if owns_binding(states, idx) {
+          if let device = state.device { core = session.disconnect(core, device) }
+        }
       } else {
         remaining += [state]
       }

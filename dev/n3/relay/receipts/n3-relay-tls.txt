@@ -1,7 +1,7 @@
 case=N3-E-RELAY-002
 title=relay admission, binding expiry, quota and backpressure over real TLS
-date=2026-12-27T10:29:09Z
-source_commit=1d597b38432c6e2a1ffbe69538280c06c2ef42f6
+date=2026-12-27T11:22:03Z
+source_commit=48e69194ef354eef156a38daf9204271584da18b
 image=alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 kernel=Linux 7.3.9-0-stable x86_64
 xsh_version=xsh 0.0.1 (52c07face589edfd1638557c3671e714f11185bc)
@@ -13,37 +13,54 @@ tcpdump_version=tcpdump version 4.99.7
 relay_name=relay-a
 certificate=subject=CN=localhost
 issuer=CN=xnet-n3-dev-ca
-sha256 Fingerprint=88:EE:EC:88:9B:F8:E7:61:74:DA:B4:8A:50:EF:66:2F:48:7A:17:5E:72:E6:E9:58:B6:E5:AD:CD:E1:60:B2:84
+sha256 Fingerprint=10:A7:3B:63:EB:14:CF:D8:54:8A:EB:88:77:43:8D:7D:56:AB:03:42:64:03:AC:D4:E6:8B:43:CF:45:6A:17:BB
 PASS relay-admission valid_grant_bound device=alpha
-PASS relay-admission tampered_grant_rejected reason=relay grant signature does not verify
-PASS relay-admission expired_grant_rejected reason=relay grant expired at 1798367344869 before 1798367349869
-PASS relay-admission reused_grant_rejected reason=relay grant was already used
+PASS relay-admission tampered_grant_rejected reason=relay bind rejected
+PASS relay-admission expired_grant_rejected reason=relay bind rejected
+PASS relay-admission unknown_device_rejected reason=relay bind rejected uniform=yes
+PASS relay-admission reused_grant_rejected reason=relay bind rejected
+PASS relay-admission duplicate_bind_rejected reason=relay bind rejected owner_kept=yes
 PASS relay-admission unbound_sender_rejected reason=sender has no relay binding
 PASS relay-admission oversized_frame_rejected reason=relay frame exceeds RELAY_BYTES
-relay summary accepted=7 binds=2 rejections=5 forwarded_frames=0 forwarded_bytes=0 backpressure=0
-PASS relay-admission relay-summary accepted=7 binds=2 rejections=5
+relay summary accepted=11 binds=4 rejections=7 forwarded_frames=1 forwarded_bytes=27 backpressure=0
+PASS relay-admission relay-summary accepted=11 binds=4 rejections=7 forwarded_frames=1
 PASS relay-binding-expiry sender_rejected reason=sender binding expired
 PASS relay-binding-expiry peer_rejected reason=sender binding expired
 relay summary accepted=2 binds=2 rejections=2 forwarded_frames=0 forwarded_bytes=0 backpressure=0
 PASS relay-binding-expiry relay-summary accepted=2 binds=2 rejections=2
 PASS relay-quota first_frame_forwarded bytes=80
 PASS relay-quota excess_frame_rejected bytes=50 reason=relay quota exceeded
-relay summary accepted=2 binds=2 rejections=1 forwarded_frames=1 forwarded_bytes=80 backpressure=0
-PASS relay-quota relay-summary forwarded_frames=1 forwarded_bytes=80
+relay summary accepted=2 binds=2 rejections=1 forwarded_frames=1 forwarded_bytes=96 backpressure=0
+PASS relay-quota relay-summary forwarded_frames=1 forwarded_bytes=96
 PASS relay-backpressure frames_sent=73 payload_bytes=60000 reason=relay outbound queue is full
-relay summary accepted=2 binds=2 rejections=1 forwarded_frames=72 forwarded_bytes=4320000 backpressure=1
+relay summary accepted=2 binds=2 rejections=1 forwarded_frames=72 forwarded_bytes=4321152 backpressure=1
 PASS relay-backpressure relay-summary backpressure=1
+PASS relay-hardening duplicate-bind-rejected reason=relay bind rejected owner-binding-kept=yes
+relay summary accepted=3 binds=2 rejections=1 forwarded_frames=1 forwarded_bytes=31 backpressure=0
+PASS relay-hardening stalled-tls-handshake-did-not-block elapsed_ms=133 delivered=yes
+relay summary accepted=3 binds=2 rejections=1 forwarded_frames=1 forwarded_bytes=27 backpressure=0
+PASS relay-hardening connection-cap-excess-closed first-session-kept=yes
+relay summary accepted=2 binds=1 rejections=1 forwarded_frames=0 forwarded_bytes=0 backpressure=0
+PASS relay-hardening unauthenticated-timeout closed-silent-connection=yes
+PASS relay-hardening idle-timeout closed-bound-connection=yes
+relay summary accepted=2 binds=1 rejections=0 forwarded_frames=0 forwarded_bytes=0 backpressure=0
 --- relay header-only logs ---
 [admission]
 relay listening=127.0.0.1:18442 relay=relay-a
 relay frame kind=Bind device=alpha grant_bytes=79 result=BindAck
 relay frame kind=Bind device=alpha result=Rejected reason=relay grant signature does not verify
-relay frame kind=Bind device=alpha result=Rejected reason=relay grant expired at 1798367344869 before 1798367349869
+relay frame kind=Bind device=alpha result=Rejected reason=relay grant expired at 1798370519108 before 1798370524108
+relay frame kind=Bind device=ghost result=Rejected reason=relay has no endpoint for this device
 relay frame kind=Bind device=alpha grant_bytes=79 result=BindAck
-relay frame kind=Bind device=alpha result=Rejected reason=relay grant was already used
+relay frame kind=Bind device=alpha result=Rejected reason=device is already bound to another connection
+relay frame kind=Bind device=alpha grant_bytes=79 result=BindAck
+relay frame kind=Bind device=beta grant_bytes=78 result=BindAck
+relay frame kind=Bind device=alpha result=Rejected reason=device is already bound to another connection
+relay frame kind=Send device=alpha peer=beta payload_bytes=11 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=11 result=Queued
 relay frame kind=Send device=alpha peer=beta payload_bytes=7 result=Rejected reason=sender has no relay binding
 relay frame result=Rejected reason=relay frame exceeds RELAY_BYTES
-relay summary accepted=7 binds=2 rejections=5 forwarded_frames=0 forwarded_bytes=0 backpressure=0
+relay summary accepted=11 binds=4 rejections=7 forwarded_frames=1 forwarded_bytes=27 backpressure=0
 [expiry]
 relay listening=127.0.0.1:18443 relay=relay-a
 relay frame kind=Bind device=beta grant_bytes=78 result=BindAck
@@ -58,7 +75,7 @@ relay frame kind=Bind device=alpha grant_bytes=79 result=BindAck
 relay frame kind=Send device=alpha peer=beta payload_bytes=80 result=Deliver
 relay frame kind=Deliver device=alpha peer=beta payload_bytes=80 result=Queued
 relay frame kind=Send device=alpha peer=beta payload_bytes=50 result=Rejected reason=relay quota exceeded
-relay summary accepted=2 binds=2 rejections=1 forwarded_frames=1 forwarded_bytes=80 backpressure=0
+relay summary accepted=2 binds=2 rejections=1 forwarded_frames=1 forwarded_bytes=96 backpressure=0
 [backpressure]
 relay listening=127.0.0.1:18445 relay=relay-a
 relay frame kind=Bind device=beta grant_bytes=78 result=BindAck
@@ -208,5 +225,33 @@ relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queue
 relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Deliver
 relay frame kind=Deliver device=alpha peer=beta payload_bytes=60000 result=Queued
 relay frame kind=Send device=alpha peer=beta payload_bytes=60000 result=Rejected reason=relay outbound queue is full
-relay summary accepted=2 binds=2 rejections=1 forwarded_frames=72 forwarded_bytes=4320000 backpressure=1
-total_pass=15
+relay summary accepted=2 binds=2 rejections=1 forwarded_frames=72 forwarded_bytes=4321152 backpressure=1
+[hardening]
+relay listening=127.0.0.1:18446 relay=relay-a
+relay frame kind=Bind device=alpha grant_bytes=79 result=BindAck
+relay frame kind=Bind device=beta grant_bytes=78 result=BindAck
+relay frame kind=Bind device=alpha result=Rejected reason=device is already bound to another connection
+relay frame kind=Send device=alpha peer=beta payload_bytes=15 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=15 result=Queued
+relay summary accepted=3 binds=2 rejections=1 forwarded_frames=1 forwarded_bytes=31 backpressure=0
+[stall]
+relay listening=127.0.0.1:18447 relay=relay-a
+relay connection result=TlsRejected
+relay frame kind=Bind device=alpha grant_bytes=79 result=BindAck
+relay frame kind=Bind device=beta grant_bytes=78 result=BindAck
+relay frame kind=Send device=alpha peer=beta payload_bytes=11 result=Deliver
+relay frame kind=Deliver device=alpha peer=beta payload_bytes=11 result=Queued
+relay summary accepted=3 binds=2 rejections=1 forwarded_frames=1 forwarded_bytes=27 backpressure=0
+[cap]
+relay listening=127.0.0.1:18448 relay=relay-a
+relay frame kind=Bind device=alpha grant_bytes=79 result=BindAck
+relay connection result=OverCapacity
+relay frame kind=Keepalive device=alpha result=Accepted
+relay summary accepted=2 binds=1 rejections=1 forwarded_frames=0 forwarded_bytes=0 backpressure=0
+[idle]
+relay listening=127.0.0.1:18449 relay=relay-a
+relay connection result=UnauthenticatedTimeout
+relay frame kind=Bind device=alpha grant_bytes=79 result=BindAck
+relay connection result=IdleTimeout
+relay summary accepted=2 binds=1 rejections=0 forwarded_frames=0 forwarded_bytes=0 backpressure=0
+total_pass=22

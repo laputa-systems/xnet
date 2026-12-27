@@ -3,12 +3,14 @@
 ##! A challenge carries a nonce and no endpoint; an answer echoes the nonce and
 ##! carries the endpoint the server observed for the client's datagram. Both
 ##! forms are bounded opaque byte strings built with `bytes` and are parsed
-##! without allocating past `MAX_PROBE_BYTES`.
+##! without allocating past `MAX_PROBE_BYTES`. Observed transport addresses are
+##! checked for address syntax only: a loopback or private observation is a
+##! legitimate probe result, unlike an underlay endpoint advertisement.
 
 use bytes
+use contracts.control as ctl
 use contracts.error as xerr
 use contracts.identity as id
-use contracts.path as paths
 use net
 
 ## Probe wire version.
@@ -27,10 +29,10 @@ export const MAX_PROBE_BYTES = 1 + 1 + NONCE_BYTES + 1 + MAX_PAYLOAD_BYTES + 1 +
 export enum ProbeKind: Str { Challenge = "challenge", Answer = "answer" }
 
 ## One discovery probe: challenge without an endpoint, answer with the observed endpoint.
-export type ProbeMessage = {kind: ProbeKind, nonce: Bytes, endpoint: paths.Endpoint?, payload: Bytes}
+export type ProbeMessage = {kind: ProbeKind, nonce: Bytes, endpoint: ctl.Endpoint?, payload: Bytes}
 
 ## Result of the loopback echo exchange: the observed client endpoint and echoed data.
-export type Observation = {endpoint: paths.Endpoint, nonce: Bytes, payload: Bytes}
+export type Observation = {endpoint: ctl.Endpoint, nonce: Bytes, payload: Bytes}
 
 ## Encodes one probe message after validating its bounds and shape.
 export pure encode(message: ProbeMessage) -> Result[Bytes, Error] {
@@ -70,7 +72,7 @@ export pure decode(data: Bytes) -> Result[ProbeMessage, Error] {
   at += payload_len
   let has_endpoint = data.byte_at(at) ?? 0
   at += 1
-  var endpoint: paths.Endpoint? = null
+  var endpoint: ctl.Endpoint? = null
   if has_endpoint == 1 {
     let decoded = decode_endpoint(data, at)?
     endpoint = decoded.endpoint
@@ -98,7 +100,7 @@ export pure validate(message: ProbeMessage) -> Result[Unit, Error] {
     }
     Answer => {
       if let endpoint = message.endpoint {
-        guard id.endpoint_ok(endpoint.address, endpoint.port, endpoint.family) else {
+        guard observed_endpoint_ok(endpoint) else {
           return Err(xerr.XnetError.Invalid("invalid probe endpoint"))
         }
       } else {
@@ -109,13 +111,18 @@ export pure validate(message: ProbeMessage) -> Result[Unit, Error] {
   Ok(())
 }
 
+## Whether an observed transport endpoint has valid address syntax and port.
+export pure observed_endpoint_ok(endpoint: ctl.Endpoint) -> Bool {
+  id.address_ok(endpoint.family, endpoint.address) and id.port_ok(endpoint.port)
+}
+
 ## Builds the encoded challenge for `nonce` and opaque `payload`.
 export pure challenge_message(nonce: Bytes, payload: Bytes) -> Result[Bytes, Error] {
   encode(ProbeMessage(kind: .Challenge, nonce: nonce, endpoint: null, payload: payload))
 }
 
 ## Decodes one challenge and returns the encoded answer observing `endpoint`.
-export pure answer_message(request: Bytes, endpoint: paths.Endpoint) -> Result[Bytes, Error] {
+export pure answer_message(request: Bytes, endpoint: ctl.Endpoint) -> Result[Bytes, Error] {
   let decoded = decode(request)?
   if decoded.kind != .Challenge { return Err(xerr.XnetError.Invalid("probe request is not a challenge")) }
   encode(ProbeMessage(kind: .Answer, nonce: decoded.nonce, endpoint: endpoint, payload: decoded.payload))
@@ -134,7 +141,7 @@ export proc loopback_exchange(nonce: Bytes, payload: Bytes) -> Result[Observatio
   if sent != request.len() { return Err(xerr.XnetError.Invalid("probe challenge was not sent whole")) }
   let received = server.recv_from(timeout: 2s)?
   let family: id.IpFamily = if id.ipv4_ok(received.host) { .V4 } else { .V6 }
-  let observed = paths.Endpoint(address: received.host, port: received.port, family: family)
+  let observed = ctl.Endpoint(address: received.host, port: received.port, family: family)
   if observed.port != client.port {
     return Err(xerr.XnetError.Denied("probe answer observed a different client port"))
   }
@@ -154,8 +161,8 @@ export proc loopback_exchange(nonce: Bytes, payload: Bytes) -> Result[Observatio
   }
 }
 
-pure encode_endpoint(endpoint: paths.Endpoint) -> Result[Bytes, Error] {
-  guard id.endpoint_ok(endpoint.address, endpoint.port, endpoint.family) else {
+pure encode_endpoint(endpoint: ctl.Endpoint) -> Result[Bytes, Error] {
+  guard observed_endpoint_ok(endpoint) else {
     return Err(xerr.XnetError.Invalid("invalid probe endpoint"))
   }
   let address_bytes = bytes.from_text(endpoint.address)
@@ -166,7 +173,7 @@ pure encode_endpoint(endpoint: paths.Endpoint) -> Result[Bytes, Error] {
   Ok(bytes.concat([family, port, length, address_bytes]))
 }
 
-type EndpointDecode = {endpoint: paths.Endpoint, end: Int}
+type EndpointDecode = {endpoint: ctl.Endpoint, end: Int}
 
 pure decode_endpoint(data: Bytes, at: Int) -> Result[EndpointDecode, Error] {
   if data.len() < at + 4 { return Err(xerr.XnetError.Invalid("probe endpoint is shorter than its header")) }
@@ -180,10 +187,10 @@ pure decode_endpoint(data: Bytes, at: Int) -> Result[EndpointDecode, Error] {
   }
   let address = data.slice(cursor, length).utf8()?
   cursor += length
-  guard id.endpoint_ok(address, port, family) else {
+  guard observed_endpoint_ok(ctl.Endpoint(address:, port:, family:)) else {
     return Err(xerr.XnetError.Invalid("invalid probe endpoint"))
   }
-  Ok(EndpointDecode(endpoint: paths.Endpoint(address:, port:, family:), end: cursor))
+  Ok(EndpointDecode(endpoint: ctl.Endpoint(address:, port:, family:), end: cursor))
 }
 
 pure family_code(family: id.IpFamily) -> Int {

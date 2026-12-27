@@ -1,87 +1,55 @@
-##! Relay frame payload layouts: bounds, round trips and opaque payload preservation.
+##! Relay frame helpers over contracts.wire: shapes, opaque payloads and bounds.
 
 use bytes
-use contracts.control as ctl
-use contracts.identity as id
-use contracts.relay as relay
 use contracts.wire as wire
 use relay.frames as frames
 
-pure key(n: Int) -> Result[Bytes] {
-  bytes.from_ints([n for _ in range(32)])
-}
-
-test bind_and_bind_ack_round_trip {
-  let grant_key = key(1)?
-  let grant = relay.issue_grant(grant_key, "alpha", 1000, 5000)?
-  let v4 = ctl.Endpoint(address: "192.0.2.10", port: 51820, family: .V4)
-  let payload = frames.encode_bind(grant, v4)?
-  let decoded = frames.decode_bind(payload)?
-  assert decoded.grant == grant
-  assert decoded.endpoint == v4
-  let v6 = ctl.Endpoint(address: "2001:db8::10", port: 443, family: .V6)
-  let decoded6 = frames.decode_bind(frames.encode_bind(grant, v6)?)?
-  assert decoded6.endpoint == v6 and decoded6.endpoint.family == .V6
-
-  let ack = frames.encode_bind_ack("alpha", 5000)?
-  let ack_decoded = frames.decode_bind_ack(ack)?
-  assert ack_decoded.device == "alpha" and ack_decoded.expires_ms == 5000
+test bind_and_ack_frames_round_trip {
+  let token = bytes.from_ints([0, 255, 7, 9])?
+  let bind = wire.decode_relay(frames.bind_frame("alpha", token)?)?
+  assert bind.kind == .Bind
+  assert (bind.device ?? "") == "alpha"
+  assert bind.peer == null
+  assert bind.payload == token
+  assert frames.delivery(bind) is Err(_)
+  let ack = wire.decode_relay(frames.bind_ack_frame("alpha")?)?
+  assert ack.kind == .BindAck and (ack.device ?? "") == "alpha" and ack.peer == null and ack.payload.len() == 0
 }
 
 test routed_frames_preserve_opaque_payload {
   let marker = bytes.from_text("PLAINTEXT-MARKER-relay-must-not-read")
   let nested = bytes.concat([bytes.from_ints([0, 1, 2, 3])?, marker])
-  let sent = frames.encode_send("beta", nested)?
-  let routed = frames.decode_send(sent)?
-  assert routed.peer == "beta"
-  assert routed.payload == nested
-  let delivered = frames.encode_deliver("alpha", nested)?
-  let received = frames.decode_deliver(delivered)?
-  assert received.peer == "alpha"
-  assert received.payload == nested
-  assert received.payload.len() == nested.len()
-
-  let empty = frames.keepalive()?
-  assert empty.len() == 0
-  let rejected = frames.encode_rejected("relay quota exceeded")?
-  assert frames.decode_rejected(rejected)? == "relay quota exceeded"
+  let sent = wire.decode_relay(frames.send_frame("alpha", "beta", nested)?)?
+  assert sent.kind == .Send and (sent.device ?? "") == "alpha" and (sent.peer ?? "") == "beta"
+  assert sent.payload == nested
+  let delivered = wire.decode_relay(frames.deliver_frame("alpha", "beta", nested)?)?
+  let delivery = frames.delivery(delivered)?
+  assert delivery.from == "alpha" and delivery.to == "beta"
+  assert delivery.payload == nested
+  let empty = wire.decode_relay(frames.keepalive_frame("alpha")?)?
+  assert empty.kind == .Keepalive and empty.peer == null and empty.payload.len() == 0
+  let rejected = wire.decode_relay(frames.rejected_frame("alpha", "relay quota exceeded")?)?
+  assert rejected.kind == .Rejected
+  assert frames.rejected_text(rejected)? == "relay quota exceeded"
+  assert frames.rejected_text(empty) is Err(_)
+  let biggest = bytes.zero(wire.RELAY_BYTES)?
+  assert (wire.decode_relay(frames.send_frame("alpha", "beta", biggest)?)?.payload.len()) == wire.RELAY_BYTES
 }
 
-test bind_frames_refuse_invalid_grant_and_endpoint {
-  let grant_key = key(1)?
-  let grant = relay.issue_grant(grant_key, "alpha", 1000, 5000)?
-  let v4 = ctl.Endpoint(address: "192.0.2.10", port: 51820, family: .V4)
-  assert frames.encode_bind(bytes.zero(41)?, v4) is Err(_)
-  assert frames.encode_bind(bytes.zero(frames.MAX_GRANT_BYTES + 1)?, v4) is Err(_)
-  assert frames.encode_bind(grant, ctl.Endpoint(address: "999.0.0.1", port: 51820, family: .V4)) is Err(_)
-  assert frames.encode_bind(grant, ctl.Endpoint(address: "192.0.2.10", port: 0, family: .V4)) is Err(_)
-
-  let payload = frames.encode_bind(grant, v4)?
-  assert frames.decode_bind(payload.slice(0, payload.len() - 1)) is Err(_)
-  assert frames.decode_bind(bytes.concat([payload, bytes.from_ints([0])?])) is Err(_)
-  assert frames.decode_bind(bytes.from_ints([0, 0])?) is Err(_)
-  let too_long = bytes.concat([bytes.pack_be(frames.MAX_GRANT_BYTES + 1, 2)?, payload.slice(2)])
-  assert frames.decode_bind(too_long) is Err(_)
-  let family_at = 2 + grant.len()
-  let bad_family = bytes.concat([payload.slice(0, family_at), bytes.from_ints([9])?, payload.slice(family_at + 1)])
-  assert frames.decode_bind(bad_family) is Err(_)
-  assert frames.encode_bind_ack("Alpha", 5000) is Err(_)
-  assert frames.encode_bind_ack("alpha", -1) is Err(_)
-  let ack = frames.encode_bind_ack("alpha", 5000)?
-  assert frames.decode_bind_ack(ack.slice(0, ack.len() - 1)) is Err(_)
-  assert frames.decode_bind_ack(bytes.concat([ack, bytes.from_ints([0])?])) is Err(_)
-  assert frames.decode_bind_ack(bytes.from_ints([0, 0])?) is Err(_)
-}
-
-test routed_and_rejected_frames_refuse_bad_shapes {
-  assert frames.encode_send("Beta", bytes.zero(0)?) is Err(_)
-  assert frames.encode_deliver("", bytes.zero(0)?) is Err(_)
-  assert frames.encode_send("beta", bytes.zero(wire.RELAY_BYTES)?) is Err(_)
-  assert frames.decode_send(bytes.zero(0)?) is Err(_)
-  assert frames.decode_send(bytes.from_ints([0])?) is Err(_)
-  assert frames.decode_deliver(bytes.concat([bytes.from_ints([1])?, bytes.from_text("A"), bytes.from_ints([0])?])) is Err(_)
-  assert frames.decode_rejected(bytes.zero(0)?) is Err(_)
-  assert frames.decode_rejected(bytes.from_ints([2, 65])?) is Err(_)
-  let long_reason = "r".repeat(frames.MAX_REASON_BYTES + 1)?
-  assert frames.encode_rejected(long_reason) is Err(_)
+test frame_helpers_refuse_bad_shapes {
+  let token = bytes.from_text("grant-token")
+  assert frames.bind_frame("Alpha", token) is Err(_)
+  assert frames.bind_frame("alpha", bytes.zero(0)?) is Err(_)
+  assert frames.bind_ack_frame("alpha-nope-") is Err(_)
+  assert frames.send_frame("alpha", "Beta", token) is Err(_)
+  assert frames.send_frame("alpha", "beta", bytes.zero(0)?) is Err(_)
+  assert frames.send_frame("alpha", "beta", bytes.zero(wire.RELAY_BYTES + 1)?) is Err(_)
+  assert frames.deliver_frame("alpha", "beta", bytes.zero(0)?) is Err(_)
+  assert frames.keepalive_frame("Alpha") is Err(_)
+  assert frames.rejected_frame("alpha", "") is Err(_)
+  let long_reason = "r".repeat(257)?
+  assert frames.rejected_frame("alpha", long_reason) is Err(_)
+  let bind = frames.bind_frame("alpha", token)?
+  assert wire.decode_relay(bind.slice(0, bind.len() - 1)) is Err(_)
+  assert wire.decode_relay(bytes.concat([bind, bytes.from_ints([0])?])) is Err(_)
 }

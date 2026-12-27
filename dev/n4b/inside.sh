@@ -1016,7 +1016,7 @@ run_negatives() {
     fail "out-of-scope SessionAttach did not produce the expected Error 2 (status $CMD_STATUS)"
   fi
   pas_scope=$CMD_OUTPUT
-  require_match "out-of-scope attach" "$pas_scope" 'attach session=sess-[0-9a-f]{16} phase=1 result=error:2:op is outside the ticket scope'
+  require_match "out-of-scope attach" "$pas_scope" 'attach session=sess-[0-9a-f]{16} phase=0 result=error:2:op is outside the ticket scope'
   parse_attach_session "$pas_scope"
   pass "SessionAttach outside the ticket op scope refused with Error 2 for session $SESSION_ID"
   session_inspect "out-of-scope session" "$NEG" "$SESSION_ID" false

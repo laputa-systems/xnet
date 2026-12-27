@@ -160,7 +160,7 @@ if [ -f "$stage/out/.tools/xnet-keytool" ]; then
   cp "$stage/out/.tools/xnet-keytool" "$stage/bin/xnet-keytool"
   chmod 755 "$stage/bin/xnet-keytool"
 fi
-rm -rf "$stage/out/.tools"
+sudo -n rm -rf "$stage/out/.tools"
 REMOTE
 
 set +e

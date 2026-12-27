@@ -274,11 +274,14 @@ Sections:
   unknown-device route sets at the controller; installs `10.20.0.0/24 -> beta`,
   checks alpha's route and WireGuard allowed-ips plus beta's LAN address, and
   verifies UDP/TCP echo to the LAN host with alpha mesh source preserved.
-- **`n2-expiry-outage`**: short lease; stops the controller, verifies traffic
-  persists within the lease, then after lease expiry `agent.xsh sync` reports
-  `lease-expired` and peers/routes/adapters are removed with traffic failing;
-  restarts the controller and verifies re-sync renews access with generation
-  advance. This is the controller-side part of N3-E-NEG-001.
+- **`n2-expiry-outage`** (N3-E-NEG-001 controller side and N2 lease expiry):
+  short lease; stops the controller, verifies traffic persists within the
+  lease, then after lease expiry `agent.xsh sync` reports `lease-expired`,
+  removes peers/routes/adapters and traffic fails. Restarting the controller
+  keeps the expired lease refused (no silent renewal); recovery revokes the
+  expired devices, re-enrolls them with fresh invitations and verifies sync
+  removes the superseded self addresses on `wg0`, installs the fresh mesh
+  addresses, advances the generation and restores unbound UDP/TCP traffic.
 
 Receipts: `n2-enrollment-lifecycle.txt`, `n2-acl.txt`, `n2-dns.txt`,
 `n2-routes.txt`, `n2-expiry-outage.txt`. Driver:
@@ -295,24 +298,32 @@ sh tests/netns/run-n2.sh [section ...]
 STUN/probe candidates and NAT namespaces. NAT namespaces are created only inside
 the `--network none` container with nftables; no host networking is touched.
 `tests/netns/agent_set_underlay` updates `underlay_peers` in an enrolled
-`AgentConfig` atomically without exposing keys. `tests/netns/net_bench` is the
-dev UDP echo RTT and blast/sink goodput probe. If `tc netem` is unavailable,
-`tests/netns/udp_impair` provides a deterministic UDP loss/delay forwarder.
+`AgentConfig` atomically without exposing keys. `tests/netns/agent_path_fields`
+derives an enrolled agent's control seed and control public key through the
+`control.keys` wrappers for authenticated probe-v2 path-agent configs.
+`tests/netns/stun_client` binds a fixed local endpoint so NAT mappings are
+deterministic. `tests/netns/net_bench` is the dev UDP echo RTT and blast/sink
+goodput probe. If `tc netem` is unavailable, `tests/netns/udp_impair` provides a
+deterministic UDP loss/delay forwarder/bounce helper. Agent configs use
+disjoint adapter port bases (`wg_bind_base=51830`, `underlay_bind_base=52840`)
+and NAT rebinds flush router UDP conntrack entries with pinned
+`conntrack-tools`.
 
 Sections:
 
 - **`n3-direct-relay`** (N3-D-NETNS-001): forced relay via nftables dropping
-  direct UDP 51840/51820 between a and b while TLS 443 to the relay is open;
+  direct UDP 52840/51820 between a and b while TLS 443 to the relay is open;
   mesh UDP/TCP over IPv4/IPv6 works through relay; captures show TLS relay
   traffic and zero direct UDP; adapters report `mode=relay` and relay frame
   counters. Then direct UDP is allowed, `underlay_peers` is updated and adapters
-  switch to direct; captures show UDP 51840 and the WireGuard handshake timestamp
-  is unchanged.
+  switch to direct; captures show UDP 52840, zero relay TLS traffic on the
+  direct phase and the WireGuard handshake timestamp unchanged.
 - **`n3-discovery-migration`** (N3-D-NETNS-002): public STUN service in `svc`,
-  split NAT namespaces for a and b, STUN observation of mapped endpoints, path
-  agent probes over candidate endpoints, direct path upgrade, NAT rebind by
-  changing external ports, failed probes falling back to relay with traffic
-  continuing, new STUN observations, and direct recovery on answered probes.
+  split NAT namespaces for a and b, STUN observation of mapped endpoints,
+  authenticated probe-v2 path agents over NAT-published probe candidates,
+  direct path upgrade, NAT rebind to new external addresses/ports with conntrack
+  flush, failed probes falling back to relay with traffic continuing, new STUN
+  observations, and direct recovery on answered probes.
 - **`n3-impairment`** (N3-E-NETNS-003): router/NAT topology with loss+reorder
   (`tc netem` 5% loss, 10 ms delay, 25% reorder or the dev UDP forwarder),
   symmetric NAT masquerade ranges with per-destination port changes, CGNAT
@@ -324,13 +335,17 @@ Sections:
   pcap scan and tcpdump decode).
 - **`n3-outage-expiry`** (N3-E-NEG-001): stops relay and verifies direct traffic
   is unaffected; relay-only traffic fails while relay is stopped and recovers
-  after restart; stops controller under a short lease, verifies traffic before
-  expiry, lease-expired sync and removal after expiry, restart/re-sync recovery.
+  after restart with a node sync and fresh relay grant; stops controller under a
+  short lease, verifies traffic before expiry, lease-expired sync and removal
+  after expiry, then verifies controller restart keeps the expired lease
+  refused and recovery through revoke plus fresh enrollment (generation advance,
+  stale self addresses removed, unbound traffic restored).
 - **`n3-bench`** (N3-E-BENCH-001): runs `dev/bench/run.xsh` loopback self-test,
   measures relay RTT (64B, 500 samples, 1ms spacing) and UDP goodput
   (1200B blast/sink), writes schema-shaped `n3-bench.json` and `n3-bench.md`,
   references the retained N0 `dev/spike/receipts/` baseline with workload
-  caveats and records DERP/Tailscale as unverified with the exact blocker.
+  caveats, records source commit and container image, and records DERP/Tailscale
+  as unverified with the exact blocker.
 
 Receipts: `n3-direct-relay.txt`, `n3-discovery-migration.txt`,
 `n3-impairment.txt`, `n3-zero-plaintext.txt`, `n3-outage.txt`, `n3-bench.txt`

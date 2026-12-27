@@ -2245,7 +2245,10 @@ EOF
     cat <<EOF
 # N3 relay benchmark receipt (N3-E-BENCH-001)
 
-status: $STATUS_V (prepared by tests/netns/n3.sh; qualification_claim=false)
+status: $STATUS_V (measured by tests/netns/n3.sh; qualification_claim=false)
+source_commit: ${XNET_COMMIT:-unknown}
+container_image_id: ${XNET_IMAGE_ID:-unknown}
+workload_only: this receipt records local relay measurements; it is not a qualification claim
 kernel: $SYSNAME_V $RELEASE_V $MACHINE_V
 os: $OS_NAME_V $OS_VERSION_V
 host: $HOSTNAME_V cpu=$CPU_COUNT_V load=$LOAD1_V/$LOAD5_V/$LOAD15_V

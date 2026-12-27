@@ -1,6 +1,6 @@
 == xnet adapter selftest ==
-date=2026-12-27T10:12:37Z
-source_commit=2c4b43a66ffa42f8101c95b33b579da27261c219
+date=2026-12-27T10:56:46Z
+source_commit=4b572a03dbad2bd12a927879ee3f2d1473caf7c8
 image=alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 linux_container=PASS
 macos_local=build_verified
@@ -10,12 +10,12 @@ gcc_version=gcc (Alpine 15.2.0) 15.2.0
 openssl_version=OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)
 wg_version=wireguard-tools v1.0.20260223 - https://git.zx2c4.com/wireguard-tools/
 == builds ==
-adapter_sha256_build1=4b4789d031a4890d792c4ed51f0d583d72efa32586f263d4afe7430c5d4cab01
-adapter_sha256_build2=4b4789d031a4890d792c4ed51f0d583d72efa32586f263d4afe7430c5d4cab01
+adapter_sha256_build1=b5cd4131316dde617e404fee9ea237af76b0726f72735f099425da4a318e9d01
+adapter_sha256_build2=b5cd4131316dde617e404fee9ea237af76b0726f72735f099425da4a318e9d01
 PASS adapter_build_twice_identical
 adapter_interp=absent
 PASS adapter_static_link
-adapter_size=20393752
+adapter_size=20397992
 == unit checks ==
 PASS bind_encode_length_13
 PASS bind_encode_exact_bytes
@@ -54,6 +54,9 @@ PASS decode_reject_bind_with_peer
 PASS decode_reject_send_empty_payload
 PASS decode_reject_keepalive_payload
 PASS decode_reject_payload_over_bound
+PASS decode_reject_embedded_nul_name
+PASS decode_reject_trailing_hyphen_name
+PASS decode_reject_leading_digit_name
 PASS name_rules_reject_invalid
 PASS name_rules_accept_valid
 PASS name_rules_reject_64_bytes
@@ -80,7 +83,7 @@ PASS base64_checks_overall
 PASS dev_certificate_hostname_verifies
 grant_len=33
 == phase 1: relay forwarding ==
-stub_relay_port=39173
+stub_relay_port=45873
 PASS relay_both_bound
 PASS a1_relay_connects
 PASS b1_relay_connects
@@ -140,6 +143,17 @@ PASS path_a2_back_direct_mode
 PASS path_a2_peer_preserved
 PASS path_switch_back_direct
 PASS path_back_no_extra_relay_send
+-- path file mode=none drops datagrams --
+PASS path_a2_none_mode
+PASS none_drops_wg_datagram
+PASS none_drops_underlay_datagram
+PASS path_a2_none_drops
+PASS path_a2_none_from_wg_pkts_unchanged
+PASS path_a2_none_from_underlay_pkts_zero
+PASS path_none_no_relay_send
+PASS path_a2_resume_direct_mode
+PASS none_resume_direct_forwarding
+PASS path_none_resume_not_relay
 == phase 3: direct-only UDP echo ==
 PASS direct_echo_a_b
 PASS direct_echo_b_side
@@ -154,6 +168,9 @@ PASS b3_peer_direct
 PASS b3_drops_zero
 == phase 4: malformed relay frame drop and reconnect ==
 PASS malformed_frame_reconnect
+PASS forged_deliver_injected
+PASS forged_deliver_tx_device_mismatch
+PASS forged_deliver_tx_peer_mismatch
 PASS malformed_drop_counted
 PASS malformed_error_counted
 == phase 5: relay outage drops and direct path fallback ==
@@ -171,10 +188,36 @@ PASS wrong_hostname_no_bind_frame
 PASS grant_file_over_1024_rejected
 PASS relay_mode_without_relay_opts_rejected
 PASS help_exits_zero
-PASS_COUNT=80 FAIL_COUNT=0
+PASS grant_file_group_readable_rejected
+PASS grant_file_symlink_rejected
+PASS path_file_group_readable_ignored
+PASS path_file_group_readable_no_connects
+PASS path_file_symlink_ignored
+PASS path_file_symlink_no_connects
+== phase 8: grant refresh and reconnect after Rejected ==
+PASS grant_refresh_first_bind_rejected
+PASS grant_refresh_second_bind_uses_new_grant
+PASS grant_refresh_close_after_bind
+PASS grant_refresh_reconnected_twice
+PASS grant_refresh_b_joined
+PASS grant_refresh_a_connects
+PASS grant_refresh_a_errors
+PASS grant_refresh_a_frames_tx
+PASS grant_refresh_single_forced_reject
+PASS grant_refresh_packets_resume
+== phase 9: SIGPIPE safety and reconnect after reset on send ==
+PASS sigpipe_adapter_bound
+PASS sigpipe_stub_reset_on_send
+PASS sigpipe_adapter_survives
+PASS sigpipe_mode_relay
+PASS sigpipe_errors_recorded
+PASS sigpipe_reconnected
+PASS sigpipe_send_resumes
+PASS sigpipe_frames_tx
+PASS_COUNT=117 FAIL_COUNT=0
 adapter_selftest=PASS
 --- macOS arm64 local ---
-macos_adapter_sha256=f764e7892b086c8c4b4e7749665cf2b7dd8f5568c39f71425cf47a3dc75bfc0f
+macos_adapter_sha256=abf1d28696f4cb94f2d059437f1df7735b31e23511ce533c3ff5efe240f98814
 PASS macos_adapter_build_and_help
 --- summary ---
 adapter_selftest_linux=PASS

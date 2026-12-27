@@ -1,0 +1,19 @@
+##! Prints the control public key of an enrolled AgentConfig through the
+##! control.keys wrapper (no secret in argv).
+##!
+##! Usage: `XNET_AGENT_PATH=<agent.json> xsh tests/netns/agent_pub`
+
+use contracts.node as node
+use control.keys as keys
+use json
+
+let path = e"XNET_AGENT_PATH" ?? ""
+if path == "" {
+  eprint "usage: XNET_AGENT_PATH=<agent.json> xsh tests/netns/agent_pub"
+  exit 2
+}
+let raw = json.read(fp"{path}")?
+let config = raw.require(node.AgentConfig)?
+let checked = node.validate_agent_keys(config)?
+let public = keys.ed_public(fp"{checked.keytool_binary}", checked.control_seed)?
+print f"control_public={public}"

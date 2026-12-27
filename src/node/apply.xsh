@@ -225,10 +225,13 @@ export pure desired_peers(
 }
 
 ## Computes the main-table route set for active peers: every host route plus
-## every validated subnet route owned by a desired peer.
+## every validated subnet route owned by a desired peer. Routes owned by
+## `self_device` are ignored here because the node already has its own
+## connected subnet routes.
 export pure desired_routes(
   desired: List[DesiredPeer],
   route_list: List[routes.Route],
+  self_device: Str,
 ) -> Result[List[Str], Error] {
   var known: Map[Bool] = {}
   var out: List[Str] = []
@@ -240,6 +243,7 @@ export pure desired_routes(
     if !(v6 in out) { out = [@out, v6] }
   }
   for route in route_list {
+    if route.device == self_device { continue }
     if !(route.device in known) {
       return Err(xerr.XnetError.Denied(f"route {route.prefix} is owned by absent or inactive device {route.device}"))
     }

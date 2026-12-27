@@ -122,11 +122,16 @@ test subnet_routes_attach_to_owner_and_desired_routes {
   let beta_peer = planned[1]
   assert alpha_peer.allowed_ips == ["100.64.0.2/32", "fd00::2/128", "10.20.0.0/16"]
   assert beta_peer.allowed_ips == ["100.64.0.3/32", "fd00::3/128", "fd00:1::/64"]
-  let wanted = apply.desired_routes(planned, route_list)?
+  let wanted = apply.desired_routes(planned, route_list, "self")?
   assert wanted == [
     "10.20.0.0/16", "100.64.0.2/32", "100.64.0.3/32", "fd00:1::/64", "fd00::2/128", "fd00::3/128",
   ]
-  assert apply.desired_routes([], [])? == []
+  let self_owned = [routes.Route(prefix: "10.30.0.0/24", device: "self")]
+  assert apply.desired_routes(planned, self_owned, "self")? == [
+    "100.64.0.2/32", "100.64.0.3/32", "fd00::2/128", "fd00::3/128",
+  ]
+  assert apply.desired_routes(planned, self_owned, "alpha") is Err(_)
+  assert apply.desired_routes([], [], "self")? == []
 }
 
 test routes_owned_by_absent_or_inactive_device_refused {
@@ -143,7 +148,7 @@ test routes_owned_by_absent_or_inactive_device_refused {
   assert apply.desired_peers(map, 2000, shadow, {}, 52831, 52822, true) is Err(_)
   let planned = apply.desired_peers(map, 2000, [], {}, 52831, 52822, true)?
   let absent = [routes.Route(prefix: "10.20.0.0/16", device: "gamma")]
-  assert apply.desired_routes(planned, absent) is Err(_)
+  assert apply.desired_routes(planned, absent, "self") is Err(_)
 }
 
 test route_diff_adds_removes_and_canonicalizes {

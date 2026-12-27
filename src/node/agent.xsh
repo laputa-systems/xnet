@@ -23,6 +23,19 @@ use policy.firewall as firewall
 use process
 use time
 
+
+pure describe_error(problem: Error) -> Str {
+  match problem {
+    xerr.XnetError.Invalid { message } => f"invalid: {message}"
+    xerr.XnetError.Unsupported { message } => f"unsupported: {message}"
+    xerr.XnetError.Denied { reason } => f"denied: {reason}"
+    xerr.XnetError.Stale { generation: got, current } => f"stale: generation {got}, current {current}"
+    xerr.XnetError.Expired { deadline_ms: deadline, now_ms: now } => f"expired: deadline {deadline}, now {now}"
+    xerr.XnetError.Bounds { limit, received } => f"bounds: limit {limit}, received {received}"
+    else => problem.message
+  }
+}
+
 const MAX_AGENT_BYTES = 1048576
 const MAX_RELAY_RECORD_BYTES = 65536
 const RT_TABLE_MAIN = 254
@@ -590,7 +603,7 @@ proc sync_command(config: node.AgentConfig, now_ms: Int, force_relay: Bool) -> R
     current_map, now_ms, route_plan, config.underlay_peers,
     config.wg_bind_base, config.underlay_bind_base, relay_available, force_relay,
   )?
-  let desired_routes = apply.desired_routes(desired, route_plan)?
+  let desired_routes = apply.desired_routes(desired, route_plan, config.device)?
   reconcile_dataplane(
     config, current_map, desired, desired_routes, relay_record, prepared.policy, now_ms, live,
   )?
@@ -677,7 +690,7 @@ proc status_command(config: node.AgentConfig, now_ms: Int, force_relay: Bool) ->
     ) {
       Ok(planned) => {
         desired = planned
-        match apply.desired_routes(desired, routes_payload) {
+        match apply.desired_routes(desired, routes_payload, config.device) {
           Ok(found) => { desired_routes = found }
           Err(problem) => { failures = [@failures, f"desired routes: {problem.message}"] }
         }
@@ -985,14 +998,14 @@ match command {
   "enroll" => match enroll_command(agent_path, invitation_path, config) {
     Ok(_) => ()
     Err(problem) => {
-      eprint f"enroll failed: {problem.message}"
+      eprint f"enroll failed: {describe_error(problem)}"
       exit 1
     }
   }
   "rotate" => match rotate_command(agent_path, config) {
     Ok(_) => ()
     Err(problem) => {
-      eprint f"rotate failed: {problem.message}"
+      eprint f"rotate failed: {describe_error(problem)}"
       exit 1
     }
   }
@@ -1001,7 +1014,7 @@ match command {
     match sync_command(config, now_ms, force_relay) {
       Ok(_) => ()
       Err(problem) => {
-        eprint f"sync failed: {problem.message}"
+        eprint f"sync failed: {describe_error(problem)}"
         exit 1
       }
     }
@@ -1011,7 +1024,7 @@ match command {
     match status_command(config, now_ms, force_relay) {
       Ok(_) => ()
       Err(problem) => {
-        eprint f"status failed: {problem.message}"
+        eprint f"status failed: {describe_error(problem)}"
         exit 1
       }
     }

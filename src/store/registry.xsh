@@ -781,6 +781,53 @@ export proc get_zone(db: SqliteDb) -> Result[dnsx.Zone?, Error] {
   Ok(dnsx.validate_zone(dnsx.Zone(name: meta[0].name, records: records))?)
 }
 
+
+## Replaces the stored mesh DNS zone and split-DNS rules in one transaction,
+## validating the zone, the split rules against it and the split suffixes
+## disjoint from each other and from the zone before any row changes.
+export proc replace_dns(
+  db: SqliteDb,
+  zone: dnsx.Zone,
+  rules: List[dnsx.SplitRule],
+) -> Result[Unit, Error] {
+  let checked = dnsx.validate_zone(zone)?
+  let _ = dnsx.validate_split(rules, checked)?
+  db.begin(.Immediate)?
+  defer {
+    if db.in_transaction() ?? false { let _ = db.rollback() }
+  }
+  let _ = db.execute("DELETE FROM dns_record")?
+  let _ = db.execute(
+    "INSERT INTO dns_zone (id, name) VALUES (1, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name",
+    [checked.name],
+  )?
+  var position = 0
+  for record in checked.records {
+    let _ = db.execute(
+      "INSERT INTO dns_record (position, name, kind, value, ttl_s) VALUES (?, ?, ?, ?, ?)",
+      [position, record.name, kind_text(record.kind), record.value, record.ttl_s],
+    )?
+    position += 1
+  }
+  let _ = db.execute("DELETE FROM split_server")?
+  let _ = db.execute("DELETE FROM split_rule")?
+  var ord = 0
+  for rule in rules {
+    let _ = db.execute("INSERT INTO split_rule (ord, suffix) VALUES (?, ?)", [ord, rule.suffix])?
+    var server_position = 0
+    for server in rule.servers {
+      let _ = db.execute(
+        "INSERT INTO split_server (rule_ord, position, address, port, family) VALUES (?, ?, ?, ?, ?)",
+        [ord, server_position, server.address, server.port, family_text(server.family)],
+      )?
+      server_position += 1
+    }
+    ord += 1
+  }
+  db.commit()?
+  Ok(())
+}
+
 ## Replaces stored split-DNS rules in one transaction. Rules must be valid and
 ## disjoint from each other and from the configured mesh zone.
 export proc replace_split_rules(db: SqliteDb, rules: List[dnsx.SplitRule]) -> Result[Unit, Error] {

@@ -696,3 +696,33 @@ test fixed_seed_registry_invariants { |ctx| {
     assert expected_generation >= 1 and enrollments >= 1
   }
 }}
+
+test replace_dns_is_atomic_and_refuses_overlap { |ctx| {
+  let path = fp"{ctx.temp_root}/dns-atomic.db"
+  with db = reg.open(path)? {
+    let zone = dnsx.Zone(name: "mesh.xnet", records: [
+      dnsx.DnsRecord(name: "txt.mesh.xnet", kind: .Txt, value: "v1", ttl_s: 30),
+    ])
+    let split = [dnsx.SplitRule(suffix: "corp.example", servers: [
+      dnsx.Server(address: "192.0.2.53", port: 53, family: .V4),
+    ])]
+    reg.replace_dns(db, zone, split)?
+    assert must_zone(db).records.len() == 1
+    let stored_split = reg.list_split_rules(db)?
+    assert stored_split.len() == 1 and stored_split[0].suffix == "corp.example"
+
+    let updated = dnsx.Zone(name: "mesh.xnet", records: [
+      dnsx.DnsRecord(name: "txt.mesh.xnet", kind: .Txt, value: "v2", ttl_s: 60),
+    ])
+    reg.replace_dns(db, updated, [])?
+    assert must_zone(db).records.len() == 1 and must_zone(db).records[0].value == "v2"
+    assert reg.list_split_rules(db)?.len() == 0
+
+    let overlapping = [dnsx.SplitRule(suffix: "mesh.xnet", servers: [
+      dnsx.Server(address: "192.0.2.53", port: 53, family: .V4),
+    ])]
+    assert reg.replace_dns(db, updated, overlapping) is Err(_)
+    assert must_zone(db).records[0].value == "v2"
+    assert reg.list_split_rules(db)?.len() == 0
+  }
+}}

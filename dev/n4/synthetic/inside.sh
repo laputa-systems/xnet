@@ -865,6 +865,9 @@ section_privileges() {
   expect_fail "expired lease cannot execute (pair refused with expired/lease error)" \
     "remote error 3|lease expired|expired|expir"
 
+  host_stop "$PREFIX"
+  dump_host_log "$PREFIX"
+
   ADM="$WORK/admission-69"
   mkdir -p "$ADM/work"
   setup_registry "$ADM" "svc=600000,alpha=600000,beta=600000"
@@ -988,9 +991,6 @@ $scan_out"
   fi
   pass "no files created outside --state/--workdir under /root /home /etc /usr /opt"
   log "evidence: state_dir=$PREFIX/state workdir=$PREFIX/work"
-
-  host_stop "$PREFIX"
-  dump_host_log "$PREFIX"
 }
 
 status=0

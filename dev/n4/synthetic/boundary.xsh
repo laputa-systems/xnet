@@ -438,7 +438,7 @@ proc pending_reconnect(ctx: Ctx) -> Result[Unit, Error] {
   Ok(())
 }
 
-proc main() -> Result[Unit, Error] {
+proc run_cli() -> Result[Unit, Error] {
   var command = ""
   var state_text = ""
   var device = ""
@@ -493,7 +493,7 @@ proc main() -> Result[Unit, Error] {
   }
 }
 
-match main() {
+match run_cli() {
   Ok(_) => ()
   Err(failure) => {
     eprint f"boundary {args.get(0) ?? ""} failed: {failure.message}"

@@ -80,8 +80,10 @@ case "$resolved_xsht" in
     ;;
 esac
 
-mkdir -p "$OUT" "$WORK/bin" "$WORK/tmp" "$WORK/evidence" "$WORK/secrets" "$WORK/xdg" "$WORK/registry"
-chmod 700 "$WORK" "$WORK/bin" "$WORK/tmp" "$WORK/evidence" "$WORK/secrets" "$WORK/xdg" "$WORK/registry"
+mkdir -p "$OUT" "$WORK/bin" "$WORK/tmp" "$WORK/evidence" "$WORK/secrets" "$WORK/xdg" "$WORK/registry" "$WORK/xsh-cache"
+chmod 700 "$WORK" "$WORK/bin" "$WORK/tmp" "$WORK/evidence" "$WORK/secrets" "$WORK/xdg" "$WORK/registry" "$WORK/xsh-cache"
+XDG_CACHE_HOME="$WORK/xsh-cache"
+export XDG_CACHE_HOME
 : > "$WORK/tickets.txt"
 
 if ! apk info -e openssl-dev >/dev/null 2>&1 || ! apk info -e openssl-libs-static >/dev/null 2>&1; then
@@ -270,6 +272,7 @@ write_env_header() {
     printf 'usr_mount: %s\n' "$(awk '$2=="/usr-stage"{print $2" "$4}' /proc/mounts 2>/dev/null || printf unknown)"
     printf 'out_mount: %s\n' "$(awk '$2=="/out"{print $2" "$4}' /proc/mounts 2>/dev/null || printf unknown)"
     printf 'container_home_fingerprint_before: %s\n' "$HOME_FP_BEFORE"
+    printf 'xsh_cache_home: %s\n' "$XDG_CACHE_HOME"
     printf 'package_openssl_dev: %s\n' "$(apk info -e openssl-dev 2>/dev/null || printf absent)"
     printf 'package_openssl_libs_static: %s\n' "$(apk info -e openssl-libs-static 2>/dev/null || printf absent)"
     printf 'package_build_base: %s\n' "$(apk info -e build-base 2>/dev/null || printf absent)"
@@ -1242,12 +1245,14 @@ WRAPPER
   pass "mounted /xnet worktree digest identical before/after ($REPO_DIGEST_AFTER)"
 
   HOME_FP_AFTER=$(home_fingerprint)
+  cache_files=$(find "$XDG_CACHE_HOME" -type f 2>/dev/null | wc -l | tr -d ' ')
   log "evidence: container_home_fingerprint_before=$HOME_FP_BEFORE container_home_fingerprint_after=$HOME_FP_AFTER"
+  log "evidence: xsh_cache_home=$XDG_CACHE_HOME xsh_cache_files=$cache_files"
   if [ "$HOME_FP_AFTER" != "$HOME_FP_BEFORE" ]; then
     fail "container HOME fingerprint changed ($HOME_FP_BEFORE -> $HOME_FP_AFTER)"
   fi
-  pass "container HOME fingerprint unchanged (no writes outside scratch state and /out)"
-  log "evidence: writes confined to /run/n4b (state/scratch) and /out (receipts); /xnet,/xd,/usr-stage read-only"
+  pass "container HOME fingerprint unchanged with XDG_CACHE_HOME under scratch (no writes outside scratch state and /out)"
+  log "evidence: writes confined to /run/n4b (state, xsh module cache) and /out (receipts); /xnet,/xd,/usr-stage read-only"
 
   log "honesty_boundary: same-uid cgroup leaf/direct; no distinct execution Unix account; logical exec-<session> only"
   finalize_receipt

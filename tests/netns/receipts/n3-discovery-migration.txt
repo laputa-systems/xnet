@@ -1,6 +1,6 @@
 == environment ==
-xnet-commit: f5566a9a5b661c6dfa1fcd4aa22010db3818427f
-xnet-image-id: sha256:e2d882a74bc9adc245eb46bd824dc8e97acbd2a553922bc2f329271a55d9868a
+xnet-commit: fe955ab080c9df85332293c2338fe8902fbbc6ae
+xnet-image-id: sha256:045b8dc3e737afbbdd358b3cb0512355d0bab3b6068ffb7cdb6c023828ec13fb
 xnet-root: /xnet
 base-image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 kernel: Linux 7.3.9-0-stable x86_64
@@ -32,64 +32,64 @@ $ ip -n hub link set p-nb master br0
 $ ip -n a route add default via 10.80.0.1
 $ ip -n b route add default via 10.81.0.1
 topology: nat-a 10.99.1.11 a=10.80.0.2; nat-b 10.99.1.12 b=10.81.0.2; svc=10.99.1.3
-staging repository copy for native builds: /xnet -> /tmp/xnet-n3-n3-discovery-migration.lEFmAl/build-repo
-keytool-binary: /tmp/xnet-n3-n3-discovery-migration.lEFmAl/build-repo/native/keytool/xnet-keytool bytes=16121712
-adapter-binary: /tmp/xnet-n3-n3-discovery-migration.lEFmAl/build-repo/native/adapter/xnet-adapter bytes=20398096
-ca: /tmp/xnet-n3-n3-discovery-migration.lEFmAl/certs/ca.pem ca-sha256=8b3rpevuujNMHDq9mbTjH0oE4AzTEvJaECoxbgVKGs4=
-certificate: name=ctrl san=DNS:ctrl chain=/tmp/xnet-n3-n3-discovery-migration.lEFmAl/certs/chain.pem
-certificate: name=relay-a san=DNS:relay-a chain=/tmp/xnet-n3-n3-discovery-migration.lEFmAl/certs/chain-relay-a.pem
-relay-config: /tmp/xnet-n3-n3-discovery-migration.lEFmAl/relay/relay.json relay=relay-a
-$ ip netns exec svc /xsh /xnet/src/relay/relay.xsh --config /tmp/xnet-n3-n3-discovery-migration.lEFmAl/relay/relay.json --stop-file /tmp/xnet-n3-n3-discovery-migration.lEFmAl/relay.stop &
+staging repository copy for native builds: /xnet -> /tmp/xnet-n3-n3-discovery-migration.EdcBIM/build-repo
+keytool-binary: /tmp/xnet-n3-n3-discovery-migration.EdcBIM/build-repo/native/keytool/xnet-keytool bytes=16125880
+adapter-binary: /tmp/xnet-n3-n3-discovery-migration.EdcBIM/build-repo/native/adapter/xnet-adapter bytes=20398240
+ca: /tmp/xnet-n3-n3-discovery-migration.EdcBIM/certs/ca.pem ca-sha256=Lrk/tqOSiVGcZCMsH+prOP+ScTsbF7QNUHh+arc2Cpw=
+certificate: name=ctrl san=DNS:ctrl chain=/tmp/xnet-n3-n3-discovery-migration.EdcBIM/certs/chain.pem
+certificate: name=relay-a san=DNS:relay-a chain=/tmp/xnet-n3-n3-discovery-migration.EdcBIM/certs/chain-relay-a.pem
+relay-config: /tmp/xnet-n3-n3-discovery-migration.EdcBIM/relay/relay.json relay=relay-a
+$ ip netns exec svc /xsh /xnet/src/relay/relay.xsh --config /tmp/xnet-n3-n3-discovery-migration.EdcBIM/relay/relay.json --stop-file /tmp/xnet-n3-n3-discovery-migration.EdcBIM/relay.stop &
 relay-ready: relay listening=0.0.0.0:443 relay=relay-a
-relay-started: pid=1932 entry=/xnet/src/relay/relay.xsh
-controller-config: /tmp/xnet-n3-n3-discovery-migration.lEFmAl/ctrl/controller.json lease_ms=120000 db=/tmp/xnet-n3-n3-discovery-migration.lEFmAl/ctrl/registry.sqlite relay=relay-a
-$ ip netns exec svc /xsh /xnet/src/control/controller.xsh serve --config /tmp/xnet-n3-n3-discovery-migration.lEFmAl/ctrl/controller.json --stop-file /tmp/xnet-n3-n3-discovery-migration.lEFmAl/ctrl/stop --ready-file /tmp/xnet-n3-n3-discovery-migration.lEFmAl/ctrl/ready &
-controller-started: pid=1944 ready=/tmp/xnet-n3-n3-discovery-migration.lEFmAl/ctrl/ready log=
+relay-started: pid=176 entry=/xnet/src/relay/relay.xsh
+controller-config: /tmp/xnet-n3-n3-discovery-migration.EdcBIM/ctrl/controller.json lease_ms=120000 db=/tmp/xnet-n3-n3-discovery-migration.EdcBIM/ctrl/registry.sqlite relay=relay-a
+$ ip netns exec svc /xsh /xnet/src/control/controller.xsh serve --config /tmp/xnet-n3-n3-discovery-migration.EdcBIM/ctrl/controller.json --stop-file /tmp/xnet-n3-n3-discovery-migration.EdcBIM/ctrl/stop --ready-file /tmp/xnet-n3-n3-discovery-migration.EdcBIM/ctrl/ready &
+controller-started: pid=188 ready=/tmp/xnet-n3-n3-discovery-migration.EdcBIM/ctrl/ready log=
 nat-conntrack-flush: ns=nat-a udp-entries-deleted
 nat-map: ns=nat-a client=10.80.0.2 external=10.99.1.11 adapter=31540 probe=32540 stun=31542<-51842
 nat-conntrack-flush: ns=nat-b udp-entries-deleted
 nat-map: ns=nat-b client=10.81.0.2 external=10.99.1.12 adapter=31541 probe=32541 stun=31543<-51843
-$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-discovery-migration.lEFmAl/ctrl/controller.json --device alpha --ttl-ms 120000 --name inv-alpha-1 --out /tmp/xnet-n3-n3-discovery-migration.lEFmAl/invite-alpha.bin
-invitation id=inv-alpha-1 expires_ms=1798369339099
-invitation: device=alpha out=/tmp/xnet-n3-n3-discovery-migration.lEFmAl/invite-alpha.bin mode=600 bytes=90
-$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-discovery-migration.lEFmAl/ctrl/controller.json --device beta --ttl-ms 120000 --name inv-beta-2 --out /tmp/xnet-n3-n3-discovery-migration.lEFmAl/invite-beta.bin
-invitation id=inv-beta-2 expires_ms=1798369339111
-invitation: device=beta out=/tmp/xnet-n3-n3-discovery-migration.lEFmAl/invite-beta.bin mode=600 bytes=89
-agent-perms: config=/tmp/xnet-n3-n3-discovery-migration.lEFmAl/config/alpha.json mode=600 state_dir=/tmp/xnet-n3-n3-discovery-migration.lEFmAl/state/alpha mode=700
-$ env XNET_AGENT_PATH=/tmp/xnet-n3-n3-discovery-migration.lEFmAl/config/alpha.json /xsh /xnet/tests/netns/validate_agent
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-discovery-migration.EdcBIM/ctrl/controller.json --device alpha --ttl-ms 120000 --name inv-alpha-1 --out /tmp/xnet-n3-n3-discovery-migration.EdcBIM/invite-alpha.bin
+invitation id=inv-alpha-1 expires_ms=1798370724716
+invitation: device=alpha out=/tmp/xnet-n3-n3-discovery-migration.EdcBIM/invite-alpha.bin mode=600 bytes=90
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-discovery-migration.EdcBIM/ctrl/controller.json --device beta --ttl-ms 120000 --name inv-beta-2 --out /tmp/xnet-n3-n3-discovery-migration.EdcBIM/invite-beta.bin
+invitation id=inv-beta-2 expires_ms=1798370724727
+invitation: device=beta out=/tmp/xnet-n3-n3-discovery-migration.EdcBIM/invite-beta.bin mode=600 bytes=89
+agent-perms: config=/tmp/xnet-n3-n3-discovery-migration.EdcBIM/config/alpha.json mode=600 state_dir=/tmp/xnet-n3-n3-discovery-migration.EdcBIM/state/alpha mode=700
+$ env XNET_AGENT_PATH=/tmp/xnet-n3-n3-discovery-migration.EdcBIM/config/alpha.json /xsh /xnet/tests/netns/validate_agent
 agent-ok device=alpha interface=wg0 controller=ctrl
-agent-config: device=alpha path=/tmp/xnet-n3-n3-discovery-migration.lEFmAl/config/alpha.json
-agent-perms: config=/tmp/xnet-n3-n3-discovery-migration.lEFmAl/config/beta.json mode=600 state_dir=/tmp/xnet-n3-n3-discovery-migration.lEFmAl/state/beta mode=700
-$ env XNET_AGENT_PATH=/tmp/xnet-n3-n3-discovery-migration.lEFmAl/config/beta.json /xsh /xnet/tests/netns/validate_agent
+agent-config: device=alpha path=/tmp/xnet-n3-n3-discovery-migration.EdcBIM/config/alpha.json
+agent-perms: config=/tmp/xnet-n3-n3-discovery-migration.EdcBIM/config/beta.json mode=600 state_dir=/tmp/xnet-n3-n3-discovery-migration.EdcBIM/state/beta mode=700
+$ env XNET_AGENT_PATH=/tmp/xnet-n3-n3-discovery-migration.EdcBIM/config/beta.json /xsh /xnet/tests/netns/validate_agent
 agent-ok device=beta interface=wg0 controller=ctrl
-agent-config: device=beta path=/tmp/xnet-n3-n3-discovery-migration.lEFmAl/config/beta.json
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-discovery-migration.lEFmAl/config/alpha.json --invitation /tmp/xnet-n3-n3-discovery-migration.lEFmAl/invite-alpha.bin
+agent-config: device=beta path=/tmp/xnet-n3-n3-discovery-migration.EdcBIM/config/beta.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-discovery-migration.EdcBIM/config/alpha.json --invitation /tmp/xnet-n3-n3-discovery-migration.EdcBIM/invite-alpha.bin
 enrolled device=alpha v4=100.64.0.1 v6=fd00::1
 enrolled-addresses: device=alpha v4=100.64.0.1 v6=fd00::1
 enroll: device=alpha ns=a
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-discovery-migration.lEFmAl/config/beta.json --invitation /tmp/xnet-n3-n3-discovery-migration.lEFmAl/invite-beta.bin
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-discovery-migration.EdcBIM/config/beta.json --invitation /tmp/xnet-n3-n3-discovery-migration.EdcBIM/invite-beta.bin
 enrolled device=beta v4=100.64.0.2 v6=fd00::2
 enrolled-addresses: device=beta v4=100.64.0.2 v6=fd00::2
 enroll: device=beta ns=b
-$ /xsh /xnet/src/control/controller.xsh policy-set --config /tmp/xnet-n3-n3-discovery-migration.lEFmAl/ctrl/controller.json --policy /tmp/xnet-n3-n3-discovery-migration.lEFmAl/policy-all.json
+$ /xsh /xnet/src/control/controller.xsh policy-set --config /tmp/xnet-n3-n3-discovery-migration.EdcBIM/ctrl/controller.json --policy /tmp/xnet-n3-n3-discovery-migration.EdcBIM/policy-all.json
 policy rules=1 stored=true
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-discovery-migration.lEFmAl/config/alpha.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-discovery-migration.EdcBIM/config/alpha.json
 sync device=alpha generation=2 peers=1 active=1
 sync: device=alpha generation=2
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-discovery-migration.lEFmAl/config/beta.json
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-discovery-migration.EdcBIM/config/beta.json
 sync device=beta generation=2 peers=1 active=1
 sync: device=beta generation=2
-adapter-mode: alpha mode=relay state=/tmp/xnet-n3-n3-discovery-migration.lEFmAl/state/alpha/adapter-beta.state
-adapter-mode: beta mode=relay state=/tmp/xnet-n3-n3-discovery-migration.lEFmAl/state/beta/adapter-alpha.state
+adapter-mode: alpha mode=relay state=/tmp/xnet-n3-n3-discovery-migration.EdcBIM/state/alpha/adapter-beta.state
+adapter-mode: beta mode=relay state=/tmp/xnet-n3-n3-discovery-migration.EdcBIM/state/beta/adapter-alpha.state
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9821 5000 &
 probe-server-ready: ready 100.64.0.2 9821;
 $ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9821 XNET-N3-DISCOVERY-RELAY-BASELINE 5000
-ready 100.64.0.1 39435
+ready 100.64.0.1 35570
 reply 32 match=yes
 udp-echo: a -> b delivered payload bytes=32
 probe-server-done: ready 100.64.0.2 9821;echoed 32;
 -- N3-D-NETNS-002: STUN observation across NAT --
-$ ip netns exec svc /xsh /xnet/src/discovery/stun_service.xsh --listen 0.0.0.0:3478 --stop-file /tmp/xnet-n3-n3-discovery-migration.lEFmAl/stun.stop &
+$ ip netns exec svc /xsh /xnet/src/discovery/stun_service.xsh --listen 0.0.0.0:3478 --stop-file /tmp/xnet-n3-n3-discovery-migration.EdcBIM/stun.stop &
 stun-listening: ns=svc port=3478
 stun-observe-output: alpha stun observed=10.99.1.11:31542 family=v4
 stun-observe: alpha local=10.80.0.2:51842 observed=10.99.1.11:31542
@@ -98,37 +98,37 @@ stun-observe: beta local=10.81.0.2:51843 observed=10.99.1.12:31543
 discovery-observed: alpha=10.99.1.11:31542 beta=10.99.1.12:31543 adapter-endpoints=alpha:10.99.1.11:31540,beta:10.99.1.12:31541 probe-endpoints=alpha:10.99.1.11:32540,beta:10.99.1.12:32541
 PASS: N3-D-NETNS-002 discovery: STUN service observed the NAT external endpoints for fixed local sockets
 -- N3-D-NETNS-002: path agent probes over NAT candidates upgrade adapters to direct --
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-discovery-migration.lEFmAl/config/alpha.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-discovery-migration.EdcBIM/config/alpha.json
 sync device=alpha generation=2 peers=1 active=1
 sync: device=alpha generation=2
 adapter-path-file: refreshed relay grant via sync for alpha before restart
-adapter-path-file: restarting alpha adapter with --path-file /tmp/xnet-n3-n3-discovery-migration.lEFmAl/state/alpha/path-beta.conf (preserving relay/direct args)
-adapter-path-file: ns=a device=alpha new-pid=2541 path=/tmp/xnet-n3-n3-discovery-migration.lEFmAl/state/alpha/path-beta.conf
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-discovery-migration.lEFmAl/config/beta.json
+adapter-path-file: restarting alpha adapter with --path-file /tmp/xnet-n3-n3-discovery-migration.EdcBIM/state/alpha/path-beta.conf (preserving relay/direct args)
+adapter-path-file: ns=a device=alpha new-pid=795 path=/tmp/xnet-n3-n3-discovery-migration.EdcBIM/state/alpha/path-beta.conf
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-discovery-migration.EdcBIM/config/beta.json
 sync device=beta generation=2 peers=1 active=1
 sync: device=beta generation=2
 adapter-path-file: refreshed relay grant via sync for beta before restart
-adapter-path-file: restarting beta adapter with --path-file /tmp/xnet-n3-n3-discovery-migration.lEFmAl/state/beta/path-alpha.conf (preserving relay/direct args)
-adapter-path-file: ns=b device=beta new-pid=2675 path=/tmp/xnet-n3-n3-discovery-migration.lEFmAl/state/beta/path-alpha.conf
-$ ip netns exec a /xsh /xnet/src/path/agent.xsh --config /tmp/xnet-n3-n3-discovery-migration.lEFmAl/path-alpha-beta.json --listen 10.80.0.2:52900 &
-path-agent-started: device=alpha peer=beta pid=2787 listen=10.80.0.2:52900 direct_peer=10.99.1.12:31541
-$ ip netns exec b /xsh /xnet/src/path/agent.xsh --config /tmp/xnet-n3-n3-discovery-migration.lEFmAl/path-beta-alpha.json --listen 10.81.0.2:52900 &
-path-agent-started: device=beta peer=alpha pid=2793 listen=10.81.0.2:52900 direct_peer=10.99.1.11:31540
+adapter-path-file: restarting beta adapter with --path-file /tmp/xnet-n3-n3-discovery-migration.EdcBIM/state/beta/path-alpha.conf (preserving relay/direct args)
+adapter-path-file: ns=b device=beta new-pid=931 path=/tmp/xnet-n3-n3-discovery-migration.EdcBIM/state/beta/path-alpha.conf
+$ ip netns exec a /xsh /xnet/src/path/agent.xsh --config /tmp/xnet-n3-n3-discovery-migration.EdcBIM/path-alpha-beta.json --listen 10.80.0.2:52900 &
+path-agent-started: device=alpha peer=beta pid=1060 listen=10.80.0.2:52900 direct_peer=10.99.1.12:31541
+$ ip netns exec b /xsh /xnet/src/path/agent.xsh --config /tmp/xnet-n3-n3-discovery-migration.EdcBIM/path-beta-alpha.json --listen 10.81.0.2:52900 &
+path-agent-started: device=beta peer=alpha pid=1083 listen=10.81.0.2:52900 direct_peer=10.99.1.11:31540
 path-mode: alpha-path-agent-answered mode=direct file=mode=direct peer=10.99.1.12:31541;
 path-mode: beta-path-agent-answered mode=direct file=mode=direct peer=10.99.1.11:31540;
-adapter-mode: alpha mode=direct state=/tmp/xnet-n3-n3-discovery-migration.lEFmAl/state/alpha/adapter-beta.state
-adapter-mode: beta mode=direct state=/tmp/xnet-n3-n3-discovery-migration.lEFmAl/state/beta/adapter-alpha.state
+adapter-mode: alpha mode=direct state=/tmp/xnet-n3-n3-discovery-migration.EdcBIM/state/alpha/adapter-beta.state
+adapter-mode: beta mode=direct state=/tmp/xnet-n3-n3-discovery-migration.EdcBIM/state/beta/adapter-alpha.state
 discovery-direct-state-pre: alpha=from_wg_pkts=0;from_wg_bytes=0;from_underlay_pkts=0;from_underlay_bytes=0;drops=0;oversized=0;relay_connects=1;relay_errors=0;relay_frames_tx=1;relay_frames_rx=1;mode=direct;peer=10.99.1.12:31541; beta=from_wg_pkts=0;from_wg_bytes=0;from_underlay_pkts=0;from_underlay_bytes=0;drops=0;oversized=0;relay_connects=1;relay_errors=0;relay_frames_tx=1;relay_frames_rx=1;mode=direct;peer=10.99.1.11:31540;
-$ ip netns exec a tcpdump -i eth0 -n -U -w /tmp/xnet-n3-n3-discovery-migration.lEFmAl/dm-direct-a-eth0.pcap  &
-capture-started: a/eth0 pid=3414
-$ ip netns exec b tcpdump -i eth0 -n -U -w /tmp/xnet-n3-n3-discovery-migration.lEFmAl/dm-direct-b-eth0.pcap  &
-capture-started: b/eth0 pid=3419
-$ ip netns exec svc tcpdump -i eth0 -n -U -w /tmp/xnet-n3-n3-discovery-migration.lEFmAl/dm-direct-svc-eth0.pcap  &
-capture-started: svc/eth0 pid=3424
+$ ip netns exec a tcpdump -i eth0 -n -U -w /tmp/xnet-n3-n3-discovery-migration.EdcBIM/dm-direct-a-eth0.pcap  &
+capture-started: a/eth0 pid=1704
+$ ip netns exec b tcpdump -i eth0 -n -U -w /tmp/xnet-n3-n3-discovery-migration.EdcBIM/dm-direct-b-eth0.pcap  &
+capture-started: b/eth0 pid=1709
+$ ip netns exec svc tcpdump -i eth0 -n -U -w /tmp/xnet-n3-n3-discovery-migration.EdcBIM/dm-direct-svc-eth0.pcap  &
+capture-started: svc/eth0 pid=1714
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9822 6000 &
 probe-server-ready: ready 100.64.0.2 9822;
 $ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9822 XNET-N3-DISCOVERY-DIRECT 6000
-ready 100.64.0.1 56423
+ready 100.64.0.1 35799
 reply 24 match=yes
 udp-echo: a -> b delivered payload bytes=24
 probe-server-done: ready 100.64.0.2 9822;echoed 24;
@@ -138,11 +138,11 @@ $ ip netns exec a /xsh /xnet/tests/n1/probe tcp-client 100.64.0.1 100.64.0.2 982
 reply 28 match=yes
 tcp-echo: a -> b delivered payload bytes=28
 probe-server-done: ready 100.64.0.2 9823;echoed 28;
-capture-ended: dm-direct-a bytes=3678
-capture-ended: dm-direct-b bytes=3850
-capture-ended: dm-direct-svc bytes=110
-discovery-direct-state-post: alpha=from_wg_pkts=6;from_wg_bytes=592;from_underlay_pkts=6;from_underlay_bytes=592;drops=0;oversized=0;relay_connects=1;relay_errors=0;relay_frames_tx=1;relay_frames_rx=1;mode=direct;peer=10.99.1.12:31541; beta=from_wg_pkts=6;from_wg_bytes=592;from_underlay_pkts=6;from_underlay_bytes=592;drops=0;oversized=0;relay_connects=1;relay_errors=0;relay_frames_tx=1;relay_frames_rx=1;mode=direct;peer=10.99.1.11:31540;
-discovery-direct-capture: a-udp51840=12 b-udp51840=12 svc-tcp443=0
+capture-ended: dm-direct-a bytes=3918
+capture-ended: dm-direct-b bytes=3918
+capture-ended: dm-direct-svc bytes=24
+discovery-direct-state-post: alpha=from_wg_pkts=7;from_wg_bytes=688;from_underlay_pkts=6;from_underlay_bytes=592;drops=0;oversized=0;relay_connects=1;relay_errors=0;relay_frames_tx=1;relay_frames_rx=1;mode=direct;peer=10.99.1.12:31541; beta=from_wg_pkts=6;from_wg_bytes=592;from_underlay_pkts=7;from_underlay_bytes=688;drops=0;oversized=0;relay_connects=1;relay_errors=0;relay_frames_tx=1;relay_frames_rx=1;mode=direct;peer=10.99.1.11:31540;
+discovery-direct-capture: a-udp52840=13 b-udp52840=13 svc-tcp443=0
 PASS: N3-D-NETNS-002 discovery: answered probes upgraded the path file and adapter to direct, mesh UDP/TCP worked over NAT
 -- N3-D-NETNS-002: simulate NAT rebind (new external address and ports) --
 nat-conntrack-flush: ns=nat-a udp-entries-deleted
@@ -151,12 +151,12 @@ nat-conntrack-flush: ns=nat-b udp-entries-deleted
 nat-map: ns=nat-b client=10.81.0.2 external=10.99.1.14 adapter=31641 probe=32641 stun=31643<-51843
 path-mode: alpha-after-rebind mode=relay file=mode=relay;
 path-mode: beta-after-rebind mode=relay file=mode=relay;
-adapter-mode: alpha mode=relay state=/tmp/xnet-n3-n3-discovery-migration.lEFmAl/state/alpha/adapter-beta.state
-adapter-mode: beta mode=relay state=/tmp/xnet-n3-n3-discovery-migration.lEFmAl/state/beta/adapter-alpha.state
+adapter-mode: alpha mode=relay state=/tmp/xnet-n3-n3-discovery-migration.EdcBIM/state/alpha/adapter-beta.state
+adapter-mode: beta mode=relay state=/tmp/xnet-n3-n3-discovery-migration.EdcBIM/state/beta/adapter-alpha.state
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9824 6000 &
 probe-server-ready: ready 100.64.0.2 9824;
 $ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9824 XNET-N3-DISCOVERY-RELAY-FALLBACK 6000
-ready 100.64.0.1 42758
+ready 100.64.0.1 40090
 reply 32 match=yes
 udp-echo: a -> b delivered payload bytes=32
 probe-server-done: ready 100.64.0.2 9824;echoed 32;
@@ -173,18 +173,18 @@ stun-observe: alpha local=10.80.0.2:51842 observed=10.99.1.13:31642
 stun-observe-output: beta stun observed=10.99.1.14:31643 family=v4
 stun-observe: beta local=10.81.0.2:51843 observed=10.99.1.14:31643
 discovery-rebound-observed: alpha=10.99.1.13:31642 beta=10.99.1.14:31643 adapter-endpoints=alpha:10.99.1.13:31640,beta:10.99.1.14:31641 probe-endpoints=alpha:10.99.1.13:32640,beta:10.99.1.14:32641
-$ ip netns exec a /xsh /xnet/src/path/agent.xsh --config /tmp/xnet-n3-n3-discovery-migration.lEFmAl/path-alpha-beta.json --listen 10.80.0.2:52900 &
-path-agent-started: device=alpha peer=beta pid=4163 listen=10.80.0.2:52900 direct_peer=10.99.1.14:31641
-$ ip netns exec b /xsh /xnet/src/path/agent.xsh --config /tmp/xnet-n3-n3-discovery-migration.lEFmAl/path-beta-alpha.json --listen 10.81.0.2:52900 &
-path-agent-started: device=beta peer=alpha pid=4169 listen=10.81.0.2:52900 direct_peer=10.99.1.13:31640
+$ ip netns exec a /xsh /xnet/src/path/agent.xsh --config /tmp/xnet-n3-n3-discovery-migration.EdcBIM/path-alpha-beta.json --listen 10.80.0.2:52900 &
+path-agent-started: device=alpha peer=beta pid=2468 listen=10.80.0.2:52900 direct_peer=10.99.1.14:31641
+$ ip netns exec b /xsh /xnet/src/path/agent.xsh --config /tmp/xnet-n3-n3-discovery-migration.EdcBIM/path-beta-alpha.json --listen 10.81.0.2:52900 &
+path-agent-started: device=beta peer=alpha pid=2491 listen=10.81.0.2:52900 direct_peer=10.99.1.13:31640
 path-mode: alpha-recovered mode=direct file=mode=direct peer=10.99.1.14:31641;
 path-mode: beta-recovered mode=direct file=mode=direct peer=10.99.1.13:31640;
-adapter-mode: alpha mode=direct state=/tmp/xnet-n3-n3-discovery-migration.lEFmAl/state/alpha/adapter-beta.state
-adapter-mode: beta mode=direct state=/tmp/xnet-n3-n3-discovery-migration.lEFmAl/state/beta/adapter-alpha.state
+adapter-mode: alpha mode=direct state=/tmp/xnet-n3-n3-discovery-migration.EdcBIM/state/alpha/adapter-beta.state
+adapter-mode: beta mode=direct state=/tmp/xnet-n3-n3-discovery-migration.EdcBIM/state/beta/adapter-alpha.state
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9826 6000 &
 probe-server-ready: ready 100.64.0.2 9826;
 $ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9826 XNET-N3-DISCOVERY-RECOVERED 6000
-ready 100.64.0.1 50222
+ready 100.64.0.1 34467
 reply 27 match=yes
 udp-echo: a -> b delivered payload bytes=27
 probe-server-done: ready 100.64.0.2 9826;echoed 27;

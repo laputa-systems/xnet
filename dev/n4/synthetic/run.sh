@@ -95,9 +95,11 @@ log "image-id: $image_id"
 tar --no-xattrs --exclude='./.work' --exclude='./.git' -cf - -C "$root" . 2>/dev/null |
   ssh -o BatchMode=yes "$host" "tar xf - -C '$stage/repo' 2>/dev/null"
 
-log "run-command: docker run --rm --network none -v $stage/repo:/xnet:ro -v $stage/out:/out -v $tools/xsh:/xsh:ro -v $tools/xsht:/xsht:ro $image sh /xnet/dev/n4/synthetic/inside.sh $*"
+docker_opts="--rm --network none --cap-drop ALL --security-opt no-new-privileges"
+docker_args="$docker_opts -v $stage/repo:/xnet:ro -v $stage/out:/out -v $tools/xsh:/xsh:ro -v $tools/xsht:/xsht:ro"
+log "run-command: docker run $docker_args $image sh /xnet/dev/n4/synthetic/inside.sh $*"
 set +e
-ssh -o BatchMode=yes "$host" "sudo -n docker run --rm --network none \
+ssh -o BatchMode=yes "$host" "sudo -n docker run $docker_opts \
   -v '$stage/repo:/xnet:ro' \
   -v '$stage/out:/out' \
   -v '$tools/xsh:/xsh:ro' \
@@ -109,6 +111,7 @@ ssh -o BatchMode=yes "$host" "sudo -n docker run --rm --network none \
   -e XNET_SOURCE_COMMIT='$source' \
   -e XNET_IMAGE_ID='$image_id' \
   -e XNET_CONTAINER_IMAGE='$image' \
+  -e XNET_DOCKER_ARGS='$docker_args' \
   '$image' sh /xnet/dev/n4/synthetic/inside.sh $*"
 status=$?
 set -e

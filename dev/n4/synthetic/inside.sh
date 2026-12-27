@@ -15,6 +15,7 @@ XSHT=${XNET_XSHT:-/xsht}
 WORK=${XNET_WORK:-/run/n4}
 CONSUMER="$REPO/integrations/n4/consumer.xsh"
 MKREG="$REPO/dev/n4/synthetic/mkregistry.xsh"
+BOUNDARY="$REPO/dev/n4/synthetic/boundary.xsh"
 KEYTOOL="$WORK/bin/xnet-keytool"
 ALL_OPS="1,2,3,4,5,6,7,8,9,10,11,12,13,14,15"
 RESUME_SCENARIO=${XNET_N4_RESUME_SCENARIO:-continuation-resume}
@@ -151,10 +152,13 @@ write_env_header() {
     printf 'keytool_sha256: %s\n' "$KEYTOOL_SHA"
     printf 'openssl_version: %s\n' "$(openssl version)"
     printf 'cc_version: %s\n' "$(cc --version 2>&1 | head -1)"
-    printf 'container_privileged: no\n'
-    printf 'container_network: none\n'
     printf 'container_uid: %s\n' "$(id -u)"
-    printf 'repo_mount: /xnet:ro\n'
+    printf 'container_caps_effective: %s\n' "$(awk '/^CapEff:/{print $2}' /proc/self/status 2>/dev/null || printf unknown)"
+    printf 'container_no_new_privs: %s\n' "$(awk '/^NoNewPrivs:/{print $2}' /proc/self/status 2>/dev/null || printf unknown)"
+    printf 'container_network: none (measured links: %s)\n' "$(ip -brief link 2>/dev/null | tr '\n' ';' || printf unknown)"
+    printf 'repo_mount: %s\n' "$(awk '$2=="/xnet"{print $2" "$4}' /proc/mounts 2>/dev/null || printf unknown)"
+    printf 'out_mount: %s\n' "$(awk '$2=="/out"{print $2" "$4}' /proc/mounts 2>/dev/null || printf unknown)"
+    printf 'container_docker_args: %s\n' "${XNET_DOCKER_ARGS:-unknown}"
     printf 'package_openssl_dev: %s\n' "$(apk info -e openssl-dev 2>/dev/null || printf absent)"
     printf 'package_openssl_libs_static: %s\n' "$(apk info -e openssl-libs-static 2>/dev/null || printf absent)"
     printf 'package_build_base: %s\n' "$(apk info -e build-base 2>/dev/null || printf absent)"
@@ -299,6 +303,7 @@ setup_registry() {
 host_start() {
   hdir=$1
   hcrash=${2:-0}
+  shift 2
   hlog="$hdir/host.log"
   : > "$hlog"
   rm -f "$hdir/host.ready" "$hdir/host.stop"
@@ -306,13 +311,13 @@ host_start() {
     XNET_N4_CRASH_AFTER_MARKER=1 "$XSH" "$CONSUMER" host --state "$hdir/state" \
       --registry "$hdir/registry.sqlite" --host-device svc \
       --host-seed-file "$hdir/state/keys/svc.ed_seed" --keytool "$KEYTOOL" \
-      --listen 127.0.0.1:0 --ready-file "$hdir/host.ready" --stop-file "$hdir/host.stop" \
+      --listen 127.0.0.1:0 --ready-file "$hdir/host.ready" --stop-file "$hdir/host.stop" "$@" \
       >> "$hlog" 2>&1 &
   else
     "$XSH" "$CONSUMER" host --state "$hdir/state" \
       --registry "$hdir/registry.sqlite" --host-device svc \
       --host-seed-file "$hdir/state/keys/svc.ed_seed" --keytool "$KEYTOOL" \
-      --listen 127.0.0.1:0 --ready-file "$hdir/host.ready" --stop-file "$hdir/host.stop" \
+      --listen 127.0.0.1:0 --ready-file "$hdir/host.ready" --stop-file "$hdir/host.stop" "$@" \
       >> "$hlog" 2>&1 &
   fi
   HOST_PID=$!
@@ -405,11 +410,23 @@ client_run() {
   cticket=$3
   cscenario=$4
   cworkdir=$5
+  shift 5
   mkdir -p "$cworkdir"
   chmod 700 "$cworkdir"
   set -- "$XSH" "$CONSUMER" client --state "$cdir/state" --registry "$cdir/registry.sqlite" \
     --device "$cdevice" --seed-file "$cdir/state/keys/$cdevice.ed_seed" --keytool "$KEYTOOL" \
-    --host-addr "$HOST_ADDR" --ticket "$cticket" --scenario "$cscenario" --workdir "$cworkdir"
+    --host-addr "$HOST_ADDR" --ticket "$cticket" --scenario "$cscenario" --workdir "$cworkdir" "$@"
+  run_logged "$@"
+}
+
+boundary_run() {
+  bmode=$1
+  bdir=$2
+  bdevice=$3
+  bticket=$4
+  set -- "$XSH" "$BOUNDARY" "$bmode" --state "$bdir/state" --device "$bdevice" \
+    --seed-file "$bdir/state/keys/$bdevice.ed_seed" --keytool "$KEYTOOL" \
+    --host-addr "$HOST_ADDR" --ticket "$bticket"
   run_logged "$@"
 }
 
@@ -427,13 +444,13 @@ count_session_dirs() {
 count_markers() {
   cstate=$1
   cm=0
-  if [ -d "$cstate/sessions" ]; then
+  if [ -d "$cstate/host" ]; then
     set +e
-    cfound=$(find "$cstate/sessions" -type f -name 'marker-*' 2>/dev/null)
+    cfound=$(find "$cstate/host" -type f -name 'marker-*' 2>/dev/null)
     cscan=$?
     set -e
     if [ "$cscan" -ne 0 ]; then
-      fail "marker scan failed under $cstate/sessions"
+      fail "marker scan failed under $cstate/host"
     fi
     if [ -n "$cfound" ]; then
       for _marker in $cfound; do
@@ -442,6 +459,60 @@ count_markers() {
     fi
   fi
   printf '%d\n' "$cm"
+}
+
+count_workdir_markers() {
+  cwstate=$1
+  cwm=0
+  if [ -d "$cwstate/sessions" ]; then
+    set +e
+    cwfound=$(find "$cwstate/sessions" -type f -name 'marker-*' 2>/dev/null)
+    cwscan=$?
+    set -e
+    if [ "$cwscan" -ne 0 ]; then
+      fail "workdir marker scan failed under $cwstate/sessions"
+    fi
+    if [ -n "$cwfound" ]; then
+      for _marker in $cwfound; do
+        cwm=$((cwm + 1))
+      done
+    fi
+  fi
+  printf '%d\n' "$cwm"
+}
+
+check_host_marker() {
+  chm_label=$1
+  chm_state=$2
+  chm_file=$(find "$chm_state/host" -type f -name 'marker-*' 2>/dev/null | head -1)
+  [ -n "$chm_file" ] || fail "$chm_label: no host-only marker under $chm_state/host"
+  chm_dir=$(dirname "$chm_file")
+  chm_dirmode=$(stat -c %a "$chm_dir")
+  [ "$chm_dirmode" = 700 ] || fail "$chm_label: marker dir mode $chm_dirmode, expected 700"
+  chm_filemode=$(stat -c %a "$chm_file")
+  [ "$chm_filemode" = 600 ] || fail "$chm_label: marker file mode $chm_filemode, expected 600"
+  chm_content=$(cat "$chm_file")
+  chm_key=${chm_content%%|*}
+  chm_rest=${chm_content#*|}
+  chm_input=${chm_rest%%|*}
+  chm_derived=${chm_rest#*|}
+  case "$chm_key" in
+    sess-*-effect) ;;
+    *) fail "$chm_label: marker key $chm_key is not a session effect key" ;;
+  esac
+  chm_input_len=$(printf '%s' "$chm_input" | wc -c | tr -d ' ')
+  chm_derived_len=$(printf '%s' "$chm_derived" | wc -c | tr -d ' ')
+  [ "$chm_input_len" = 64 ] || fail "$chm_label: marker input hash length $chm_input_len, expected 64"
+  [ "$chm_derived_len" = 64 ] || fail "$chm_label: marker derived hash length $chm_derived_len, expected 64"
+  case "$chm_input" in *[!0-9a-f]*) fail "$chm_label: marker input hash is not lowercase hex" ;; esac
+  case "$chm_derived" in *[!0-9a-f]*) fail "$chm_label: marker derived hash is not lowercase hex" ;; esac
+  chm_want=$(printf '%s' "$chm_key|$chm_input" | sha256sum | cut -d' ' -f1)
+  [ "$chm_derived" = "$chm_want" ] || fail "$chm_label: marker derived hash does not match sha256(key|input)"
+  chm_digest=$(sha256sum "$chm_file" | cut -d' ' -f1)
+  chm_result=$(sed -n 's/.*"result_sha256":"\([0-9a-f]\{64\}\)".*/\1/p' "$chm_state/continuation.json" | head -1)
+  [ -n "$chm_result" ] || fail "$chm_label: continuation.json has no result_sha256"
+  [ "$chm_digest" = "$chm_result" ] || fail "$chm_label: marker digest does not match continuation.json result_sha256"
+  pass "$chm_label: host-only marker content and digest match key|input|derived (key=$chm_key)"
 }
 
 show_device_expired() {
@@ -519,6 +590,23 @@ section_pairing() {
     "$PREFIX/state" "$PREFIX/registry.sqlite" alpha "$ALL_OPS" 60000 "$PREFIX/t-fresh-alpha.bin"
   client_run "$PREFIX" alpha "$PREFIX/t-fresh-alpha.bin" pair "$PREFIX/work/pair-fresh-alpha"
   expect_ok "fresh re-pair succeeds for still-valid alpha with a new ticket" "scenario=pair ok"
+
+  create_ticket_ok "ticket-create alpha for session-revoke" \
+    "$PREFIX/state" "$PREFIX/registry.sqlite" alpha "$ALL_OPS" 60000 "$PREFIX/t-session-revoke.bin"
+  client_run "$PREFIX" alpha "$PREFIX/t-session-revoke.bin" pair "$PREFIX/work/pair-session-revoke"
+  expect_ok "pair for session-revoke scenario succeeds" "scenario=pair ok"
+  session_revoke_id=$(sed -n 's/.*"session_id":"\([^"]*\)".*/\1/p' "$PREFIX/state/client-state.json" | head -1)
+  [ -n "$session_revoke_id" ] || fail "missing client-state session_id for session-revoke"
+  run_logged "$XSH" "$CONSUMER" session-revoke --state "$PREFIX/state" --session "$session_revoke_id"
+  if [ "$CMD_STATUS" -ne 0 ]; then
+    fail "session-revoke failed with status $CMD_STATUS"
+  fi
+  if ! printf '%s\n' "$CMD_OUTPUT" | grep -Fq -- "session id=$session_revoke_id revoked=1"; then
+    fail "session-revoke output missing session id=$session_revoke_id revoked=1"
+  fi
+  pass "session-revoke marks live session revoked (id=$session_revoke_id)"
+  client_run "$PREFIX" alpha "$PREFIX/t-session-revoke.bin" continuation-resume "$PREFIX/work/session-revoked"
+  expect_fail "session-revoke makes existing token reattach refused with Error 4" "remote error 4|revoked|revok"
 
   create_ticket_ok "ticket-create beta fresh ticket while lease is live" \
     "$PREFIX/state" "$PREFIX/registry.sqlite" beta "$ALL_OPS" 60000 "$PREFIX/t-beta-fresh.bin"
@@ -606,8 +694,69 @@ section_session_ops() {
     "scenario=reconnect ok"
   log_evidence '^path=direct->relay' "reconnect"
 
+  create_ticket_ok "ticket-create alpha for idempotent scenario" \
+    "$PREFIX/state" "$PREFIX/registry.sqlite" alpha "$ALL_OPS" 60000 "$PREFIX/t-idempotent.bin"
+  client_run "$PREFIX" alpha "$PREFIX/t-idempotent.bin" idempotent "$PREFIX/work/idempotent"
+  expect_ok "idempotent scenario: duplicate attach/file-put/terminal-input answered from processed cache" \
+    "scenario=idempotent ok"
+  log_evidence '^duplicate_attach=' "idempotent"
+
+  create_ticket_ok "ticket-create alpha for file-bounds probe" \
+    "$PREFIX/state" "$PREFIX/registry.sqlite" alpha "$ALL_OPS" 60000 "$PREFIX/t-bounds.bin"
+  boundary_run file-bounds "$PREFIX" alpha "$PREFIX/t-bounds.bin"
+  expect_ok "file-bounds probe: MAX_FILE_BYTES and MAX_LIST_ENTRIES enforced" "scenario=file-bounds ok"
+  log_evidence '^file_put_60000=' "file-bounds"
+  if ! printf '%s\n' "$CMD_OUTPUT" | grep -Fq -- 'file_put_60000=ok file_get_60000=ok'; then
+    fail "file-bounds probe missing 60000 put/get ok evidence"
+  fi
+  pass "FilePut/FileGet of 60000 bytes (MAX_FILE_BYTES boundary) ok"
+  if ! printf '%s\n' "$CMD_OUTPUT" | grep -Fq -- 'over_put_code=7 over_get_code=7 list_over_code=7 alive_after_errors=1'; then
+    fail "file-bounds probe missing Error 7 or connection liveness evidence"
+  fi
+  pass "FilePut 60001 bytes and oversize FileGet refused with Error 7 without dropping the connection"
+  pass "FileList with 65 entries refused with Error 7"
+
+  create_ticket_ok "ticket-create alpha for preplant-marker probe" \
+    "$PREFIX/state" "$PREFIX/registry.sqlite" alpha "$ALL_OPS" 60000 "$PREFIX/t-preplant.bin"
+  boundary_run preplant-marker "$PREFIX" alpha "$PREFIX/t-preplant.bin"
+  expect_ok "preplant-marker probe: pre-planted workdir marker ignored, host-only marker matches" \
+    "scenario=preplant ok"
+  log_evidence '^preplant_workdir_ignored=' "preplant-marker"
+  if ! printf '%s\n' "$CMD_OUTPUT" | grep -Fq -- 'preplant_workdir_ignored=1 marker_count=1 marker_digest_match=1'; then
+    fail "preplant-marker probe missing host-only marker evidence"
+  fi
+  pass "pre-planted session-workdir marker ignored; host-only marker written with expected content and digest"
+
+  create_ticket_ok "ticket-create alpha for pending-reconnect probe" \
+    "$PREFIX/state" "$PREFIX/registry.sqlite" alpha "$ALL_OPS" 60000 "$PREFIX/t-pending.bin"
+  boundary_run pending-reconnect "$PREFIX" alpha "$PREFIX/t-pending.bin"
+  expect_ok "pending-reconnect probe: relay to direct reattach and SessionResume with single once echo" \
+    "scenario=pending-reconnect ok"
+  log_evidence '^path=direct->relay->direct' "pending-reconnect"
+  pending_initial=$(printf '%s\n' "$CMD_OUTPUT" | sed -n 's/.*pending_initial=\([0-9][0-9]*\).*/\1/p' | head -1)
+  pending_second=$(printf '%s\n' "$CMD_OUTPUT" | sed -n 's/.*pending_second=\([0-9][0-9]*\).*/\1/p' | head -1)
+  [ -n "$pending_initial" ] || fail "pending-reconnect probe missing pending_initial"
+  [ -n "$pending_second" ] || fail "pending-reconnect probe missing pending_second"
+  if [ "$pending_initial" -gt 0 ]; then
+    pass "SessionResume delivered $pending_initial pending frame(s) after reconnect with $pending_second remaining on direct resume"
+  else
+    log "evidence: pending_initial=0 (no pending frames queued by loopback close; pending queue and partial delivery remain covered by lane F pure tests)"
+  fi
+
   host_stop "$PREFIX"
   dump_host_log "$PREFIX"
+
+  IDLE="$WORK/idle"
+  mkdir -p "$IDLE/work"
+  setup_registry "$IDLE" "svc=900000,alpha=900000,beta=900000"
+  host_start "$IDLE" 0 --idle-ms 200
+  create_ticket_ok "ticket-create alpha for idle scenario" \
+    "$IDLE/state" "$IDLE/registry.sqlite" alpha "$ALL_OPS" 60000 "$IDLE/t-idle.bin"
+  client_run "$IDLE" alpha "$IDLE/t-idle.bin" idle "$IDLE/work/idle"
+  expect_ok "idle scenario: host closes an idle connection with Bye reason 1" "scenario=idle ok"
+  log_evidence '^idle_bye=' "idle"
+  host_stop "$IDLE"
+  dump_host_log "$IDLE"
 
   CDIR="$WORK/continuation"
   mkdir -p "$CDIR/work"
@@ -630,10 +779,15 @@ section_session_ops() {
   pass "crash host exited with status 70 after writing marker before settle"
   markers_crash=$(count_markers "$CDIR/state")
   if [ "$markers_crash" != "1" ]; then
-    fail "marker file count in session workdir after crash is $markers_crash, expected exactly 1"
+    fail "host marker count after crash is $markers_crash, expected exactly 1"
   fi
-  pass "marker file count in session workdir after crash is exactly 1"
-  log "evidence: marker_files_after_crash=$markers_crash"
+  pass "host-only marker count after crash is exactly 1"
+  workdir_markers_crash=$(count_workdir_markers "$CDIR/state")
+  if [ "$workdir_markers_crash" != "0" ]; then
+    fail "session workdir marker count after crash is $workdir_markers_crash, expected 0"
+  fi
+  pass "session workdirs have no marker files after crash (markers are host-only)"
+  log "evidence: marker_files_after_crash=$markers_crash workdir_marker_files=$workdir_markers_crash"
 
   host_start "$CDIR" 0
   create_ticket_ok "ticket-create alpha for continuation-resume" \
@@ -644,10 +798,16 @@ section_session_ops() {
   log_evidence '^doubt_resolved=' "continuation-resume"
   markers_resume=$(count_markers "$CDIR/state")
   if [ "$markers_resume" != "1" ]; then
-    fail "marker file count in session workdir after resume is $markers_resume, expected exactly 1"
+    fail "host marker count after resume is $markers_resume, expected exactly 1"
   fi
-  pass "marker file count in session workdir after resume is exactly 1 (no blind replay)"
-  log "evidence: marker_files_after_resume=$markers_resume"
+  pass "host-only marker count after resume is exactly 1 (no blind replay)"
+  workdir_markers_resume=$(count_workdir_markers "$CDIR/state")
+  if [ "$workdir_markers_resume" != "0" ]; then
+    fail "session workdir marker count after resume is $workdir_markers_resume, expected 0"
+  fi
+  pass "session workdirs have no marker files after resume (markers are host-only)"
+  log "evidence: marker_files_after_resume=$markers_resume workdir_marker_files=$workdir_markers_resume"
+  check_host_marker "continuation-resume" "$CDIR/state"
   cont="$CDIR/state/continuation.json"
   [ -f "$cont" ] || fail "continuation state file missing at $cont"
   printf '+ continuation.json\n' >> "$RECEIPT"
@@ -704,6 +864,101 @@ section_privileges() {
   client_run "$PREFIX" beta "$PREFIX/t-beta-priv.bin" privileges "$PREFIX/work/privileges-expired"
   expect_fail "expired lease cannot execute (pair refused with expired/lease error)" \
     "remote error 3|lease expired|expired|expir"
+
+  ADM="$WORK/admission-69"
+  mkdir -p "$ADM/work"
+  setup_registry "$ADM" "svc=600000,alpha=600000,beta=600000"
+  host_start "$ADM" 0 --memory-max 1M
+  create_ticket_ok "ticket-create alpha for admission-69 host" \
+    "$ADM/state" "$ADM/registry.sqlite" alpha "$ALL_OPS" 60000 "$ADM/t.bin"
+  client_run "$ADM" alpha "$ADM/t.bin" admission "$ADM/work/adm69" --expect-admission 69
+  expect_ok "end-to-end admission: host --memory-max 1M refuses SessionAttach with Error 9/69" \
+    "admission_refused code=9 text=admission refused: 69"
+  if ! printf '%s\n' "$CMD_OUTPUT" | grep -Fq -- 'scenario=admission ok'; then
+    fail "admission-69 scenario missing scenario=admission ok"
+  fi
+  log_evidence '^admission_refused ' "admission-69"
+  host_stop "$ADM"
+  dump_host_log "$ADM"
+
+  ADM="$WORK/admission-75-memory"
+  mkdir -p "$ADM/work"
+  setup_registry "$ADM" "svc=600000,alpha=600000,beta=600000"
+  host_start "$ADM" 0 --memory-max 2G --committed-memory 2G
+  create_ticket_ok "ticket-create alpha for admission-75-memory host" \
+    "$ADM/state" "$ADM/registry.sqlite" alpha "$ALL_OPS" 60000 "$ADM/t.bin"
+  client_run "$ADM" alpha "$ADM/t.bin" admission "$ADM/work/adm75m" --expect-admission 75
+  expect_ok "end-to-end admission: host --memory-max 2G --committed-memory 2G refuses SessionAttach with Error 9/75" \
+    "admission_refused code=9 text=admission refused: 75"
+  if ! printf '%s\n' "$CMD_OUTPUT" | grep -Fq -- 'scenario=admission ok'; then
+    fail "admission-75-memory scenario missing scenario=admission ok"
+  fi
+  log_evidence '^admission_refused ' "admission-75-memory"
+  host_stop "$ADM"
+  dump_host_log "$ADM"
+
+  ADM="$WORK/admission-75-pids"
+  mkdir -p "$ADM/work"
+  setup_registry "$ADM" "svc=600000,alpha=600000,beta=600000"
+  host_start "$ADM" 0 --pids-max 4096 --committed-pids 4096
+  create_ticket_ok "ticket-create alpha for admission-75-pids host" \
+    "$ADM/state" "$ADM/registry.sqlite" alpha "$ALL_OPS" 60000 "$ADM/t.bin"
+  client_run "$ADM" alpha "$ADM/t.bin" admission "$ADM/work/adm75p" --expect-admission 75
+  expect_ok "end-to-end admission: host --pids-max 4096 --committed-pids 4096 refuses SessionAttach with Error 9/75" \
+    "admission_refused code=9 text=admission refused: 75"
+  if ! printf '%s\n' "$CMD_OUTPUT" | grep -Fq -- 'scenario=admission ok'; then
+    fail "admission-75-pids scenario missing scenario=admission ok"
+  fi
+  log_evidence '^admission_refused ' "admission-75-pids"
+  host_stop "$ADM"
+  dump_host_log "$ADM"
+
+  ADM="$WORK/admission-lease"
+  mkdir -p "$ADM/work"
+  setup_registry "$ADM" "svc=600000,alpha=600000,beta=600000"
+  host_start "$ADM" 0 --lease-ms 200
+  create_ticket_ok "ticket-create alpha for admission-lease host" \
+    "$ADM/state" "$ADM/registry.sqlite" alpha "$ALL_OPS" 60000 "$ADM/t.bin"
+  client_run "$ADM" alpha "$ADM/t.bin" lease-expiry "$ADM/work/lease"
+  expect_ok "end-to-end admission: host --lease-ms 200 refuses expired execution lease with Error 9/78" \
+    "lease_refused code=9 text=admission refused: 78"
+  if ! printf '%s\n' "$CMD_OUTPUT" | grep -Fq -- 'scenario=lease-expiry ok'; then
+    fail "lease-expiry scenario missing scenario=lease-expiry ok"
+  fi
+  log_evidence '^lease_refused ' "admission-lease"
+  host_stop "$ADM"
+  dump_host_log "$ADM"
+
+  ADMX="$WORK/admission-invalid"
+  mkdir -p "$ADMX/work"
+  setup_registry "$ADMX" "svc=600000,alpha=600000,beta=600000"
+  run_logged "$XSH" "$CONSUMER" host --state "$ADMX/state" \
+    --registry "$ADMX/registry.sqlite" --host-device svc \
+    --host-seed-file "$ADMX/state/keys/svc.ed_seed" --keytool "$KEYTOOL" \
+    --listen 127.0.0.1:0 --memory-max 0
+  if [ "$CMD_STATUS" -ne 78 ]; then
+    fail "host with --memory-max 0 exited $CMD_STATUS, expected 78"
+  fi
+  if ! printf '%s\n' "$CMD_OUTPUT" | grep -Fq -- '78'; then
+    fail "host with --memory-max 0 missing 78 diagnostic"
+  fi
+  pass "host with invalid --memory-max 0 exits 78 with diagnostic"
+  run_logged "$XSH" "$CONSUMER" host --state "$ADMX/state" \
+    --registry "$ADMX/registry.sqlite" --host-device svc \
+    --host-seed-file "$ADMX/state/keys/svc.ed_seed" --keytool "$KEYTOOL" \
+    --listen 127.0.0.1:0 --pids-max 0
+  if [ "$CMD_STATUS" -ne 78 ]; then
+    fail "host with --pids-max 0 exited $CMD_STATUS, expected 78"
+  fi
+  pass "host with invalid --pids-max 0 exits 78"
+  run_logged "$XSH" "$CONSUMER" host --state "$ADMX/state" \
+    --registry "$ADMX/registry.sqlite" --host-device svc \
+    --host-seed-file "$ADMX/state/keys/svc.ed_seed" --keytool "$KEYTOOL" \
+    --listen 0.0.0.0:0
+  if [ "$CMD_STATUS" -ne 2 ]; then
+    fail "host with non-loopback --listen exited $CMD_STATUS, expected 2"
+  fi
+  pass "host with non-loopback --listen 0.0.0.0:0 exits 2"
 
   if (printf 'probe\n' > "$REPO/.n4-write-probe") 2>/dev/null; then
     rm -f "$REPO/.n4-write-probe"

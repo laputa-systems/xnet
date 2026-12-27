@@ -1,7 +1,7 @@
 case=N3-D-NETNS-002
 title=STUN across NAT and probe-driven path migration in real namespaces
-date=2026-12-27T10:29:22Z
-source_commit=1d597b38432c6e2a1ffbe69538280c06c2ef42f6
+date=2026-12-27T11:22:22Z
+source_commit=48e69194ef354eef156a38daf9204271584da18b
 image=alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 kernel=Linux 7.3.9-0-stable x86_64
 xsh_version=xsh 0.0.1 (52c07face589edfd1638557c3671e714f11185bc)
@@ -16,8 +16,8 @@ nft_version=nftables v1.1.7 (Commodore Bullmoose #8)
 marker=XNET-PLAINTEXT-MARKER-7c91e4b2c3d5
 certificate=subject=CN=relay.xnet.test
 issuer=CN=xnet-n3-dev-ca
-sha256 Fingerprint=73:15:19:69:3A:FA:88:42:7F:32:32:10:20:A3:96:ED:96:2A:AC:08:68:95:64:42:70:15:04:93:25:3C:71:8D
-PASS netns-stun observed=10.61.0.1:36537 nat_external=10.61.0.1 masquerade=yes
+sha256 Fingerprint=F2:7D:27:98:51:17:48:AA:DD:03:57:AC:04:14:54:A5:30:0A:A7:AB:E2:2A:05:CB:38:E1:2F:07:23:98:8D:79
+PASS netns-stun observed=10.61.0.1:39660 nat_external=10.61.0.1 masquerade=yes
 PASS netns-stun service stun summary received=1 replies=1 ignored=0
 PASS netns-path initial relay file written then upgraded to direct peer=10.70.0.2:51900
 PASS netns-path agent-b files mode=direct peer=10.70.0.1:51900 mode_0600=yes
@@ -27,16 +27,32 @@ PASS netns-path agents answered probes and exited cleanly
 --- pa path agent log ---
 path-agent listening=10.70.0.1:52900 device=alpha peer=beta
 path-agent path-file mode=relay
+path-agent probe answered rtt_ms=3 source=10.70.0.2:52900
+path-agent probe answered rtt_ms=2 source=10.70.0.2:52900
 path-agent path-file mode=direct peer=10.70.0.2:51900
+path-agent probe failed round=2 attempted=1
+path-agent probe failed round=3 attempted=1
+path-agent probe failed round=4 attempted=1
 path-agent path-file mode=relay
+path-agent probe failed round=5 attempted=1
+path-agent probe answered rtt_ms=2 source=10.70.0.2:52900
+path-agent probe answered rtt_ms=3 source=10.70.0.2:52900
 path-agent path-file mode=direct peer=10.70.0.2:51900
 path-agent summary device=alpha peer=beta mode=direct endpoint=10.70.0.2:51900 rounds=7 probes_sent=4 answers_received=4 answers_sent=4 path_writes=4
 path-agent done mode=direct endpoint=10.70.0.2:51900 rounds=7 probes_sent=4 answers_received=4 answers_sent=4 path_writes=4
 --- pb path agent log ---
 path-agent listening=10.70.0.2:52900 device=beta peer=alpha
 path-agent path-file mode=relay
+path-agent probe answered rtt_ms=2 source=10.70.0.1:52900
+path-agent probe answered rtt_ms=2 source=10.70.0.1:52900
 path-agent path-file mode=direct peer=10.70.0.1:51900
+path-agent probe failed round=2 attempted=1
+path-agent probe failed round=3 attempted=1
+path-agent probe failed round=4 attempted=1
 path-agent path-file mode=relay
+path-agent probe failed round=5 attempted=1
+path-agent probe answered rtt_ms=2 source=10.70.0.1:52900
+path-agent probe answered rtt_ms=3 source=10.70.0.1:52900
 path-agent path-file mode=direct peer=10.70.0.1:51900
 path-agent summary device=beta peer=alpha mode=direct endpoint=10.70.0.1:51900 rounds=7 probes_sent=4 answers_received=4 answers_sent=4 path_writes=4
 path-agent done mode=direct endpoint=10.70.0.1:51900 rounds=7 probes_sent=4 answers_received=4 answers_sent=4 path_writes=4
@@ -44,19 +60,19 @@ path-agent done mode=direct endpoint=10.70.0.1:51900 rounds=7 probes_sent=4 answ
 stun listening=0.0.0.0:3478
 stun summary received=1 replies=1 ignored=0
 --- stun client log ---
-stun observed=10.61.0.1:36537 family=v4
+stun observed=10.61.0.1:39660 family=v4
 --- pa nft counter ---
 table inet directblock {
 	chain output {
 		type filter hook output priority filter; policy accept;
-		meta l4proto udp ip daddr 10.70.0.2 counter packets 4 bytes 224 drop
+		meta l4proto udp ip daddr 10.70.0.2 counter packets 4 bytes 480 drop
 	}
 }
 --- pb nft counter ---
 table inet directblock {
 	chain output {
 		type filter hook output priority filter; policy accept;
-		meta l4proto udp ip daddr 10.70.0.1 counter packets 4 bytes 224 drop
+		meta l4proto udp ip daddr 10.70.0.1 counter packets 4 bytes 480 drop
 	}
 }
 total_pass=7

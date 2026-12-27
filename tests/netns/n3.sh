@@ -78,6 +78,7 @@ fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 
 environment_header() {
   log "== environment =="
+  log "source-commit: ${XNET_SOURCE_COMMIT:-not-provided}"
   log "xnet-commit: ${XNET_COMMIT:-not-provided}"
   log "xnet-image-id: ${XNET_IMAGE_ID:-not-provided}"
   log "xnet-root: $ROOT"
@@ -1318,6 +1319,16 @@ ensure_adapter_path_file() {
   ADAPTER_PATH_FILE=$eapf_path
 }
 
+check_private_file() {
+  cpf_path=$1
+  cpf_label=$2
+  cpf_kind=$(stat -c '%F' "$cpf_path" 2>/dev/null || true)
+  cpf_mode=$(stat -c '%a' "$cpf_path" 2>/dev/null || true)
+  [ "$cpf_kind" = "regular file" ] || fail "$cpf_label $cpf_path is not a regular file: $cpf_kind"
+  [ "$cpf_mode" = "600" ] || fail "$cpf_label $cpf_path has mode $cpf_mode (expected 600)"
+  log "private-file: $cpf_label path=$cpf_path kind=$cpf_kind mode=$cpf_mode"
+}
+
 wait_path_mode() {
   wpm_file=$1
   wpm_mode=$2
@@ -1328,6 +1339,7 @@ wait_path_mode() {
     [ "$wpm_i" -lt 120 ] || fail "path file $wpm_file did not reach mode=$wpm_mode ($wpm_label): $(cat "$wpm_file" 2>/dev/null || true)"
     sleep 0.1
   done
+  check_private_file "$wpm_file" "path-file ($wpm_label)"
   log "path-mode: $wpm_label mode=$wpm_mode file=$(tr '\n' ';' < "$wpm_file")"
 }
 
@@ -1369,7 +1381,6 @@ start_path_agent() {
   "direct_peer": "$spa_direct_peer"
 }
 EOF
-  chmod 600 "$spa_conf"
   chmod 600 "$spa_conf"
   log "\$ ip netns exec $spa_ns $XSH $ROOT/src/path/agent.xsh --config $spa_conf --listen $spa_listen &"
   ip netns exec "$spa_ns" "$XSH" "$ROOT/src/path/agent.xsh" --config "$spa_conf" \
@@ -1424,6 +1435,7 @@ n3_direct_relay() {
   sync_pair
   for rr_dev in alpha beta; do
     [ -f "$WORK/state/$rr_dev/relay.json" ] || fail "sync did not write state/$rr_dev/relay.json"
+    check_private_file "$WORK/state/$rr_dev/relay.grant" "relay-grant ($rr_dev)"
   done
   wait_adapter_mode a relay alpha
   wait_adapter_mode b relay beta
@@ -2246,7 +2258,7 @@ EOF
 # N3 relay benchmark receipt (N3-E-BENCH-001)
 
 status: $STATUS_V (measured by tests/netns/n3.sh; qualification_claim=false)
-source_commit: ${XNET_COMMIT:-unknown}
+source_commit: ${XNET_SOURCE_COMMIT:-${XNET_COMMIT:-unknown}}
 container_image_id: ${XNET_IMAGE_ID:-unknown}
 workload_only: this receipt records local relay measurements; it is not a qualification claim
 kernel: $SYSNAME_V $RELEASE_V $MACHINE_V

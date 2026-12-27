@@ -40,7 +40,9 @@ if [ -n "$dirty" ] && [ "${XNET_ALLOW_DIRTY:-0}" != 1 ]; then
 fi
 
 log "host: $host"
-log "xnet-commit: $commit"
+log "harness-commit: $commit"
+source=$(git -C "$root" merge-base HEAD origin/main 2>/dev/null || printf unknown)
+log "source-commit: $source"
 log "stage: $stage"
 log "tools: $tools"
 log "base-image: $base"
@@ -66,7 +68,7 @@ set -e
 [ "$build_status" -eq 0 ] || { log "run-n3: docker build failed (exit $build_status)"; exit "$build_status"; }
 image_id=$(ssh -o BatchMode=yes "$host" "sudo -n docker image inspect '$image' --format '{{.Id}}'")
 log "built-image-id: $image_id"
-log "run-command: docker run --rm --privileged --network none -v $stage/repo:/xnet:ro -v $stage/out:/out -v $tools/xsh:/xsh:ro -v $tools/xsht:/xsht:ro -e XNET_COMMIT=$commit -e XNET_IMAGE_ID=$image_id $image sh /xnet/tests/netns/n3.sh $sections"
+log "run-command: docker run --rm --privileged --network none -v $stage/repo:/xnet:ro -v $stage/out:/out -v $tools/xsh:/xsh:ro -v $tools/xsht:/xsht:ro -e XNET_COMMIT=$commit -e XNET_SOURCE_COMMIT=$source -e XNET_IMAGE_ID=$image_id $image sh /xnet/tests/netns/n3.sh $sections"
 
 set +e
 ssh -o BatchMode=yes "$host" "sudo -n docker run --rm --privileged --network none \
@@ -77,6 +79,7 @@ ssh -o BatchMode=yes "$host" "sudo -n docker run --rm --privileged --network non
   -e XNET_XSH=/xsh \
   -e XNET_RECEIPT_DIR=/out \
   -e XNET_COMMIT='$commit' \
+  -e XNET_SOURCE_COMMIT='$source' \
   -e XNET_IMAGE_ID='$image_id' \
   '$image' sh /xnet/tests/netns/n3.sh $sections"
 status=$?

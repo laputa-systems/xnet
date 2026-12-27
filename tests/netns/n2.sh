@@ -67,6 +67,7 @@ fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
 
 environment_header() {
   log "== environment =="
+  log "source-commit: ${XNET_SOURCE_COMMIT:-not-provided}"
   log "xnet-commit: ${XNET_COMMIT:-not-provided}"
   log "xnet-image-id: ${XNET_IMAGE_ID:-not-provided}"
   log "xnet-root: $ROOT"

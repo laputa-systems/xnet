@@ -1,0 +1,16 @@
+##! Validates one NodeConfig JSON fixture through `contracts.node.validate_node`.
+##!
+##! Usage: `XNET_CONFIG_PATH=<node-config.json> xsh tests/n1/validate_config`
+
+use contracts.node as node
+use json
+
+let path = e"XNET_CONFIG_PATH" ?? ""
+if path == "" {
+  eprint "usage: XNET_CONFIG_PATH=<node-config.json> xsh tests/n1/validate_config"
+  exit 2
+}
+let raw = json.read(fp"{path}")?
+let config = raw.require(node.NodeConfig)?
+let checked = node.validate_node(config)?
+print f"config-ok device={checked.device} interface={checked.interface} peers={checked.peers.len()} addresses={checked.addresses.len()} routes={checked.routes.len()}"

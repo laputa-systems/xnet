@@ -1,0 +1,101 @@
+##! N1 qualification probe: marker-carrying UDP/TCP echo and config validation.
+##!
+##! UDP server: `probe udp-server <host> <port> <wait_ms>`
+##! UDP client: `probe udp-client <local_host> <local_port> <dst_host> <dst_port> <payload> <wait_ms>`
+##! TCP server: `probe tcp-server <host> <port> <wait_ms>`
+##! TCP client: `probe tcp-client <local_host> <dst_host> <dst_port> <payload> <wait_ms>`
+
+use bytes
+use io
+use net
+use time
+
+proc usage() {
+  eprint "usage: probe udp-server <host> <port> <wait_ms>"
+  eprint "       probe udp-client <local_host> <local_port> <dst_host> <dst_port> <payload> <wait_ms>"
+  eprint "       probe tcp-server <host> <port> <wait_ms>"
+  eprint "       probe tcp-client <local_host> <dst_host> <dst_port> <payload> <wait_ms>"
+  exit 2
+}
+
+let mode = args.get(0) ?? ""
+
+if mode == "udp-server" {
+  if args.len() != 4 { usage() }
+  let host = args[1]
+  let port = args[2].parse_int() ?? -1
+  let wait_ms = args[3].parse_int() ?? -1
+  if host.is_empty() or port < 1 or wait_ms < 1 { usage() }
+  let sock = net.udp_bind(host, port)?
+  print f"ready {host} {sock.port}"
+  let _ = io.flush_stdout()
+  let got = sock.recv_from(time.millis(wait_ms))?
+  let _ = sock.send_to(got.data, got.host, got.port)
+  print f"echoed {got.data.len()}"
+  let _ = io.flush_stdout()
+  exit 0
+}
+
+if mode == "udp-client" {
+  if args.len() != 7 { usage() }
+  let local_host = args[1]
+  let local_port = args[2].parse_int() ?? -1
+  let dst_host = args[3]
+  let dst_port = args[4].parse_int() ?? -1
+  let payload = bytes.from_text(args[5])
+  let wait_ms = args[6].parse_int() ?? -1
+  if local_host.is_empty() or local_port < 0 or dst_port < 1 or payload.len() == 0 or wait_ms < 1 { usage() }
+  let sock = net.udp_bind(local_host, local_port)?
+  print f"ready {local_host} {sock.port}"
+  let _ = io.flush_stdout()
+  let _ = sock.send_to(payload, dst_host, dst_port)?
+  let got = sock.recv_from(time.millis(wait_ms))?
+  if got.data == payload {
+    print f"reply {got.data.len()} match=yes"
+  } else {
+    print f"reply {got.data.len()} match=no"
+    exit 1
+  }
+  let _ = io.flush_stdout()
+  exit 0
+}
+
+if mode == "tcp-server" {
+  if args.len() != 4 { usage() }
+  let host = args[1]
+  let port = args[2].parse_int() ?? -1
+  let wait_ms = args[3].parse_int() ?? -1
+  if host.is_empty() or port < 1 or wait_ms < 1 { usage() }
+  let listener = net.listen(host, port)?
+  print f"ready {host} {port}"
+  let _ = io.flush_stdout()
+  let conn = listener.accept(timeout: time.millis(wait_ms))?
+  let got = conn.recv(max_bytes: 65536)?
+  let _ = conn.send(got)
+  print f"echoed {got.len()}"
+  let _ = io.flush_stdout()
+  exit 0
+}
+
+if mode == "tcp-client" {
+  if args.len() != 6 { usage() }
+  let local_host = args[1]
+  let dst_host = args[2]
+  let dst_port = args[3].parse_int() ?? -1
+  let payload = bytes.from_text(args[4])
+  let wait_ms = args[5].parse_int() ?? -1
+  if local_host.is_empty() or dst_port < 1 or payload.len() == 0 or wait_ms < 1 { usage() }
+  let conn = net.connect(dst_host, dst_port, timeout: time.millis(wait_ms))?
+  let _ = conn.send(payload)
+  let got = conn.recv(max_bytes: 65536)?
+  if got == payload {
+    print f"reply {got.len()} match=yes"
+  } else {
+    print f"reply {got.len()} match=no"
+    exit 1
+  }
+  let _ = io.flush_stdout()
+  exit 0
+}
+
+usage()

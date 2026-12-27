@@ -1,29 +1,43 @@
-# Linux namespace and NAT harness
+# Linux namespace, NAT and N1 qualification harness
 
-This directory holds the N0 Linux namespace/NAT harness. It runs as root inside
-a pinned privileged Alpine container with `--network none`, builds nested
-network namespaces with veth pairs, nftables NAT/filter rules and kernel
-WireGuard links, and never touches the host network namespace.
+This directory holds the N0 Linux namespace/NAT harness and the lane E N1
+independent qualification harness. It runs as root inside a pinned privileged
+Alpine container with `--network none`, builds nested network namespaces with
+veth pairs, nftables rules and kernel WireGuard links, and never touches the
+host network namespace.
 
 | File | Purpose |
 | --- | --- |
-| `Dockerfile` | Pinned Alpine 3.25 base digest plus pinned apk tools |
-| `run-host.sh` | Host-side driver: verifies pinned x86_64 xsh, builds the image, runs the container |
-| `run.sh` | In-container harness; runs every N0 demonstration and exits nonzero on failure |
+| `Dockerfile` | Pinned Alpine 3.25 base digest plus pinned apk tools for N0 and N1 |
+| `run-host.sh` | Host-side driver: verifies pinned x86_64 xsh, builds the image, runs the N0 container |
+| `run.sh` | In-container N0 harness; runs every N0 demonstration and exits nonzero on failure |
+| `n1.sh` | In-container N1 lane E harness (`selfcheck`, `teardown-restart`, `zero-plaintext`) |
+| `run-n1.sh` | Host-side N1 driver: stages the worktree to threadripper, verifies pinned xsh/xsht, builds the N1 image, runs the container and copies receipts back |
 | `lib.sh` | Shared POSIX sh helpers reusable by lane B and N3 scripts |
 | `udp_probe` | UDP echo server/client used for path, NAT and capture demonstrations |
-| `receipts/threadripper-N0.txt` | Receipt from one passing threadripper run |
+| `../n1/probe` | Marker-carrying UDP/TCP echo probe used by the N1 harness |
+| `../n1/http_server` | One-shot HTTP/1.1 GET responder used by the N1 harness |
+| `../n1/validate_config` | Validates a generated `NodeConfig` JSON through `contracts.node.validate_node` |
+| `receipts/threadripper-N0.txt` | Receipt from one passing threadripper N0 run |
+
+The files under `../n1/` are extensionless XSH scripts like `udp_probe`, run
+with the pinned `xsh` and kept out of `xsht test` discovery.
 
 ## Pinned inputs
 
 - Base image: `alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e`
   (the `alpine-oci` devtool in `sources.lock.json`)
 - apk packages: `iproute2=7.3.0-r0`, `wireguard-tools=1.0.20260223-r1`,
-  `nftables=1.1.7-r1`, `tcpdump=4.99.7-r0`
+  `nftables=1.1.7-r1`, `tcpdump=4.99.7-r0`, `openssh=10.6_p2-r0`,
+  `busybox=1.38.0-r13`, `curl=8.24.0-r0`, `build-base=0.5-r4`
 - Pinned x86_64 xsh mounted read-only at `/xsh`:
   `/home/josh/repos/boss/.work/tools/release-52c07face589edfd1638557c3671e714f11185bc/xsh`,
   SHA-256 `405b53f1065022436fc780f93b8eabfd57e85c0abc35fd7c0ad4f6c7e47f9d13`
-  (checked by `run-host.sh` before the container starts)
+  (checked by `run-host.sh` and `run-n1.sh` before the container starts)
+- Pinned x86_64 xsht mounted read-only at `/xsht` by `run-n1.sh` (same release,
+  SHA-256 `ca000ac747a1457e2b6cc7d046644324bad0f29429100c516b2992b23a5c40e8`);
+  `n1.sh` validates generated fixtures with `/xsh` running
+  `tests/n1/validate_config`
 - Host kernel must provide the kernel WireGuard module (`/sys/module/wireguard`
   in the receipt); the image uses the host kernel.
 
@@ -108,3 +122,104 @@ Tailscale state is touched.
   it prints `ready`, `recv`/`reply` and `done` lines for assertions.
 - Keep all work inside the pinned image and nested namespaces, and keep the
   `--network none` container boundary.
+
+## N1 qualification harness (lane E)
+
+`tests/netns/n1.sh` is the in-container N1 acceptance harness for the frozen
+interfaces in `docs/n1-implementation.md`. It uses only those interfaces for
+xnet state: `xsh src/node/node.xsh up|down|status --config <json>`,
+`xsh src/policy/apply_firewall.xsh ...`, the JSON `NodeConfig` schema, and
+`native/adapter/build.sh`. Dev-only `ip`, `wg`, `nft`, `tcpdump`, `ssh` and
+`curl` are used only for topology, stock peer `c` configuration, inspection,
+capture and application traffic.
+
+Run from the repository root on macOS (the driver defaults to `ssh threadripper`)
+to stage the current worktree, build the pinned image and run all sections:
+
+```sh
+sh tests/netns/run-n1.sh
+```
+
+Run selected sections:
+
+```sh
+sh tests/netns/run-n1.sh selfcheck
+sh tests/netns/run-n1.sh teardown-restart zero-plaintext
+XNET_SECTIONS=teardown-restart sh tests/netns/run-n1.sh
+```
+
+The driver refuses a dirty worktree unless `XNET_ALLOW_DIRTY=1` (so receipts
+name a real commit), verifies the pinned Linux xsh/xsht digests, stages the
+worktree minus `.work/` and `.git/` at `XNET_STAGE` (default
+`/home/josh/repos/boss/.work/tmp/xnet-n1-e`), builds
+`xnet-netns:alpine3.25-n1` from `tests/netns/Dockerfile`, and runs:
+
+```sh
+sudo -n docker run --rm --privileged --network none \
+  -v "$stage/repo:/xnet:ro" \
+  -v "$stage/out:/out" \
+  -v "$tools/xsh:/xsh:ro" \
+  -v "$tools/xsht:/xsht:ro" \
+  -e XNET_XSH=/xsh -e XNET_RECEIPT_DIR=/out \
+  -e XNET_COMMIT=... -e XNET_IMAGE_ID=... \
+  xnet-netns:alpine3.25-n1 sh /xnet/tests/netns/n1.sh <sections>
+```
+
+Receipts are written under `/out` and copied back to
+`tests/netns/receipts/` as `n1-selfcheck.txt`,
+`n1-teardown-restart.txt` and `n1-zero-plaintext.txt`. Run `n1.sh` directly
+only inside the pinned Alpine container with the repo mounted read-only at
+`/xnet` and xsh at `/xsh` (or set `XNET_XSH` / `XNET_ROOT`); it needs root for
+namespaces, kernel WireGuard, nftables and tcpdump.
+
+### Topology and configuration
+
+- Namespaces keep `hub` (bridge `br0`, STP off) joined by veth pairs to `a`,
+  `b` and optionally `c` (stock WireGuard peer). Underlay `10.99.1.1/24`,
+  `10.99.1.2/24`, `10.99.1.3/24`; mesh addresses `100.64.0.1/.2/.3` and
+  `fd00::1/2/3`.
+- WireGuard keys for alpha, beta and gamma are generated inside the container
+  with dev-only `wg genkey`/`wg pubkey`, are written only under the disposable
+  work directory, and private keys are never printed into receipts.
+- `NodeConfig` JSON files are written per node with `adapter_binary` pointing at
+  the binary built in the container by `native/adapter/build.sh` (from a
+  writable copy of the staged repo) and `state_dir` under the work directory.
+  Gamma is a stock kernel WireGuard peer configured with pinned `ip`/`wg`.
+- `selfcheck` validates every generated config fixture through
+  `contracts.node.validate_node` with `/xsh`, and dry-runs the topology,
+  `probe`, HTTP and SSH helpers without needing lanes B/C.
+
+### Sections
+
+- **`selfcheck`**: generates keys/configs (with and without the gamma peer),
+  runs `tests/n1/validate_config` on each JSON fixture, builds the hub
+  topology and checks underlay UDP/TCP echo, HTTP GET and SSH command output
+  helpers.
+- **`teardown-restart` (N1-E-NETNS-004)**: two full up/down cycles. Each `up`
+  goes through `src/node/node.xsh up --config`, checks `status` exits 0 and
+  interface/addresses/routes/adapter processes exist, applies the firewall
+  through `src/policy/apply_firewall.xsh` and checks the `xnet` nft table,
+  then verifies mesh UDP echo (N0 `udp_probe`) and TCP echo. Each `down`
+  verifies `wg0` gone, IPv4/IPv6 addresses and routes gone, adapter processes
+  gone (checked per netns inode), state files removed, firewall table cleared
+  through `apply_firewall.xsh --clear`, and a stale packet to the mesh address
+  gets no reply. It also checks repeat `down` is idempotent, a missing-config
+  `down` fails nonzero with no side effects, and a misdirected `down` is safe.
+- **`zero-plaintext` (N1-E-NEG-001)**: brings up alpha and beta through the node
+  CLI and stock WireGuard gamma; starts tcpdump on `eth0` in each namespace
+  (underlay) and on the mesh `wg0` interfaces (inner positive control). It
+  generates a unique random marker and sends application traffic containing it
+  through UDP echo, TCP echo, HTTP GET (`curl` to the inner HTTP responder) and
+  SSH command output (OpenSSH `sshd` in beta, `ssh` from alpha), plus stock
+  gamma UDP/TCP flows. Each plaintext marker must appear in the `wg0` inner
+  captures; the SSH flow is asserted via client output and `tcp port 2222`
+  packets on `wg0` (SSH encrypts its payload above the tunnel, so the SSH
+  marker itself is not expected in `wg0` bytes). The marker base must be absent
+  from all underlay captures by both raw pcap byte scan and tcpdump decode;
+  packet counts, bytes and the marker are recorded in the receipt.
+
+The harness fails closed: missing binaries/files/tools, unexpected commands,
+missing markers, visible plaintext, leftover adapters or unconverged status all
+exit nonzero and leave the failing section receipt with the exact commands and
+outputs. Adding lane B/C scripts later only requires running their receipts
+separately; N1-B and N1-C remain owned by their lanes.

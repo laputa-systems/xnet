@@ -1,0 +1,91 @@
+#!/bin/sh
+# Host-side driver for the xnet N1 independent qualification harness.
+# Stages the current worktree to threadripper, verifies the pinned Linux
+# xsh/xsht, builds the pinned Alpine N1 image and runs tests/netns/n1.sh
+# inside a throwaway privileged container with --network none. Receipts
+# written under /out are copied back to tests/netns/receipts/.
+#
+# Usage: sh tests/netns/run-n1.sh [section ...]
+# Sections default to: selfcheck teardown-restart zero-plaintext
+# Env: XNET_HOST, XNET_STAGE, XNET_TOOLS_DIR, XNET_N1_IMAGE, XNET_SECTIONS
+set -eu
+export COPYFILE_DISABLE=1
+
+here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
+root=$(CDPATH='' cd -- "$here/../.." && pwd)
+host=${XNET_HOST:-threadripper}
+stage=${XNET_STAGE:-/home/josh/repos/boss/.work/tmp/xnet-n1-e}
+tools=${XNET_TOOLS_DIR:-/home/josh/repos/boss/.work/tools/release-52c07face589edfd1638557c3671e714f11185bc}
+image=${XNET_N1_IMAGE:-xnet-netns:alpine3.25-n1}
+base="alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e"
+xsh_sha=405b53f1065022436fc780f93b8eabfd57e85c0abc35fd7c0ad4f6c7e47f9d13
+xsht_sha=ca000ac747a1457e2b6cc7d046644324bad0f29429100c516b2992b23a5c40e8
+
+log() { printf '%s\n' "$*"; }
+
+if [ $# -eq 0 ] && [ -n "${XNET_SECTIONS:-}" ]; then
+  set -- $XNET_SECTIONS
+fi
+if [ $# -eq 0 ]; then
+  set -- selfcheck teardown-restart zero-plaintext
+fi
+sections="$*"
+commit=$(git -C "$root" rev-parse HEAD 2>/dev/null || printf unknown)
+dirty=$(git -C "$root" status --porcelain 2>/dev/null || printf unknown)
+if [ -n "$dirty" ] && [ "${XNET_ALLOW_DIRTY:-0}" != 1 ]; then
+  printf 'run-n1: worktree has uncommitted changes; commit them or set XNET_ALLOW_DIRTY=1\n' >&2
+  exit 1
+fi
+
+log "host: $host"
+log "xnet-commit: $commit"
+log "stage: $stage"
+log "tools: $tools"
+log "base-image: $base"
+log "harness-image: $image"
+log "sections: $sections"
+
+ssh -o BatchMode=yes "$host" "set -eu
+  test -x '$tools/xsh'
+  test -x '$tools/xsht'
+  test \"\$(sha256sum '$tools/xsh' | cut -d' ' -f1)\" = '$xsh_sha'
+  test \"\$(sha256sum '$tools/xsht' | cut -d' ' -f1)\" = '$xsht_sha'
+  rm -rf '$stage/repo' '$stage/out'
+  mkdir -p '$stage/repo' '$stage/out'"
+
+tar --no-xattrs --exclude='./.work' --exclude='./.git' -cf - -C "$root" . 2>/dev/null |
+  ssh -o BatchMode=yes "$host" "tar xf - -C '$stage/repo' 2>/dev/null"
+
+log "build-command: docker build --pull=false -t $image -f $stage/repo/tests/netns/Dockerfile $stage/repo/tests/netns"
+set +e
+ssh -o BatchMode=yes "$host" "sudo -n docker build --pull=false -t '$image' -f '$stage/repo/tests/netns/Dockerfile' '$stage/repo/tests/netns'" >&2
+build_status=$?
+set -e
+[ "$build_status" -eq 0 ] || { log "run-n1: docker build failed (exit $build_status)"; exit "$build_status"; }
+image_id=$(ssh -o BatchMode=yes "$host" "sudo -n docker image inspect '$image' --format '{{.Id}}'")
+log "built-image-id: $image_id"
+log "run-command: docker run --rm --privileged --network none -v $stage/repo:/xnet:ro -v $stage/out:/out -v $tools/xsh:/xsh:ro -v $tools/xsht:/xsht:ro -e XNET_COMMIT=$commit -e XNET_IMAGE_ID=$image_id $image sh /xnet/tests/netns/n1.sh $sections"
+
+set +e
+ssh -o BatchMode=yes "$host" "sudo -n docker run --rm --privileged --network none \
+  -v '$stage/repo:/xnet:ro' \
+  -v '$stage/out:/out' \
+  -v '$tools/xsh:/xsh:ro' \
+  -v '$tools/xsht:/xsht:ro' \
+  -e XNET_XSH=/xsh \
+  -e XNET_RECEIPT_DIR=/out \
+  -e XNET_COMMIT='$commit' \
+  -e XNET_IMAGE_ID='$image_id' \
+  '$image' sh /xnet/tests/netns/n1.sh $sections"
+status=$?
+set -e
+
+mkdir -p "$root/tests/netns/receipts"
+if ssh -o BatchMode=yes "$host" "sudo -n chmod -R a+rX '$stage/out' 2>/dev/null || true; tar cf - -C '$stage/out' ." 2>/dev/null |
+  tar xf - -C "$root/tests/netns/receipts" 2>/dev/null; then
+  log "receipts: copied from $stage/out to tests/netns/receipts"
+else
+  log "receipts: copy failed or empty"
+fi
+log "run-n1: exit=$status"
+exit "$status"

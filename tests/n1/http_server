@@ -1,0 +1,30 @@
+##! One-shot HTTP/1.1 GET responder for the N1 qualification harness.
+##! Answers one request with a plain-text body containing the given marker.
+##!
+##! Usage: `http_server <host> <port> <marker> <wait_ms>`
+
+use bytes
+use io
+use net
+use time
+
+let host = args.get(0) ?? ""
+let port = args.get(1)?.parse_int() ?? -1
+let marker = args.get(2) ?? ""
+let wait_ms = args.get(3)?.parse_int() ?? -1
+if host.is_empty() or port < 1 or marker.is_empty() or wait_ms < 1 {
+  eprint "usage: http_server <host> <port> <marker> <wait_ms>"
+  exit 2
+}
+let body = bytes.from_text(f"xnet-n1-http {marker}\n")
+let listener = net.listen(host, port)?
+print f"ready {host} {port}"
+let _ = io.flush_stdout()
+let conn = listener.accept(timeout: time.millis(wait_ms))?
+let _ = conn.recv(max_bytes: 8192)
+let header = f"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {body.len()}\r\nConnection: close\r\n\r\n"
+let _ = conn.send(bytes.from_text(header))
+let _ = conn.send(body)
+print f"served {body.len()}"
+let _ = io.flush_stdout()
+exit 0

@@ -92,7 +92,7 @@ capture_demo() {
   [ "$(line_count '^reply ' "$WORK/capture-client.out")" = "1" ] || fail "capture demo UDP echo failed"
   packets=$(tcpdump -r "$WORK/open.pcap" -nn 2>/dev/null | wc -l)
   [ "$packets" -ge 2 ] || fail "tcpdump capture saw fewer than two packets"
-  grep -a -q 'xnet-probe' "$WORK/open.pcap" || fail "plaintext marker missing from open UDP capture"
+  grep -a -F -q 'xnet-probe' "$WORK/open.pcap" || fail "plaintext marker missing from open UDP capture"
   bytes=$(wc -c < "$WORK/open.pcap")
   log "capture: bytes=$bytes packets=$packets marker=xnet-probe:visible"
   log "capture-sample: $(tcpdump -r "$WORK/open.pcap" -nn 2>/dev/null | head -1)"
@@ -140,7 +140,7 @@ wireguard_demo() {
   handshake=$(ip netns exec wg-a wg show wg0 latest-handshakes | awk '{print $2}' | head -1)
   [ -n "$handshake" ] || fail "no WireGuard handshake recorded"
   [ "$handshake" != "0" ] || fail "WireGuard handshake timestamp is zero"
-  if grep -a -q 'xnet-probe' "$WORK/wg.pcap"; then
+  if grep -a -F -q 'xnet-probe' "$WORK/wg.pcap"; then
     fail "plaintext probe marker visible in WireGuard capture"
   fi
   wg_packets=$(tcpdump -r "$WORK/wg.pcap" -nn 2>/dev/null | wc -l)

@@ -13,8 +13,9 @@ here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 root=$(CDPATH='' cd -- "$here/../../.." && pwd)
 
 missing=""
-for rel in integrations/n4/pairing.xsh integrations/n4/stream.xsh integrations/n4/admission.xsh \
-  integrations/n4/continuation.xsh integrations/n4/session.xsh integrations/n4/consumer.xsh; do
+for rel in integrations/n4/pairing.xsh integrations/n4/stream.xsh integrations/n4/framing.xsh \
+  integrations/n4/admission.xsh integrations/n4/continuation.xsh integrations/n4/session.xsh \
+  integrations/n4/consumer.xsh; do
   if [ ! -s "$root/$rel" ]; then
     missing="$missing $rel"
   fi

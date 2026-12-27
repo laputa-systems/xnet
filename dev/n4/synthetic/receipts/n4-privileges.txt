@@ -1,0 +1,68 @@
+== xnet N4 synthetic receipt: N4-F-NEG-001 execution privileges and admission ==
+case: N4-F-NEG-001
+date: 2026-12-27T16:44:25Z
+source_commit: 73c6ff1ad6c1783ceecbd99f414f70c892143d21
+source_merge_base: 463c35e6ffe886db90bfd496d4c7c4641a758dca
+container_image: xnet-netns:alpine3.25-n3
+container_image_id: sha256:4832509d6c51bc3d3d858985ce643d9f650e3c76f3dc59cb9e62baf2f7e2f97c
+host_kernel: Linux 7.3.9-0-stable x86_64
+alpine_release: 3.25.1
+xsh_version: xsh 0.0.1 (7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd)
+xsh_sha256: b8b146963e9356b51dd0ef9a4614692f1d0005a3624b58816e9d2f2404d55520
+xsht_version: xsht 0.0.1 (7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd)
+xsht_sha256: 336db172ccc3372d82c4def41620b7ddf20690861082f83c8165a16279150f36
+keytool_sha256: 2c8930406771775cb215cb4c869db5fffb7d8c8b0e8f9c50630a1713aa5f6a77
+openssl_version: OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)
+cc_version: cc (Alpine 15.2.0) 15.2.0
+container_privileged: no
+container_network: none
+container_uid: 0
+repo_mount: /xnet:ro
+package_openssl_dev: openssl-dev
+package_openssl_libs_static: openssl-libs-static
+package_build_base: build-base
+note: keys, nonces, ticket ids and session ids are generated at run time; integration scenarios assert protocol behavior
+
++ /xsh /xnet/dev/n4/synthetic/mkregistry.xsh setup --registry /run/n4/privileges/registry.sqlite --state /run/n4/privileges/state --keytool /run/n4/bin/xnet-keytool --devices svc,alpha,beta --leases svc=900000,alpha=900000,beta=12000
+device=svc seed=/run/n4/privileges/state/keys/svc.ed_seed lease_expires_ms=1798390765286 v4=100.64.0.1 v6=fd00::1
+device=alpha seed=/run/n4/privileges/state/keys/alpha.ed_seed lease_expires_ms=1798390765286 v4=100.64.0.2 v6=fd00::2
+device=beta seed=/run/n4/privileges/state/keys/beta.ed_seed lease_expires_ms=1798389877286 v4=100.64.0.3 v6=fd00::3
+setup ok devices=3 registry=/run/n4/privileges/registry.sqlite state=/run/n4/privileges/state
+PASS fixture: keytool ed-keygen/wg-keygen wrote svc/alpha/beta seeds mode 0600 under --state
+host-start: ready=127.0.0.1:36627 pid=724
+host-addr: 127.0.0.1:36627
++ /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/privileges/state --registry /run/n4/privileges/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/privileges/state/keys/svc.ed_seed --subject alpha --out /run/n4/privileges/t-priv.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --ttl-ms 60000
+ticket id=pair-7ead7100bff37044 expires_ms=1798389925412 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha for privileges scenario (id=pair-7ead7100bff37044 mode=600)
++ /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/privileges/state --registry /run/n4/privileges/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/privileges/state/keys/svc.ed_seed --subject beta --out /run/n4/privileges/t-beta-priv.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --ttl-ms 60000
+ticket id=pair-b8073505b5c59da9 expires_ms=1798389877286 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create beta before lease expiry for privileges check (id=pair-b8073505b5c59da9 mode=600)
++ /xsh /xnet/integrations/n4/consumer.xsh ticket-create --state /run/n4/privileges/state --registry /run/n4/privileges/registry.sqlite --host-device svc --host-keytool /run/n4/bin/xnet-keytool --host-seed-file /run/n4/privileges/state/keys/svc.ed_seed --subject alpha --out /run/n4/privileges/t-alpha-revoked.bin --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --ttl-ms 60000
+ticket id=pair-314160125291eced expires_ms=1798389925452 ops=1,2,3,4,5,6,7,8,9,10,11,12,13,14,15
+PASS ticket-create alpha before revocation for privileges check (id=pair-314160125291eced mode=600)
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/privileges/state --registry /run/n4/privileges/registry.sqlite --device alpha --seed-file /run/n4/privileges/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:36627 --ticket /run/n4/privileges/t-priv.bin --scenario privileges --workdir /run/n4/privileges/work/privileges
+over_host=69 budget_full=75 invalid_limits=78 account_conflict=78 unauth=1 lease_bounded=1
+scenario=privileges ok
+PASS privileges scenario: admission refusals 69/75/78, account separation, lease bounded, unauth refused
+evidence: privileges: over_host=69 budget_full=75 invalid_limits=78 account_conflict=78 unauth=1 lease_bounded=1
++ /xsh /xnet/dev/n4/synthetic/mkregistry.xsh revoke --registry /run/n4/privileges/registry.sqlite --device alpha
+revoked device=alpha revoked_at_ms=1798389865502 active=false generation=4
+PASS controller revokes alpha for execution refusal
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/privileges/state --registry /run/n4/privileges/registry.sqlite --device alpha --seed-file /run/n4/privileges/state/keys/alpha.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:36627 --ticket /run/n4/privileges/t-alpha-revoked.bin --scenario privileges --workdir /run/n4/privileges/work/privileges-revoked
+n4 consumer client failed: pair: remote error 4 device alpha is revoked
+PASS revoked device cannot execute (pair refused with revoked error)
+waiting 14s for beta short lease to expire
++ /xsh /xnet/dev/n4/synthetic/mkregistry.xsh show --registry /run/n4/privileges/registry.sqlite --device beta
+device=beta active=true revoked_at_ms=-1 lease_issued_ms=1798389865286 lease_expires_ms=1798389877286 generation=4 now_ms=1798389879532
+evidence: beta-privileges-lease-expired: device=beta active=true revoked_at_ms=-1 lease_issued_ms=1798389865286 lease_expires_ms=1798389877286 generation=4 now_ms=1798389879532
+PASS beta lease is expired in the registry (now_ms=1798389879532 >= expires_ms=1798389877286)
++ /xsh /xnet/integrations/n4/consumer.xsh client --state /run/n4/privileges/state --registry /run/n4/privileges/registry.sqlite --device beta --seed-file /run/n4/privileges/state/keys/beta.ed_seed --keytool /run/n4/bin/xnet-keytool --host-addr 127.0.0.1:36627 --ticket /run/n4/privileges/t-beta-priv.bin --scenario privileges --workdir /run/n4/privileges/work/privileges-expired
+n4 consumer client failed: pair: remote error 3 authority expired at 1798389877286 before 1798389879562
+PASS expired lease cannot execute (pair refused with expired/lease error)
+PASS repo mount is read-only; no source or host state is written
+PASS no files created outside --state/--workdir under /root /home /etc /usr /opt
+evidence: state_dir=/run/n4/privileges/state workdir=/run/n4/privileges/work
++ host log (tail)
+host listening=127.0.0.1 port=36627
+PASS host log records host listening=<addr> port=<n> after exit
+PASS_COUNT=12 FAIL_COUNT=0

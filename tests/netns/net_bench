@@ -151,8 +151,13 @@ if mode == "blast" {
   print f"ready {local_host} {sock.port}"
   let _ = io.flush_stdout()
   let started = time.monotonic()?
+  var sent_count = 0
   for _ in range(count) {
     let _ = sock.send_to(payload, dst_host, dst_port)?
+    sent_count += 1
+    if sent_count % 20 == 0 {
+      let _ = time.sleep(time.millis(1))?
+    }
   }
   let finished = time.monotonic()?
   let elapsed_ns = finished - started

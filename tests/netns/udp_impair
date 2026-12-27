@@ -1,31 +1,61 @@
 ##! Dev-only fallback UDP forwarder/dropper for the N3 impairment harness when
-##! tc netem is unavailable. Forwards datagrams from a listen endpoint to a
-##! target endpoint with deterministic loss and a fixed delay.
+##! tc netem is unavailable.
 ##!
-##! Usage: `udp_impair <listen_host> <listen_port> <target_host> <target_port> <loss_permille> <delay_ms> <seed>`
+##! Usage:
+##!   udp_impair forward <listen_host> <listen_port> <target_host> <target_port> <loss_permille> <delay_ms> <seed>
+##!   udp_impair bounce <listen_host> <listen_port> <peer_a_host:port> <peer_b_host:port> <loss_permille> <delay_ms> <seed>
+##!
+##! `forward` sends every datagram to one target from the bound socket.
+##! `bounce` serves two peers that both address the bound socket and forwards
+##! each peer's datagrams to the other peer from the bound endpoint.
 
 use bytes
+use contracts.error as xerr
+use contracts.identity as id
 use io
 use net
 use time
 
 proc usage() {
-  eprint "usage: udp_impair <listen_host> <listen_port> <target_host> <target_port> <loss_permille> <delay_ms> <seed>"
+  eprint "usage: udp_impair forward <listen_host> <listen_port> <target_host> <target_port> <loss_permille> <delay_ms> <seed>"
+  eprint "       udp_impair bounce <listen_host> <listen_port> <peer_a> <peer_b> <loss_permille> <delay_ms> <seed>"
   exit 2
 }
 
-if args.len() != 7 { usage() }
-let listen_host = args[0]
-let listen_port = args[1].parse_int() ?? -1
-let target_host = args[2]
-let target_port = args[3].parse_int() ?? -1
-let loss_permille = args[4].parse_int() ?? -1
-let delay_ms = args[5].parse_int() ?? -1
-let seed = args[6].parse_int() ?? -1
-if listen_host.is_empty() or target_host.is_empty() or listen_port < 1 or target_port < 1
+type Endpoint = {host: Str, port: Int}
+
+proc parse_host_port(text: Str) -> Result[Endpoint, Error] {
+  let parts = text.split(":")
+  if parts.len() != 2 or !id.ipv4_ok(parts[0]) { return Err(xerr.XnetError.Invalid(f"invalid endpoint {text}")) }
+  let port = parts[1].parse_int() ?? -1
+  if !id.port_ok(port) { return Err(xerr.XnetError.Invalid(f"invalid endpoint port in {text}")) }
+  Ok(Endpoint(host: parts[0], port:))
+}
+
+if args.len() != 8 { usage() }
+let mode = args[0]
+if mode != "forward" and mode != "bounce" { usage() }
+let listen_host = args[1]
+let listen_port = args[2].parse_int() ?? -1
+let loss_permille = args[5].parse_int() ?? -1
+let delay_ms = args[6].parse_int() ?? -1
+let seed = args[7].parse_int() ?? -1
+var target_host = ""
+var target_port = -1
+var peer_a = Endpoint(host: "", port: -1)
+var peer_b = Endpoint(host: "", port: -1)
+if mode == "forward" {
+  target_host = args[3]
+  target_port = args[4].parse_int() ?? -1
+} else {
+  peer_a = parse_host_port(args[3])?
+  peer_b = parse_host_port(args[4])?
+}
+if listen_host.is_empty() or listen_port < 1 or listen_port > 65535
   or loss_permille < 0 or loss_permille > 1000 or delay_ms < 0 or seed < 0 {
   usage()
 }
+if mode == "forward" and (target_host.is_empty() or target_port < 1 or target_port > 65535) { usage() }
 
 let sock = net.udp_bind(listen_host, listen_port)?
 print f"ready {listen_host} {sock.port}"
@@ -43,6 +73,12 @@ while true {
   if delay_ms > 0 {
     let _ = time.sleep(time.millis(delay_ms))?
   }
-  let _ = sock.send_to(got.data, target_host, target_port)?
+  if mode == "forward" {
+    let _ = sock.send_to(got.data, target_host, target_port)?
+  } else {
+    var dest = peer_a
+    if got.host == peer_a.host and got.port == peer_a.port { dest = peer_b }
+    let _ = sock.send_to(got.data, dest.host, dest.port)?
+  }
   forwarded += 1
 }

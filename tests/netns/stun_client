@@ -1,0 +1,65 @@
+##! Dev-only STUN client that binds a fixed local endpoint so the NAT
+##! mapping under test is deterministic.
+##!
+##! Usage: `stun_client <server_host> <server_port> <local_host> <local_port> <timeout_ms>`
+##! Prints `stun observed=<address>:<port> family=v4`.
+
+use bytes
+use contracts.identity as id
+use discovery.stun as stun
+use io
+use net
+use random
+use time
+
+proc usage() {
+  eprint "usage: stun_client <server_host> <server_port> <local_host> <local_port> <timeout_ms>"
+  exit 2
+}
+
+if args.len() != 5 { usage() }
+let server_host = args[0]
+let server_port = args[1].parse_int() ?? -1
+let local_host = args[2]
+let local_port = args[3].parse_int() ?? -1
+let timeout_ms = args[4].parse_int() ?? -1
+if !id.ipv4_ok(server_host) or server_port < 1 or server_port > 65535
+  or local_host.is_empty() or local_port < 0 or local_port > 65535 or timeout_ms < 1 {
+  usage()
+}
+
+let sock = net.udp_bind(local_host, local_port)?
+let nonce = random.secure_bytes(stun.NONCE_BYTES)?
+let encoded = stun.request(nonce)?
+let sent = sock.send_to(encoded, server_host, server_port)?
+if sent != encoded.len() {
+  eprint "stun request was not sent whole"
+  exit 1
+}
+let started = time.monotonic()?
+while true {
+  let elapsed_ms = (time.monotonic()? - started) / 1000000
+  if elapsed_ms > timeout_ms {
+    eprint "stun observe timed out"
+    exit 1
+  }
+  match sock.recv_from(time.millis(50)) {
+    Ok(packet) => {
+      if packet.host == server_host and packet.port == server_port {
+        match stun.decode_reply(packet.data, nonce) {
+          Ok(endpoint) => {
+            print f"stun observed={endpoint.address}:{endpoint.port} family=v4"
+            let _ = io.flush_stdout()
+            exit 0
+          }
+          Err(_) => ()
+        }
+      }
+    }
+    Err(NetError.Timeout {..}) => ()
+    Err(problem) => {
+      eprint f"stun receive failed: {problem.message}"
+      exit 1
+    }
+  }
+}

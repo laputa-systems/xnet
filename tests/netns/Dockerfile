@@ -8,6 +8,7 @@ RUN apk add --no-cache \
     iproute2-ss=7.3.0-r0 \
     wireguard-tools=1.0.20260223-r1 \
     nftables=1.1.7-r1 \
+    conntrack-tools=1.4.9-r0 \
     tcpdump=4.99.7-r0 \
     openssh=10.6_p2-r0 \
     busybox=1.38.0-r13 \

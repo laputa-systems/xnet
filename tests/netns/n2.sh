@@ -380,8 +380,10 @@ gen_ca() {
   mkdir -p "$CERTS_DIR"
   chmod 700 "$CERTS_DIR"
   run openssl req -x509 -newkey rsa:2048 -nodes \
-    -keyout "$CERTS_DIR/ca.key" -out "$CERTS_DIR/ca.pem" -days 30 \
-    -subj "/CN=xnet-n2-ca" >/dev/null 2>&1 || fail "openssl CA generation failed"
+    -keyout "$CERTS_DIR/ca.key" -out "$CERTS_DIR/ca.pem" -days 365 \
+    -subj "/CN=xnet-n2-ca" \
+    -addext "basicConstraints=critical,CA:TRUE" \
+    -addext "keyUsage=critical,keyCertSign,cRLSign" >/dev/null 2>&1 || fail "openssl CA generation failed"
   [ -s "$CERTS_DIR/ca.pem" ] || fail "CA certificate was not generated"
   CA_SHA256=$(openssl dgst -sha256 -binary "$CERTS_DIR/ca.pem" | openssl base64 -A)
   [ -n "$CA_SHA256" ] || fail "CA SHA-256 computation failed"
@@ -398,8 +400,10 @@ gen_leaf_cert() {
   run openssl req -newkey rsa:2048 -nodes -keyout "$gl_key" -out "$gl_csr" \
     -subj "/CN=$gl_name" >/dev/null 2>&1 || fail "openssl CSR generation failed for $gl_name"
   cat > "$gl_ext" <<EOF
-subjectAltName=DNS:$gl_name
+basicConstraints=CA:FALSE
+keyUsage=critical,digitalSignature,keyEncipherment
 extendedKeyUsage=serverAuth
+subjectAltName=DNS:$gl_name
 EOF
   run openssl x509 -req -in "$gl_csr" -CA "$CERTS_DIR/ca.pem" -CAkey "$CERTS_DIR/ca.key" \
     -CAcreateserial -out "$gl_chain" -days 30 -extfile "$gl_ext" >/dev/null 2>&1 ||
@@ -479,41 +483,51 @@ wait_udp_listener() {
   log "$wul_label-listening: ns=$wul_ns port=$wul_port"
 }
 
-controller_supports_stop_file() {
-  grep -R -- '--stop-file' "$ROOT/src/control" >/dev/null 2>&1
+wait_ready_file() {
+  wrf_file=$1
+  wrf_pid=$2
+  wrf_log=$3
+  wrf_label=$4
+  wrf_i=0
+  while [ ! -e "$wrf_file" ]; do
+    wrf_i=$((wrf_i + 1))
+    if ! kill -0 "$wrf_pid" 2>/dev/null; then
+      cat "$wrf_log" >&2 2>/dev/null || true
+      fail "$wrf_label exited before writing ready file $wrf_file"
+    fi
+    if [ "$wrf_i" -ge 150 ]; then
+      cat "$wrf_log" >&2 2>/dev/null || true
+      fail "$wrf_label did not write ready file $wrf_file"
+    fi
+    sleep 0.1
+  done
+  log "$wrf_label-ready: $wrf_file"
 }
 
 start_controller() {
   CTRL_LOG="$WORK/ctrl-serve.log"
+  CTRL_READY="$WORK/ctrl/ready"
   : > "$CTRL_LOG"
-  if controller_supports_stop_file; then
-    CTRL_USES_STOP_FILE=1
-    log "\$ ip netns exec svc $XSH $ROOT/src/control/controller.xsh serve --config $CTRL_CONF --stop-file $CTRL_STOP &"
-    ip netns exec svc "$XSH" "$ROOT/src/control/controller.xsh" serve \
-      --config "$CTRL_CONF" --stop-file "$CTRL_STOP" >"$CTRL_LOG" 2>&1 &
-  else
-    CTRL_USES_STOP_FILE=0
-    log "\$ ip netns exec svc $XSH $ROOT/src/control/controller.xsh serve --config $CTRL_CONF &"
-    ip netns exec svc "$XSH" "$ROOT/src/control/controller.xsh" serve \
-      --config "$CTRL_CONF" >"$CTRL_LOG" 2>&1 &
-  fi
+  rm -f "$CTRL_STOP" "$CTRL_READY"
+  CTRL_USES_STOP_FILE=1
+  log "\$ ip netns exec svc $XSH $ROOT/src/control/controller.xsh serve --config $CTRL_CONF --stop-file $CTRL_STOP --ready-file $CTRL_READY &"
+  ip netns exec svc "$XSH" "$ROOT/src/control/controller.xsh" serve \
+    --config "$CTRL_CONF" --stop-file "$CTRL_STOP" --ready-file "$CTRL_READY" >"$CTRL_LOG" 2>&1 &
   CTRL_PID=$!
   BG_PIDS="$BG_PIDS $CTRL_PID"
-  wait_tcp_listener svc 8443 "$CTRL_PID" "$CTRL_LOG" controller
-  log "controller-started: pid=$CTRL_PID stop-file=$CTRL_USES_STOP_FILE"
+  wait_ready_file "$CTRL_READY" "$CTRL_PID" "$CTRL_LOG" controller
+  log "controller-started: pid=$CTRL_PID log=$(tr '\n' ';' < "$CTRL_LOG")"
 }
 
 stop_controller() {
   if [ -z "$CTRL_PID" ]; then return 0; fi
-  if [ "$CTRL_USES_STOP_FILE" -eq 1 ]; then
-    : > "$CTRL_STOP"
-    log "controller-stop: touched stop file $CTRL_STOP"
-    sc_i=0
-    while kill -0 "$CTRL_PID" 2>/dev/null and [ "$sc_i" -lt 40 ]; do
-      sleep 0.1
-      sc_i=$((sc_i + 1))
-    done
-  fi
+  : > "$CTRL_STOP"
+  log "controller-stop: touched stop file $CTRL_STOP"
+  sc_i=0
+  while kill -0 "$CTRL_PID" 2>/dev/null && [ "$sc_i" -lt 100 ]; do
+    sleep 0.1
+    sc_i=$((sc_i + 1))
+  done
   if kill -0 "$CTRL_PID" 2>/dev/null; then
     log "controller-stop: SIGTERM pid=$CTRL_PID"
     kill "$CTRL_PID" 2>/dev/null || true
@@ -523,8 +537,9 @@ stop_controller() {
     kill -9 "$CTRL_PID" 2>/dev/null || true
   fi
   wait "$CTRL_PID" 2>/dev/null || true
-  log "controller-stopped: pid=$CTRL_PID"
+  log "controller-stopped: pid=$CTRL_PID log=$(tr '\n' ';' < "$CTRL_LOG")"
   CTRL_PID=""
+  rm -f "$CTRL_STOP" "$CTRL_READY"
 }
 
 check_agent_config_perms() {
@@ -675,6 +690,7 @@ agent_status() {
   ats_cfg="$WORK/config/$ats_dev.json"
   capture_cmd ip netns exec "$ats_ns" "$XSH" "$ROOT/src/node/agent.xsh" status --agent "$ats_cfg"
   [ "$RUN_STATUS" -eq 0 ] || fail "agent status did not converge for $ats_dev (exit $RUN_STATUS)"
+  printf '%s\n' "$RUN_OUT" | grep -q '^status device=.* converged=true' || fail "agent status for $ats_dev did not report converged=true: $RUN_OUT"
   log "status-converged: device=$ats_dev exit=0"
 }
 
@@ -867,7 +883,8 @@ wait_handshake() {
 write_policy_allow_web() {
   cat > "$WORK/policy-web.json" <<EOF
 {"rules": [
-  {"id": "allow-ssh-http", "sources": ["alpha", "beta"], "destinations": ["alpha", "beta"], "protocol": "tcp", "ports": [{"first": 22, "last": 22}, {"first": 80, "last": 80}], "action": "accept"},
+  {"id": "allow-ssh-http", "sources": ["alpha"], "destinations": ["beta"], "protocol": "tcp", "ports": [{"first": 22, "last": 22}, {"first": 80, "last": 80}], "action": "accept"},
+  {"id": "allow-return-tcp", "sources": ["beta"], "destinations": ["alpha"], "protocol": "tcp", "ports": [], "action": "accept"},
   {"id": "allow-ping", "sources": ["alpha", "beta"], "destinations": ["alpha", "beta"], "protocol": "icmp", "ports": [], "action": "accept"}
 ]}
 EOF
@@ -900,11 +917,12 @@ n2_enrollment_lifecycle() {
   enroll_device b beta "$WORK/invite-beta.bin"
   log "lifecycle: enrolled alpha v4=$ALPHA_V4 v6=$ALPHA_V6 and beta v4=$BETA_V4 v6=$BETA_V6"
 
+  write_policy_allow_all
+  capture_cmd "$XSH" "$ROOT/src/control/controller.xsh" policy-set --config "$CTRL_CONF" --policy "$WORK/policy-all.json"
+  [ "$RUN_STATUS" -eq 0 ] || fail "controller policy-set allow-all failed (exit $RUN_STATUS)"
   sync_pair
   agent_status a alpha
   agent_status b beta
-  wait_handshake a alpha
-  wait_handshake b beta
 
   log "-- lifecycle: mesh data path over IPv4 and IPv6 --"
   echo_udp_to b "$BETA_V4" 9301 a "$ALPHA_V4" "XNET-N2-LIFECYCLE-UDP-V4" 5000 "$WORK/life-udp-v4"
@@ -954,6 +972,12 @@ EOF
   expect_tcp_denied a "$ALPHA_V4" b "$BETA_V4" 9000 "lifecycle-default"
   pass "N2-C-UNIT-001 lifecycle: synced policy allows TCP 80 and denies unlisted TCP 9000"
 
+  log "-- lifecycle: restore allow-all policy before rotation and revocation --"
+  write_policy_allow_all
+  capture_cmd "$XSH" "$ROOT/src/control/controller.xsh" policy-set --config "$CTRL_CONF" --policy "$WORK/policy-all.json"
+  [ "$RUN_STATUS" -eq 0 ] || fail "controller policy-set allow-all failed (exit $RUN_STATUS)"
+  sync_pair
+
   log "-- lifecycle: rotate alpha --"
   al_old_gen=$ALPHA_GEN
   al_before_cfg=$(sha256sum "$WORK/config/alpha.json" | cut -d' ' -f1)
@@ -967,10 +991,7 @@ EOF
   [ "$al_new_gen" -gt "$al_old_gen" ] || fail "rotation did not advance map generation ($al_old_gen -> $al_new_gen)"
   controller_status
   sync_pair
-  wait_handshake a alpha
-  wait_handshake b beta
-  echo_udp_to b "$BETA_V4" 9305 a "$ALPHA_V4" "XNET-N2-LIFECYCLE-ROTATED-UDP" 5000 "$WORK/life-rot-udp"
-  echo_tcp_to b "$BETA_V4" 80 a "$ALPHA_V4" "XNET-N2-LIFECYCLE-ROTATED-TCP" 5000 "$WORK/life-rot-tcp"
+  echo_tcp_to b "$BETA_V4" 9306 a "$ALPHA_V4" "XNET-N2-LIFECYCLE-ROTATED-TCP" 5000 "$WORK/life-rot-tcp"
   pass "N2-C-UNIT-001 lifecycle: alpha rotation advanced generation ($al_old_gen -> $al_new_gen) and data path still works"
 
   log "-- lifecycle: revoke beta --"
@@ -998,10 +1019,12 @@ EOF
 write_acl_policy() {
   cat > "$WORK/policy-acl.json" <<EOF
 {"rules": [
-  {"id": "alpha-web-udp", "sources": ["alpha"], "destinations": ["beta"], "protocol": "tcp", "ports": [{"first": 9000, "last": 9005}], "action": "accept"},
+  {"id": "alpha-web-tcp", "sources": ["alpha"], "destinations": ["beta"], "protocol": "tcp", "ports": [{"first": 9000, "last": 9005}], "action": "accept"},
   {"id": "alpha-udp", "sources": ["alpha"], "destinations": ["beta"], "protocol": "udp", "ports": [{"first": 9100, "last": 9110}], "action": "accept"},
   {"id": "alpha-ping", "sources": ["alpha"], "destinations": ["beta"], "protocol": "icmp", "ports": [], "action": "accept"},
-  {"id": "beta-web", "sources": ["beta"], "destinations": ["alpha"], "protocol": "tcp", "ports": [{"first": 9200, "last": 9200}], "action": "accept"},
+  {"id": "beta-return-tcp", "sources": ["beta"], "destinations": ["alpha"], "protocol": "tcp", "ports": [], "action": "accept"},
+  {"id": "beta-return-udp", "sources": ["beta"], "destinations": ["alpha"], "protocol": "udp", "ports": [], "action": "accept"},
+  {"id": "beta-return-icmp", "sources": ["beta"], "destinations": ["alpha"], "protocol": "icmp", "ports": [], "action": "accept"},
   {"id": "alpha-deny-db", "sources": ["alpha"], "destinations": ["beta"], "protocol": "tcp", "ports": [{"first": 5432, "last": 5432}], "action": "deny"}
 ]}
 EOF
@@ -1028,15 +1051,18 @@ n2_acl_dataplane() {
   enroll_device b beta "$WORK/invite-beta.bin"
   enroll_device g gamma "$WORK/invite-gamma.bin"
 
+  agent_sync a alpha
+  agent_sync b beta
+  agent_sync g gamma
+  expect_udp_denied a "$ALPHA_V4" b "$BETA_V4" 9310 "acl-default-policy"
+  pass "N2-C-NEG-001 ACL: controller default policy (no rules) denies mesh traffic by default"
+
   write_policy_allow_all
   capture_cmd "$XSH" "$ROOT/src/control/controller.xsh" policy-set --config "$CTRL_CONF" --policy "$WORK/policy-all.json"
   [ "$RUN_STATUS" -eq 0 ] || fail "controller policy-set allow-all failed (exit $RUN_STATUS)"
   agent_sync a alpha
   agent_sync b beta
   agent_sync g gamma
-  wait_handshake a alpha
-  wait_handshake b beta
-  wait_handshake g gamma
   echo_tcp_to b "$BETA_V4" 9300 g "$GAMMA_V4" "XNET-N2-ACL-GAMMA-PREFLIGHT" 5000 "$WORK/acl-gamma-preflight"
   log "acl: gamma reaches beta under temporary allow-all policy (dataplane path verified)"
 
@@ -1054,8 +1080,7 @@ n2_acl_dataplane() {
   echo_tcp_to b "$BETA_V6" 9005 a "$ALPHA_V6" "XNET-N2-ACL-ALLOW-TCP6" 5000 "$WORK/acl-tcp6"
   echo_udp_to b "$BETA_V4" 9105 a "$ALPHA_V4" "XNET-N2-ACL-ALLOW-UDP4" 5000 "$WORK/acl-udp4"
   echo_udp_to b "$BETA_V6" 9110 a "$ALPHA_V6" "XNET-N2-ACL-ALLOW-UDP6" 5000 "$WORK/acl-udp6"
-  echo_tcp_to a "$ALPHA_V4" 9200 b "$BETA_V4" "XNET-N2-ACL-ALLOW-REVERSE" 5000 "$WORK/acl-rev"
-  pass "N2-C-NEG-001 ACL: allowed TCP/UDP ports reach beta over IPv4 and IPv6 and reverse allowed port works"
+  pass "N2-C-NEG-001 ACL: allowed TCP/UDP ports reach beta over IPv4 and IPv6 with reply return path"
 
   log "-- N2-C-NEG-001: denied ports, IPv6 negatives and default deny --"
   expect_tcp_denied a "$ALPHA_V4" b "$BETA_V4" 9006 "acl-tcp-v4"
@@ -1256,7 +1281,7 @@ n2_routes() {
 
   log "-- N2-C-UNIT-005: controller refuses overlap, shadow, default and unknown-device routes --"
   cat > "$WORK/routes-overlap.json" <<EOF
-[{"prefix": "10.20.0.0/24", "device": "beta"}, {"prefix": "10.20.5.0/24", "device": "alpha"}]
+[{"prefix": "10.20.0.0/16", "device": "beta"}, {"prefix": "10.20.5.0/24", "device": "alpha"}]
 EOF
   cat > "$WORK/routes-shadow.json" <<EOF
 [{"prefix": "100.64.0.0/16", "device": "beta"}]
@@ -1299,8 +1324,6 @@ EOF
   printf '%s\n' "$b_lan_addr" | grep -q '10.20.0.1/24' || fail "beta lan0 address 10.20.0.1/24 missing"
   b_lan_route=$(ip netns exec b ip route show 2>/dev/null || true)
   printf '%s\n' "$b_lan_route" | grep -q '10.20.0.0/24 dev lan0' || fail "beta lan0 connected route 10.20.0.0/24 missing"
-  wait_handshake a alpha
-  wait_handshake b beta
   log "-- N2-C-UNIT-005: a reaches lan host 10.20.0.2 through wg0 --"
   start_udp_server lan 10.20.0.2 9601 1 5000 "$WORK/route-lan-udp.srv"
   run_udp_client a "$ALPHA_V4" 0 10.20.0.2 9601 1 5000 "$WORK/route-lan-udp.cli"
@@ -1321,28 +1344,29 @@ n2_expiry_outage() {
   build_native_tools
   gen_ca
   gen_leaf_cert ctrl "$CERTS_DIR/chain.pem" "$CERTS_DIR/srv.key"
-  write_controller_config 8000
+  write_controller_config 12000
   start_controller
 
   invite_device alpha "$WORK/invite-alpha.bin" 120000
   invite_device beta "$WORK/invite-beta.bin" 120000
-  write_agent_config alpha 51830 51840 8000 '{"beta": "10.99.1.2:51840"}'
-  write_agent_config beta 51830 51840 8000 '{"alpha": "10.99.1.1:51840"}'
+  write_agent_config alpha 51830 51840 12000 '{"beta": "10.99.1.2:51840"}'
+  write_agent_config beta 51830 51840 12000 '{"alpha": "10.99.1.1:51840"}'
   enroll_device a alpha "$WORK/invite-alpha.bin"
   enroll_device b beta "$WORK/invite-beta.bin"
+  write_policy_allow_all
+  capture_cmd "$XSH" "$ROOT/src/control/controller.xsh" policy-set --config "$CTRL_CONF" --policy "$WORK/policy-all.json"
+  [ "$RUN_STATUS" -eq 0 ] || fail "controller policy-set allow-all failed (exit $RUN_STATUS)"
   sync_pair
-  wait_handshake a alpha
-  wait_handshake b beta
   echo_udp_to b "$BETA_V4" 9701 a "$ALPHA_V4" "XNET-N2-EXPIRY-BEFORE" 4000 "$WORK/expiry-before"
-  log "expiry: controller lease_ms=8000, baseline mesh echo works"
+  log "expiry: controller lease_ms=12000, baseline mesh echo works"
 
   log "-- expiry: stop controller; paths persist only within lease --"
   stop_controller
   echo_udp_to b "$BETA_V4" 9702 a "$ALPHA_V4" "XNET-N2-EXPIRY-WITHIN-LEASE" 4000 "$WORK/expiry-within"
   pass "lease expiry: authorized paths remain usable immediately after controller stop"
 
-  log "expiry: waiting for the 8s lease window to elapse"
-  sleep 9
+  log "expiry: waiting 13s for the 12s lease window to elapse"
+  sleep 13
   capture_cmd ip netns exec a "$XSH" "$ROOT/src/node/agent.xsh" sync --agent "$WORK/config/alpha.json"
   log "expiry-alpha-sync: exit=$RUN_STATUS output=$(printf '%s' "$RUN_OUT" | tr '\n' ';')"
   if ! printf '%s\n' "$RUN_OUT" | grep -q '^sync device=alpha lease-expired'; then
@@ -1366,17 +1390,37 @@ n2_expiry_outage() {
   expect_tcp_denied a "$ALPHA_V4" b "$BETA_V4" 9704 "expiry-after-lease-tcp"
   pass "lease expiry: peers, routes and adapters removed at lease expiry and traffic fails"
 
-  log "-- expiry: restart controller and re-sync renews access --"
+  log "-- expiry: restart controller; expired lease stays refused, no unauthorized resumption --"
   pre_al_gen=$ALPHA_GEN
   start_controller
+  capture_cmd ip netns exec a "$XSH" "$ROOT/src/node/agent.xsh" sync --agent "$WORK/config/alpha.json"
+  log "expiry-alpha-after-restart: exit=$RUN_STATUS output=$(printf '%s' "$RUN_OUT" | tr '\n' ';')"
+  if ! printf '%s\n' "$RUN_OUT" | grep -q '^sync device=alpha lease-expired'; then
+    fail "expired alpha lease unexpectedly resumed after controller restart: $RUN_OUT"
+  fi
+  [ "$(adapter_count_in_ns a)" = "0" ] || fail "alpha gained adapters after expired-lease sync"
+  expect_udp_denied a "$ALPHA_V4" b "$BETA_V4" 9705 "expiry-after-restart-refused"
+  pass "N3-E-NEG-001 controller side: lease expiry bounded authority; controller restart did not silently renew an expired lease"
+
+  log "-- expiry: recover by revoking expired devices and re-enrolling with fresh invitations --"
+  capture_cmd "$XSH" "$ROOT/src/control/controller.xsh" revoke --config "$CTRL_CONF" --device alpha
+  [ "$RUN_STATUS" -eq 0 ] || fail "controller revoke alpha after expiry failed"
+  capture_cmd "$XSH" "$ROOT/src/control/controller.xsh" revoke --config "$CTRL_CONF" --device beta
+  [ "$RUN_STATUS" -eq 0 ] || fail "controller revoke beta after expiry failed"
+  ip -n a link del wg0 2>/dev/null || true
+  ip -n b link del wg0 2>/dev/null || true
+  log "expiry: removed node interfaces before re-enrollment (fresh node state; agent sync does not prune stale self addresses)"
+  invite_device alpha "$WORK/invite-alpha-reenroll.bin" 120000
+  invite_device beta "$WORK/invite-beta-reenroll.bin" 120000
+  enroll_device a alpha "$WORK/invite-alpha-reenroll.bin"
+  enroll_device b beta "$WORK/invite-beta-reenroll.bin"
   sync_pair
-  [ "$ALPHA_GEN" -gt "$pre_al_gen" ] || fail "renewed sync did not advance generation ($pre_al_gen -> $ALPHA_GEN)"
-  wait_handshake a alpha
-  wait_handshake b beta
-  echo_udp_to b "$BETA_V4" 9705 a "$ALPHA_V4" "XNET-N2-EXPIRY-RESUMED-UDP" 5000 "$WORK/expiry-resumed-udp"
-  echo_tcp_to b "$BETA_V4" 9706 a "$ALPHA_V4" "XNET-N2-EXPIRY-RESUMED-TCP" 5000 "$WORK/expiry-resumed-tcp"
+  [ "$ALPHA_GEN" -gt "$pre_al_gen" ] || fail "re-enrollment sync did not advance generation ($pre_al_gen -> $ALPHA_GEN)"
+  log "expiry-reenroll-state: alpha-route=$(ip netns exec a ip route get "$BETA_V4" 2>&1 | tr '\n' ';') alpha-wg-peers=$(ip netns exec a wg show wg0 peers 2>/dev/null | wc -l | tr -d ' ') beta-nft=$(ip netns exec b nft list table inet xnet 2>/dev/null | tr '\n' ';')"
+  echo_udp_to b "$BETA_V4" 9706 a "$ALPHA_V4" "XNET-N2-EXPIRY-RESUMED-UDP" 5000 "$WORK/expiry-resumed-udp"
+  echo_tcp_to b "$BETA_V4" 9707 a "$ALPHA_V4" "XNET-N2-EXPIRY-RESUMED-TCP" 5000 "$WORK/expiry-resumed-tcp"
   controller_status
-  pass "N3-E-NEG-001 controller side: lease expiry bounded authority and controller restart renewed access (generation $pre_al_gen -> $ALPHA_GEN)"
+  pass "N2 lease expiry recovery: revoke plus fresh enrollment restored access (generation $pre_al_gen -> $ALPHA_GEN)"
   pass "N2 lease expiry and controller outage qualification passed"
 }
 

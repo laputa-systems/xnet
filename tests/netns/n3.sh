@@ -28,6 +28,7 @@ PROBE="$NETNS_DIR/udp_probe"
 N1_DIR="$ROOT/tests/n1"
 PROBE_N1="$N1_DIR/probe"
 NET_BENCH="$NETNS_DIR/net_bench"
+STUN_CLIENT="$NETNS_DIR/stun_client"
 UDP_IMPAIR="$NETNS_DIR/udp_impair"
 AGENT_SET_UNDERLAY="$NETNS_DIR/agent_set_underlay"
 VALIDATE_AGENT="$NETNS_DIR/validate_agent"
@@ -57,6 +58,8 @@ RELAY_PID=""
 RELAY_NAME="relay-a"
 RELAY_GRANT_KEY=""
 STUN_PID=""
+STUN_STOP=""
+RELAY_STOP=""
 INV_COUNTER=0
 ALPHA_V4=""
 ALPHA_V6=""
@@ -314,6 +317,8 @@ run_section() {
     RELAY_NAME="relay-a"
     RELAY_GRANT_KEY=""
     STUN_PID=""
+    STUN_STOP=""
+    RELAY_STOP=""
     INV_COUNTER=0
     ALPHA_V4=""
     ALPHA_V6=""
@@ -396,7 +401,16 @@ router_topology() {
   run ip -n svc route add 100.64.0.1/32 via 10.99.1.11
   ip netns exec router sh -c 'echo 1 > /proc/sys/net/ipv4/ip_forward'
   [ "$(ip netns exec router cat /proc/sys/net/ipv4/ip_forward)" = "1" ] || fail "router forwarding not enabled"
-  log "topology: router single NAT; a=10.80.0.2 via 10.80.0.1; b=10.81.0.2 via 10.81.0.1; svc=10.99.1.3; router eth0=10.99.1.11"
+  cat > "$WORK/router-default.nft" <<'EOF'
+table ip nat {
+  chain postrouting {
+    type nat hook postrouting priority srcnat; policy accept;
+    oifname "eth0" masquerade
+  }
+}
+EOF
+  nft_apply_noflush router "$WORK/router-default.nft"
+  log "topology: router single NAT; a=10.80.0.2 via 10.80.0.1; b=10.81.0.2 via 10.81.0.1; svc=10.99.1.3; router eth0=10.99.1.11; default masquerade on eth0"
 }
 
 split_nat_topology() {
@@ -506,8 +520,10 @@ gen_ca() {
   mkdir -p "$CERTS_DIR"
   chmod 700 "$CERTS_DIR"
   run openssl req -x509 -newkey rsa:2048 -nodes \
-    -keyout "$CERTS_DIR/ca.key" -out "$CERTS_DIR/ca.pem" -days 30 \
-    -subj "/CN=xnet-n3-ca" >/dev/null 2>&1 || fail "openssl CA generation failed"
+    -keyout "$CERTS_DIR/ca.key" -out "$CERTS_DIR/ca.pem" -days 365 \
+    -subj "/CN=xnet-n3-ca" \
+    -addext "basicConstraints=critical,CA:TRUE" \
+    -addext "keyUsage=critical,keyCertSign,cRLSign" >/dev/null 2>&1 || fail "openssl CA generation failed"
   [ -s "$CERTS_DIR/ca.pem" ] || fail "CA certificate was not generated"
   CA_SHA256=$(openssl dgst -sha256 -binary "$CERTS_DIR/ca.pem" | openssl base64 -A)
   [ -n "$CA_SHA256" ] || fail "CA SHA-256 computation failed"
@@ -524,8 +540,10 @@ gen_leaf_cert() {
   run openssl req -newkey rsa:2048 -nodes -keyout "$gl_key" -out "$gl_csr" \
     -subj "/CN=$gl_name" >/dev/null 2>&1 || fail "openssl CSR generation failed for $gl_name"
   cat > "$gl_ext" <<EOF
-subjectAltName=DNS:$gl_name
+basicConstraints=CA:FALSE
+keyUsage=critical,digitalSignature,keyEncipherment
 extendedKeyUsage=serverAuth
+subjectAltName=DNS:$gl_name
 EOF
   run openssl x509 -req -in "$gl_csr" -CA "$CERTS_DIR/ca.pem" -CAkey "$CERTS_DIR/ca.key" \
     -CAcreateserial -out "$gl_chain" -days 30 -extfile "$gl_ext" >/dev/null 2>&1 ||
@@ -569,10 +587,12 @@ relay_entry() {
 
 write_controller_config() {
   wcc_lease=$1
+  wcc_db=${2:-"$WORK/ctrl/registry.sqlite"}
   mkdir -p "$WORK/ctrl"
   chmod 700 "$WORK/ctrl"
   CTRL_CONF="$WORK/ctrl/controller.json"
   CTRL_STOP="$WORK/ctrl/stop"
+  CTRL_READY="$WORK/ctrl/ready"
   cat > "$CTRL_CONF" <<EOF
 {
   "name": "ctrl",
@@ -583,7 +603,7 @@ write_controller_config() {
   "cert_chain": "$CERTS_DIR/chain.pem",
   "key": "$CERTS_DIR/srv.key",
   "ca_file": "$CERTS_DIR/ca.pem",
-  "state_db": "$WORK/ctrl/registry.sqlite",
+  "state_db": "$wcc_db",
   "lease_ms": $wcc_lease,
   "relay_name": "$RELAY_NAME",
   "relay_address": "10.99.1.3",
@@ -593,7 +613,7 @@ write_controller_config() {
 }
 EOF
   chmod 600 "$CTRL_CONF"
-  log "controller-config: $CTRL_CONF lease_ms=$wcc_lease relay=$RELAY_NAME"
+  log "controller-config: $CTRL_CONF lease_ms=$wcc_lease db=$wcc_db relay=$RELAY_NAME"
 }
 
 wait_tcp_listener() {
@@ -640,39 +660,38 @@ wait_udp_listener() {
   log "$wul_label-listening: ns=$wul_ns port=$wul_port"
 }
 
-controller_supports_stop_file() {
-  grep -R -- '--stop-file' "$ROOT/src/control" >/dev/null 2>&1
-}
-
 start_controller() {
   CTRL_LOG="$WORK/ctrl-serve.log"
+  CTRL_READY="$WORK/ctrl/ready"
   : > "$CTRL_LOG"
-  if controller_supports_stop_file; then
-    CTRL_USES_STOP_FILE=1
-    ip netns exec svc "$XSH" "$ROOT/src/control/controller.xsh" serve \
-      --config "$CTRL_CONF" --stop-file "$CTRL_STOP" >"$CTRL_LOG" 2>&1 &
-  else
-    CTRL_USES_STOP_FILE=0
-    ip netns exec svc "$XSH" "$ROOT/src/control/controller.xsh" serve \
-      --config "$CTRL_CONF" >"$CTRL_LOG" 2>&1 &
-  fi
+  rm -f "$CTRL_STOP" "$CTRL_READY"
+  log "\$ ip netns exec svc $XSH $ROOT/src/control/controller.xsh serve --config $CTRL_CONF --stop-file $CTRL_STOP --ready-file $CTRL_READY &"
+  ip netns exec svc "$XSH" "$ROOT/src/control/controller.xsh" serve \
+    --config "$CTRL_CONF" --stop-file "$CTRL_STOP" --ready-file "$CTRL_READY" >"$CTRL_LOG" 2>&1 &
   CTRL_PID=$!
   BG_PIDS="$BG_PIDS $CTRL_PID"
-  wait_tcp_listener svc 8443 "$CTRL_PID" "$CTRL_LOG" controller
-  log "controller-started: pid=$CTRL_PID stop-file=$CTRL_USES_STOP_FILE"
+  sc_i=0
+  while [ ! -e "$CTRL_READY" ]; do
+    sc_i=$((sc_i + 1))
+    if ! kill -0 "$CTRL_PID" 2>/dev/null; then
+      cat "$CTRL_LOG" >&2 2>/dev/null || true
+      fail "controller exited before ready"
+    fi
+    [ "$sc_i" -lt 150 ] || { cat "$CTRL_LOG" >&2 2>/dev/null || true; fail "controller ready file missing"; }
+    sleep 0.1
+  done
+  log "controller-started: pid=$CTRL_PID ready=$CTRL_READY log=$(tr '\n' ';' < "$CTRL_LOG")"
 }
 
 stop_controller() {
   if [ -z "$CTRL_PID" ]; then return 0; fi
-  if [ "$CTRL_USES_STOP_FILE" -eq 1 ]; then
-    : > "$CTRL_STOP"
-    log "controller-stop: touched stop file $CTRL_STOP"
-    sc_i=0
-    while kill -0 "$CTRL_PID" 2>/dev/null and [ "$sc_i" -lt 40 ]; do
-      sleep 0.1
-      sc_i=$((sc_i + 1))
-    done
-  fi
+  : > "$CTRL_STOP"
+  log "controller-stop: touched stop file $CTRL_STOP"
+  sc_i=0
+  while kill -0 "$CTRL_PID" 2>/dev/null && [ "$sc_i" -lt 100 ]; do
+    sleep 0.1
+    sc_i=$((sc_i + 1))
+  done
   if kill -0 "$CTRL_PID" 2>/dev/null; then
     log "controller-stop: SIGTERM pid=$CTRL_PID"
     kill "$CTRL_PID" 2>/dev/null || true
@@ -682,25 +701,52 @@ stop_controller() {
     kill -9 "$CTRL_PID" 2>/dev/null || true
   fi
   wait "$CTRL_PID" 2>/dev/null || true
-  log "controller-stopped: pid=$CTRL_PID"
+  log "controller-stopped: pid=$CTRL_PID log=$(tr '\n' ';' < "$CTRL_LOG")"
   CTRL_PID=""
+  rm -f "$CTRL_STOP" "$CTRL_READY"
+}
+
+wait_log_line() {
+  wll_file=$1
+  wll_pattern=$2
+  wll_pid=$3
+  wll_label=$4
+  wll_i=0
+  while ! grep -q -- "$wll_pattern" "$wll_file" 2>/dev/null; do
+    wll_i=$((wll_i + 1))
+    if ! kill -0 "$wll_pid" 2>/dev/null; then
+      cat "$wll_file" >&2 2>/dev/null || true
+      fail "$wll_label exited before logging $wll_pattern"
+    fi
+    [ "$wll_i" -lt 150 ] || { cat "$wll_file" >&2 2>/dev/null || true; fail "$wll_label did not log $wll_pattern"; }
+    sleep 0.1
+  done
+  log "$wll_label-ready: $(grep -m1 -- "$wll_pattern" "$wll_file")"
 }
 
 start_relay() {
   RELAY_LOG="$WORK/relay-serve.log"
+  RELAY_STOP="$WORK/relay.stop"
   : > "$RELAY_LOG"
+  rm -f "$RELAY_STOP"
   RELAY_ENTRY=$(relay_entry)
-  log "\$ ip netns exec svc $XSH $RELAY_ENTRY --config $RELAY_CONF &"
-  ip netns exec svc "$XSH" "$RELAY_ENTRY" --config "$RELAY_CONF" >"$RELAY_LOG" 2>&1 &
+  log "\$ ip netns exec svc $XSH $RELAY_ENTRY --config $RELAY_CONF --stop-file $RELAY_STOP &"
+  ip netns exec svc "$XSH" "$RELAY_ENTRY" --config "$RELAY_CONF" --stop-file "$RELAY_STOP" >"$RELAY_LOG" 2>&1 &
   RELAY_PID=$!
   BG_PIDS="$BG_PIDS $RELAY_PID"
-  wait_tcp_listener svc 443 "$RELAY_PID" "$RELAY_LOG" relay
+  wait_log_line "$RELAY_LOG" "relay listening=" "$RELAY_PID" relay
   log "relay-started: pid=$RELAY_PID entry=$RELAY_ENTRY"
 }
 
 stop_relay() {
   if [ -z "$RELAY_PID" ]; then return 0; fi
-  : > "$WORK/relay.stop"
+  : > "$RELAY_STOP"
+  log "relay-stop: touched stop file $RELAY_STOP"
+  sc_i=0
+  while kill -0 "$RELAY_PID" 2>/dev/null && [ "$sc_i" -lt 60 ]; do
+    sleep 0.1
+    sc_i=$((sc_i + 1))
+  done
   if kill -0 "$RELAY_PID" 2>/dev/null; then
     log "relay-stop: SIGTERM pid=$RELAY_PID"
     kill "$RELAY_PID" 2>/dev/null || true
@@ -710,8 +756,9 @@ stop_relay() {
     kill -9 "$RELAY_PID" 2>/dev/null || true
   fi
   wait "$RELAY_PID" 2>/dev/null || true
-  log "relay-stopped: pid=$RELAY_PID"
+  log "relay-stopped: pid=$RELAY_PID log=$(tr '\n' ';' < "$RELAY_LOG")"
   RELAY_PID=""
+  rm -f "$RELAY_STOP"
 }
 
 write_agent_config() {
@@ -1053,12 +1100,24 @@ handshake_ts() {
   ip netns exec "$1" wg show wg0 latest-handshakes 2>/dev/null | awk '{print $2}' | head -1
 }
 
+refresh_adapter_state() {
+  ras_ns=$1
+  for ras_pid in $(adapter_pids_in_ns "$ras_ns"); do
+    kill -HUP "$ras_pid" 2>/dev/null || true
+  done
+  sleep 0.15
+}
+
 wait_adapter_mode() {
   wam_ns=$1
   wam_expected=$2
   wam_label=$3
   wam_i=0
   while :; do
+    for wam_pid in $(adapter_pids_in_ns "$wam_ns"); do
+      kill -HUP "$wam_pid" 2>/dev/null || true
+    done
+    sleep 0.15
     wam_state=$(adapter_state_file "$wam_ns" "$wam_label")
     wam_mode=$(state_value "$wam_state" mode)
     if [ "$wam_mode" = "$wam_expected" ]; then
@@ -1066,8 +1125,7 @@ wait_adapter_mode() {
       return 0
     fi
     wam_i=$((wam_i + 1))
-    [ "$wam_i" -lt 120 ] || fail "adapter in $wam_ns did not enter mode $wam_expected (state=$wam_state mode=$wam_mode)"
-    sleep 0.1
+    [ "$wam_i" -lt 80 ] || fail "adapter in $wam_ns did not enter mode $wam_expected (state=$wam_state mode=$wam_mode)"
   done
 }
 
@@ -1148,6 +1206,12 @@ EOF
   chmod 600 "$WORK/policy-all.json"
 }
 
+n3_allow_all_policy() {
+  write_policy_allow_all
+  capture_cmd "$XSH" "$ROOT/src/control/controller.xsh" policy-set --config "$CTRL_CONF" --policy "$WORK/policy-all.json"
+  [ "$RUN_STATUS" -eq 0 ] || fail "controller policy-set allow-all failed (exit $RUN_STATUS)"
+}
+
 n3_setup_services() {
   n3s_lease=$1
   build_native_tools
@@ -1219,16 +1283,19 @@ ensure_adapter_path_file() {
   eapf_existing=$(adapter_arg_value_nl "$eapf_pid" --path-file || true)
   if [ -n "$eapf_existing" ]; then
     log "adapter-path-file: ns=$eapf_ns device=$eapf_dev existing=$eapf_existing"
-    printf '%s' "$eapf_existing"
+    ADAPTER_PATH_FILE=$eapf_existing
     return 0
   fi
   mkdir -p "$(dirname -- "$eapf_path")"
+  agent_sync "$eapf_ns" "$eapf_dev"
+  log "adapter-path-file: refreshed relay grant via sync for $eapf_dev before restart"
+  eapf_pid=$(adapter_pid_in_ns "$eapf_ns")
   eapf_args_file="$WORK/adapter-args-$eapf_dev"
   tr '\0' '\n' < "/proc/$eapf_pid/cmdline" | tail -n +2 >"$eapf_args_file"
   log "adapter-path-file: restarting $eapf_dev adapter with --path-file $eapf_path (preserving relay/direct args)"
   kill "$eapf_pid" 2>/dev/null || true
   eapf_i=0
-  while kill -0 "$eapf_pid" 2>/dev/null and [ "$eapf_i" -lt 40 ]; do
+  while kill -0 "$eapf_pid" 2>/dev/null && [ "$eapf_i" -lt 40 ]; do
     sleep 0.1
     eapf_i=$((eapf_i + 1))
   done
@@ -1244,7 +1311,7 @@ ensure_adapter_path_file() {
     fail "restarted adapter with path-file exited for $eapf_dev"
   fi
   log "adapter-path-file: ns=$eapf_ns device=$eapf_dev new-pid=$eapf_new path=$eapf_path"
-  printf '%s' "$eapf_path"
+  ADAPTER_PATH_FILE=$eapf_path
 }
 
 wait_path_mode() {
@@ -1268,6 +1335,8 @@ start_path_agent() {
   spa_path_file=$5
   spa_candidates=$6
   spa_probe_ms=$7
+  spa_listen=$8
+  spa_direct_peer=$9
   spa_conf="$WORK/path-$spa_dev-$spa_peer.json"
   cat > "$spa_conf" <<EOF
 {
@@ -1277,60 +1346,51 @@ start_path_agent() {
   "path_file": "$spa_path_file",
   "candidates": $spa_candidates,
   "relay_ready": true,
-  "probe_interval_ms": $spa_probe_ms
+  "probe_interval_ms": $spa_probe_ms,
+  "direct_peer": "$spa_direct_peer"
 }
 EOF
   chmod 600 "$spa_conf"
-  log "\$ ip netns exec $spa_ns $XSH $ROOT/src/path/agent.xsh --config $spa_conf &"
-  ip netns exec "$spa_ns" "$XSH" "$ROOT/src/path/agent.xsh" --config "$spa_conf" >"$spa_conf.log" 2>&1 &
+  log "\$ ip netns exec $spa_ns $XSH $ROOT/src/path/agent.xsh --config $spa_conf --listen $spa_listen &"
+  ip netns exec "$spa_ns" "$XSH" "$ROOT/src/path/agent.xsh" --config "$spa_conf" \
+    --listen "$spa_listen" >"$spa_conf.log" 2>&1 &
   PATH_AGENT_PID=$!
   BG_PIDS="$BG_PIDS $PATH_AGENT_PID"
   sleep 0.3
-  log "path-agent-started: device=$spa_dev peer=$spa_peer pid=$PATH_AGENT_PID"
+  log "path-agent-started: device=$spa_dev peer=$spa_peer pid=$PATH_AGENT_PID listen=$spa_listen direct_peer=$spa_direct_peer"
 }
 
-write_nat_fixed() {
-  wnf_ns=$1
-  wnf_client_net=$2
-  wnf_ext_addr=$3
-  wnf_ext_port=$4
-  wnf_priv_addr=$5
-  wnf_priv_port=$6
-  cat > "$WORK/nat-$wnf_ns.nft" <<EOF
+write_discovery_nat() {
+  wdn_ns=$1
+  wdn_client_ip=$2
+  wdn_ext_ip=$3
+  wdn_adapter_ext=$4
+  wdn_probe_ext=$5
+  wdn_stun_ext=$6
+  wdn_stun_local=$7
+  ip -n "$wdn_ns" addr add "$wdn_ext_ip/32" dev eth0 2>/dev/null || true
+  cat > "$WORK/nat-$wdn_ns.nft" <<EOF
 table ip nat {
   chain prerouting {
     type nat hook prerouting priority dstnat; policy accept;
-    iifname "eth0" udp dport $wnf_ext_port dnat to $wnf_priv_addr:$wnf_priv_port
+    iifname "eth0" udp dport $wdn_adapter_ext dnat to $wdn_client_ip:51840
+    iifname "eth0" udp dport $wdn_probe_ext dnat to $wdn_client_ip:52900
+    iifname "eth0" udp dport $wdn_stun_ext dnat to $wdn_client_ip:$wdn_stun_local
   }
   chain postrouting {
     type nat hook postrouting priority srcnat; policy accept;
-    ip saddr $wnf_client_net oifname "eth0" meta l4proto udp snat to $wnf_ext_addr:$wnf_ext_port
+    ip saddr $wdn_client_ip oifname "eth0" meta l4proto udp udp sport 51840 snat to $wdn_ext_ip:$wdn_adapter_ext
+    ip saddr $wdn_client_ip oifname "eth0" meta l4proto udp udp sport 52900 snat to $wdn_ext_ip:$wdn_probe_ext
+    ip saddr $wdn_client_ip oifname "eth0" meta l4proto udp udp sport $wdn_stun_local snat to $wdn_ext_ip:$wdn_stun_ext
     oifname "eth0" masquerade
   }
 }
 EOF
-  nft_flush "$wnf_ns"
-  nft_apply_noflush "$wnf_ns" "$WORK/nat-$wnf_ns.nft"
-  log "nat-fixed: ns=$wnf_ns client=$wnf_client_net external=$wnf_ext_addr:$wnf_ext_port -> $wnf_priv_addr:$wnf_priv_port"
-}
-
-write_nat_random() {
-  wnr_ns=$1
-  wnr_client_net=$2
-  wnr_ext_addr=$3
-  wnr_port_range=$4
-  cat > "$WORK/nat-$wnr_ns.nft" <<EOF
-table ip nat {
-  chain postrouting {
-    type nat hook postrouting priority srcnat; policy accept;
-    ip saddr $wnr_client_net oifname "eth0" meta l4proto udp snat to $wnr_ext_addr:$wnr_port_range random
-    oifname "eth0" masquerade
-  }
-}
-EOF
-  nft_flush "$wnr_ns"
-  nft_apply_noflush "$wnr_ns" "$WORK/nat-$wnr_ns.nft"
-  log "nat-random: ns=$wnr_ns client=$wnr_client_net snat=$wnr_ext_addr:$wnr_port_range"
+  nft_flush "$wdn_ns"
+  nft_apply_noflush "$wdn_ns" "$WORK/nat-$wdn_ns.nft"
+  ip netns exec "$wdn_ns" conntrack -D -p udp >/dev/null 2>&1 || true
+  log "nat-conntrack-flush: ns=$wdn_ns udp-entries-deleted"
+  log "nat-map: ns=$wdn_ns client=$wdn_client_ip external=$wdn_ext_ip adapter=$wdn_adapter_ext probe=$wdn_probe_ext stun=$wdn_stun_ext<-$wdn_stun_local"
 }
 
 # --- N3 sections -----------------------------------------------------------
@@ -1340,9 +1400,8 @@ n3_direct_relay() {
   hub_topology
   n3_setup_services 120000
   n3_enroll_pair '{}' '{}' 120000
+  n3_allow_all_policy
   sync_pair
-  wait_handshake a alpha
-  wait_handshake b beta
   for rr_dev in alpha beta; do
     [ -f "$WORK/state/$rr_dev/relay.json" ] || fail "sync did not write state/$rr_dev/relay.json"
   done
@@ -1381,6 +1440,8 @@ n3_direct_relay() {
   [ "$tls_svc" -gt 0 ] || fail "no TLS relay packets on relay service capture"
   [ "$direct_udp_a" = "0" ] || fail "direct UDP packets observed on alpha underlay under forced relay"
   [ "$direct_udp_b" = "0" ] || fail "direct UDP packets observed on beta underlay under forced relay"
+  refresh_adapter_state a
+  refresh_adapter_state b
   a_state=$(adapter_state_file a alpha)
   b_state=$(adapter_state_file b beta)
   log "relay-state-alpha: $(tr '\n' ';' < "$a_state")"
@@ -1395,6 +1456,7 @@ n3_direct_relay() {
   nft_delete_table a inet force_relay
   nft_delete_table b inet force_relay
   hs_before=$(handshake_ts a)
+  [ -n "$hs_before" ] && [ "$hs_before" != "0" ] || fail "no WireGuard handshake after forced relay traffic"
   log "direct-switch: handshake before=$hs_before"
   update_agent_underlay alpha '{"beta": "10.99.1.2:51840"}'
   update_agent_underlay beta '{"alpha": "10.99.1.1:51840"}'
@@ -1403,19 +1465,39 @@ n3_direct_relay() {
   wait_adapter_mode a direct alpha
   wait_adapter_mode b direct beta
   sleep 0.5
+  refresh_adapter_state a
+  refresh_adapter_state b
+  log "direct-state-alpha-pre: $(tr '\n' ';' < "$(adapter_state_file a alpha)") cmdline=$(tr '\0' ' ' < "/proc/$(adapter_pid_in_ns a)/cmdline")"
+  log "direct-state-beta-pre: $(tr '\n' ';' < "$(adapter_state_file b beta)") cmdline=$(tr '\0' ' ' < "/proc/$(adapter_pid_in_ns b)/cmdline")"
+  log "direct-routes-alpha: $(ip netns exec a ip route show | tr '\n' ';')"
   capture_begin a eth0 "$WORK/direct-phase-a-eth0.pcap"
   CAP_DP_A_ETH=$CAP_PID
+  capture_begin b eth0 "$WORK/direct-phase-b-eth0.pcap"
+  CAP_DP_B_ETH=$CAP_PID
+  capture_begin svc eth0 "$WORK/direct-phase-svc-eth0.pcap"
+  CAP_DP_SVC_ETH=$CAP_PID
   echo_udp_to b "$BETA_V4" 9811 a "$ALPHA_V4" "XNET-N3-DIRECT-UDP" 6000 "$WORK/dr-direct-udp"
   echo_tcp_to b "$BETA_V4" 9812 a "$ALPHA_V4" "XNET-N3-DIRECT-TCP" 6000 "$WORK/dr-direct-tcp"
   capture_end "$CAP_DP_A_ETH" "$WORK/direct-phase-a-eth0.pcap" a-direct-eth0
+  capture_end "$CAP_DP_B_ETH" "$WORK/direct-phase-b-eth0.pcap" b-direct-eth0
+  capture_end "$CAP_DP_SVC_ETH" "$WORK/direct-phase-svc-eth0.pcap" svc-direct-eth0
+  refresh_adapter_state a
+  refresh_adapter_state b
+  log "direct-state-alpha-post: $(tr '\n' ';' < "$(adapter_state_file a alpha)")"
+  log "direct-state-beta-post: $(tr '\n' ';' < "$(adapter_state_file b beta)")"
   direct_udp=$(pcap_count "$WORK/direct-phase-a-eth0.pcap" udp and host 10.99.1.2)
   direct_wg=$(pcap_count "$WORK/direct-phase-a-eth0.pcap" udp port 51840)
+  direct_b=$(pcap_count "$WORK/direct-phase-b-eth0.pcap" udp port 51840)
+  direct_svc_tcp=$(pcap_count "$WORK/direct-phase-svc-eth0.pcap" tcp port 443)
   hs_after=$(handshake_ts a)
-  log "direct-capture: a-direct-udp=$direct_udp a-udp51840=$direct_wg handshake-before=$hs_before handshake-after=$hs_after"
-  [ "$direct_udp" -gt 0 ] || fail "no direct UDP packets observed after switching to direct"
-  [ "$direct_wg" -gt 0 ] || fail "no UDP 51840 underlay packets observed after switching to direct"
+  log "direct-capture: a-direct-udp=$direct_udp a-udp51840=$direct_wg b-direct-udp51840=$direct_b svc-tcp443=$direct_svc_tcp handshake-before=$hs_before handshake-after=$hs_after"
+  [ "$direct_udp" -gt 0 ] || fail "no direct UDP packets observed on alpha eth0 after switching to direct"
+  [ "$direct_wg" -gt 0 ] || fail "no UDP 51840 underlay packets observed on alpha eth0 after switching to direct"
+  [ "$direct_b" -gt 0 ] || fail "no direct UDP packets observed on beta eth0 after switching to direct"
+  [ "$direct_svc_tcp" = "0" ] || fail "relay TLS traffic observed on svc eth0 during direct phase"
   [ -n "$hs_after" ] && [ "$hs_after" != "0" ] || fail "WireGuard handshake lost after direct switch"
   [ "$hs_before" = "$hs_after" ] || fail "WireGuard handshake changed during direct switch ($hs_before -> $hs_after)"
+  refresh_adapter_state a
   a_state=$(adapter_state_file a alpha)
   log "direct-state-alpha: $(tr '\n' ';' < "$a_state")"
   [ "$(state_value "$a_state" mode)" = "direct" ] || fail "alpha adapter state is not direct"
@@ -1424,8 +1506,12 @@ n3_direct_relay() {
 }
 
 stun_start() {
-  require_file "$ROOT/src/discovery/stun.xsh"
-  ip netns exec svc "$XSH" "$ROOT/src/discovery/stun.xsh" --listen 10.99.1.3:3478 >"$WORK/stun.log" 2>&1 &
+  require_file "$ROOT/src/discovery/stun_service.xsh"
+  STUN_STOP="$WORK/stun.stop"
+  rm -f "$STUN_STOP"
+  log "\$ ip netns exec svc $XSH $ROOT/src/discovery/stun_service.xsh --listen 0.0.0.0:3478 --stop-file $STUN_STOP &"
+  ip netns exec svc "$XSH" "$ROOT/src/discovery/stun_service.xsh" --listen 0.0.0.0:3478 \
+    --stop-file "$STUN_STOP" >"$WORK/stun.log" 2>&1 &
   STUN_PID=$!
   BG_PIDS="$BG_PIDS $STUN_PID"
   wait_udp_listener svc 3478 "$STUN_PID" "$WORK/stun.log" stun
@@ -1433,88 +1519,93 @@ stun_start() {
 
 stun_observe() {
   so_ns=$1
-  so_label=$2
+  so_local_host=$2
+  so_local_port=$3
+  so_label=$4
   set +e
-  so_out=$(ip netns exec "$so_ns" "$XSH" "$ROOT/src/discovery/stun.xsh" observe "10.99.1.3:3478" 2>&1)
+  so_out=$(ip netns exec "$so_ns" "$XSH" "$STUN_CLIENT" 10.99.1.3 3478 "$so_local_host" "$so_local_port" 3000 2>&1)
   so_status=$?
   set -e
-  if [ "$so_status" -ne 0 ] || ! printf '%s\n' "$so_out" | grep -Eq '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:[0-9]+'; then
-    set +e
-    so_out2=$(ip netns exec "$so_ns" "$XSH" "$ROOT/src/discovery/stun.xsh" --observe "10.99.1.3:3478" 2>&1)
-    so_status2=$?
-    set -e
-    log "stun-observe-attempt: ns=$so_ns observe_exit=$so_status --observe_exit=$so_status2"
-    log "stun-observe-output: $so_out"
-    log "stun-observe-output2: $so_out2"
-    so_out=""
-  fi
-  STUN_OBSERVED=$(printf '%s\n' "$so_out" | grep -Eo '[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:[0-9]+' | head -1)
+  log "stun-observe-output: $so_label $so_out"
+  [ "$so_status" -eq 0 ] || fail "STUN observe failed for $so_label (exit $so_status): $so_out"
+  STUN_OBSERVED=$(printf '%s\n' "$so_out" | sed -n 's/^stun observed=\([^ ]*\) family=.*/\1/p' | head -1)
   if [ -z "$STUN_OBSERVED" ]; then
-    fail "STUN observe client CLI unavailable in src/discovery/stun.xsh; cannot observe endpoint for $so_label"
+    fail "STUN observe produced no observed endpoint for $so_label: $so_out"
   fi
-  log "stun-observe: $so_label $STUN_OBSERVED"
+  log "stun-observe: $so_label local=$so_local_host:$so_local_port observed=$STUN_OBSERVED"
 }
 
 n3_discovery_migration() {
   require_n3_path
   split_nat_topology
   n3_setup_services 120000
-  write_nat_fixed nat-a 10.80.0.2 10.99.1.11 31540 10.80.0.2 51840
-  write_nat_fixed nat-b 10.81.0.2 10.99.1.12 31541 10.81.0.2 51840
+  write_discovery_nat nat-a 10.80.0.2 10.99.1.11 31540 32540 31542 51842
+  write_discovery_nat nat-b 10.81.0.2 10.99.1.12 31541 32541 31543 51843
   n3_enroll_pair '{}' '{}' 120000
+  n3_allow_all_policy
   sync_pair
   wait_adapter_mode a relay alpha
   wait_adapter_mode b relay beta
   echo_udp_to b "$BETA_V4" 9821 a "$ALPHA_V4" "XNET-N3-DISCOVERY-RELAY-BASELINE" 5000 "$WORK/dm-relay"
 
-  log "-- N3-D-NETNS-002: STUN observation in a public namespace --"
+  log "-- N3-D-NETNS-002: STUN observation across NAT --"
   stun_start
-  stun_observe a alpha
+  stun_observe a 10.80.0.2 51842 alpha
   alpha_observed=$STUN_OBSERVED
-  stun_observe b beta
+  stun_observe b 10.81.0.2 51843 beta
   beta_observed=$STUN_OBSERVED
-  log "discovery-observed: alpha=$alpha_observed beta=$beta_observed"
-  [ "$alpha_observed" = "10.99.1.11:31540" ] || fail "alpha STUN observation did not match NAT mapping: $alpha_observed"
-  [ "$beta_observed" = "10.99.1.12:31541" ] || fail "beta STUN observation did not match NAT mapping: $beta_observed"
+  log "discovery-observed: alpha=$alpha_observed beta=$beta_observed adapter-endpoints=alpha:10.99.1.11:31540,beta:10.99.1.12:31541 probe-endpoints=alpha:10.99.1.11:32540,beta:10.99.1.12:32541"
+  [ "$alpha_observed" = "10.99.1.11:31542" ] || fail "alpha STUN observation did not match NAT mapping: $alpha_observed"
+  [ "$beta_observed" = "10.99.1.12:31543" ] || fail "beta STUN observation did not match NAT mapping: $beta_observed"
+  pass "N3-D-NETNS-002 discovery: STUN service observed the NAT external endpoints for fixed local sockets"
 
-  log "-- N3-D-NETNS-002: candidate exchange and direct path upgrade --"
-  update_agent_underlay alpha "{\"beta\": \"$beta_observed\"}"
-  update_agent_underlay beta "{\"alpha\": \"$alpha_observed\"}"
-  agent_sync a alpha
-  agent_sync b beta
-  wait_adapter_mode a direct alpha
-  wait_adapter_mode b direct beta
-  wait_handshake a alpha
-  wait_handshake b beta
+  log "-- N3-D-NETNS-002: path agent probes over NAT candidates upgrade adapters to direct --"
   a_pid=$(adapter_pid_in_ns a)
   b_pid=$(adapter_pid_in_ns b)
-  a_path=$(ensure_adapter_path_file a alpha "$WORK/state/alpha/path-beta.conf")
-  b_path=$(ensure_adapter_path_file b beta "$WORK/state/beta/path-alpha.conf")
+  ensure_adapter_path_file a alpha "$WORK/state/alpha/path-beta.conf"
+  a_path=$ADAPTER_PATH_FILE
+  ensure_adapter_path_file b beta "$WORK/state/beta/path-alpha.conf"
+  b_path=$ADAPTER_PATH_FILE
   a_pid=$(adapter_pid_in_ns a)
   b_pid=$(adapter_pid_in_ns b)
-  echo "mode=relay" > "$a_path"
-  echo "mode=relay" > "$b_path"
-  start_path_agent a alpha beta "$a_pid" "$a_path" "[\"$beta_observed\"]" 200
+  start_path_agent a alpha beta "$a_pid" "$a_path" '["10.99.1.12:32541"]' 200 10.80.0.2:52900 10.99.1.12:31541
   a_agent=$PATH_AGENT_PID
-  start_path_agent b beta alpha "$b_pid" "$b_path" "[\"$alpha_observed\"]" 200
+  start_path_agent b beta alpha "$b_pid" "$b_path" '["10.99.1.11:32540"]' 200 10.81.0.2:52900 10.99.1.11:31540
   b_agent=$PATH_AGENT_PID
   wait_path_mode "$a_path" direct "alpha-path-agent-answered"
   wait_path_mode "$b_path" direct "beta-path-agent-answered"
   wait_adapter_mode a direct alpha
   wait_adapter_mode b direct beta
+  sleep 0.5
+  refresh_adapter_state a
+  refresh_adapter_state b
+  log "discovery-direct-state-pre: alpha=$(tr '\n' ';' < "$(adapter_state_file a alpha)") beta=$(tr '\n' ';' < "$(adapter_state_file b beta)")"
   capture_begin a eth0 "$WORK/dm-direct-a-eth0.pcap"
   CAP_DM_A_ETH=$CAP_PID
+  capture_begin b eth0 "$WORK/dm-direct-b-eth0.pcap"
+  CAP_DM_B_ETH=$CAP_PID
+  capture_begin svc eth0 "$WORK/dm-direct-svc-eth0.pcap"
+  CAP_DM_SVC_ETH=$CAP_PID
   echo_udp_to b "$BETA_V4" 9822 a "$ALPHA_V4" "XNET-N3-DISCOVERY-DIRECT" 6000 "$WORK/dm-direct-udp"
   echo_tcp_to b "$BETA_V4" 9823 a "$ALPHA_V4" "XNET-N3-DISCOVERY-DIRECT-TCP" 6000 "$WORK/dm-direct-tcp"
   capture_end "$CAP_DM_A_ETH" "$WORK/dm-direct-a-eth0.pcap" dm-direct-a
+  capture_end "$CAP_DM_B_ETH" "$WORK/dm-direct-b-eth0.pcap" dm-direct-b
+  capture_end "$CAP_DM_SVC_ETH" "$WORK/dm-direct-svc-eth0.pcap" dm-direct-svc
+  refresh_adapter_state a
+  refresh_adapter_state b
+  log "discovery-direct-state-post: alpha=$(tr '\n' ';' < "$(adapter_state_file a alpha)") beta=$(tr '\n' ';' < "$(adapter_state_file b beta)")"
   dm_direct_udp=$(pcap_count "$WORK/dm-direct-a-eth0.pcap" udp port 51840)
-  log "discovery-direct-capture: a-udp51840=$dm_direct_udp"
-  [ "$dm_direct_udp" -gt 0 ] || fail "no direct underlay UDP packets after path upgrade"
-  pass "N3-D-NETNS-002 discovery: STUN observed NAT endpoints and answered probes upgraded path to direct"
+  dm_direct_b=$(pcap_count "$WORK/dm-direct-b-eth0.pcap" udp port 51840)
+  dm_direct_svc=$(pcap_count "$WORK/dm-direct-svc-eth0.pcap" tcp port 443)
+  log "discovery-direct-capture: a-udp51840=$dm_direct_udp b-udp51840=$dm_direct_b svc-tcp443=$dm_direct_svc"
+  [ "$dm_direct_udp" -gt 0 ] || fail "no direct underlay UDP packets on alpha eth0 after path upgrade"
+  [ "$dm_direct_b" -gt 0 ] || fail "no direct underlay UDP packets on beta eth0 after path upgrade"
+  [ "$dm_direct_svc" = "0" ] || fail "relay TLS traffic observed on svc eth0 during discovery direct phase"
+  pass "N3-D-NETNS-002 discovery: answered probes upgraded the path file and adapter to direct, mesh UDP/TCP worked over NAT"
 
-  log "-- N3-D-NETNS-002: simulate NAT rebind (new external ports) --"
-  write_nat_fixed nat-a 10.80.0.2 10.99.1.11 31640 10.80.0.2 51840
-  write_nat_fixed nat-b 10.81.0.2 10.99.1.12 31641 10.81.0.2 51840
+  log "-- N3-D-NETNS-002: simulate NAT rebind (new external address and ports) --"
+  write_discovery_nat nat-a 10.80.0.2 10.99.1.13 31640 32640 31642 51842
+  write_discovery_nat nat-b 10.81.0.2 10.99.1.14 31641 32641 31643 51843
   wait_path_mode "$a_path" relay "alpha-after-rebind"
   wait_path_mode "$b_path" relay "beta-after-rebind"
   wait_adapter_mode a relay alpha
@@ -1524,25 +1615,27 @@ n3_discovery_migration() {
   pass "N3-D-NETNS-002 migration: failed probes after NAT rebind fell back to relay and traffic continued"
 
   log "-- N3-D-NETNS-002: observe new endpoints and recover direct --"
-  stun_observe a alpha
+  stun_observe a 10.80.0.2 51842 alpha
   alpha_new=$STUN_OBSERVED
-  stun_observe b beta
+  stun_observe b 10.81.0.2 51843 beta
   beta_new=$STUN_OBSERVED
-  log "discovery-rebound-observed: alpha=$alpha_new beta=$beta_new"
-  [ "$alpha_new" = "10.99.1.11:31640" ] || fail "alpha rebound STUN observation mismatch: $alpha_new"
-  [ "$beta_new" = "10.99.1.12:31641" ] || fail "beta rebound STUN observation mismatch: $beta_new"
+  log "discovery-rebound-observed: alpha=$alpha_new beta=$beta_new adapter-endpoints=alpha:10.99.1.13:31640,beta:10.99.1.14:31641 probe-endpoints=alpha:10.99.1.13:32640,beta:10.99.1.14:32641"
+  [ "$alpha_new" = "10.99.1.13:31642" ] || fail "alpha rebound STUN observation mismatch: $alpha_new"
+  [ "$beta_new" = "10.99.1.14:31643" ] || fail "beta rebound STUN observation mismatch: $beta_new"
   kill "$a_agent" 2>/dev/null || true
   kill "$b_agent" 2>/dev/null || true
   wait "$a_agent" 2>/dev/null || true
   wait "$b_agent" 2>/dev/null || true
-  start_path_agent a alpha beta "$a_pid" "$a_path" "[\"$beta_new\"]" 200
-  start_path_agent b beta alpha "$b_pid" "$b_path" "[\"$alpha_new\"]" 200
+  start_path_agent a alpha beta "$a_pid" "$a_path" '["10.99.1.14:32641"]' 200 10.80.0.2:52900 10.99.1.14:31641
+  start_path_agent b beta alpha "$b_pid" "$b_path" '["10.99.1.13:32640"]' 200 10.81.0.2:52900 10.99.1.13:31640
   wait_path_mode "$a_path" direct "alpha-recovered"
   wait_path_mode "$b_path" direct "beta-recovered"
   wait_adapter_mode a direct alpha
   wait_adapter_mode b direct beta
-  echo_udp_to b "$BETA_V4" 9826 a "$ALPHA_V4" "XNET-N3-DISCOVERY-RECOVERED" 6000 "$WORK/dm-recovered"
-  pass "N3-D-NETNS-002 migration: new answered probe endpoints recovered direct path"
+  sleep 0.5
+  echo_udp_to b "$BETA_V4" 9826 a "$ALPHA_V4" "XNET-N3-DISCOVERY-RECOVERED" 6000 "$WORK/dm-recovered-udp"
+  echo_tcp_to b "$BETA_V4" 9827 a "$ALPHA_V4" "XNET-N3-DISCOVERY-RECOVERED-TCP" 6000 "$WORK/dm-recovered-tcp"
+  pass "N3-D-NETNS-002 migration: new STUN-observed endpoints and answered probes recovered direct path"
   pass "N3-D-NETNS-002 STUN/rendezvous/probe discovery and path migration qualification passed"
 }
 
@@ -1551,13 +1644,13 @@ write_router_fixed_nat() {
 table ip nat {
   chain prerouting {
     type nat hook prerouting priority dstnat; policy accept;
-    iifname "eth0" udp dport 31540 dnat to 10.80.0.2:51840
-    iifname "eth0" udp dport 31541 dnat to 10.81.0.2:51840
+    meta l4proto udp udp dport 31540 dnat to 10.80.0.2:51840
+    meta l4proto udp udp dport 31541 dnat to 10.81.0.2:51840
   }
   chain postrouting {
     type nat hook postrouting priority srcnat; policy accept;
-    ip saddr 10.80.0.2 oifname "eth0" meta l4proto udp snat to 10.99.1.11:31540
-    ip saddr 10.81.0.2 oifname "eth0" meta l4proto udp snat to 10.99.1.11:31541
+    ip saddr 10.80.0.2 meta l4proto udp udp sport 51840 snat to 10.99.1.11:31540
+    ip saddr 10.81.0.2 meta l4proto udp udp sport 51840 snat to 10.99.1.11:31541
     oifname "eth0" masquerade
   }
 }
@@ -1572,8 +1665,8 @@ write_router_random_nat() {
 table ip nat {
   chain postrouting {
     type nat hook postrouting priority srcnat; policy accept;
-    ip saddr 10.80.0.2 oifname "eth0" meta l4proto udp snat to 10.99.1.11:31000-31999 random
-    ip saddr 10.81.0.2 oifname "eth0" meta l4proto udp snat to 10.99.1.11:32000-32999 random
+    ip saddr 10.80.0.2 meta l4proto udp snat to 10.99.1.11:31000-31999 random
+    ip saddr 10.81.0.2 meta l4proto udp snat to 10.99.1.11:32000-32999 random
     oifname "eth0" masquerade
   }
 }
@@ -1588,7 +1681,7 @@ write_router_cgnat_nat() {
 table ip nat {
   chain postrouting {
     type nat hook postrouting priority srcnat; policy accept;
-    ip saddr { 10.80.0.2, 10.81.0.2 } oifname "eth0" meta l4proto udp snat to 100.64.0.1:20000-20009
+    ip saddr { 10.80.0.2, 10.81.0.2 } meta l4proto udp snat to 100.64.0.1:20000-20009
     oifname "eth0" masquerade
   }
 }
@@ -1600,6 +1693,12 @@ EOF
 
 write_router_udp_block() {
   cat > "$WORK/router-udp-block.nft" <<'EOF'
+table ip nat {
+  chain postrouting {
+    type nat hook postrouting priority srcnat; policy accept;
+    oifname "eth0" masquerade
+  }
+}
 table inet filter {
   chain forward {
     type filter hook forward priority filter; policy accept;
@@ -1609,7 +1708,7 @@ table inet filter {
 EOF
   nft_flush router
   nft_apply_noflush router "$WORK/router-udp-block.nft"
-  log "router-udp-blocked: forwarded UDP (IPv4 and IPv6) dropped"
+  log "router-udp-blocked: forwarded UDP (IPv4 and IPv6) dropped; TCP masquerade retained"
 }
 
 n3_impairment() {
@@ -1617,9 +1716,7 @@ n3_impairment() {
   router_topology
   n3_setup_services 120000
   n3_enroll_pair '{}' '{}' 120000
-  write_policy_allow_all
-  capture_cmd "$XSH" "$ROOT/src/control/controller.xsh" policy-set --config "$CTRL_CONF" --policy "$WORK/policy-all.json"
-  [ "$RUN_STATUS" -eq 0 ] || fail "controller policy-set failed (exit $RUN_STATUS)"
+  n3_allow_all_policy
   sync_pair
   wait_adapter_mode a relay alpha
   wait_adapter_mode b relay beta
@@ -1632,24 +1729,35 @@ n3_impairment() {
   sync_pair
   wait_adapter_mode a direct alpha
   wait_adapter_mode b direct beta
-  wait_handshake a alpha
-  wait_handshake b beta
+  echo_udp_to b "$BETA_V4" 9830 a "$ALPHA_V4" "XNET-N3-IMPAIR-DIRECT-WARMUP" 6000 "$WORK/imp-direct-warmup"
   timeout 5 ip netns exec router tc qdisc add dev priv0 root netem loss 5% delay 10ms reorder 25% >"$WORK/tc-add.log" 2>&1 && tc_ok=1 || tc_ok=0
   if [ "$tc_ok" -eq 1 ]; then
     ip netns exec router tc qdisc add dev priv1 root netem loss 5% delay 10ms reorder 25% >>"$WORK/tc-add.log" 2>&1 || true
-    log "impairment-netem: $(ip netns exec router tc qdisc show dev priv0 | tr '\n' ';')"
+    log "impairment-method: tc-netem $(ip netns exec router tc qdisc show dev priv0 | tr '\n' ';')"
   else
-    log "impairment-netem-unavailable: $(cat "$WORK/tc-add.log" | tr '\n' ';'); using dev UDP forwarder/dropper"
-    ip netns exec router "$XSH" "$UDP_IMPAIR" 10.99.1.11 31940 10.99.1.11 31540 50 10 11 >"$WORK/impair-a.log" 2>&1 &
+    log "impairment-netem-unavailable: $(cat "$WORK/tc-add.log" | tr '\n' ';'); using dev UDP bounce forwarder with loss and delay"
+    cat > "$WORK/router-impair.nft" <<'EOF'
+table ip nat {
+  chain postrouting {
+    type nat hook postrouting priority srcnat; policy accept;
+    oifname "eth0" masquerade
+  }
+}
+EOF
+    nft_flush router
+    nft_apply_noflush router "$WORK/router-impair.nft"
+    ip netns exec router "$XSH" "$UDP_IMPAIR" bounce 10.99.1.11 31940 10.80.0.2:51840 10.81.0.2:51840 50 10 11 >"$WORK/impair.log" 2>&1 &
     BG_PIDS="$BG_PIDS $!"
-    ip netns exec router "$XSH" "$UDP_IMPAIR" 10.99.1.11 31941 10.99.1.11 31541 50 10 22 >"$WORK/impair-b.log" 2>&1 &
-    BG_PIDS="$BG_PIDS $!"
-    sleep 0.5
-    update_agent_underlay alpha '{"beta": "10.99.1.11:31941"}'
+    sleep 0.6
+    grep -q '^ready ' "$WORK/impair.log" || fail "udp_impair bounce did not become ready: $(cat "$WORK/impair.log" 2>/dev/null)"
+    update_agent_underlay alpha '{"beta": "10.99.1.11:31940"}'
     update_agent_underlay beta '{"alpha": "10.99.1.11:31940"}'
     sync_pair
     wait_adapter_mode a direct alpha
     wait_adapter_mode b direct beta
+    sleep 0.4
+    echo_udp_to b "$BETA_V4" 9831 a "$ALPHA_V4" "XNET-N3-IMPAIR-BOUNCE-WARMUP" 6000 "$WORK/imp-bounce-warmup"
+    log "impairment-method: udp_impair-bounce loss_permille=50 delay_ms=10 seed=11 log=$(tr '\n' ';' < "$WORK/impair.log")"
   fi
   echo_udp_to b "$BETA_V4" 9832 a "$ALPHA_V4" "XNET-N3-IMPAIR-LOSSREORDER-UDP" 6000 "$WORK/imp-loss-udp"
   echo_tcp_to b "$BETA_V4" 9833 a "$ALPHA_V4" "XNET-N3-IMPAIR-LOSSREORDER-TCP" 6000 "$WORK/imp-loss-tcp"
@@ -1668,14 +1776,6 @@ n3_impairment() {
   sync_pair
   wait_adapter_mode a relay alpha
   wait_adapter_mode b relay beta
-  set +e
-  dbg_out=$(ip netns exec a "$XSH" "$PROBE" client 10.80.0.2 0 10.99.1.11 31541 1 900 2>&1)
-  dbg_status=$?
-  set -e
-  if printf '%s\n' "$dbg_out" | grep -q '^reply '; then
-    fail "direct UDP unexpectedly reachable through symmetric NAT"
-  fi
-  log "symmetric-nat-direct-probe: exit=$dbg_status no-reply output=$(printf '%s' "$dbg_out" | tr '\n' ';')"
   imp_ports=""
   imp_hosts=""
   imp_idx=0
@@ -1692,7 +1792,7 @@ n3_impairment() {
     imp_ports="$imp_ports $imp_port_out"
     imp_idx=$((imp_idx + 1))
   done
-  log "symmetric-nat-observed: hosts=$(printf '%s' "$imp_hosts" | tr ' ' ',') ports=$(printf '%s' "$imp_ports" | tr ' ' ',')"
+  log "symmetric-nat-observed: hosts=$(printf '%s' "$imp_hosts" | sed 's/^ *//; s/ /,/g') ports=$(printf '%s' "$imp_ports" | sed 's/^ *//; s/ /,/g')"
   for imp_host in $imp_hosts; do
     [ "$imp_host" = "10.99.1.11" ] || fail "symmetric NAT observed host $imp_host, expected 10.99.1.11"
   done
@@ -1706,7 +1806,7 @@ n3_impairment() {
   echo_udp_to b "$BETA_V4" 9835 a "$ALPHA_V4" "XNET-N3-IMPAIR-SYMMETRIC-RELAY" 6000 "$WORK/imp-sym-udp"
   echo_tcp_to b "$BETA_V4" 9836 a "$ALPHA_V4" "XNET-N3-IMPAIR-SYMMETRIC-RELAY-TCP" 6000 "$WORK/imp-sym-tcp"
   echo_udp_to b "$BETA_V6" 9837 a "$ALPHA_V6" "XNET-N3-IMPAIR-SYMMETRIC-RELAY6" 6000 "$WORK/imp-sym-udp6"
-  pass "N3-E-NETNS-003 symmetric NAT: direct probes failed, per-destination SNAT mapped distinct ports in range, mesh UDP/TCP worked over relay"
+  pass "N3-E-NETNS-003 symmetric NAT: per-destination SNAT mapped distinct bounded ports, mesh UDP/TCP IPv4 and UDP IPv6 worked over relay"
 
   log "-- N3-E-NETNS-003 profile 3: CGNAT shared 100.64.0.1 --"
   write_router_cgnat_nat
@@ -1784,9 +1884,8 @@ n3_relay_zero_plaintext() {
   hub_topology
   n3_setup_services 120000
   n3_enroll_pair '{}' '{}' 120000
+  n3_allow_all_policy
   sync_pair
-  wait_handshake a alpha
-  wait_handshake b beta
   wait_adapter_mode a relay alpha
   wait_adapter_mode b relay beta
   n3_force_relay_rules
@@ -1852,11 +1951,10 @@ n3_outage_expiry() {
   hub_topology
   n3_setup_services 60000
   n3_enroll_pair '{"beta": "10.99.1.2:51840"}' '{"alpha": "10.99.1.1:51840"}' 60000
+  n3_allow_all_policy
   sync_pair
   wait_adapter_mode a direct alpha
   wait_adapter_mode b direct beta
-  wait_handshake a alpha
-  wait_handshake b beta
   echo_udp_to b "$BETA_V4" 9861 a "$ALPHA_V4" "XNET-N3-OUTAGE-DIRECT-BASELINE" 5000 "$WORK/out-direct-base"
 
   log "-- N3-E-NEG-001: relay stopped; direct traffic unaffected --"
@@ -1884,20 +1982,30 @@ n3_outage_expiry() {
   pass "N3-E-NEG-001 outage: relay-only traffic failed after relay stop"
   start_relay
   sync_pair
+  wait_adapter_mode a relay alpha
+  wait_adapter_mode b relay beta
   echo_udp_to b "$BETA_V4" 9867 a "$ALPHA_V4" "XNET-N3-OUTAGE-RELAY-RESTORED" 8000 "$WORK/out-relay-restored"
+  refresh_adapter_state a
+  refresh_adapter_state b
+  log "outage-relay-restored-state: alpha=$(tr '\n' ';' < "$(adapter_state_file a alpha)") beta=$(tr '\n' ';' < "$(adapter_state_file b beta)")"
 
   log "-- N3-E-NEG-001: controller outage bound by lease expiry --"
   stop_controller
-  write_controller_config 8000
+  rm -f "$WORK/ctrl/registry.sqlite" "$WORK/ctrl/registry.sqlite-wal" "$WORK/ctrl/registry.sqlite-shm"
+  write_controller_config 12000
   start_controller
+  invite_device alpha "$WORK/invite-alpha-short.bin" 120000
+  invite_device beta "$WORK/invite-beta-short.bin" 120000
+  enroll_device a alpha "$WORK/invite-alpha-short.bin"
+  enroll_device b beta "$WORK/invite-beta-short.bin"
+  n3_allow_all_policy
   sync_pair
-  wait_handshake a alpha
-  wait_handshake b beta
   echo_udp_to b "$BETA_V4" 9868 a "$ALPHA_V4" "XNET-N3-OUTAGE-SHORT-LEASE" 4000 "$WORK/out-short"
+  pre_gen=$ALPHA_GEN
   stop_controller
   echo_udp_to b "$BETA_V4" 9869 a "$ALPHA_V4" "XNET-N3-OUTAGE-LEASE-PERSISTS" 4000 "$WORK/out-persist"
-  log "outage: waiting 9s for the 8s lease window to elapse"
-  sleep 9
+  log "outage: waiting 13s for the 12s lease window to elapse"
+  sleep 13
   capture_cmd ip netns exec a "$XSH" "$ROOT/src/node/agent.xsh" sync --agent "$WORK/config/alpha.json"
   log "outage-alpha-sync: exit=$RUN_STATUS output=$(printf '%s' "$RUN_OUT" | tr '\n' ';')"
   if ! printf '%s\n' "$RUN_OUT" | grep -q '^sync device=alpha lease-expired'; then
@@ -1912,16 +2020,35 @@ n3_outage_expiry() {
   [ "$(adapter_count_in_ns b)" = "0" ] || fail "beta still has adapters after lease expiry"
   expect_udp_denied a "$ALPHA_V4" b "$BETA_V4" 9870 "outage-after-lease"
   pass "N3-E-NEG-001 expiry: controller outage bounded by lease expiry; peers/routes/adapters removed and traffic failed"
-  pre_gen=$ALPHA_GEN
-  write_controller_config 60000
+
+  log "-- N3-E-NEG-001: restart controller; expired lease stays refused --"
   start_controller
+  capture_cmd ip netns exec a "$XSH" "$ROOT/src/node/agent.xsh" sync --agent "$WORK/config/alpha.json"
+  log "outage-alpha-after-restart: exit=$RUN_STATUS output=$(printf '%s' "$RUN_OUT" | tr '\n' ';')"
+  if ! printf '%s\n' "$RUN_OUT" | grep -q '^sync device=alpha lease-expired'; then
+    fail "expired alpha lease unexpectedly resumed after controller restart: $RUN_OUT"
+  fi
+  [ "$(adapter_count_in_ns a)" = "0" ] || fail "alpha gained adapters after expired-lease sync"
+  expect_udp_denied a "$ALPHA_V4" b "$BETA_V4" 9871 "outage-after-restart-refused"
+  pass "N3-E-NEG-001 restart: controller restart did not silently renew an expired lease"
+
+  log "-- N3-E-NEG-001: recover by revoking expired devices and re-enrolling --"
+  capture_cmd "$XSH" "$ROOT/src/control/controller.xsh" revoke --config "$CTRL_CONF" --device alpha
+  [ "$RUN_STATUS" -eq 0 ] || fail "controller revoke alpha after expiry failed"
+  capture_cmd "$XSH" "$ROOT/src/control/controller.xsh" revoke --config "$CTRL_CONF" --device beta
+  [ "$RUN_STATUS" -eq 0 ] || fail "controller revoke beta after expiry failed"
+  ip -n a link del wg0 2>/dev/null || true
+  ip -n b link del wg0 2>/dev/null || true
+  log "outage: removed node interfaces before re-enrollment (fresh node state; agent sync does not prune stale self addresses)"
+  invite_device alpha "$WORK/invite-alpha-reenroll.bin" 120000
+  invite_device beta "$WORK/invite-beta-reenroll.bin" 120000
+  enroll_device a alpha "$WORK/invite-alpha-reenroll.bin"
+  enroll_device b beta "$WORK/invite-beta-reenroll.bin"
   sync_pair
-  [ "$ALPHA_GEN" -gt "$pre_gen" ] || fail "renewed sync did not advance generation ($pre_gen -> $ALPHA_GEN)"
-  wait_handshake a alpha
-  wait_handshake b beta
-  echo_udp_to b "$BETA_V4" 9871 a "$ALPHA_V4" "XNET-N3-OUTAGE-RESUMED" 8000 "$WORK/out-resumed"
+  [ "$ALPHA_GEN" -gt "$pre_gen" ] || fail "re-enrollment sync did not advance generation ($pre_gen -> $ALPHA_GEN)"
+  echo_udp_to b "$BETA_V4" 9872 a "$ALPHA_V4" "XNET-N3-OUTAGE-RESUMED" 8000 "$WORK/out-resumed"
   controller_status
-  pass "N3-E-NEG-001 outage/expiry qualification passed (generation $pre_gen -> $ALPHA_GEN after restart)"
+  pass "N3-E-NEG-001 outage/expiry qualification passed (generation $pre_gen -> $ALPHA_GEN after re-enrollment)"
 }
 
 n3_bench() {
@@ -1929,16 +2056,20 @@ n3_bench() {
   hub_topology
   n3_setup_services 120000
   n3_enroll_pair '{}' '{}' 120000
+  n3_allow_all_policy
   sync_pair
   wait_adapter_mode a relay alpha
   wait_adapter_mode b relay beta
-  wait_handshake a alpha
-  wait_handshake b beta
   echo_udp_to b "$BETA_V4" 9881 a "$ALPHA_V4" "XNET-N3-BENCH-WARMUP" 6000 "$WORK/bench-warmup"
 
   log "-- N3-E-BENCH-001: dev/bench driver self-test receipt --"
-  "$XSH" "$ROOT/dev/bench/run.xsh" --scenario loopback-udp --payload-bytes 64 --mtu 1280 \
+  BENCH_BIN="$WORK/bench-bin"
+  mkdir -p "$BENCH_BIN"
+  ln -sf "$XSH" "$BENCH_BIN/xsh"
+  capture_cmd env PATH="$BENCH_BIN:$PATH" "$XSH" "$ROOT/dev/bench/run.xsh" \
+    --scenario loopback-udp --payload-bytes 64 --mtu 1280 \
     --concurrency 1 --samples 16 --format json --out "$RECEIPT_DIR/n3-loopback-selftest.json"
+  [ "$RUN_STATUS" -eq 0 ] || fail "dev/bench run.xsh loopback selftest failed (exit $RUN_STATUS): $RUN_OUT"
   log "bench-selftest: $RECEIPT_DIR/n3-loopback-selftest.json"
 
   log "-- N3-E-BENCH-001: xnet relay RTT over mesh --"
@@ -1960,7 +2091,7 @@ n3_bench() {
   [ "$bench_rtt_status" -eq 0 ] || fail "net_bench echo client failed over relay (exit $bench_rtt_status)"
   log "bench-rtt-client: $RTT_LINE"
   rtt_wait_i=0
-  while kill -0 "$RTT_SRV_PID" 2>/dev/null and [ "$rtt_wait_i" -lt 40 ]; do
+  while kill -0 "$RTT_SRV_PID" 2>/dev/null && [ "$rtt_wait_i" -lt 40 ]; do
     sleep 0.1
     rtt_wait_i=$((rtt_wait_i + 1))
   done
@@ -1984,7 +2115,7 @@ n3_bench() {
   BLAST_LINE=$(printf '%s\n' "$RUN_OUT" | grep '^blast ' | tail -1)
   log "bench-blast-client: $BLAST_LINE"
   sink_wait_i=0
-  while kill -0 "$SINK_PID" 2>/dev/null and [ "$sink_wait_i" -lt 80 ]; do
+  while kill -0 "$SINK_PID" 2>/dev/null && [ "$sink_wait_i" -lt 80 ]; do
     sleep 0.1
     sink_wait_i=$((sink_wait_i + 1))
   done

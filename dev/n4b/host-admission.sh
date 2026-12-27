@@ -41,6 +41,9 @@ fail() {
 }
 
 finish() {
+  if [ "$FAIL_COUNT" -eq 0 ]; then
+    printf 'admission=real\n' >> "$out_file"
+  fi
   printf 'PASS_COUNT=%d FAIL_COUNT=%d\n' "$PASS_COUNT" "$FAIL_COUNT" >> "$out_file"
   if [ "$FAIL_COUNT" -ne 0 ]; then
     exit 1
@@ -273,7 +276,6 @@ else
   fail "cgroup leaves remain after the host admission probes"
 fi
 
-log "admission=real"
 log "honesty_boundary: same-uid cgroup leaf/direct; no distinct execution Unix account; logical exec-<session> only"
 log "evidence: probe_exit=0 oversized_exit=69 leaf_removed=1 jobs_under_scratch=1"
 finish

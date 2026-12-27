@@ -49,13 +49,11 @@
         "tests/bootstrap/lock.xsh": 1
       }
     },
-    "check_scope": "xsht check conformance tests/model tests/netns dev/bench is clean at 7474124 after lane E model adaptation; repo-wide xsht check . still reports other lanes' mid-adaptation files outside lane E ownership",
+    "check_scope": "xsht check . is clean across the merged tree at the N0 freeze commit (69 files) after lane B/C/D/E adaptation and the fuzz corpus; xsht test runs 148 tests (64 interface/lock, 26 lane C, 26 lane D, 2 fuzz, 28 model/matrix, 1 selftest not in xsht test) with 0 failures.",
     "pending_lane_b": [
-      "N0-B-UNIT-001",
-      "N0-B-BENCH-001",
-      "N0-A-REVIEW-002"
+      "N0-B-UNIT-001"
     ],
-    "note": "N0 backend measurements are pending lane B; their evidence entries are placeholder receipt names and record no numbers. Contract tests are 63 in tests/contracts plus 1 lock test."
+    "note": "N0 backend measurements are recorded in docs/backend-decision.md with receipts under dev/spike/receipts/; only N0-B-UNIT-001 (reproducible-build receipt) is pending. Contract tests remain 64 at 7474124; the fuzz corpus adds 2 tests under tests/model."
   },
   "cases": [
     {
@@ -258,10 +256,18 @@
       "requirement": "docs/roadmap.md N0 exit evidence: tested architecture decision recorded in docs/backend-decision.md",
       "method": "manual review",
       "evidence": [
-        "docs/backend-decision.md (placeholder; linked from docs/roadmap.md and absent at the freeze)"
+        "docs/backend-decision.md",
+        "docs/reviews/n0-contract-review.md",
+        "dev/spike/backend-decision.md",
+        "dev/spike/receipts/interop.txt",
+        "dev/spike/receipts/path-change.txt",
+        "dev/spike/receipts/kernel-direct-tcp-1.json",
+        "dev/spike/receipts/adapter-relay-tcp-1.json",
+        "dev/spike/receipts/userspace-relay-tcp-1.json",
+        "dev/spike/receipts/xsh-relay.txt"
       ],
-      "status": "planned",
-      "notes": "Depends on N0-B-BENCH-001 measurements; coordinator must add docs/backend-decision.md."
+      "status": "passing",
+      "notes": "Backend decision recorded in docs/backend-decision.md at 44012ba: local UDP packet adapter with kernel WireGuard on Linux and vetted userspace WireGuard (boringtun 6dcc889a) on macOS; measured comparison and session-preservation receipts under dev/spike/receipts/."
     },
     {
       "id": "N0-A-REVIEW-003",
@@ -290,7 +296,7 @@
         "dev/bench/receipts/pending-lane-b/reproducible-build.json (placeholder)"
       ],
       "status": "planned",
-      "notes": "Pending lane B; no receipt or numbers recorded at freeze."
+      "notes": "Pending lane B reproducible-build receipt for the dev-only C tools and boringtun rebuild under the pinned Alpine container; no receipt committed yet."
     },
     {
       "id": "N0-B-BENCH-001",
@@ -300,10 +306,19 @@
       "requirement": "docs/roadmap.md N0 exit evidence: comparative path measurements; kernel vs adapter vs userspace spike",
       "method": "benchmark",
       "evidence": [
-        "dev/bench/receipts/pending-lane-b/wireguard-backend-comparison.json (placeholder)"
+        "dev/spike/receipts/kernel-direct-tcp-1.json",
+        "dev/spike/receipts/kernel-direct-tcp-2.json",
+        "dev/spike/receipts/kernel-direct-tcp-3.json",
+        "dev/spike/receipts/adapter-direct-tcp-1.json",
+        "dev/spike/receipts/adapter-relay-tcp-1.json",
+        "dev/spike/receipts/userspace-direct-tcp-1.json",
+        "dev/spike/receipts/userspace-relay-tcp-1.json",
+        "dev/spike/receipts/xsh-relay.txt",
+        "dev/spike/receipts/path-change.txt",
+        "docs/backend-decision.md"
       ],
-      "status": "planned",
-      "notes": "Pending lane B using dev/bench/run.xsh schema; no numbers recorded or claimed at freeze."
+      "status": "passing",
+      "notes": "Measured in the pinned Alpine container on x86_64 kernel 7.3.9 (host load 19-24, comparative, noisy): TCP Mbps kernel WG direct 4138.91; kernel+adapter direct 1440.20; kernel+adapter+TLS relay 976.39; boringtun direct 1788.86; boringtun+adapter+relay 869.44; XSH relay prototype 208.71. UDP delivered 99.4-99.7% at 500 Mbps offered; path-change session preserved (same handshake, 0 drops). Numbers are receipts under dev/spike/receipts/, not the dev/bench JSON schema."
     },
     {
       "id": "N0-E-MODEL-001",
@@ -434,10 +449,10 @@
       "requirement": "docs/roadmap.md N0: fuzzability; docs/roadmap.md N5: mandatory fuzz gates",
       "method": "fuzz/parser",
       "evidence": [
-        "tests/model/pending-parser-fuzz (placeholder)"
+        "tests/model/fuzz.xsh"
       ],
-      "status": "planned",
-      "notes": "Fixed malformed vectors pass in N0-A-NEG-001; deterministic mutation corpus and fuzz campaign remain mandatory at N5-E-FUZZ-001."
+      "status": "passing",
+      "notes": "Deterministic mutation corpus in tests/model/fuzz.xsh: 240 rounds x 8 decoder calls per seed over fixed seeds 20261227 and 20261228, every decoder returns Result and outcome digest is reproducible (2 tests). Long fuzz campaign remains N5-E-FUZZ-001."
     },
     {
       "id": "N0-E-NETNS-001",

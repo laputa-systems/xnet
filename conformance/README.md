@@ -88,24 +88,30 @@ evidence; untested-in-progress cases are `implemented`; broken cases are
 `failing`; unimplemented or unverified cases are `planned`; unsupported cases
 are named in notes with their owner decision.
 
-## Baseline facts at commit `7474124`
+## Baseline facts at the N0 freeze
 
-- Contract and interface tests: `xsht test tests/contracts tests/bootstrap/lock.xsh`
+- Contract and interface tests at `7474124`: `xsht test tests/contracts tests/bootstrap/lock.xsh`
   reports `64 passed; 0 failed; 0 skipped` across 63 contract tests in
-  `tests/contracts/` (`codec.xsh` 4, `control.xsh` 12, `dns.xsh` 4,
-  `identity.xsh` 7, `packet.xsh` 4, `path.xsh` 7, `payloads.xsh` 3,
-  `policy.xsh` 8, `relay.xsh` 4, `routes.xsh` 4, `wire.xsh` 6) plus one
-  lock-check test in `tests/bootstrap/lock.xsh`.
+  `tests/contracts/` plus one lock-check test in `tests/bootstrap/lock.xsh`.
+- Merged tree at the N0 freeze (`xsht check .` clean, 69 files): `xsht test`
+  reports 148 passed, 0 failed, 0 skipped (64 interface/lock, 26 lane C
+  controller store/control/policy/DNS, 26 lane D relay/path/discovery,
+  2 fuzz corpus, 28 lane E model/matrix, plus `dev/bench/run.xsh` self-test
+  outside `xsht test`).
 - `docs/reviews/n0-contract-review.md` records the independent contract review;
-  must-fix findings are resolved in contract revision `cb5b626`, so
-  `N0-A-REVIEW-001` is `passing`. `docs/acceptance.md` records the acceptance
-  and denominator rules. `N0-A-REVIEW-002` remains `planned` pending lane B
-  backend measurements and `docs/backend-decision.md`.
-- N0 backend measurements (kernel vs adapter vs userspace WireGuard,
-  comparison against references) are pending lane B. `N0-B-BENCH-001` and
-  `N0-B-UNIT-001` name placeholder receipts under
-  `dev/bench/receipts/pending-lane-b/` and carry status `planned`. No
-  performance number is recorded here until a receipt exists.
+  must-fix findings are resolved in contract revision `cb5b626`. `docs/acceptance.md`
+  records the acceptance and denominator rules.
+- `docs/backend-decision.md` (commit `44012ba`) records the tested packet
+  backend decision: local UDP packet adapter with kernel WireGuard on Linux and
+  vetted userspace WireGuard (boringtun `6dcc889a`) on macOS. Measured
+  comparison receipts are under `dev/spike/receipts/`; `N0-A-REVIEW-002` and
+  `N0-B-BENCH-001` are `passing` against them. Host load was 19–24 on 32 CPUs,
+  so numbers are comparative, not uncontended performance claims.
+- `N0-B-UNIT-001` (reproducible-build receipt) remains `planned`; lane B was
+  asked for a committed receipt and no numbers are recorded until it exists.
+- `tests/model/fuzz.xsh` adds the deterministic mutation corpus for boundary
+  decoders (fixed seeds, 2 tests); `N0-E-FUZZ-001` is `passing`. A long fuzz
+  campaign remains `N5-E-FUZZ-001`.
 - Lane E artifacts: the deterministic virtual-clock simulator under
   `tests/model`, the namespace/NAT harness and threadripper receipt under
   `tests/netns`, and the benchmark driver self-test receipt under `dev/bench`.
@@ -114,9 +120,8 @@ are named in notes with their owner decision.
 - The lane E model covers the revised `src/contracts` behavior (`ctl.Endpoint`,
   `relay_ok`, `RelayLost`, timestamped path events, grant-bound relay binds,
   trust anchors, enrollment and continuity proofs, canonical mesh addresses,
-  and high-water clock-rollback protection). It does not establish any
-  real-kernel or TLS integration result beyond the committed namespace harness
-  receipt.
+  high-water clock-rollback protection). It does not establish any real-kernel
+  or TLS integration result beyond the committed namespace harness receipt.
 
 ## Validation
 
@@ -131,14 +136,7 @@ IDs, allowed lanes/methods/statuses, the frozen ID set, that `passing` cases
 have existing evidence paths and no placeholder evidence, and N4-N7 skeleton
 statuses.
 
-At commit `7474124`, `xsht check conformance tests/model tests/netns dev/bench`
-and `xsht test tests/contracts tests/bootstrap/lock.xsh tests/model` are clean
-(93 tests: 64 interface/lock tests, 28 model tests and 1 matrix validator).
-`xsht lint conformance tests/model dev/bench` reports no findings in lane E
-files; the command still exits 1 for pre-existing warnings in imported
-`src/contracts/*.xsh`. Repository-wide `xsht check .` and `xsht test` fail on
-files from other lanes that are mid-adaptation against the revised contracts
-on `main` (`src/path`, `src/relay`, `src/discovery`, `src/store`, `tests/path`,
-`tests/relay`, `tests/discovery`, `tests/store`, `tests/control`, `tests/dns`,
-`tests/policy`); those are outside lane E's write boundary and are reported to
-the coordinator. The earlier `dev/probe/tun_real.xsh` check error is gone.
+At the N0 freeze commit, `xsht check .` is clean and `xsht test` passes all
+tests with no failures. `xsht lint` exits 1 only for warnings (style hints in
+`src/contracts` and earlier code), with no lint errors in tree. The earlier
+`dev/probe/tun_real.xsh` check error is gone.

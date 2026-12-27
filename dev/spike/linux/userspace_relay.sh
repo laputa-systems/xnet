@@ -111,7 +111,8 @@ pcapcheck --label userspace-relay-tcp-a --pcap "$OUT/userspace-relay-tcp-a.pcap"
     --expect absent --require-tcp >"$OUT/userspace-relay-pcap.txt" || true
 pcapcheck --label userspace-relay-tcp-b --pcap "$OUT/userspace-relay-tcp-b.pcap" --marker "$MARKER" \
     --expect absent --require-tcp >>"$OUT/userspace-relay-pcap.txt" || true
-gzip -c "$OUT/userspace-relay-tcp.pcap" >"$OUT/userspace-relay-tcp.pcap.gz"
+gzip -c "$OUT/userspace-relay-tcp-a.pcap" >"$OUT/userspace-relay-tcp-a.pcap.gz"
+gzip -c "$OUT/userspace-relay-tcp-b.pcap" >"$OUT/userspace-relay-tcp-b.pcap.gz"
 
 snapshot_proc userspace-relay-before "$BT_A_PID" "$BT_B_PID"
 kill -HUP "$ADAPTER_A_PID" "$ADAPTER_B_PID" "$RELAY_PID"

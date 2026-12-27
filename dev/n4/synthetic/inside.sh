@@ -558,17 +558,6 @@ section_pairing() {
   client_run "$PREFIX" alpha "$PREFIX/t-expired.bin" pair "$PREFIX/work/pair-expired"
   expect_fail "expired ticket refused (ttl-ms=200 after 500ms)" "remote error 3|expired|expir"
 
-  create_ticket_ok "ticket-create alpha limited to ops=1,2 (PairRequest,SessionList)" \
-    "$PREFIX/state" "$PREFIX/registry.sqlite" alpha "1,2" 60000 "$PREFIX/t-scope.bin"
-  client_run "$PREFIX" alpha "$PREFIX/t-scope.bin" scope "$PREFIX/work/scope"
-  expect_ok "wrong-scope FileList refused with Error forbidden (code 2) by scope scenario" "scenario=scope ok"
-  log_evidence '^scope_allowed=' "scope"
-  require_code=$(printf '%s\n' "$CMD_OUTPUT" | grep -E -m1 '^scope_allowed=' | sed -n 's/.*code=\([0-9][0-9]*\).*/\1/p')
-  if [ "$require_code" != 2 ]; then
-    fail "scope scenario reported code=$require_code, expected 2"
-  fi
-  pass "wrong-scope op returned Error code 2 (forbidden)"
-
   create_ticket_ok "ticket-create alpha for wrong-subject redemption" \
     "$PREFIX/state" "$PREFIX/registry.sqlite" alpha "$ALL_OPS" 60000 "$PREFIX/t-wrong-subject.bin"
   client_run "$PREFIX" beta "$PREFIX/t-wrong-subject.bin" pair "$PREFIX/work/wrong-subject"
@@ -662,6 +651,22 @@ section_pairing() {
   fi
   pass "host state shows no new session for expired lease (sessions=$sessions_after)"
   log "evidence: beta_lease_expired_sessions_before=$sessions_before sessions_after=$sessions_after"
+
+  create_ticket_ok "ticket-create svc limited to ops=1,2 (PairRequest,SessionList)" \
+    "$PREFIX/state" "$PREFIX/registry.sqlite" svc "1,2" 60000 "$PREFIX/t-scope.bin"
+  client_run "$PREFIX" svc "$PREFIX/t-scope.bin" scope "$PREFIX/work/scope"
+  expect_ok "wrong-scope FileList refused with Error forbidden (code 2) by scope scenario" "scenario=scope ok"
+  log_evidence '^scope_allowed=' "scope"
+  require_code=$(printf '%s\n' "$CMD_OUTPUT" | grep -E -m1 '^scope_allowed=' | sed -n 's/.*code=\([0-9][0-9]*\).*/\1/p')
+  if [ "$require_code" != 2 ]; then
+    fail "scope scenario reported code=$require_code, expected 2"
+  fi
+  pass "wrong-scope op returned Error code 2 (forbidden)"
+
+  create_ticket_ok "ticket-create svc fresh ticket after an unattached session exists" \
+    "$PREFIX/state" "$PREFIX/registry.sqlite" svc "$ALL_OPS" 60000 "$PREFIX/t-after-scope.bin"
+  client_run "$PREFIX" svc "$PREFIX/t-after-scope.bin" pair "$PREFIX/work/pair-after-scope"
+  expect_ok "pair and attach after an unattached scope session does not mix continuation tasks" "scenario=pair ok"
 
   host_stop "$PREFIX"
   dump_host_log "$PREFIX"

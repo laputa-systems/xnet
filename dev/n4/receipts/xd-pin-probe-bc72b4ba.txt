@@ -1,0 +1,28 @@
+== xnet XD pin probe (bc72b4ba under XSH 12ec751eb) ==
+date=2026-12-27T19:55:02Z
+xnet-commit=be0adfab8dcc5d130ec19e5b4402acf5f8eefbf2
+xd-pin=bc72b4ba6e2b842d1fdd7fd5672104277c23b642 (previous 5a11842052c047b147553ee16e42a96d885f1c93)
+xsh-pin=release-12ec751eb459b63b7dc98f3336f4f07507a530ba
+host=threadripper
+Linux 7.3.9-0-stable x86_64
+--- module-digest ---
+cb07afe69e720ccf6b49b1d5f8ae5c67aaf93afa6cbdd2c7af3cad490f0e6398  /xd modules
+cb07afe69e720ccf6b49b1d5f8ae5c67aaf93afa6cbdd2c7af3cad490f0e6398  /xd-old modules
+--- tree-digest ---
+f98d321ad96761a6908574355c0d8834eb5a3807a16e9d35ef2cee11b4d5cf31  /xd tree
+03ef7fc54682463e08be358948de1978ff376cab213090c52573984d47737fff  /xd-old tree
+--- xd-pin-lock ---
+      "version": "release-12ec751eb459b63b7dc98f3336f4f07507a530ba",
+b45f096f9ef065e94fb0ab8650437fc42a529ec2dfc43b5434a0268946285dfa  /tools/xsh-release-12ec751eb459b63b7dc98f3336f4f07507a530ba-x86_64-linux-musl
+611766bed8f86dac0ed4cc156fe37b1f6f015eb1e4c4c3ead9c1824285f7f807  /tools/xsht-release-12ec751eb459b63b7dc98f3336f4f07507a530ba-x86_64-linux-musl
+xsh 0.0.1 (12ec751eb459b63b7dc98f3336f4f07507a530ba)
+--- imports ---
+xd-import-ok
+--- runtime-smoke ---
+admitted=admitted
+committed=true
+idle=true
+xd-runtime-ok
+--- owner-typecheck ---
+xsht check: 1 file in 0.12s (thread time by stage: discover 0.00s, load 0.01s, check 0.06s, lower 0.04s)
+probe-done

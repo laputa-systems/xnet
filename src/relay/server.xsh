@@ -1,16 +1,25 @@
 ##! TLS relay server: admits grants, binds devices, routes opaque payloads and
 ##! enforces framing bounds, expiry, quotas and bounded outbound queues.
 ##!
-##! The server runs a single-threaded readiness loop over the listener and all
-##! connections. Logical time is supplied by `ServerConfig.now_ms`; a real
-##! monotonic clock bounds only the liveness deadline. Transport endpoints bound
-##! per device are synthetic N0 metadata from `ServerConfig.endpoints`, because
-##! the pinned runtime does not expose a TCP peer address.
+##! `serve` serves exactly `ServerConfig.connections` accepted connections with
+##! logical time `ServerConfig.now_ms`; `serve_live` serves 0 (unbounded) or more
+##! connections with wall-clock time until `stop_file` appears, a bounded
+##! connection count finishes, or the deadline passes. Transport endpoints
+##! bound per device are synthetic metadata from `ServerConfig.endpoints`,
+##! because the pinned runtime does not expose a TCP peer address.
+##!
+##! Backpressure policy: a Send whose Deliver frame does not fit the
+##! destination's bounded outbound queue is refused with a Rejected frame to
+##! the sender, the frame is dropped, its quota is not charged and the
+##! `backpressure` counter increments. A connection whose own outbound queue
+##! cannot accept a frame is closed. Frame-header logging prints only kind,
+##! device names, payload length and outcome, never payload bytes.
 
 use bytes
 use contracts.control as ctl
 use contracts.error as xerr
 use contracts.identity as id
+use contracts.relay as relay
 use contracts.wire as wire
 use net
 use relay.engine as engine
@@ -18,11 +27,12 @@ use relay.frames as frames
 use relay.queue as queue
 use relay.session as session
 use time
+use unix
 
 const MAX_BODY_BYTES = 3 + 2 * id.NAME_BYTES + wire.RELAY_BYTES
 
 ## Server configuration: grant key and relay identity, logical time, quotas,
-## queue bound, synthetic device endpoints and TLS files.
+## binding lifetime cap, queue bound, synthetic device endpoints and TLS files.
 export type ServerConfig = {
   key: Bytes,
   relay: Str,
@@ -36,9 +46,10 @@ export type ServerConfig = {
   connections: Int,
   handshake_timeout: Duration,
   deadline_ms: Int,
+  binding_ms: Int,
 }
 
-## Counters reported after the expected connections are all served.
+## Counters reported after the relay stops.
 export type ServerSummary = {
   accepted: Int,
   binds: Int,
@@ -131,8 +142,11 @@ pure config_ok(config: ServerConfig) -> Result[Unit, Error] {
   let _ = id.key_bytes(config.key)?
   if config.now_ms < 0 { return Err(xerr.XnetError.Invalid("relay logical time is not negative")) }
   if config.queue_limit_bytes < 1 { return Err(xerr.XnetError.Invalid("relay queue limit must be positive")) }
-  if config.deadline_ms < 1 { return Err(xerr.XnetError.Invalid("relay deadline must be positive")) }
+  if config.deadline_ms < 0 { return Err(xerr.XnetError.Invalid("relay deadline is not negative")) }
   if config.connections < 1 { return Err(xerr.XnetError.Invalid("relay must expect at least one connection")) }
+  if config.binding_ms < 1 or config.binding_ms > relay.MAX_BINDING_MS {
+    return Err(xerr.XnetError.Bounds(limit: relay.MAX_BINDING_MS, received: config.binding_ms))
+  }
   for {key: name, value: endpoint} in config.endpoints {
     if !id.name_ok(name) { return Err(xerr.XnetError.Invalid(f"invalid endpoint device {name}")) }
     let _ = ctl.validate_endpoint(endpoint)?
@@ -140,9 +154,42 @@ pure config_ok(config: ServerConfig) -> Result[Unit, Error] {
   Ok(())
 }
 
+proc note(log_headers: Bool, line: Str) {
+  if log_headers { print $line }
+}
+
 ## Serves exactly `config.connections` accepted connections and returns counters.
 export proc serve(listener: TcpListener, config: ServerConfig) -> Result[ServerSummary, Error] {
+  run_relay(listener, config, config.connections, false, null, config.deadline_ms, false, false)
+}
+
+## Serves with wall-clock time until `stop_file` appears, `max_connections`
+## (when positive) connections have been served and closed, or the deadline
+## passes. Frame-header logging is enabled by `log_headers`.
+export proc serve_live(
+  listener: TcpListener,
+  config: ServerConfig,
+  stop_file: Path?,
+  max_connections: Int,
+  deadline_ms: Int,
+  log_headers: Bool,
+  stop_on_signal: Bool,
+) -> Result[ServerSummary, Error] {
+  run_relay(listener, config, max_connections, true, stop_file, deadline_ms, log_headers, stop_on_signal)
+}
+
+proc run_relay(
+  listener: TcpListener,
+  config: ServerConfig,
+  max_connections: Int,
+  live_clock: Bool,
+  stop_file: Path?,
+  deadline_ms: Int,
+  log_headers: Bool,
+  stop_on_signal: Bool,
+) -> Result[ServerSummary, Error] {
   let _ = config_ok(config)?
+  if max_connections < 0 { return Err(xerr.XnetError.Invalid("relay connection limit is not negative")) }
   var core = session.open(config.capacity, config.per_second)?
   var states: List[ConnState] = []
   var accepted = 0
@@ -152,14 +199,27 @@ export proc serve(listener: TcpListener, config: ServerConfig) -> Result[ServerS
   var forwarded_bytes = 0
   var backpressure = 0
   let started = time.monotonic()?
-  while accepted < config.connections or !states.is_empty() {
-    if time.monotonic()? - started > config.deadline_ms * 1000000 {
+  var stopped = false
+  while !stopped {
+    if let stop = stop_file {
+      let kind = stop.kind()?
+      if kind != null { stopped = true }
+    }
+    if stop_on_signal {
+      let signals = unix.take_signals() ?? []
+      if !signals.is_empty() { stopped = true }
+    }
+    if max_connections > 0 and accepted >= max_connections and states.is_empty() { stopped = true }
+    if stopped { break }
+    if deadline_ms > 0 and time.monotonic()? - started > deadline_ms * 1000000 {
       for state in states { let _ = state.conn.close() }
       return Err(xerr.XnetError.Denied("relay server deadline exceeded"))
     }
+    let now_ms = if live_clock { time.now() } else { config.now_ms }
+    let may_accept = max_connections == 0 or accepted < max_connections
     let conns = [state.conn for state in states]
     var listeners: List[TcpListener] = []
-    if accepted < config.connections { listeners = [listener] }
+    if may_accept { listeners = [listener] }
     let ready = net.wait_ready(readable: conns, writable: conns, listeners: listeners, timeout: 50ms)?
     for _slot in ready.listeners {
       let raw = listener.accept(timeout: 0ms)?
@@ -173,6 +233,7 @@ export proc serve(listener: TcpListener, config: ServerConfig) -> Result[ServerS
         Err(_) => {
           let _ = raw.close()
           rejections += 1
+          note(log_headers, "relay connection result=TlsRejected")
         }
       }
     }
@@ -201,6 +262,7 @@ export proc serve(listener: TcpListener, config: ServerConfig) -> Result[ServerS
             let reason = if declared < 3 { "relay frame declares an empty body" } else { "relay frame exceeds RELAY_BYTES" }
             states[idx] = reject(state, reply_device(state, null), reason, config.queue_limit_bytes)
             rejections += 1
+            note(log_headers, f"relay frame result=Rejected reason={reason}")
             parsing = false
           } else {
             let total = 4 + declared
@@ -213,8 +275,10 @@ export proc serve(listener: TcpListener, config: ServerConfig) -> Result[ServerS
               match wire.decode_relay(raw_frame) {
                 Err(failure) => {
                   let current = states[idx]
-                  states[idx] = reject(current, reply_device(current, null), rejection_reason(failure), config.queue_limit_bytes)
+                  let reason = rejection_reason(failure)
+                  states[idx] = reject(current, reply_device(current, null), reason, config.queue_limit_bytes)
                   rejections += 1
+                  note(log_headers, f"relay frame result=Rejected reason={reason}")
                   parsing = false
                 }
                 Ok(frame) => {
@@ -222,33 +286,45 @@ export proc serve(listener: TcpListener, config: ServerConfig) -> Result[ServerS
                     if let device = frame.device {
                       match config.endpoints.get(device) {
                         Ok(endpoint) => {
-                          match engine.bind(core, states[idx].device, frame, endpoint, config.key, config.relay, config.now_ms) {
+                          match engine.bind_for(core, states[idx].device, frame, endpoint, config.key, config.relay, config.binding_ms, now_ms) {
                             Ok(effect) => {
                               core = effect.core
                               states[idx] = set_device(states[idx], effect.device)
                               states[idx] = with_out(states[idx], effect.ack, config.queue_limit_bytes)
                               binds += 1
+                              note(log_headers, f"relay frame kind=Bind device={effect.device} grant_bytes={frame.payload.len()} result=BindAck")
                             }
                             Err(failure) => {
-                              states[idx] = reject(states[idx], reply_device(states[idx], frame.device), rejection_reason(failure), config.queue_limit_bytes)
+                              let reason = rejection_reason(failure)
+                              states[idx] = reject(states[idx], reply_device(states[idx], frame.device), reason, config.queue_limit_bytes)
                               rejections += 1
+                              note(log_headers, f"relay frame kind=Bind device={device} result=Rejected reason={reason}")
                             }
                           }
                         }
                         Err(_) => {
-                          states[idx] = reject(states[idx], reply_device(states[idx], frame.device), "relay has no endpoint for this device", config.queue_limit_bytes)
+                          let reason = "relay has no endpoint for this device"
+                          states[idx] = reject(states[idx], reply_device(states[idx], frame.device), reason, config.queue_limit_bytes)
                           rejections += 1
+                          note(log_headers, f"relay frame kind=Bind device={device} result=Rejected reason={reason}")
                         }
                       }
                     } else {
-                      states[idx] = reject(states[idx], reply_device(states[idx], null), "a bind needs a device", config.queue_limit_bytes)
+                      let reason = "a bind needs a device"
+                      states[idx] = reject(states[idx], reply_device(states[idx], null), reason, config.queue_limit_bytes)
                       rejections += 1
+                      note(log_headers, f"relay frame kind=Bind result=Rejected reason={reason}")
                     }
                   } else if frame.kind == .Send {
-                    match engine.send(core, states[idx].device, frame, config.now_ms) {
+                    let offered_device = frame.device ?? frames.UNKNOWN_DEVICE
+                    let offered_peer = frame.peer ?? frames.UNKNOWN_DEVICE
+                    let payload_bytes = frame.payload.len()
+                    match engine.send(core, states[idx].device, frame, now_ms) {
                       Err(failure) => {
-                        states[idx] = reject(states[idx], reply_device(states[idx], frame.device), rejection_reason(failure), config.queue_limit_bytes)
+                        let reason = rejection_reason(failure)
+                        states[idx] = reject(states[idx], reply_device(states[idx], frame.device), reason, config.queue_limit_bytes)
                         rejections += 1
+                        note(log_headers, f"relay frame kind=Send device={offered_device} peer={offered_peer} payload_bytes={payload_bytes} result=Rejected reason={reason}")
                       }
                       Ok(effect) => {
                         var target_index: Int? = null
@@ -266,28 +342,42 @@ export proc serve(listener: TcpListener, config: ServerConfig) -> Result[ServerS
                             core = effect.core
                             forwarded_frames += 1
                             forwarded_bytes += effect.charged
+                            note(log_headers, f"relay frame kind=Send device={offered_device} peer={offered_peer} payload_bytes={payload_bytes} result=Deliver")
+                            note(log_headers, f"relay frame kind=Deliver device={offered_device} peer={offered_peer} payload_bytes={payload_bytes} result=Queued")
                           } else {
-                            states[idx] = reject(states[idx], reply_device(states[idx], frame.device), "relay outbound queue is full", config.queue_limit_bytes)
+                            let reason = "relay outbound queue is full"
+                            states[idx] = reject(states[idx], reply_device(states[idx], frame.device), reason, config.queue_limit_bytes)
                             rejections += 1
                             backpressure += 1
+                            note(log_headers, f"relay frame kind=Send device={offered_device} peer={offered_peer} payload_bytes={payload_bytes} result=Rejected reason={reason}")
                           }
                         } else {
-                          states[idx] = reject(states[idx], reply_device(states[idx], frame.device), "destination has no relay binding", config.queue_limit_bytes)
+                          let reason = "destination has no relay binding"
+                          states[idx] = reject(states[idx], reply_device(states[idx], frame.device), reason, config.queue_limit_bytes)
                           rejections += 1
+                          note(log_headers, f"relay frame kind=Send device={offered_device} peer={offered_peer} payload_bytes={payload_bytes} result=Rejected reason={reason}")
                         }
                       }
                     }
                   } else if frame.kind == .Keepalive {
+                    let offered_device = frame.device ?? frames.UNKNOWN_DEVICE
                     match engine.keepalive(frame, states[idx].device) {
-                      Ok(_) => ()
+                      Ok(_) => {
+                        note(log_headers, f"relay frame kind=Keepalive device={offered_device} result=Accepted")
+                      }
                       Err(failure) => {
-                        states[idx] = reject(states[idx], reply_device(states[idx], frame.device), rejection_reason(failure), config.queue_limit_bytes)
+                        let reason = rejection_reason(failure)
+                        states[idx] = reject(states[idx], reply_device(states[idx], frame.device), reason, config.queue_limit_bytes)
                         rejections += 1
+                        note(log_headers, f"relay frame kind=Keepalive device={offered_device} result=Rejected reason={reason}")
                       }
                     }
                   } else {
-                    states[idx] = reject(states[idx], reply_device(states[idx], frame.device), "relay frame kind is not allowed from a client", config.queue_limit_bytes)
+                    let reason = "relay frame kind is not allowed from a client"
+                    let offered_device = frame.device ?? frames.UNKNOWN_DEVICE
+                    states[idx] = reject(states[idx], reply_device(states[idx], frame.device), reason, config.queue_limit_bytes)
                     rejections += 1
+                    note(log_headers, f"relay frame kind={frame.kind} device={offered_device} result=Rejected reason={reason}")
                   }
                 }
               }
@@ -325,6 +415,10 @@ export proc serve(listener: TcpListener, config: ServerConfig) -> Result[ServerS
       }
     }
     states = remaining
+  }
+  for state in states {
+    let _ = state.conn.shutdown()
+    let _ = state.conn.close()
   }
   Ok(ServerSummary(
     accepted:, binds:, rejections:, forwarded_frames:, forwarded_bytes:, backpressure:,

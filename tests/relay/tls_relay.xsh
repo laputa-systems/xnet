@@ -35,7 +35,7 @@ pure make_config(grant_key: Bytes, now_ms: Int, connections: Int, queue_limit_by
     endpoints: endpoints(),
     cert_chain: p"tests/relay/fixtures/server.pem",
     key_file: p"tests/relay/fixtures/server.key",
-    connections:, handshake_timeout: 3s, deadline_ms: 8000,
+    connections:, handshake_timeout: 3s, deadline_ms: 8000, binding_ms: relay.MAX_BINDING_MS,
   )
 }
 
@@ -415,7 +415,7 @@ test tls_relay_rejects_endpoint_outside_bound {
     queue_limit_bytes: 4096, endpoints: endpoints_map,
     cert_chain: p"tests/relay/fixtures/server.pem",
     key_file: p"tests/relay/fixtures/server.key",
-    connections: 1, handshake_timeout: 3s, deadline_ms: 5000,
+    connections: 1, handshake_timeout: 3s, deadline_ms: 5000, binding_ms: relay.MAX_BINDING_MS,
   )
   let outcome = server.serve(listener, cfg)
   assert outcome is Err(_)

@@ -1,0 +1,21 @@
+##! Validates one AgentConfig JSON fixture through `contracts.node`.
+##!
+##! Usage: `XNET_AGENT_PATH=<agent.json> [XNET_REQUIRE_KEYS=1] xsh tests/netns/validate_agent`
+
+use contracts.node as node
+use json
+
+let path = e"XNET_AGENT_PATH" ?? ""
+if path == "" {
+  eprint "usage: XNET_AGENT_PATH=<agent.json> [XNET_REQUIRE_KEYS=1] xsh tests/netns/validate_agent"
+  exit 2
+}
+let raw = json.read(fp"{path}")?
+let config = raw.require(node.AgentConfig)?
+let draft = node.validate_agent(config)?
+if (e"XNET_REQUIRE_KEYS" ?? "0") == "1" {
+  let checked = node.validate_agent_keys(draft)?
+  print f"agent-keys-ok device={checked.device} interface={checked.interface} controller={checked.controller.server_name}"
+} else {
+  print f"agent-ok device={draft.device} interface={draft.interface} controller={draft.controller.server_name}"
+}

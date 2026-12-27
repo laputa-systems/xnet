@@ -1,0 +1,41 @@
+##! Updates `underlay_peers` in an enrolled AgentConfig JSON, preserving keys.
+##!
+##! Usage: `XNET_AGENT_PATH=<agent.json> XNET_UNDERLAY_PEERS='{"beta":"host:port"}' xsh tests/netns/agent_set_underlay`
+##! Prints the validated JSON document to stdout; the caller replaces the
+##! 0600 config file atomically.
+
+use contracts.node as node
+use json
+
+let path = e"XNET_AGENT_PATH" ?? ""
+let peers_text = e"XNET_UNDERLAY_PEERS" ?? ""
+if path == "" {
+  eprint "usage: XNET_AGENT_PATH=<agent.json> XNET_UNDERLAY_PEERS='<json>' xsh tests/netns/agent_set_underlay"
+  exit 2
+}
+let raw = json.read(fp"{path}")?
+let config = raw.require(node.AgentConfig)?
+var peers: Map[Str] = {}
+if !peers_text.is_empty() {
+  let decoded = json.decode(peers_text)?.require(Map[Str])?
+  peers = decoded
+}
+let updated = node.AgentConfig(
+  device: config.device,
+  interface: config.interface,
+  listen_port: config.listen_port,
+  wg_private_key: config.wg_private_key,
+  control_seed: config.control_seed,
+  controller: config.controller,
+  adapter_binary: config.adapter_binary,
+  keytool_binary: config.keytool_binary,
+  state_dir: config.state_dir,
+  wg_bind_base: config.wg_bind_base,
+  underlay_bind_base: config.underlay_bind_base,
+  lease_ms: config.lease_ms,
+  underlay_peers: peers,
+  relay_ca_file: config.relay_ca_file,
+)
+let checked = node.validate_agent_keys(updated)?
+let encoded = json.encode(checked, pretty: true)?
+print $encoded

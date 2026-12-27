@@ -27,9 +27,11 @@ with the pinned `xsh` and kept out of `xsht test` discovery.
 
 - Base image: `alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e`
   (the `alpine-oci` devtool in `sources.lock.json`)
-- apk packages: `iproute2=7.3.0-r0`, `wireguard-tools=1.0.20260223-r1`,
-  `nftables=1.1.7-r1`, `tcpdump=4.99.7-r0`, `openssh=10.6_p2-r0`,
-  `busybox=1.38.0-r13`, `curl=8.24.0-r0`, `build-base=0.5-r4`
+- apk packages: `iproute2=7.3.0-r0`, `iproute2-tc=7.3.0-r0`,
+  `iproute2-ss=7.3.0-r0`, `wireguard-tools=1.0.20260223-r1`, `nftables=1.1.7-r1`,
+  `tcpdump=4.99.7-r0`, `openssh=10.6_p2-r0`, `busybox=1.38.0-r13`,
+  `curl=8.24.0-r0`, `openssl=3.5.10-r0`, `openssl-dev=3.5.10-r0`,
+  `openssl-libs-static=3.5.10-r0`, `build-base=0.5-r4`
 - Pinned x86_64 xsh mounted read-only at `/xsh`:
   `/home/josh/repos/boss/.work/tools/release-52c07face589edfd1638557c3671e714f11185bc/xsh`,
   SHA-256 `405b53f1065022436fc780f93b8eabfd57e85c0abc35fd7c0ad4f6c7e47f9d13`
@@ -231,3 +233,108 @@ missing markers, visible plaintext, leftover adapters or unconverged status all
 exit nonzero and leave the failing section receipt with the exact commands and
 outputs. Adding lane B/C scripts later only requires running their receipts
 separately; N1-B and N1-C remain owned by their lanes.
+
+## N2 qualification harness (lane E)
+
+`tests/netns/n2.sh` is the in-container N2 acceptance harness against the
+frozen interfaces in `docs/n2-n3-implementation.md`: controller TLS service and
+`controller.xsh` admin CLI, `agent.xsh` enroll/sync/status/rotate, `native/keytool`
+and `native/adapter` builds, `src/dns/server.xsh`, and controller policy/DNS/route
+payloads. Dev-only `openssl` generates the CA and `SAN DNS:ctrl` leaf certificate
+inside the disposable work directory; keytool and adapter are built from a
+writable copy of the staged repo. Controller configs include relay fields only
+for N3 sections. The harness fails closed when a producer file, tool, kernel
+module (`/sys/module/wireguard`) or binary is missing.
+
+Sections:
+
+- **`n2-enrollment-lifecycle`** (N2-C-UNIT-001, N2-C-UNIT-003 integration):
+  enrolls alpha and beta from one-use invitations, validates draft and enrolled
+  `AgentConfig` files through `contracts.node`, verifies `status` convergence,
+  mesh UDP/TCP echo over 100.64.0.x and fd00::x, controller `policy-set`,
+  `dns-set`, `routes-set`, synced payload files and `nft` table `xnet`, policy
+  allow/deny on the dataplane, alpha rotation with generation advance and
+  continued traffic, beta revocation dropping peers/routes/adapters and beta
+  sync refusal.
+- **`n2-acl-dataplane`** (N2-C-NEG-001): enrolls gamma to verify a real
+  dataplane path, applies a controller policy with allowed TCP/UDP ports and
+  ICMP, checks allowed IPv4/IPv6 TCP/UDP reachability, denied ports, explicit
+  deny, default deny, unlisted-source denial, spoofed/unbound-source refusal,
+  and revoked-peer denial while alpha traffic continues.
+- **`n2-dns`** (N2-C-UNIT-004): controller valid `dns-set` and overlap refusal
+  for zone/split and nested split suffixes; synced node zone/split payloads;
+  runs `tests/netns/dns_stub` as the split upstream in namespace `u` and
+  `src/dns/server.xsh` on `127.0.0.1:5353` in beta; queries with
+  `tests/netns/dns_client` verify mesh A/AAAA/TXT, canonical mixed-case/trailing
+  dot names, NXDOMAIN, split forwarding and that mesh queries never reach the
+  upstream stub.
+- **`n2-routes`** (N2-C-UNIT-005): alpha, beta and a LAN host behind beta
+  (lab `ip_forward=1`); refuses overlapping, shadowing, default IPv4/IPv6 and
+  unknown-device route sets at the controller; installs `10.20.0.0/24 -> beta`,
+  checks alpha's route and WireGuard allowed-ips plus beta's LAN address, and
+  verifies UDP/TCP echo to the LAN host with alpha mesh source preserved.
+- **`n2-expiry-outage`**: short lease; stops the controller, verifies traffic
+  persists within the lease, then after lease expiry `agent.xsh sync` reports
+  `lease-expired` and peers/routes/adapters are removed with traffic failing;
+  restarts the controller and verifies re-sync renews access with generation
+  advance. This is the controller-side part of N3-E-NEG-001.
+
+Receipts: `n2-enrollment-lifecycle.txt`, `n2-acl.txt`, `n2-dns.txt`,
+`n2-routes.txt`, `n2-expiry-outage.txt`. Driver:
+
+```sh
+sh tests/netns/run-n2.sh [section ...]
+```
+
+## N3 qualification harness (lane E)
+
+`tests/netns/n3.sh` is the in-container N3 acceptance harness against
+`docs/n2-n3-implementation.md`: controller and TLS relay with a shared grant key,
+`agent.xsh`, adapter relay mode, `src/discovery/stun.xsh`, `src/path/agent.xsh`,
+STUN/probe candidates and NAT namespaces. NAT namespaces are created only inside
+the `--network none` container with nftables; no host networking is touched.
+`tests/netns/agent_set_underlay` updates `underlay_peers` in an enrolled
+`AgentConfig` atomically without exposing keys. `tests/netns/net_bench` is the
+dev UDP echo RTT and blast/sink goodput probe. If `tc netem` is unavailable,
+`tests/netns/udp_impair` provides a deterministic UDP loss/delay forwarder.
+
+Sections:
+
+- **`n3-direct-relay`** (N3-D-NETNS-001): forced relay via nftables dropping
+  direct UDP 51840/51820 between a and b while TLS 443 to the relay is open;
+  mesh UDP/TCP over IPv4/IPv6 works through relay; captures show TLS relay
+  traffic and zero direct UDP; adapters report `mode=relay` and relay frame
+  counters. Then direct UDP is allowed, `underlay_peers` is updated and adapters
+  switch to direct; captures show UDP 51840 and the WireGuard handshake timestamp
+  is unchanged.
+- **`n3-discovery-migration`** (N3-D-NETNS-002): public STUN service in `svc`,
+  split NAT namespaces for a and b, STUN observation of mapped endpoints, path
+  agent probes over candidate endpoints, direct path upgrade, NAT rebind by
+  changing external ports, failed probes falling back to relay with traffic
+  continuing, new STUN observations, and direct recovery on answered probes.
+- **`n3-impairment`** (N3-E-NETNS-003): router/NAT topology with loss+reorder
+  (`tc netem` 5% loss, 10 ms delay, 25% reorder or the dev UDP forwarder),
+  symmetric NAT masquerade ranges with per-destination port changes, CGNAT
+  shared `100.64.0.1:20000-20009`, and UDP-blocked forwarding; each profile
+  verifies mesh UDP/TCP echo, IPv4 and applicable IPv6, with relay fallback.
+- **`n3-relay-zero-plaintext`** (N3-E-RELAY-003): forced relay with unique
+  random markers in UDP, TCP and HTTP traffic; inner `wg0` captures must
+  contain the markers while underlay and relay-link captures must not (raw
+  pcap scan and tcpdump decode).
+- **`n3-outage-expiry`** (N3-E-NEG-001): stops relay and verifies direct traffic
+  is unaffected; relay-only traffic fails while relay is stopped and recovers
+  after restart; stops controller under a short lease, verifies traffic before
+  expiry, lease-expired sync and removal after expiry, restart/re-sync recovery.
+- **`n3-bench`** (N3-E-BENCH-001): runs `dev/bench/run.xsh` loopback self-test,
+  measures relay RTT (64B, 500 samples, 1ms spacing) and UDP goodput
+  (1200B blast/sink), writes schema-shaped `n3-bench.json` and `n3-bench.md`,
+  references the retained N0 `dev/spike/receipts/` baseline with workload
+  caveats and records DERP/Tailscale as unverified with the exact blocker.
+
+Receipts: `n3-direct-relay.txt`, `n3-discovery-migration.txt`,
+`n3-impairment.txt`, `n3-zero-plaintext.txt`, `n3-outage.txt`, `n3-bench.txt`
+plus `n3-bench.md/json` copied to `dev/bench/receipts/`. Driver:
+
+```sh
+sh tests/netns/run-n3.sh [section ...]
+```

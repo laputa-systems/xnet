@@ -1,0 +1,97 @@
+##! Minimal dev-only upstream DNS stub for the N2 split-DNS harness.
+##!
+##! Usage: `dns_stub <listen_host> <port> <answer_v4> <answer_v6>`
+##! Prints `ready <host> <port>` and one `query <qname> <qtype>` line per
+##! received query, answering A and AAAA from the supplied addresses.
+
+use bytes
+use contracts.error as xerr
+use contracts.identity as id
+use io
+use net
+use time
+
+proc usage() {
+  eprint "usage: dns_stub <listen_host> <port> <answer_v4> <answer_v6>"
+  exit 2
+}
+
+if args.len() != 4 { usage() }
+let host = args[0]
+let port = args[1].parse_int() ?? -1
+let answer_v4 = id.ipv4_bytes(args[2])?
+let answer_v6 = id.ipv6_bytes(args[3])?
+if host.is_empty() or port < 1 or port > 65535 { usage() }
+
+type NameRead = {name: Str, end: Int}
+
+proc read_name(data: Bytes, at: Int) -> Result[NameRead, Error] {
+  var labels: List[Str] = []
+  var cursor = at
+  while cursor < data.len() {
+    let length = data.byte_at(cursor) ?? 0
+    if length == 0 { return Ok(NameRead(name: labels |> join("."), end: cursor + 1)) }
+    if length >= 192 { return Err(xerr.XnetError.Invalid("stub does not decode DNS pointers in questions")) }
+    if cursor + 1 + length > data.len() { return Err(xerr.XnetError.Invalid("truncated question label")) }
+    let label = data.slice(cursor + 1, length).utf8()?
+    labels = [@labels, label]
+    cursor += 1 + length
+  }
+  Err(xerr.XnetError.Invalid("unterminated question name"))
+}
+
+let sock = net.udp_bind(host, port)?
+print f"ready {host} {sock.port}"
+let _ = io.flush_stdout()
+while true {
+  let got = sock.recv_from(time.millis(60000))?
+  let data = got.data
+  if data.len() < 12 { continue }
+  let qdcount = bytes.unpack_be(data, 2, 4)?
+  if qdcount != 1 { continue }
+  let question_read = read_name(data, 12)?
+  let qname = question_read.name
+  let after_name = question_read.end
+  if after_name + 4 > data.len() { continue }
+  let qtype = bytes.unpack_be(data, 2, after_name)?
+  let qtype_text = if qtype == 1 { "A" } else if qtype == 28 { "AAAA" } else if qtype == 16 { "TXT" } else { f"TYPE{qtype}" }
+  print f"query {qname} {qtype_text}"
+  let _ = io.flush_stdout()
+  let question = data.slice(12, after_name + 4 - 12)
+  var answer = bytes.zero(0)?
+  var flags = 33152
+  var ancount = 0
+  if qtype == 1 {
+    answer = bytes.concat([
+      bytes.pack_be(49164, 2)?,
+      bytes.pack_be(1, 2)?,
+      bytes.pack_be(1, 2)?,
+      bytes.pack_be(60, 4)?,
+      bytes.pack_be(4, 2)?,
+      answer_v4,
+    ])
+    ancount = 1
+  } else if qtype == 28 {
+    answer = bytes.concat([
+      bytes.pack_be(49164, 2)?,
+      bytes.pack_be(28, 2)?,
+      bytes.pack_be(1, 2)?,
+      bytes.pack_be(60, 4)?,
+      bytes.pack_be(16, 2)?,
+      answer_v6,
+    ])
+    ancount = 1
+  } else {
+    flags = 33155
+  }
+  let reply = bytes.concat([
+    data.slice(0, 2),
+    bytes.pack_be(flags, 2)?,
+    bytes.pack_be(1, 2)?,
+    bytes.pack_be(ancount, 2)?,
+    bytes.zero(4)?,
+    question,
+    answer,
+  ])
+  let _ = sock.send_to(reply, got.host, got.port)?
+}

@@ -1,0 +1,114 @@
+##! Minimal dev-only DNS client for the N2 namespace harness.
+##!
+##! Usage: `dns_client <server> <port> <qname> <A|AAAA|TXT>`
+##! Prints `ready`, `rcode=<n> answers=<n>` and one `answer <type> <value>`
+##! line per resource record. Exits 1 on timeout or malformed reply.
+
+use bytes
+use contracts.error as xerr
+use contracts.identity as id
+use net
+use time
+
+proc usage() {
+  eprint "usage: dns_client <server> <port> <qname> <A|AAAA|TXT>"
+  exit 2
+}
+
+if args.len() != 4 { usage() }
+let server = args[0]
+let port = args[1].parse_int() ?? -1
+let qname = args[2]
+let qtype_text = args[3]
+var qtype = 0
+if qtype_text == "A" { qtype = 1 } else if qtype_text == "AAAA" { qtype = 28 } else if qtype_text == "TXT" { qtype = 16 } else { usage() }
+if server.is_empty() or port < 1 or port > 65535 or qname.is_empty() { usage() }
+
+proc encode_name(name: Str) -> Result[Bytes, Error] {
+  var parts: List[Bytes] = []
+  for label in name.split(".") {
+    if label.byte_len() > 63 { return Err(xerr.XnetError.Invalid("DNS label is too long")) }
+    parts = [@parts, bytes.from_ints([label.byte_len()])?, bytes.from_text(label)]
+  }
+  parts = [@parts, bytes.from_ints([0])?]
+  Ok(bytes.concat(parts))
+}
+
+proc skip_name(data: Bytes, at: Int) -> Result[Int, Error] {
+  var cursor = at
+  var steps = 0
+  while cursor < data.len() and steps < 128 {
+    steps += 1
+    let length = data.byte_at(cursor) ?? 0
+    if length == 0 { return Ok(cursor + 1) }
+    if length >= 192 {
+      if cursor + 2 > data.len() { return Err(xerr.XnetError.Invalid("truncated DNS pointer")) }
+      return Ok(cursor + 2)
+    }
+    if cursor + 1 + length > data.len() { return Err(xerr.XnetError.Invalid("truncated DNS label")) }
+    cursor += 1 + length
+  }
+  Err(xerr.XnetError.Invalid("unterminated DNS name"))
+}
+
+let header = bytes.concat([
+  bytes.pack_be(19229, 2)?,
+  bytes.pack_be(256, 2)?,
+  bytes.pack_be(1, 2)?,
+  bytes.zero(6)?,
+])
+let question = bytes.concat([
+  encode_name(qname)?,
+  bytes.pack_be(qtype, 2)?,
+  bytes.pack_be(1, 2)?,
+])
+let query = bytes.concat([header, question])
+let sock = net.udp_bind("0.0.0.0", 0)?
+print f"ready {sock.port}"
+let _ = sock.send_to(query, server, port)?
+let received = sock.recv_from(time.millis(2000))?
+let data = received.data
+if data.len() < 12 {
+  eprint "DNS reply is shorter than its header"
+  exit 1
+}
+let reply_id = bytes.unpack_be(data, 2, 0)?
+if reply_id != 19229 {
+  eprint f"DNS reply id mismatch: {reply_id}"
+  exit 1
+}
+let flags = bytes.unpack_be(data, 2, 2)?
+let rcode = flags % 16
+let qdcount = bytes.unpack_be(data, 2, 4)?
+let ancount = bytes.unpack_be(data, 2, 6)?
+print f"rcode={rcode} answers={ancount}"
+var cursor = 12
+for _ in range(qdcount) {
+  cursor = skip_name(data, cursor)?
+  if cursor + 4 > data.len() { eprint "truncated DNS question"; exit 1 }
+  cursor += 4
+}
+for _ in range(ancount) {
+  cursor = skip_name(data, cursor)?
+  if cursor + 10 > data.len() { eprint "truncated DNS answer header"; exit 1 }
+  let rtype = bytes.unpack_be(data, 2, cursor)?
+  let ttl = bytes.unpack_be(data, 4, cursor + 4)?
+  let _ = ttl
+  let rdlen = bytes.unpack_be(data, 2, cursor + 8)?
+  cursor += 10
+  if cursor + rdlen > data.len() { eprint "truncated DNS rdata"; exit 1 }
+  let rdata = data.slice(cursor, rdlen)
+  cursor += rdlen
+  if rtype == 1 and rdlen == 4 {
+    let address = id.ipv4_text(rdata)?
+    print f"answer A {address}"
+  } else if rtype == 28 and rdlen == 16 {
+    let address = id.canonical_ipv6(rdata)?
+    print f"answer AAAA {address}"
+  } else if rtype == 16 {
+    let text = rdata.slice(1, rdlen - 1) as Str
+    print f"answer TXT {text}"
+  } else {
+    print f"answer TYPE{rtype} length={rdlen}"
+  }
+}

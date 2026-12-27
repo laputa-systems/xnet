@@ -1,0 +1,164 @@
+##! Dev-only UDP echo RTT and one-way throughput probe for the N3 benchmark.
+##!
+##! Usage:
+##!   net_bench echo-server <host> <port> <count>
+##!   net_bench echo-client <local_host> <dst_host> <dst_port> <payload_bytes> <count> <interval_us>
+##!   net_bench sink <host> <port> <count>
+##!   net_bench blast <local_host> <dst_host> <dst_port> <payload_bytes> <count>
+
+use bytes
+use contracts.error as xerr
+use io
+use net
+use time
+
+proc usage() {
+  eprint "usage: net_bench echo-server <host> <port> <count>"
+  eprint "       net_bench echo-client <local_host> <dst_host> <dst_port> <payload_bytes> <count> <interval_us>"
+  eprint "       net_bench sink <host> <port> <count>"
+  eprint "       net_bench blast <local_host> <dst_host> <dst_port> <payload_bytes> <count>"
+  exit 2
+}
+
+proc parse_int(text: Str, label: Str) -> Int {
+  let value = text.parse_int() ?? -1
+  if value < 0 { eprint f"invalid {label}: {text}"; usage() }
+  value
+}
+
+let mode = args.get(0) ?? ""
+if mode == "echo-server" {
+  if args.len() != 4 { usage() }
+  let host = args[1]
+  let port = parse_int(args[2], "port")
+  let count = parse_int(args[3], "count")
+  if host.is_empty() or port < 1 or count < 1 { usage() }
+  let sock = net.udp_bind(host, port)?
+  print f"ready {host} {sock.port}"
+  let _ = io.flush_stdout()
+  var received = 0
+  while received < count {
+    let got = sock.recv_from(time.millis(10000))?
+    let _ = sock.send_to(got.data, got.host, got.port)
+    received += 1
+  }
+  print f"server received={received}"
+  let _ = io.flush_stdout()
+  exit 0
+}
+if mode == "echo-client" {
+  if args.len() != 7 { usage() }
+  let local_host = args[1]
+  let dst_host = args[2]
+  let dst_port = parse_int(args[3], "port")
+  let payload_bytes = parse_int(args[4], "payload")
+  let count = parse_int(args[5], "count")
+  let interval_us = parse_int(args[6], "interval_us")
+  if local_host.is_empty() or dst_host.is_empty() or dst_port < 1 or payload_bytes < 1 or payload_bytes > 65000 or count < 1 {
+    usage()
+  }
+  let payload = bytes.zero(payload_bytes)?
+  let sock = net.udp_bind(local_host, 0)?
+  print f"ready {local_host} {sock.port}"
+  let _ = io.flush_stdout()
+  var samples: List[Int] = []
+  var failed = 0
+  for index in range(count) {
+    let started = time.monotonic()?
+    let _ = sock.send_to(payload, dst_host, dst_port)?
+    let received = try { sock.recv_from(time.millis(1500))? }
+    var got = false
+    if let Ok(packet) = received {
+      if packet.data.len() == payload_bytes {
+        let finished = time.monotonic()?
+        samples = [@samples, finished - started]
+        got = true
+      }
+    }
+    if !got { failed += 1 }
+    if interval_us > 0 {
+      let _ = time.sleep(time.millis(1))?
+    }
+  }
+  let sorted = samples |> sort()
+  var min_ns = 0
+  var p50_ns = 0
+  var p95_ns = 0
+  var max_ns = 0
+  var mean_ns = 0.0
+  if !sorted.is_empty() {
+    min_ns = sorted[0]
+    p50_ns = sorted[sorted.len() / 2]
+    let p95_index = sorted.len() * 95 / 100
+    let capped = if p95_index >= sorted.len() { sorted.len() - 1 } else { p95_index }
+    p95_ns = sorted[capped]
+    max_ns = sorted[-1]
+    var total = 0
+    for sample in sorted { total += sample }
+    mean_ns = total.float() / sorted.len().float()
+  }
+  let sample_list = sorted |> map { f"{.}" } |> join(",")
+  print f"client sent={count} received={samples.len()} failed={failed} bytes_tx={count * payload_bytes} rtt_us_min={min_ns / 1000}.{min_ns % 1000 / 100} rtt_us_p50={p50_ns / 1000}.{p50_ns % 1000 / 100} rtt_us_p95={p95_ns / 1000}.{p95_ns % 1000 / 100} rtt_us_max={max_ns / 1000}.{max_ns % 1000 / 100} rtt_us_mean={mean_ns / 1000.0}"
+  print f"samples_ns={sample_list}"
+  let _ = io.flush_stdout()
+  exit if samples.len() > 0 { 0 } else { 1 }
+}
+if mode == "sink" {
+  if args.len() != 4 { usage() }
+  let host = args[1]
+  let port = parse_int(args[2], "port")
+  let count = parse_int(args[3], "count")
+  if host.is_empty() or port < 1 or count < 1 { usage() }
+  let sock = net.udp_bind(host, port)?
+  print f"ready {host} {sock.port}"
+  let _ = io.flush_stdout()
+  var received = 0
+  var bytes_total = 0
+  var idle = 0
+  var first_ns = 0
+  var last_ns = 0
+  while received < count and idle < 25 {
+    let got = try { sock.recv_from(time.millis(200))? }
+    if let Ok(packet) = got {
+      let now = time.monotonic()?
+      if received == 0 { first_ns = now }
+      last_ns = now
+      received += 1
+      bytes_total += packet.data.len()
+      idle = 0
+    } else {
+      idle += 1
+    }
+  }
+  let elapsed_ns = if received > 0 { last_ns - first_ns } else { 0 }
+  let mbps = if elapsed_ns > 0 { bytes_total.float() * 8.0 * 1000.0 / elapsed_ns.float() } else { 0.0 }
+  print f"sink received={received} requested={count} bytes={bytes_total} elapsed_ms={elapsed_ns / 1000000} mbps={mbps}"
+  let _ = io.flush_stdout()
+  exit 0
+}
+if mode == "blast" {
+  if args.len() != 6 { usage() }
+  let local_host = args[1]
+  let dst_host = args[2]
+  let dst_port = parse_int(args[3], "port")
+  let payload_bytes = parse_int(args[4], "payload")
+  let count = parse_int(args[5], "count")
+  if local_host.is_empty() or dst_host.is_empty() or dst_port < 1 or payload_bytes < 1 or payload_bytes > 65000 or count < 1 {
+    usage()
+  }
+  let payload = bytes.zero(payload_bytes)?
+  let sock = net.udp_bind(local_host, 0)?
+  print f"ready {local_host} {sock.port}"
+  let _ = io.flush_stdout()
+  let started = time.monotonic()?
+  for _ in range(count) {
+    let _ = sock.send_to(payload, dst_host, dst_port)?
+  }
+  let finished = time.monotonic()?
+  let elapsed_ns = finished - started
+  let mbps = if elapsed_ns > 0 { count.float() * payload_bytes.float() * 8.0 * 1000.0 / elapsed_ns.float() } else { 0.0 }
+  print f"blast sent={count} bytes={count * payload_bytes} elapsed_ms={elapsed_ns / 1000000} offered_mbps={mbps}"
+  let _ = io.flush_stdout()
+  exit 0
+}
+usage()

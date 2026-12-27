@@ -1113,7 +1113,7 @@ run_negatives() {
     A*) neg_flipped="B${neg_tok#?}" ;;
     *) neg_flipped="A${neg_tok#?}" ;;
   esac
-  sed "s/\"token_b64\":\"[^\"]*\"/\"token_b64\":\"$neg_flipped\"/" "$NEG/state/client-state.json" > "$neg_forged/client-state.json"
+  sed "s|\"token_b64\":\"[^\"]*\"|\"token_b64\":\"$neg_flipped\"|" "$NEG/state/client-state.json" > "$neg_forged/client-state.json"
   chmod 600 "$neg_forged/client-state.json"
   run_logged "$XSH" "$CLIENT" attach --state "$neg_forged" --registry "$NEG/registry.sqlite" \
     --device alpha --seed-file "$NEG/state/keys/alpha.ed_seed" --keytool "$KEYTOOL" \
@@ -1190,6 +1190,105 @@ run_wire_negatives() {
   pass "wire-probe session stays ready and not admitted after the refused attach"
   host_stop "$WN"
   host_log_check "wire-probe" "$WN"
+}
+
+run_resolve_rejected() {
+  RR="$IDIR/resolve-rejected"
+  mkdir -p "$RR/work"
+  chmod 700 "$RR" "$RR/work"
+  setup_registry "$RR"
+  host_start "$RR" 1
+  create_ticket "$RR" "ticket-create alpha for resolve-rejected host" alpha "$RR/t-alpha.bin"
+  client_wire attach "$RR" alpha "$RR/t-alpha.bin" --expect 'error11:owner crashed'
+  if [ "$CMD_STATUS" -ne 0 ]; then
+    fail "resolve-rejected crash attach failed with status $CMD_STATUS"
+  fi
+  pas_rr=$CMD_OUTPUT
+  require_match "resolve-rejected crash attach" "$pas_rr" 'attach session=sess-[0-9a-f]{16} phase=1 result=error:11:owner crashed \(70\); reconcile required'
+  parse_attach_session "$pas_rr"
+  pass "resolve-rejected scenario: crash-once attach returned Error 11 owner crashed (70) for session $SESSION_ID"
+  session_inspect "resolve-rejected crash session" "$RR" "$SESSION_ID" true
+  case "$SESSION_PHASE" in
+    ready) ;;
+    *) fail "resolve-rejected crash session phase $SESSION_PHASE, expected ready" ;;
+  esac
+  marker_check "resolve-rejected crash marker" "$RR" "$SESSION_ID" "$SESSION_MARKER_NAME"
+  RR_MARKER_PATH=$MARKER_PATH
+  printf 'tampered-marker|wrong|content\n' > "$RR_MARKER_PATH"
+  chmod 600 "$RR_MARKER_PATH"
+  RR_TAMPER_SHA=$(sha256sum "$RR_MARKER_PATH" | cut -d' ' -f1)
+  RR_TAMPER_CONTENT=$(cat "$RR_MARKER_PATH")
+  RR_TAMPER_STAT=$(stat -c '%i:%s:%y' "$RR_MARKER_PATH")
+  log "evidence: resolve_rejected_tampered_marker path=$RR_MARKER_PATH sha256=$RR_TAMPER_SHA stat=$RR_TAMPER_STAT"
+  client_wire attach "$RR" alpha "$RR/t-alpha.bin" --resume --expect 'error11:owner did not complete'
+  if [ "$CMD_STATUS" -ne 0 ]; then
+    fail "resolve-rejected doubt attach failed with status $CMD_STATUS"
+  fi
+  require_match "resolve-rejected doubt attach" "$CMD_OUTPUT" "attach session=$SESSION_ID phase=2 result=error:11:owner did not complete: status=idle verdict=null"
+  pass "resolve-rejected: tampered marker settled Doubt, effect unknown, task not done"
+  session_inspect "resolve-rejected doubt session" "$RR" "$SESSION_ID" true
+  case "$SESSION_PHASE" in
+    running) ;;
+    *) fail "resolve-rejected doubt session phase $SESSION_PHASE, expected running" ;;
+  esac
+  RR_STORE=$(store_path "$RR")
+  client_xd unresolved "$RR_STORE"
+  if [ "$CMD_STATUS" -ne 0 ]; then
+    fail "resolve-rejected unresolved failed with status $CMD_STATUS"
+  fi
+  require_match "resolve-rejected unresolved" "$CMD_OUTPUT" 'unresolved lines=[1-9][0-9]*'
+  client_xd resolve "$RR_STORE" --task session-task --number 1 --finding rejected --json 'rejected-by-operator'
+  if [ "$CMD_STATUS" -ne 0 ]; then
+    fail "resolve-rejected resolve failed with status $CMD_STATUS"
+  fi
+  require_match "resolve-rejected resolve" "$CMD_OUTPUT" 'resolve task=session-task number=1 finding=rejected result=ok'
+  pass "xd.xsh resolve rejected settled session-task#1 rejected with operator note"
+  client_wire attach "$RR" alpha "$RR/t-alpha.bin" --resume --expect 'error11:owner did not complete'
+  if [ "$CMD_STATUS" -ne 0 ]; then
+    fail "post-reject attach did not produce the expected Error 11 (status $CMD_STATUS)"
+  fi
+  require_match "post-reject attach" "$CMD_OUTPUT" "attach session=$SESSION_ID phase=4 result=error:11:owner did not complete: status=done verdict=failed"
+  pass "M1 negative: attach after resolve rejected finished Failed (verdict=failed) and returned Error 11"
+  session_inspect "resolve-rejected session" "$RR" "$SESSION_ID" true
+  case "$SESSION_PHASE" in
+    done) ;;
+    *) fail "resolve-rejected session phase $SESSION_PHASE, expected done" ;;
+  esac
+  pass "resolve-rejected session record phase is done with a non-completed verdict"
+  report_check "resolve-rejected" "$RR" "$SESSION_ID" done failed 1 false
+  marker_raw_check "resolve-rejected marker" "$RR" "$SESSION_ID" "$SESSION_MARKER_NAME"
+  if [ "$MARKER_SHA" != "$RR_TAMPER_SHA" ] || [ "$MARKER_CONTENT" != "$RR_TAMPER_CONTENT" ] || [ "$MARKER_STAT" != "$RR_TAMPER_STAT" ]; then
+    fail "resolve-rejected owner rewrote the tampered marker"
+  fi
+  pass "resolve-rejected owner did not rewrite the tampered marker (sha/content/stat unchanged)"
+  RR_SHOW="$WORK/evidence/show-rejected.json"
+  if ! xd_show_file "$RR" session-task "$RR_SHOW"; then
+    cat "$RR_SHOW" >> "$RECEIPT"
+    fail "resolve-rejected xd.xsh show failed"
+  fi
+  run_logged "$XSH" "$PROBE" checkpoint "$RR_SHOW"
+  if [ "$CMD_STATUS" -ne 0 ]; then
+    fail "resolve-rejected show probe failed with status $CMD_STATUS"
+  fi
+  require_match "resolve-rejected show" "$CMD_OUTPUT" 'task_phase=done task_verdict=failed'
+  require_match "resolve-rejected show" "$CMD_OUTPUT" 'checkpoint_present=0'
+  require_match "resolve-rejected show" "$CMD_OUTPUT" 'effect_states=rejected effect_attempts=1 effect_operations=session\.script'
+  pass "resolve-rejected store shows task verdict failed, effect rejected (attempt 1), no checkpoint"
+  client_xd observe "$RR_STORE"
+  if [ "$CMD_STATUS" -ne 0 ]; then
+    fail "resolve-rejected observe failed with status $CMD_STATUS"
+  fi
+  require_match "resolve-rejected observe" "$CMD_OUTPUT" 'observe lines=[1-9][0-9]*'
+  require_match "resolve-rejected observe" "$CMD_OUTPUT" 'observe task=session-task kind=xnet\.session phase=done verdict=failed'
+  pass "resolve-rejected observe shows session-task phase done verdict failed"
+  client_wire attach "$RR" alpha "$RR/t-alpha.bin" --resume --expect 'error11:owner did not complete'
+  if [ "$CMD_STATUS" -ne 0 ]; then
+    fail "repeated attach on the failed session did not return Error 11 (status $CMD_STATUS)"
+  fi
+  require_match "repeated attach after failure" "$CMD_OUTPUT" "attach session=$SESSION_ID phase=4 result=error:11:owner did not complete: status=done verdict=failed"
+  pass "S5 negative: repeated attach on a Done failed session keeps returning Error 11"
+  host_stop "$RR"
+  host_log_check "resolve-rejected" "$RR"
 }
 
 section_invariants() {
@@ -1549,6 +1648,7 @@ WRAPPER
   pass "rollback removed the scratch XD store, ticket state and marker dirs under the state dir; no XD store remains outside scratch"
   run_negatives
   run_wire_negatives
+  run_resolve_rejected
 
   # (g) read-only mounts and consumer fingerprint inside the container
   for mount_path in /xnet /xd /usr-stage /tools; do

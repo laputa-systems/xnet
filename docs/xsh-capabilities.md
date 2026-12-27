@@ -1,0 +1,61 @@
+# XSH pin and capability research
+
+## Pin decision
+
+Pinned XSH release: `release-52c07face589edfd1638557c3671e714f11185bc` (commit `52c07face589edfd1638557c3671e714f11185bc`, 2026-12-25) for all six published `xsh`/`xsht` targets in `sources.lock.json`.
+
+Verification against the fleet:
+
+- `~/usr/bootstrap/xsh-runtime.lock` and `xsh-checker.lock` pin `release-52c07face589edfd1638557c3671e714f11185bc` for `aarch64-apple-darwin`, `aarch64-unknown-linux-musl` and `x86_64-unknown-linux-musl`.
+- `~/repos/laputa-systems/xd/sources.lock.json` pins the same release and SHA-256 digests.
+- `~/repos/laputa-systems/stuff/fleet/dependencies/v1/repos/laputa-systems/xd.json` records the same release artifacts.
+
+Newer releases exist (`release-cbfcff17…`, `release-b2f6bdd9…`, `release-b7f83a84…`, `release-4201fdd5…`, `release-3e030ded…`, `release-35e375a9…`). `release-35e375a9…` (2026-12-27) publishes no `aarch64-apple-darwin` assets; the immediately preceding releases add Graviola AES-GCM/HKDF/P-256/RSA wrappers, an HTTP proxy change and further socket/ioctl catalogue edits, none of which are required socket primitives for xnet N0. The fleet pin is current, complete for every target xnet must build for, and matches the starting portable candidate asserted in the roadmap, so xnet uses one pin everywhere and mixes no releases.
+
+## Verified capabilities (pinned release)
+
+Probe sources live under `dev/probe/` and are runnable with the pinned pair on `PATH`.
+
+| Primitive | Result | Where tested |
+| --- | --- | --- |
+| `net.udp_bind` / `UdpSocket.send_to` / `recv_from` | present | macOS arm64, Linux x86_64 |
+| `linux.socket`, `linux.bind`, `linux.sendto`, `linux.recvfrom` (ancillary control data) | present; `IP_PKTINFO` received as one control message | Linux x86_64 (`linux_udp.xsh`: `sent=20 control=1 first_type=8`) |
+| `linux.getsockname`, `linux.getsockopt_*`, `linux.setsockopt_int` | present | Linux x86_64 |
+| `linux.netlink_open`, `linux.netlink_request`, `linux.netlink_route_request`, `linux.genl_family_id` | present | Linux x86_64 (`netlink-dump links=7 addresses=11 routes=47`, `wireguard-genl-id=34`) |
+| `linux.network_dump` (links, addresses, routes, rules) | present | Linux x86_64 |
+| `linux.run_in_namespaces` | present in API catalogue | API query |
+| `net.listen`, `net.connect`, `TcpConnection.tls_accept`, `TcpConnection.tls_connect` | present; TLS 1.2/1.3, CA pin via `ca_certificate`, ALPN | API query; loopback TLS exercised by lane D (merged separately) |
+| `crypto.hmac_sha256`, `hmac_sha256_verify`, `ed25519_verify`, `pbkdf2_hmac_sha256` | present | contract tests |
+| `random.secure_bytes` | present | API query |
+| `sqlite.open`, `sqlite.migrate`, `sqlite.rows`, `sqlite.memory` | present | API query, lane C store |
+| UDP echo over loopback | passes | macOS arm64 (`udp-ok sent=14 …`) |
+
+Exact probe receipts:
+
+- macOS arm64: `xsh dev/probe/udp.xsh` → `udp-ok sent=14 server_port=64043 client_port=64270 from=127.0.0.1:64270`.
+- Linux x86_64: `xsh dev/probe/udp.xsh` → `udp-ok sent=14 server_port=43885 client_port=57136 from=127.0.0.1:57136`.
+- Linux x86_64: `xsh dev/probe/netlink.xsh` → `netlink-dump links=7 addresses=11 routes=47`, `wireguard-genl-id=34`.
+- Linux x86_64: `xsh dev/probe/linux_udp.xsh` → `linux-udp-ok bound=true local=127.0.0.1:53544 sent=20 control=1 first_type=8`.
+- Privileged arm64 Alpine 3.25 container: `/dev/net/tun` present (`crw-rw-rw- 10, 200`); `dev/probe/tun_real.xsh` opens it and the guarded `linux.ioctl` refuses `TUNSETIFF` (`0x400454ca is not in the guarded catalogue`).
+
+## Missing primitives and producer gaps
+
+Each is recorded with the failing call so XSH can supply it rather than xnet papering over it.
+
+1. **TUN creation.** `linux.ioctl` admits only `SIOCGIF*`/`SIOCSIF*`/`SIOC*ARP`/`SIOCETHTOOL`/`SIOCGIWNAME` requests; `TUNSETIFF` (`0x400454ca`) returns `invalid-argument` even with `/dev/net/tun` open. Reproducer: `dev/probe/tun_real.xsh` in a privileged Linux context. N0 consequence: TUN creation needs a minimal reviewed native adapter (Linux `TUNSETIFF` with `IFF_TUN|IFF_NO_PI`, macOS utun via `ControlSocket`) or an XSH producer primitive. N1 depends on this adapter or on the kernel WireGuard backend selection.
+2. **Ed25519 signing and key generation.** `crypto` exposes verification and HMAC only; there is no `ed25519_sign`, `ed25519_keypair` or equivalent. Reproducer: `xsht api api:crypto.ed25519_sign` → `status: missing`. N0 consequence: controller/device authentication envelopes and the WireGuard-key binding require device-side signing. Options: a minimal reviewed native adapter over a vetted library, or an XSH producer primitive; challenge-response inside TLS does not need mTLS if this exists.
+3. **WireGuard/X25519 primitives.** No X25519, ChaCha20-Poly1305 or BLAKE2s in the API catalogue (`xsht api search:x25519`, `search:chacha`, `search:aead` return no matches). xnet must not implement WireGuard cryptography in XSH; kernel WireGuard or a vetted userspace backend (boringtun) supplies it behind a narrow adapter, and key generation needs primitive 2 or the backend.
+4. **TLS client authentication.** `tls_accept` does not request client certificates and `tls_connect` accepts only a CA pin and server name. Reproducer: `xsht api method:TcpConnection.tls_accept`. N0 consequence: device authentication on the control channel is an application-level signed challenge inside the TLS session (needs primitive 2), not mTLS.
+5. **IPv6 address/route configuration through XSH.** `linux.set_ipv4_address` exists; the catalogue has no corresponding IPv6 address/route setter. `linux.netlink_route_request` can express raw rtnetlink messages; xnet will use typed rtnetlink payloads from `src/contracts` rather than shelling out, and this is verified in N1.
+6. **Guarded ioctl breadth.** `linux.ioctl` refuses requests outside its allowlist; firewall primitives (nftables netlink) are reachable through `linux.netlink_request` on `NETLINK_NETFILTER` and need no ioctl.
+
+## Follow-ups to report to XSH
+
+- `TUNSETIFF` (and macOS utun surface, which is a different mechanism) as a guarded ioctl or a dedicated typed TUN open primitive.
+- Ed25519 key generation and signing, plus X25519 key agreement or an explicitly vetted WireGuard adapter boundary. Recorded here for the XSH captain; xnet proceeds with a minimal reviewed adapter unless a producer primitive lands before N1.
+- TLS client certificate support if mTLS becomes preferable to in-session challenge signing.
+
+## Implications for N0 decisions
+
+- Packet backend comparison (kernel WireGuard vs local UDP adapter vs vetted userspace WireGuard) is in `dev/spike/backend-decision.md` (lane B), resolved into `docs/backend-decision.md` by the coordinator.
+- Native adapter boundary (minimal reviewed Rust, vetted crates only): TUN open/read/write (Linux TUNSETIFF, macOS utun), WireGuard key generation/signing if needed, and userspace WireGuard on macOS if selected. No custom cryptography, no TLS stack, no WireGuard protocol implementation in xnet code.

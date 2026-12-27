@@ -3,9 +3,12 @@
 ##!
 ##! The server runs a single-threaded readiness loop over the listener and all
 ##! connections. Logical time is supplied by `ServerConfig.now_ms`; a real
-##! monotonic clock bounds only the liveness deadline.
+##! monotonic clock bounds only the liveness deadline. Transport endpoints bound
+##! per device are synthetic N0 metadata from `ServerConfig.endpoints`, because
+##! the pinned runtime does not expose a TCP peer address.
 
 use bytes
+use contracts.control as ctl
 use contracts.error as xerr
 use contracts.identity as id
 use contracts.wire as wire
@@ -16,13 +19,18 @@ use relay.queue as queue
 use relay.session as session
 use time
 
-## Server configuration: grant key, logical time, quotas, queue bound and TLS files.
+const MAX_BODY_BYTES = 3 + 2 * id.NAME_BYTES + wire.RELAY_BYTES
+
+## Server configuration: grant key and relay identity, logical time, quotas,
+## queue bound, synthetic device endpoints and TLS files.
 export type ServerConfig = {
   key: Bytes,
+  relay: Str,
   now_ms: Int,
   capacity: Int,
   per_second: Int,
   queue_limit_bytes: Int,
+  endpoints: Map[ctl.Endpoint],
   cert_chain: Path,
   key_file: Path,
   connections: Int,
@@ -62,6 +70,10 @@ export pure rejection_reason(failure: Error) -> Str {
   }
 }
 
+pure empty_bytes() -> Bytes {
+  bytes.zero(0) ?? bytes.from_text("")
+}
+
 pure set_rx(state: ConnState, rx: Bytes) -> ConnState {
   ConnState(conn: state.conn, device: state.device, rx:, out: state.out, closing: state.closing, dead: state.dead)
 }
@@ -82,25 +94,56 @@ pure set_dead(state: ConnState, dead: Bool) -> ConnState {
   ConnState(conn: state.conn, device: state.device, rx: state.rx, out: state.out, closing: state.closing, dead:)
 }
 
-pure rejection_state(state: ConnState, reason: Str, limit: Int) -> Result[ConnState, Error] {
-  let payload = frames.encode_rejected(reason)?
-  let frame = wire.encode_relay(.Rejected, payload)?
-  let empty = bytes.zero(0)?
-  let cleared = set_rx(state, empty)
-  match queue.push(cleared.out, frame, limit) {
-    Ok(out) => Ok(set_closing(set_out(cleared, out), true))
-    Err(_) => Ok(set_dead(cleared, true))
+pure with_out(state: ConnState, chunk: Bytes, limit: Int) -> ConnState {
+  if let Ok(out) = queue.push(state.out, chunk, limit) {
+    set_out(state, out)
+  } else {
+    set_dead(state, true)
   }
+}
+
+# The device a rejection frame names: the connection's binding when it has one,
+# otherwise the device the refused frame named, otherwise a placeholder.
+pure reply_device(state: ConnState, offered: Str?) -> Str {
+  if let bound = state.device { return bound }
+  if let named = offered { return named }
+  frames.UNKNOWN_DEVICE
+}
+
+pure reject(state: ConnState, device: Str, reason: Str, limit: Int) -> ConnState {
+  let cleared = set_rx(state, empty_bytes())
+  match frames.rejected_frame(device, reason) {
+    Err(_) => set_dead(cleared, true)
+    Ok(frame) => {
+      if let Ok(out) = queue.push(cleared.out, frame, limit) {
+        set_closing(set_out(cleared, out), true)
+      } else {
+        set_dead(cleared, true)
+      }
+    }
+  }
+}
+
+pure config_ok(config: ServerConfig) -> Result[Unit, Error] {
+  if config.relay.byte_len() > id.NAME_BYTES or !id.name_ok(config.relay) {
+    return Err(xerr.XnetError.Invalid(f"invalid relay name {config.relay}"))
+  }
+  let _ = id.key_bytes(config.key)?
+  if config.now_ms < 0 { return Err(xerr.XnetError.Invalid("relay logical time is not negative")) }
+  if config.queue_limit_bytes < 1 { return Err(xerr.XnetError.Invalid("relay queue limit must be positive")) }
+  if config.deadline_ms < 1 { return Err(xerr.XnetError.Invalid("relay deadline must be positive")) }
+  if config.connections < 1 { return Err(xerr.XnetError.Invalid("relay must expect at least one connection")) }
+  for {key: name, value: endpoint} in config.endpoints {
+    if !id.name_ok(name) { return Err(xerr.XnetError.Invalid(f"invalid endpoint device {name}")) }
+    let _ = ctl.validate_endpoint(endpoint)?
+  }
+  Ok(())
 }
 
 ## Serves exactly `config.connections` accepted connections and returns counters.
 export proc serve(listener: TcpListener, config: ServerConfig) -> Result[ServerSummary, Error] {
-  if config.connections < 1 { return Err(xerr.XnetError.Invalid("relay must expect at least one connection")) }
-  if config.queue_limit_bytes < 1 { return Err(xerr.XnetError.Invalid("relay queue limit must be positive")) }
-  if config.deadline_ms < 1 { return Err(xerr.XnetError.Invalid("relay deadline must be positive")) }
-  let _ = id.key_bytes(config.key)?
-  let opened = session.open(config.capacity, config.per_second)?
-  var core = opened
+  let _ = config_ok(config)?
+  var core = session.open(config.capacity, config.per_second)?
   var states: List[ConnState] = []
   var accepted = 0
   var binds = 0
@@ -124,7 +167,7 @@ export proc serve(listener: TcpListener, config: ServerConfig) -> Result[ServerS
       match raw.tls_accept(config.cert_chain, config.key_file, timeout: config.handshake_timeout) {
         Ok(_) => {
           states += [ConnState(
-            conn: raw, device: null, rx: bytes.zero(0)?, out: queue.empty(), closing: false, dead: false,
+            conn: raw, device: null, rx: empty_bytes(), out: queue.empty(), closing: false, dead: false,
           )]
         }
         Err(_) => {
@@ -141,8 +184,7 @@ export proc serve(listener: TcpListener, config: ServerConfig) -> Result[ServerS
           if chunk.len() == 0 {
             states[idx] = set_dead(states[idx], true)
           } else {
-            let rx = bytes.concat([states[idx].rx, chunk])
-            states[idx] = set_rx(states[idx], rx)
+            states[idx] = set_rx(states[idx], bytes.concat([states[idx].rx, chunk]))
           }
         }
         Err(NetError.Timeout {..}) => ()
@@ -151,16 +193,13 @@ export proc serve(listener: TcpListener, config: ServerConfig) -> Result[ServerS
       var parsing = true
       while parsing {
         let state = states[idx]
-        if state.dead or state.closing or state.rx.len() < 4 {
+        if state.dead or state.rx.len() < 4 {
           parsing = false
         } else {
           let declared = bytes.unpack_be(state.rx, 4, 0)?
-          if declared < 1 or declared - 1 > wire.RELAY_BYTES {
-            let reason = if declared < 1 { "relay frame declares an empty body" } else { "relay frame exceeds RELAY_BYTES" }
-            match rejection_state(state, reason, config.queue_limit_bytes) {
-              Ok(rejected) => states[idx] = rejected
-              Err(_) => states[idx] = set_dead(state, true)
-            }
+          if declared < 3 or declared - 3 > 2 * id.NAME_BYTES + wire.RELAY_BYTES {
+            let reason = if declared < 3 { "relay frame declares an empty body" } else { "relay frame exceeds RELAY_BYTES" }
+            states[idx] = reject(state, reply_device(state, null), reason, config.queue_limit_bytes)
             rejections += 1
             parsing = false
           } else {
@@ -173,103 +212,81 @@ export proc serve(listener: TcpListener, config: ServerConfig) -> Result[ServerS
               states[idx] = set_rx(state, rest)
               match wire.decode_relay(raw_frame) {
                 Err(failure) => {
-                  match rejection_state(states[idx], rejection_reason(failure), config.queue_limit_bytes) {
-                    Ok(rejected) => states[idx] = rejected
-                    Err(_) => states[idx] = set_dead(states[idx], true)
-                  }
+                  let current = states[idx]
+                  states[idx] = reject(current, reply_device(current, null), rejection_reason(failure), config.queue_limit_bytes)
                   rejections += 1
                   parsing = false
                 }
                 Ok(frame) => {
                   if frame.kind == .Bind {
-                    match engine.bind(core, states[idx].device, frame.payload, config.key, config.now_ms) {
-                      Ok(effect) => {
-                        core = effect.core
-                        states[idx] = set_device(states[idx], effect.device)
-                        match queue.push(states[idx].out, effect.ack, config.queue_limit_bytes) {
-                          Ok(out) => states[idx] = set_out(states[idx], out)
-                          Err(_) => states[idx] = set_dead(states[idx], true)
+                    if let device = frame.device {
+                      match config.endpoints.get(device) {
+                        Ok(endpoint) => {
+                          match engine.bind(core, states[idx].device, frame, endpoint, config.key, config.relay, config.now_ms) {
+                            Ok(effect) => {
+                              core = effect.core
+                              states[idx] = set_device(states[idx], effect.device)
+                              states[idx] = with_out(states[idx], effect.ack, config.queue_limit_bytes)
+                              binds += 1
+                            }
+                            Err(failure) => {
+                              states[idx] = reject(states[idx], reply_device(states[idx], frame.device), rejection_reason(failure), config.queue_limit_bytes)
+                              rejections += 1
+                            }
+                          }
                         }
-                        binds += 1
-                      }
-                      Err(failure) => {
-                        match rejection_state(states[idx], rejection_reason(failure), config.queue_limit_bytes) {
-                          Ok(rejected) => states[idx] = rejected
-                          Err(_) => states[idx] = set_dead(states[idx], true)
+                        Err(_) => {
+                          states[idx] = reject(states[idx], reply_device(states[idx], frame.device), "relay has no endpoint for this device", config.queue_limit_bytes)
+                          rejections += 1
                         }
-                        rejections += 1
                       }
+                    } else {
+                      states[idx] = reject(states[idx], reply_device(states[idx], null), "a bind needs a device", config.queue_limit_bytes)
+                      rejections += 1
                     }
                   } else if frame.kind == .Send {
-                    match engine.send(core, states[idx].device, frame.payload, config.now_ms) {
+                    match engine.send(core, states[idx].device, frame, config.now_ms) {
+                      Err(failure) => {
+                        states[idx] = reject(states[idx], reply_device(states[idx], frame.device), rejection_reason(failure), config.queue_limit_bytes)
+                        rejections += 1
+                      }
                       Ok(effect) => {
                         var target_index: Int? = null
                         for j in range(states.len()) {
-                          if !states[j].dead {
-                            if let device = states[j].device {
-                              if device == effect.target { target_index = j }
+                          if !states[j].dead and !states[j].closing {
+                            if let bound = states[j].device {
+                              if bound == effect.target { target_index = j }
                             }
                           }
                         }
                         if let target = target_index {
                           let target_state = states[target]
                           if queue.fits(target_state.out, effect.frame.len(), config.queue_limit_bytes) {
-                            match queue.push(target_state.out, effect.frame, config.queue_limit_bytes) {
-                              Ok(out) => {
-                                states[target] = set_out(target_state, out)
-                                core = effect.core
-                                forwarded_frames += 1
-                                forwarded_bytes += effect.charged
-                              }
-                              Err(_) => {
-                                match rejection_state(states[idx], "relay outbound queue is full", config.queue_limit_bytes) {
-                                  Ok(rejected) => states[idx] = rejected
-                                  Err(_) => states[idx] = set_dead(states[idx], true)
-                                }
-                                rejections += 1
-                                backpressure += 1
-                              }
-                            }
+                            states[target] = with_out(target_state, effect.frame, config.queue_limit_bytes)
+                            core = effect.core
+                            forwarded_frames += 1
+                            forwarded_bytes += effect.charged
                           } else {
-                            match rejection_state(states[idx], "relay outbound queue is full", config.queue_limit_bytes) {
-                              Ok(rejected) => states[idx] = rejected
-                              Err(_) => states[idx] = set_dead(states[idx], true)
-                            }
+                            states[idx] = reject(states[idx], reply_device(states[idx], frame.device), "relay outbound queue is full", config.queue_limit_bytes)
                             rejections += 1
                             backpressure += 1
                           }
                         } else {
-                          match rejection_state(states[idx], "destination has no relay binding", config.queue_limit_bytes) {
-                            Ok(rejected) => states[idx] = rejected
-                            Err(_) => states[idx] = set_dead(states[idx], true)
-                          }
+                          states[idx] = reject(states[idx], reply_device(states[idx], frame.device), "destination has no relay binding", config.queue_limit_bytes)
                           rejections += 1
                         }
                       }
-                      Err(failure) => {
-                        match rejection_state(states[idx], rejection_reason(failure), config.queue_limit_bytes) {
-                          Ok(rejected) => states[idx] = rejected
-                          Err(_) => states[idx] = set_dead(states[idx], true)
-                        }
-                        rejections += 1
-                      }
                     }
                   } else if frame.kind == .Keepalive {
-                    match engine.keepalive(frame.payload) {
+                    match engine.keepalive(frame, states[idx].device) {
                       Ok(_) => ()
                       Err(failure) => {
-                        match rejection_state(states[idx], rejection_reason(failure), config.queue_limit_bytes) {
-                          Ok(rejected) => states[idx] = rejected
-                          Err(_) => states[idx] = set_dead(states[idx], true)
-                        }
+                        states[idx] = reject(states[idx], reply_device(states[idx], frame.device), rejection_reason(failure), config.queue_limit_bytes)
                         rejections += 1
                       }
                     }
                   } else {
-                    match rejection_state(states[idx], "relay frame kind is not allowed from a client", config.queue_limit_bytes) {
-                      Ok(rejected) => states[idx] = rejected
-                      Err(_) => states[idx] = set_dead(states[idx], true)
-                    }
+                    states[idx] = reject(states[idx], reply_device(states[idx], frame.device), "relay frame kind is not allowed from a client", config.queue_limit_bytes)
                     rejections += 1
                   }
                 }
@@ -281,7 +298,7 @@ export proc serve(listener: TcpListener, config: ServerConfig) -> Result[ServerS
     }
     for idx in range(states.len()) {
       let state = states[idx]
-      if state.out.bytes > 0 {
+      if state.out.bytes > 0 and !state.dead {
         let head = state.out.chunks[0]
         match state.conn.send_some(head, timeout: 0ms) {
           Ok(sent) => {

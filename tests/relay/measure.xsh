@@ -13,8 +13,19 @@ pure key(n: Int) -> Result[Bytes] {
   bytes.from_ints([n for _ in range(32)])
 }
 
-pure endpoint(port: Int) -> ctl.Endpoint {
-  ctl.Endpoint(address: "127.0.0.1", port:, family: .V4)
+pure nonce(seed: Int) -> Result[Bytes] {
+  bytes.from_ints([seed for _ in range(relay.NONCE_BYTES)])
+}
+
+pure grant(grant_key: Bytes, device: Str, seed: Int) -> Result[Bytes] {
+  relay.issue_grant(grant_key, "relay-a", device, nonce(seed)?, 1000, 5000)
+}
+
+pure endpoints() -> Map[ctl.Endpoint] {
+  {
+    alpha: ctl.Endpoint(address: "192.0.2.10", port: 51820, family: .V4),
+    beta: ctl.Endpoint(address: "192.0.2.11", port: 51821, family: .V4),
+  }
 }
 
 proc measure(payload_size: Int, iterations: Int) -> Result[Str, Error] {
@@ -29,8 +40,8 @@ proc measure(payload_size: Int, iterations: Int) -> Result[Str, Error] {
   let port = listener.port
   let gate_port = gate.port
   let cfg = server.ServerConfig(
-    key: grant_key, now_ms: 2000, capacity: 100000000, per_second: 100000000,
-    queue_limit_bytes: 1048576,
+    key: grant_key, relay: "relay-a", now_ms: 2000, capacity: 100000000, per_second: 100000000,
+    queue_limit_bytes: 1048576, endpoints: endpoints(),
     cert_chain: p"tests/relay/fixtures/server.pem",
     key_file: p"tests/relay/fixtures/server.key",
     connections: 2, handshake_timeout: 3s, deadline_ms: 60000,
@@ -41,33 +52,32 @@ proc measure(payload_size: Int, iterations: Int) -> Result[Str, Error] {
       let summary = server.serve(listener, cfg)?
       assert summary.forwarded_frames == iterations * 2
       assert summary.forwarded_bytes == payload_size * iterations * 2
+      assert summary.rejections == 0
       f"server frames={summary.forwarded_frames}"
     } else if slot == 1 {
       let conn = client.connect_tls("127.0.0.1", port, "localhost", ca, 5s)?
-      let token = relay.issue_grant(grant_key, "beta", 1000, 5000)?
-      let ack = client.bind(conn, token, endpoint(40001), 5s)?
-      assert ack.device == "beta"
+      let token = grant(grant_key, "beta", 2)?
+      assert client.bind(conn, "beta", token, 5s)? == "beta"
       let gate_conn = net.connect("127.0.0.1", gate_port, timeout: 3s)?
       let _ = gate_conn.close()
       for _turn in range(iterations) {
         let got = client.recv_deliver(conn, 5s)?
-        assert got.peer == "alpha" and got.payload.len() == payload_size
-        client.send_payload(conn, "alpha", got.payload, 5s)?
+        assert got.from == "alpha" and got.to == "beta" and got.payload.len() == payload_size
+        client.send_payload(conn, "beta", "alpha", got.payload, 5s)?
       }
       let _ = conn.close()
       "beta"
     } else {
       let conn = client.connect_tls("127.0.0.1", port, "localhost", ca, 5s)?
-      let token = relay.issue_grant(grant_key, "alpha", 1000, 5000)?
-      let ack = client.bind(conn, token, endpoint(40002), 5s)?
-      assert ack.device == "alpha"
+      let token = grant(grant_key, "alpha", 1)?
+      assert client.bind(conn, "alpha", token, 5s)? == "alpha"
       let gate_conn = gate.accept(timeout: 3s)?
       let _ = gate_conn.close()
       let started = time.monotonic()?
       for _turn in range(iterations) {
-        client.send_payload(conn, "beta", payload, 5s)?
+        client.send_payload(conn, "alpha", "beta", payload, 5s)?
         let got = client.recv_deliver(conn, 5s)?
-        assert got.peer == "beta" and got.payload == payload
+        assert got.from == "beta" and got.to == "alpha" and got.payload == payload
       }
       let elapsed_ns = time.monotonic()? - started
       let _ = conn.close()

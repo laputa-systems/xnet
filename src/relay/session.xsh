@@ -1,8 +1,8 @@
 ##! Pure relay admission, binding, opaque routing and quota accounting.
 ##!
-##! Every rule delegates to `contracts.relay`; this module owns only the relay
-##! state carried between frames and charges each sender's quota for opaque
-##! payload bytes forwarded to another bound device.
+##! Every rule delegates to `contracts.relay`: grant admission, single-use nonce
+##! binding with relay-assigned timestamps, opaque routing and token-bucket
+##! charges for payload bytes forwarded to another bound device.
 
 use contracts.control as ctl
 use contracts.relay as relay
@@ -29,15 +29,22 @@ export pure open(capacity: Int, per_second: Int) -> Result[Core, Error] {
   Ok(Core(table: relay.empty_table(), quotas: {}, capacity:, per_second:, forwarded_bytes: 0))
 }
 
-## Verifies a controller grant and binds the device endpoint within both the
-## grant expiry and `MAX_BINDING_MS`.
-export pure admit(core: Core, key: Bytes, token: Bytes, endpoint: ctl.Endpoint, now_ms: Int) -> Result[Admitted, Error] {
-  let grant = relay.admit_grant(key, token, now_ms)?
-  let cap = now_ms + relay.MAX_BINDING_MS
-  let expires_ms = if grant.expires_ms < cap { grant.expires_ms } else { cap }
-  let binding = relay.Binding(device: grant.device, endpoint: endpoint, bound_ms: now_ms, last_rx_ms: now_ms, expires_ms: expires_ms)
-  let table = relay.bind(core.table, binding, now_ms)?
-  let next = Core(table:, quotas: core.quotas, capacity: core.capacity, per_second: core.per_second, forwarded_bytes: core.forwarded_bytes)
+## Verifies a controller grant for `relay_name`, consumes its single-use nonce
+## and binds the device endpoint, capping the binding at the grant expiry and
+## `MAX_BINDING_MS`.
+export pure admit(core: Core, key: Bytes, relay_name: Str, token: Bytes, endpoint: ctl.Endpoint, now_ms: Int) -> Result[Admitted, Error] {
+  let grant = relay.admit_grant(key, relay_name, token, now_ms)?
+  var lifetime = grant.expires_ms - now_ms
+  if lifetime > relay.MAX_BINDING_MS { lifetime = relay.MAX_BINDING_MS }
+  let table = relay.bind(core.table, key, relay_name, token, endpoint, lifetime, now_ms)?
+  let binding = table.bindings.get(grant.device)?
+  let next = Core(
+    table:,
+    quotas: core.quotas,
+    capacity: core.capacity,
+    per_second: core.per_second,
+    forwarded_bytes: core.forwarded_bytes,
+  )
   Ok(Admitted(core: next, grant:, binding:))
 }
 
@@ -53,7 +60,7 @@ export pure forward(core: Core, from: Str, to: Str, payload: Bytes, now_ms: Int)
   let quota = relay.charge(current, charged, now_ms)?
   var quotas = core.quotas
   quotas[from] = quota
-  let deliver = frames.encode_deliver(from, payload)?
+  let deliver = frames.deliver_frame(from, to, payload)?
   let next = Core(
     table: core.table,
     quotas:,
@@ -64,7 +71,8 @@ export pure forward(core: Core, from: Str, to: Str, payload: Bytes, now_ms: Int)
   Ok(Forwarded(core: next, target:, deliver:, charged:))
 }
 
-## Removes a disconnected device's binding while keeping its quota state.
+## Removes a disconnected device's binding while keeping its quota state and the
+## relay's consumed grant nonces.
 export pure disconnect(core: Core, device: Str) -> Core {
   Core(
     table: relay.unbind(core.table, device),

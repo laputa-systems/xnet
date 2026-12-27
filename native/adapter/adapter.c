@@ -2,6 +2,10 @@
  * CLI: --wg-bind --wg-upstream --underlay-bind --underlay-peer --state
  * plus --peer-device --relay --relay-ca --relay-name --relay-device
  * --grant-file --mode direct|relay --path-file.
+ * Path file accepts mode=direct|relay|none and peer=host:port; mode=none
+ * drops datagrams in both directions and suspends new relay connects while
+ * keeping an existing relay session. Grant and path files must be owner-only
+ * regular non-symlink files; grants are re-read on every relay reconnect.
  * Opaque WireGuard datagrams only; datagrams and relay payloads over
  * RELAY_BYTES are dropped and counted. No dynamic allocation in the data path.
  */
@@ -11,6 +15,7 @@
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#include <openssl/crypto.h>
 #include <openssl/err.h>
 #include <openssl/ssl.h>
 #include <openssl/x509v3.h>
@@ -32,7 +37,8 @@
 #define GRANT_MAX_BYTES 1024
 #define PATH_FILE_MAX_BYTES 4096
 #define PATH_POLL_MS 200
-#define RELAY_RETRY_MS 500
+#define RELAY_RETRY_MIN_MS 200
+#define RELAY_RETRY_MAX_MS 2000
 #define RELAY_TIMEOUT_MS 5000
 #define STATE_PATH_MAX 512
 #define STATE_BUFFER_BYTES 2048
@@ -40,7 +46,7 @@
 #define DRAIN_BUDGET 64
 #define RELAY_CONFIG_PATH_MAX 512
 
-enum { MODE_DIRECT = 0, MODE_RELAY = 1 };
+enum { MODE_DIRECT = 0, MODE_RELAY = 1, MODE_NONE = 2 };
 enum { RELAY_IDLE = 0, RELAY_CONNECTING, RELAY_HANDSHAKE, RELAY_BINDING, RELAY_BOUND };
 
 typedef struct {
@@ -65,8 +71,7 @@ typedef struct {
     const char *server_name;
     const char *device;
     const char *peer_device;
-    unsigned char grant[GRANT_MAX_BYTES];
-    size_t grant_len;
+    const char *grant_file;
 } RelayConfig;
 
 typedef struct {
@@ -83,9 +88,21 @@ typedef struct {
     size_t tx_len, tx_off;
     int tx_kind;
     size_t tx_payload_bytes;
+    int retry_delay_ms;
+    unsigned char grant[GRANT_MAX_BYTES];
+    size_t grant_len;
 } Relay;
 
 static volatile sig_atomic_t g_stop, g_dump;
+
+static const char *mode_name(int mode) {
+    if (mode == MODE_RELAY) return "relay";
+    if (mode == MODE_NONE) return "none";
+    return "direct";
+}
+
+static int read_grant_file(const char *path, unsigned char *buffer, size_t maximum,
+                           size_t *length, int noisy);
 
 static void on_stop(int signal_number) {
     (void)signal_number;
@@ -284,6 +301,8 @@ static void relay_clear_transport(Relay *relay) {
     relay->tx_kind = 0;
     relay->tx_payload_bytes = 0;
     relay->deadline_ms = 0;
+    relay->grant_len = 0;
+    OPENSSL_cleanse(relay->grant, sizeof(relay->grant));
 }
 
 static void relay_fail(Relay *relay, Stats *stats) {
@@ -293,7 +312,15 @@ static void relay_fail(Relay *relay, Stats *stats) {
     stats->relay_errors++;
     stats->dirty = 1;
     relay_clear_transport(relay);
-    relay->next_attempt_ms = monotonic_ms() + RELAY_RETRY_MS;
+    if (relay->retry_delay_ms <= 0) {
+        relay->retry_delay_ms = RELAY_RETRY_MIN_MS;
+    } else if (relay->retry_delay_ms < RELAY_RETRY_MAX_MS) {
+        relay->retry_delay_ms *= 2;
+        if (relay->retry_delay_ms > RELAY_RETRY_MAX_MS) {
+            relay->retry_delay_ms = RELAY_RETRY_MAX_MS;
+        }
+    }
+    relay->next_attempt_ms = monotonic_ms() + relay->retry_delay_ms;
 }
 
 static void relay_flush_tx(Relay *relay, Stats *stats) {
@@ -342,7 +369,7 @@ static void relay_consume(Relay *relay, size_t bytes) {
 }
 
 static int relay_process_rx(Relay *relay, const RelayConfig *config, Stats *stats,
-                            int wg_fd, const struct sockaddr_in *wg_upstream) {
+                            int wg_fd, const struct sockaddr_in *wg_upstream, int active_mode) {
     while (relay->rx_len > 0) {
         XnetRelayFrame frame;
         int decoded = xnet_relay_decode(relay->rx, relay->rx_len, &frame);
@@ -365,6 +392,7 @@ static int relay_process_rx(Relay *relay, const RelayConfig *config, Stats *stat
             } else if (relay->state == RELAY_BINDING) {
                 relay->state = RELAY_BOUND;
                 relay->deadline_ms = 0;
+                relay->retry_delay_ms = 0;
                 stats->relay_connects++;
                 stats->relay_frames_rx++;
                 stats->dirty = 1;
@@ -376,7 +404,9 @@ static int relay_process_rx(Relay *relay, const RelayConfig *config, Stats *stat
                 stats->dirty = 1;
             }
         } else if (frame.kind == XNET_RELAY_DELIVER) {
-            if (relay->state != RELAY_BOUND || strcmp(frame.peer, config->device) != 0) {
+            if (relay->state != RELAY_BOUND || active_mode != MODE_RELAY
+                || strcmp(frame.peer, config->device) != 0
+                || strcmp(frame.device, config->peer_device) != 0) {
                 stats->drops++;
                 stats->dirty = 1;
             } else if (send_datagram(wg_fd, relay->rx + frame.payload_offset,
@@ -411,7 +441,7 @@ static int relay_process_rx(Relay *relay, const RelayConfig *config, Stats *stat
 }
 
 static void relay_read_step(Relay *relay, const RelayConfig *config, Stats *stats,
-                            int wg_fd, const struct sockaddr_in *wg_upstream) {
+                            int wg_fd, const struct sockaddr_in *wg_upstream, int active_mode) {
     for (int rounds = 0; rounds < 16; rounds++) {
         if (relay->rx_len >= sizeof(relay->rx)) {
             relay_fail(relay, stats);
@@ -422,7 +452,9 @@ static void relay_read_step(Relay *relay, const RelayConfig *config, Stats *stat
         if (received > 0) {
             relay->rx_len += (size_t)received;
             relay->want_write = 0;
-            if (relay_process_rx(relay, config, stats, wg_fd, wg_upstream) != 0) return;
+            if (relay_process_rx(relay, config, stats, wg_fd, wg_upstream, active_mode) != 0) {
+                return;
+            }
             continue;
         }
         int error = SSL_get_error(relay->ssl, received);
@@ -446,9 +478,16 @@ static void relay_handshake_step(Relay *relay, const RelayConfig *config, Stats 
             relay_fail(relay, stats);
             return;
         }
+        if (read_grant_file(config->grant_file, relay->grant, sizeof(relay->grant),
+                            &relay->grant_len, 0)
+            != 0) {
+            fprintf(stderr, "xnet-adapter: relay grant refresh failed\n");
+            relay_fail(relay, stats);
+            return;
+        }
         size_t length = xnet_relay_encode(relay->tx, sizeof(relay->tx), XNET_RELAY_BIND,
-                                          config->device, NULL, config->grant,
-                                          config->grant_len);
+                                          config->device, NULL, relay->grant,
+                                          relay->grant_len);
         if (length == 0) {
             relay_fail(relay, stats);
             return;
@@ -456,7 +495,7 @@ static void relay_handshake_step(Relay *relay, const RelayConfig *config, Stats 
         relay->tx_len = length;
         relay->tx_off = 0;
         relay->tx_kind = XNET_RELAY_BIND;
-        relay->tx_payload_bytes = config->grant_len;
+        relay->tx_payload_bytes = relay->grant_len;
         relay->state = RELAY_BINDING;
         relay->deadline_ms = monotonic_ms() + RELAY_TIMEOUT_MS;
         relay->want_write = 0;
@@ -529,7 +568,7 @@ static void relay_begin_connect(Relay *relay, const RelayConfig *config, Stats *
 }
 
 static void relay_io_event(Relay *relay, const RelayConfig *config, Stats *stats, int wg_fd,
-                           const struct sockaddr_in *wg_upstream, short revents) {
+                           const struct sockaddr_in *wg_upstream, short revents, int active_mode) {
     if (relay->state == RELAY_IDLE) return;
     if (revents & POLLNVAL) {
         relay_fail(relay, stats);
@@ -555,10 +594,10 @@ static void relay_io_event(Relay *relay, const RelayConfig *config, Stats *stats
         return;
     }
     if (revents & (POLLIN | POLLHUP | POLLERR)) {
-        relay_read_step(relay, config, stats, wg_fd, wg_upstream);
+        relay_read_step(relay, config, stats, wg_fd, wg_upstream, active_mode);
         if (relay->state == RELAY_IDLE) return;
     } else if (relay->want_write && (revents & POLLOUT)) {
-        relay_read_step(relay, config, stats, wg_fd, wg_upstream);
+        relay_read_step(relay, config, stats, wg_fd, wg_upstream, active_mode);
         if (relay->state == RELAY_IDLE) return;
     }
     if (relay->tx_len > relay->tx_off && (revents & (POLLOUT | POLLIN))) {
@@ -615,18 +654,41 @@ static void relay_receive_wg(Relay *relay, const RelayConfig *config, Stats *sta
     }
 }
 
+static void drop_direction(int fd, unsigned char *buffer, Stats *stats) {
+    for (int processed = 0; processed < DRAIN_BUDGET; processed++) {
+        ssize_t received = recvfrom(fd, buffer, RELAY_BYTES, MSG_TRUNC, NULL, NULL);
+        if (received < 0) {
+            if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
+                stats->drops++;
+                stats->dirty = 1;
+            }
+            return;
+        }
+        if (received > RELAY_BYTES) stats->oversized++;
+        stats->drops++;
+        stats->dirty = 1;
+    }
+}
+
 static int read_grant_file(const char *path, unsigned char *buffer, size_t maximum,
-                           size_t *length) {
+                           size_t *length, int noisy) {
     int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0) {
-        fprintf(stderr, "xnet-adapter: cannot open grant file: %s\n", strerror(errno));
+        if (noisy) {
+            fprintf(stderr, "xnet-adapter: cannot open grant file: %s\n", strerror(errno));
+        }
         return -1;
     }
     struct stat info;
-    if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size <= 0
-        || (unsigned long long)info.st_size > maximum) {
-        fprintf(stderr, "xnet-adapter: grant file must be a regular file of 1..%zu bytes\n",
-                maximum);
+    if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode)
+        || info.st_uid != geteuid() || (info.st_mode & 077) != 0
+        || info.st_size <= 0 || (unsigned long long)info.st_size > maximum) {
+        if (noisy) {
+            fprintf(stderr,
+                    "xnet-adapter: grant file must be an owner-only regular file of 1..%zu "
+                    "bytes\n",
+                    maximum);
+        }
         close(fd);
         return -1;
     }
@@ -636,7 +698,8 @@ static int read_grant_file(const char *path, unsigned char *buffer, size_t maxim
         ssize_t step = read(fd, buffer + received, expected - received);
         if (step < 0 && errno == EINTR) continue;
         if (step <= 0) {
-            fprintf(stderr, "xnet-adapter: short read on grant file\n");
+            if (noisy) fprintf(stderr, "xnet-adapter: short read on grant file\n");
+            OPENSSL_cleanse(buffer, received);
             close(fd);
             return -1;
         }
@@ -646,7 +709,8 @@ static int read_grant_file(const char *path, unsigned char *buffer, size_t maxim
     ssize_t more = read(fd, &extra, 1);
     if (more < 0 && errno == EINTR) more = read(fd, &extra, 1);
     if (more != 0) {
-        fprintf(stderr, "xnet-adapter: grant file changed while reading\n");
+        if (noisy) fprintf(stderr, "xnet-adapter: grant file changed while reading\n");
+        OPENSSL_cleanse(buffer, received);
         close(fd);
         return -1;
     }
@@ -668,6 +732,13 @@ static int parse_token_mode(const char *value, size_t length, int relay_configur
         if (!relay_configured) return 0;
         if (*active_mode != MODE_RELAY) {
             *active_mode = MODE_RELAY;
+            stats->dirty = 1;
+        }
+        return 0;
+    }
+    if (length == 4 && memcmp(value, "none", 4) == 0) {
+        if (*active_mode != MODE_NONE) {
+            *active_mode = MODE_NONE;
             stats->dirty = 1;
         }
         return 0;
@@ -719,8 +790,9 @@ static void read_path_file(const char *path, int relay_configured, int *active_m
     int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0) return;
     struct stat info;
-    if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size < 0
-        || info.st_size > PATH_FILE_MAX_BYTES) {
+    if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode)
+        || info.st_uid != geteuid() || (info.st_mode & 077) != 0
+        || info.st_size < 0 || info.st_size > PATH_FILE_MAX_BYTES) {
         close(fd);
         return;
     }
@@ -768,6 +840,10 @@ static void usage(void) {
 }
 
 int main(int argc, char **argv) {
+    if (signal(SIGPIPE, SIG_IGN) == SIG_ERR) {
+        perror("xnet-adapter: signal");
+        return 1;
+    }
     const char *wg_bind_spec = NULL, *wg_upstream_spec = NULL;
     const char *underlay_bind_spec = NULL, *underlay_peer_spec = NULL, *state_path = NULL;
     const char *peer_device = NULL, *relay_spec = NULL, *relay_ca = NULL, *relay_name = NULL;
@@ -875,15 +951,18 @@ int main(int argc, char **argv) {
         relay_config.server_name = relay_name;
         relay_config.device = relay_device;
         relay_config.peer_device = peer_device;
+        relay_config.grant_file = grant_file;
         if (parse_endpoint(relay_spec, &relay_config.endpoint) != 0) {
             fprintf(stderr, "xnet-adapter: relay endpoint must be IPv4 host:port\n");
             return 2;
         }
-        if (read_grant_file(grant_file, relay_config.grant, GRANT_MAX_BYTES,
-                            &relay_config.grant_len)
-            != 0) {
-            return 2;
-        }
+        unsigned char grant_check[GRANT_MAX_BYTES];
+        size_t grant_check_len = 0;
+        int grant_ok = read_grant_file(grant_file, grant_check, sizeof(grant_check),
+                                       &grant_check_len, 1)
+                    == 0;
+        OPENSSL_cleanse(grant_check, sizeof(grant_check));
+        if (!grant_ok) return 2;
         if (open_relay_context(&relay, &relay_config) != 0) {
             fprintf(stderr, "xnet-adapter: relay TLS context setup failed\n");
             ERR_print_errors_fp(stderr);
@@ -926,9 +1005,7 @@ int main(int argc, char **argv) {
         last_path_ms = monotonic_ms();
     }
     time_t last_write = time(NULL);
-    if (dump_state(state_path, &stats, active_mode == MODE_RELAY ? "relay" : "direct",
-                   peer_text)
-        == 1) {
+    if (dump_state(state_path, &stats, mode_name(active_mode), peer_text) == 1) {
         stats.dirty = 0;
     }
     unsigned char buffer[RELAY_BYTES];
@@ -953,9 +1030,7 @@ int main(int argc, char **argv) {
         }
         time_t now = time(NULL);
         if (g_dump || (stats.dirty && (now < last_write || now - last_write >= STATE_WRITE_SECONDS))) {
-            if (dump_state(state_path, &stats, active_mode == MODE_RELAY ? "relay" : "direct",
-                           peer_text)
-                == 1) {
+            if (dump_state(state_path, &stats, mode_name(active_mode), peer_text) == 1) {
                 stats.dirty = 0;
                 last_write = time(NULL);
             }
@@ -1014,9 +1089,11 @@ int main(int argc, char **argv) {
             if (revents & (POLLIN | POLLERR)) {
                 if (active_mode == MODE_DIRECT) {
                     forward_direction(&from_wg, buffer, &stats);
-                } else {
+                } else if (active_mode == MODE_RELAY) {
                     relay_receive_wg(&relay, &relay_config, &stats, wg_fd, &wg_upstream,
                                      active_mode, buffer);
+                } else {
+                    drop_direction(wg_fd, buffer, &stats);
                 }
             }
             if (revents & POLLHUP) fatal = 1;
@@ -1025,18 +1102,21 @@ int main(int argc, char **argv) {
             short revents = fds[underlay_index].revents;
             if (revents & POLLNVAL) fatal = 1;
             if (revents & (POLLIN | POLLERR)) {
-                forward_direction(&from_underlay, buffer, &stats);
+                if (active_mode == MODE_NONE) {
+                    drop_direction(underlay_fd, buffer, &stats);
+                } else {
+                    forward_direction(&from_underlay, buffer, &stats);
+                }
             }
             if (revents & POLLHUP) fatal = 1;
         }
         if (relay_index >= 0 && fds[relay_index].revents) {
             relay_io_event(&relay, &relay_config, &stats, wg_fd, &wg_upstream,
-                           fds[relay_index].revents);
+                           fds[relay_index].revents, active_mode);
         }
         if (fatal) break;
     }
-    (void)dump_state(state_path, &stats, active_mode == MODE_RELAY ? "relay" : "direct",
-                     peer_text);
+    (void)dump_state(state_path, &stats, mode_name(active_mode), peer_text);
     relay_clear_transport(&relay);
     if (relay.ctx) SSL_CTX_free(relay.ctx);
     close(wg_fd);

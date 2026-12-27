@@ -43,11 +43,21 @@ typedef struct {
     unsigned char tx[TX_CAP];
     size_t tx_len, tx_off;
     int used;
+    int reset_after_flush;
+    int close_after_flush;
 } Client;
 
 static volatile sig_atomic_t g_stop;
 static int g_inject_bad_frame = 0;
 static int g_injected_bad_frame = 0;
+static int g_inject_forged_deliver = 0;
+static int g_injected_forged_deliver = 0;
+static int g_reject_binds = 0;
+static int g_binds_seen = 0;
+static int g_reset_binds_remaining = 0;
+static int g_close_binds_remaining = 0;
+static int g_reset_on_send_remaining = 0;
+static const char *g_grant_path = NULL;
 
 static void on_stop(int signal_number) {
     (void)signal_number;
@@ -237,7 +247,17 @@ static void close_client(Client *client) {
     client->tx_len = 0;
     client->tx_off = 0;
     client->want_write = 0;
+    client->reset_after_flush = 0;
+    client->close_after_flush = 0;
     client->device[0] = '\0';
+}
+
+static void reset_client(Client *client, const char *reason) {
+    if (!client->used) return;
+    struct linger linger = {.l_onoff = 1, .l_linger = 0};
+    (void)setsockopt(client->fd, SOL_SOCKET, SO_LINGER, &linger, sizeof(linger));
+    printf("reset reason=%s device=%s\n", reason, client->device);
+    close_client(client);
 }
 
 static void compact_tx(Client *client) {
@@ -302,10 +322,15 @@ static void flush_client(Client *client) {
     client->tx_len = 0;
     client->tx_off = 0;
     client->want_write = 0;
+    if (client->reset_after_flush) {
+        reset_client(client, "after_bind");
+    } else if (client->close_after_flush) {
+        printf("close after bind device=%s\n", client->device);
+        close_client(client);
+    }
 }
 
-static void process_rx(Client *clients, Client *client, const unsigned char *grant,
-                       size_t grant_len) {
+static void process_rx(Client *clients, Client *client) {
     while (client->used && client->rx_len > 0) {
         Parsed frame;
         int parsed = parse_frame(client->rx, client->rx_len, &frame);
@@ -329,17 +354,40 @@ static void process_rx(Client *clients, Client *client, const unsigned char *gra
         log_frame("rx", &frame);
         const unsigned char *payload = client->rx + frame.payload_offset;
         if (frame.kind == KIND_BIND) {
+            unsigned char current_grant[GRANT_MAX];
+            size_t current_len = 0;
             if (client->state != STATE_READY) {
                 printf("drop reason=bind_state\n");
-            } else if (frame.payload_len != grant_len
-                       || memcmp(payload, grant, grant_len) != 0) {
+            } else if (g_binds_seen < g_reject_binds) {
+                g_binds_seen++;
+                printf("reject reason=forced_reject device=%s\n", frame.device);
+                const unsigned char *reason = (const unsigned char *)"forced reject";
+                (void)queue_frame(client, KIND_REJECTED, frame.device, NULL, reason, 13);
+            } else if (read_grant_file(g_grant_path, current_grant, sizeof(current_grant),
+                                       &current_len)
+                       != 0) {
+                printf("reject reason=no_grant device=%s\n", frame.device);
+                const unsigned char *reason = (const unsigned char *)"no grant";
+                (void)queue_frame(client, KIND_REJECTED, frame.device, NULL, reason, 8);
+            } else if (frame.payload_len != current_len
+                       || memcmp(payload, current_grant, current_len) != 0) {
                 printf("reject reason=bad_grant device=%s\n", frame.device);
                 const unsigned char *reason = (const unsigned char *)"bad grant";
                 (void)queue_frame(client, KIND_REJECTED, frame.device, NULL, reason, 9);
             } else {
+                g_binds_seen++;
                 snprintf(client->device, sizeof(client->device), "%s", frame.device);
                 client->state = STATE_BOUND;
                 (void)queue_frame(client, KIND_BIND_ACK, frame.device, NULL, NULL, 0);
+                if (g_inject_forged_deliver && !g_injected_forged_deliver) {
+                    const unsigned char *forged_payload = (const unsigned char *)"forged";
+                    (void)queue_frame(client, KIND_DELIVER, "ghost", frame.device,
+                                      forged_payload, 6);
+                    (void)queue_frame(client, KIND_DELIVER, "peer-a", "ghost",
+                                      forged_payload, 6);
+                    g_injected_forged_deliver = 1;
+                    printf("inject forged-deliver\n");
+                }
                 if (g_inject_bad_frame && !g_injected_bad_frame) {
                     const unsigned char bad_header[7] = {0x00, 0x02, 0x00, 0x00,
                                                          KIND_SEND, 0x01, 0x00};
@@ -347,10 +395,22 @@ static void process_rx(Client *clients, Client *client, const unsigned char *gra
                     g_injected_bad_frame = 1;
                     printf("inject bad-length-frame\n");
                 }
+                if (g_reset_binds_remaining > 0) {
+                    g_reset_binds_remaining--;
+                    client->reset_after_flush = 1;
+                }
+                if (g_close_binds_remaining > 0) {
+                    g_close_binds_remaining--;
+                    client->close_after_flush = 1;
+                }
             }
         } else if (frame.kind == KIND_SEND) {
             if (client->state != STATE_BOUND || strcmp(client->device, frame.device) != 0) {
                 printf("drop reason=send_unbound device=%s\n", frame.device);
+            } else if (g_reset_on_send_remaining > 0) {
+                g_reset_on_send_remaining--;
+                reset_client(client, "on_send");
+                return;
             } else {
                 Client *target = NULL;
                 for (int index = 0; index < MAX_CLIENTS; index++) {
@@ -384,8 +444,7 @@ static void process_rx(Client *clients, Client *client, const unsigned char *gra
     }
 }
 
-static void read_client(Client *clients, Client *client, const unsigned char *grant,
-                        size_t grant_len) {
+static void read_client(Client *clients, Client *client) {
     for (int rounds = 0; rounds < 16 && client->used; rounds++) {
         if (client->rx_len >= sizeof(client->rx)) {
             close_client(client);
@@ -396,7 +455,7 @@ static void read_client(Client *clients, Client *client, const unsigned char *gr
         if (received > 0) {
             client->rx_len += (size_t)received;
             client->want_write = 0;
-            process_rx(clients, client, grant, grant_len);
+            process_rx(clients, client);
             continue;
         }
         int error = SSL_get_error(client->ssl, received);
@@ -467,10 +526,22 @@ int main(int argc, char **argv) {
             grant_path = argv[++index];
         } else if (strcmp(argv[index], "--inject-bad-frame") == 0) {
             g_inject_bad_frame = 1;
+        } else if (strcmp(argv[index], "--inject-forged-deliver") == 0) {
+            g_inject_forged_deliver = 1;
+        } else if (strcmp(argv[index], "--reject-binds") == 0 && index + 1 < argc) {
+            g_reject_binds = (int)strtol(argv[++index], NULL, 10);
+        } else if (strcmp(argv[index], "--reset-binds") == 0 && index + 1 < argc) {
+            g_reset_binds_remaining = (int)strtol(argv[++index], NULL, 10);
+        } else if (strcmp(argv[index], "--close-binds") == 0 && index + 1 < argc) {
+            g_close_binds_remaining = (int)strtol(argv[++index], NULL, 10);
+        } else if (strcmp(argv[index], "--reset-on-send") == 0 && index + 1 < argc) {
+            g_reset_on_send_remaining = (int)strtol(argv[++index], NULL, 10);
         } else {
             fprintf(stderr,
                     "usage: relay_stub --listen HOST:PORT --cert PEM --key PEM --grant-file "
-                    "PATH\n");
+                    "PATH [--inject-bad-frame] [--inject-forged-deliver] "
+                    "[--reject-binds N] [--reset-binds N] [--close-binds N] "
+                    "[--reset-on-send N]\n");
             return 2;
         }
     }
@@ -479,6 +550,7 @@ int main(int argc, char **argv) {
         return 2;
     }
     setvbuf(stdout, NULL, _IOLBF, 0);
+    g_grant_path = grant_path;
     unsigned char grant[GRANT_MAX];
     size_t grant_len = 0;
     if (read_grant_file(grant_path, grant, sizeof(grant), &grant_len) != 0) {
@@ -596,7 +668,7 @@ int main(int argc, char **argv) {
             }
             if ((revents & (POLLIN | POLLERR | POLLHUP))
                 || (client->want_write && (revents & POLLOUT))) {
-                read_client(clients, client, grant, grant_len);
+                read_client(clients, client);
             }
             if (client->used && (revents & POLLOUT || client->tx_len > client->tx_off)) {
                 flush_client(client);

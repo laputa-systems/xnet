@@ -22,11 +22,18 @@ fail() {
 }
 
 sha256_file() {
-    if command -v sha256sum >/dev/null 2>&1; then
-        sha256sum "$1" | cut -d' ' -f1
-    else
-        shasum -a 256 "$1" | cut -d' ' -f1
-    fi
+    sum=$(sha256sum "$1")
+    printf '%s\n' "${sum%% *}"
+}
+
+file_size() {
+    count=$(wc -c <"$1")
+    printf '%s\n' "${count##* }"
+}
+
+first_line() {
+    IFS= read -r line <"$1" || true
+    printf '%s\n' "$line"
 }
 
 expect_eq() {
@@ -53,17 +60,18 @@ expect_reject() {
     fi
 }
 
-if printf '' | base64 -d >/dev/null 2>&1; then
-    b64_decode() { base64 -d; }
-else
-    b64_decode() { base64 -D; }
-fi
-
-echo "platform=$(uname -s) $(uname -m) kernel=$(uname -r)"
+os_name=$(uname -s)
+arch_name=$(uname -m)
+kernel_name=$(uname -r)
+printf 'platform=%s %s kernel=%s\n' "$os_name" "$arch_name" "$kernel_name"
 if command -v gcc >/dev/null 2>&1; then
-    echo "gcc_version=$(gcc --version | head -1)"
+    gcc --version >"$w/cc.version" 2>/dev/null || true
+    cc_version=$(first_line "$w/cc.version")
+    printf 'gcc_version=%s\n' "$cc_version"
 elif command -v cc >/dev/null 2>&1; then
-    echo "cc_version=$(cc --version | head -1)"
+    cc --version >"$w/cc.version" 2>/dev/null || true
+    cc_version=$(first_line "$w/cc.version")
+    printf 'cc_version=%s\n' "$cc_version"
 fi
 
 sh "$root/native/keytool/build.sh" "$w/xnet-keytool"
@@ -79,22 +87,32 @@ else
     fail "build_twice_identical"
 fi
 KT=$w/xnet-keytool
+keytool_size=$(file_size "$KT")
+echo "keytool_size=$keytool_size"
+if command -v readelf >/dev/null 2>&1; then
+    readelf_out=$(readelf -l "$KT" 2>/dev/null || true)
+    case "$readelf_out" in
+    *INTERP*)
+        echo "keytool_interp=present"
+        fail "keytool_static_link"
+        ;;
+    *)
+        echo "keytool_interp=absent"
+        pass "keytool_static_link"
+        ;;
+    esac
+else
+    echo "SKIP keytool_static_link reason=no_readelf"
+fi
 
-if [ "$(uname -s)" = Darwin ]; then
-    ossl_prefix=""
-    for candidate in /opt/homebrew/opt/openssl@4 /opt/homebrew/opt/openssl; do
-        if [ -d "$candidate" ]; then
-            ossl_prefix=$candidate
-            break
-        fi
-    done
+if [ "$os_name" = Darwin ]; then
+    ossl_prefix=${OPENSSL_PREFIX:-}
+    if [ -z "$ossl_prefix" ] && command -v brew >/dev/null 2>&1; then
+        ossl_prefix=$(brew --prefix openssl@4 2>/dev/null || brew --prefix openssl 2>/dev/null || true)
+    fi
     if [ -z "$ossl_prefix" ]; then
-        for candidate in /opt/homebrew/opt/openssl* /usr/local/opt/openssl*; do
-            if [ -d "$candidate" ]; then
-                ossl_prefix=$candidate
-                break
-            fi
-        done
+        echo "keytool-checks: Homebrew OpenSSL prefix not found" >&2
+        exit 1
     fi
     ${CC:-cc} -O2 -Wall -Wextra -I"$root/native/keytool" -I"$ossl_prefix/include" \
         -L"$ossl_prefix/lib" -Wl,-rpath,"$ossl_prefix/lib" -o "$w/base64_checks" \
@@ -117,13 +135,13 @@ ED_SIGNATURE='5VZDAMNgrHKQhuLMgG6CioSHfx645dl02HPgZSJJAVVfuIIVkKM7rMYeOXAc+bRr0l
 X25519_PRIVATE='dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo='
 X25519_PUBLIC='hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo='
 
-expect_eq "rfc8032_vector1_ed_public" "ed_public=$ED_PUBLIC" \
-    "$("$KT" ed-public "$ED_SEED")"
+got=$("$KT" ed-public "$ED_SEED")
+expect_eq "rfc8032_vector1_ed_public" "ed_public=$ED_PUBLIC" "$got"
 : >"$w/empty.bin"
-expect_eq "rfc8032_vector1_empty_signature" "signature=$ED_SIGNATURE" \
-    "$("$KT" ed-sign "$ED_SEED" "$w/empty.bin")"
-expect_eq "rfc7748_x25519_vector" "wg_public=$X25519_PUBLIC" \
-    "$("$KT" wg-public "$X25519_PRIVATE")"
+got=$("$KT" ed-sign "$ED_SEED" "$w/empty.bin")
+expect_eq "rfc8032_vector1_empty_signature" "signature=$ED_SIGNATURE" "$got"
+got=$("$KT" wg-public "$X25519_PRIVATE")
+expect_eq "rfc7748_x25519_vector" "wg_public=$X25519_PUBLIC" "$got"
 
 expect_reject "reject_wrong_length_base64" "$KT" wg-public 'AAAA'
 expect_reject "reject_invalid_base64_char" "$KT" wg-public \
@@ -140,11 +158,13 @@ if [ -n "$seed2" ] && [ -n "$public2" ]; then
 else
     fail "ed_keygen_fields_present"
 fi
-expect_eq "ed_keygen_public_matches_seed" "ed_public=$public2" \
-    "$("$KT" ed-public "$seed2")"
+got=$("$KT" ed-public "$seed2")
+expect_eq "ed_keygen_public_matches_seed" "ed_public=$public2" "$got"
 printf 'xnet-keytool-selftest message\n' >"$w/message.bin"
-sig2=$("$KT" ed-sign "$seed2" "$w/message.bin" | sed -n 's/^signature=//p')
-sig2b=$("$KT" ed-sign "$seed2" "$w/message.bin" | sed -n 's/^signature=//p')
+sig_out=$("$KT" ed-sign "$seed2" "$w/message.bin")
+sig2=${sig_out#signature=}
+sig_out=$("$KT" ed-sign "$seed2" "$w/message.bin")
+sig2b=${sig_out#signature=}
 if [ "${#sig2}" -eq 88 ]; then
     pass "ed_sign_base64_length_88"
 else
@@ -156,26 +176,33 @@ expect_reject "ed_sign_missing_file" "$KT" ed-sign "$seed2" "$w/missing.bin"
 OSSL=""
 if [ -n "${OPENSSL_BIN:-}" ] && [ -x "${OPENSSL_BIN}" ]; then
     OSSL=$OPENSSL_BIN
-elif [ -x /opt/homebrew/opt/openssl@4/bin/openssl ]; then
-    OSSL=/opt/homebrew/opt/openssl@4/bin/openssl
-elif command -v openssl >/dev/null 2>&1; then
+elif [ "$os_name" = Darwin ] && command -v brew >/dev/null 2>&1; then
+    ossl_cli=$(brew --prefix openssl@4 2>/dev/null || true)
+    if [ -n "$ossl_cli" ] && [ -x "$ossl_cli/bin/openssl" ]; then
+        OSSL=$ossl_cli/bin/openssl
+    fi
+fi
+if [ -z "$OSSL" ] && command -v openssl >/dev/null 2>&1; then
     OSSL=$(command -v openssl)
 fi
 if [ -n "$OSSL" ]; then
-    echo "openssl_cli=$("$OSSL" version)"
-    case "$("$OSSL" version)" in
+    ossl_version=$("$OSSL" version)
+    echo "openssl_cli=$ossl_version"
+    case "$ossl_version" in
     *LibreSSL*)
         echo "SKIP openssl_signature_verify reason=libressl"
         ;;
     *)
-        printf '%s' "$public2" | b64_decode >"$w/pub.raw"
+        printf '%s' "$public2" >"$w/pub.b64"
+        base64 -d <"$w/pub.b64" >"$w/pub.raw"
         {
             printf '\060\052\060\005\006\003\053\145\160\003\041\000'
             cat "$w/pub.raw"
         } >"$w/pub.der"
         if "$OSSL" pkey -pubin -inform DER -in "$w/pub.der" -out "$w/pub.pem" \
             >/dev/null 2>&1; then
-            printf '%s' "$sig2" | b64_decode >"$w/sig.bin"
+            printf '%s' "$sig2" >"$w/sig.b64"
+            base64 -d <"$w/sig.b64" >"$w/sig.bin"
             if "$OSSL" pkeyutl -verify -pubin -inkey "$w/pub.pem" -rawin \
                 -in "$w/message.bin" -sigfile "$w/sig.bin" >/dev/null 2>&1; then
                 pass "openssl_verify_generated_signature"
@@ -206,8 +233,8 @@ if [ -n "$wg_private" ] && [ -n "$wg_public" ]; then
 else
     fail "wg_keygen_fields_present"
 fi
-expect_eq "wg_keygen_public_matches_private" "wg_public=$wg_public" \
-    "$("$KT" wg-public "$wg_private")"
+got=$("$KT" wg-public "$wg_private")
+expect_eq "wg_keygen_public_matches_private" "wg_public=$wg_public" "$got"
 if [ "${#wg_private}" -eq 44 ] && [ "${#wg_public}" -eq 44 ]; then
     pass "wg_keygen_base64_length_44"
 else
@@ -215,13 +242,17 @@ else
 fi
 
 if command -v wg >/dev/null 2>&1; then
-    echo "wg_version=$(wg --version | head -1)"
+    wg --version >"$w/wg.version" 2>/dev/null || true
+    wg_version=$(first_line "$w/wg.version")
+    printf 'wg_version=%s\n' "$wg_version"
     wg_gen_private=$(wg genkey)
-    wg_gen_public=$(printf '%s' "$wg_gen_private" | wg pubkey)
-    expect_eq "wg_pubkey_crosscheck" "wg_public=$wg_gen_public" \
-        "$("$KT" wg-public "$wg_gen_private")"
-    expect_eq "wg_pubkey_accepts_keytool_private" "$wg_public" \
-        "$(printf '%s' "$wg_private" | wg pubkey)"
+    printf '%s' "$wg_gen_private" >"$w/wg_gen.txt"
+    wg_gen_public=$(wg pubkey <"$w/wg_gen.txt")
+    got=$("$KT" wg-public "$wg_gen_private")
+    expect_eq "wg_pubkey_crosscheck" "wg_public=$wg_gen_public" "$got"
+    printf '%s' "$wg_private" >"$w/wg_own.txt"
+    wg_accept=$(wg pubkey <"$w/wg_own.txt")
+    expect_eq "wg_pubkey_accepts_keytool_private" "$wg_public" "$wg_accept"
 else
     echo "SKIP wg_pubkey_crosscheck reason=no_wg_tool"
 fi

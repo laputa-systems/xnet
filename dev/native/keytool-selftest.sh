@@ -17,20 +17,28 @@ source_commit=$(git -C "$repo" rev-parse HEAD 2>/dev/null || printf unknown)
 work="$repo/.work/tmp/native-selftest-keytool"
 rm -rf "$work"
 mkdir -p "$work"
+cleanup_work() {
+    rm -rf "$work"
+}
+trap 'cleanup_work' EXIT
+trap 'cleanup_work; trap - INT; kill -INT $$' INT
+trap 'cleanup_work; trap - TERM; kill -TERM $$' TERM
 
 linux_status="skipped"
 linux_out="$work/linux.txt"
 if [ "${SKIP_LINUX:-0}" = 1 ]; then
     : >"$linux_out"
 else
+    keytool_tar="$work/keytool.tar"
+    dev_tar="$work/keytool-dev.tar"
+    tar --no-xattrs -cf "$keytool_tar" -C "$repo/native/keytool" .
+    tar --no-xattrs -cf "$dev_tar" -C "$here" keytool-checks.sh base64_checks.c
     ssh -o BatchMode=yes "$host" "set -eu
       rm -rf '$stage'
       mkdir -p '$stage/native/keytool' '$stage/dev/native' '$stage/work'
     "
-    tar --no-xattrs -cf - -C "$repo/native/keytool" . \
-        | ssh -o BatchMode=yes "$host" "tar xf - -C '$stage/native/keytool'"
-    tar --no-xattrs -cf - -C "$here" keytool-checks.sh base64_checks.c \
-        | ssh -o BatchMode=yes "$host" "tar xf - -C '$stage/dev/native'"
+    ssh -o BatchMode=yes "$host" "tar xf - -C '$stage/native/keytool'" <"$keytool_tar"
+    ssh -o BatchMode=yes "$host" "tar xf - -C '$stage/dev/native'" <"$dev_tar"
     set +e
     ssh -o BatchMode=yes "$host" "sudo -n docker run --rm --privileged -v '$stage:/native' -w /native $image sh -c 'apk add --no-cache openssl-dev openssl-libs-static openssl gcc musl-dev wireguard-tools iproute2 tcpdump >/dev/null && sh /native/dev/native/keytool-checks.sh /native /run/keytool-work'" >"$linux_out" 2>&1
     linux_status=$?
@@ -42,11 +50,12 @@ else
     fi
 fi
 
+os_name=$(uname -s)
 macos_status="unverified"
 macos_out="$work/macos.txt"
 if [ "${SKIP_MACOS:-0}" = 1 ]; then
     : >"$macos_out"
-elif [ "$(uname -s)" = Darwin ]; then
+elif [ "$os_name" = Darwin ]; then
     set +e
     sh "$here/keytool-checks.sh" "$repo" "$work/macos-work" >"$macos_out" 2>&1
     macos_status=$?
@@ -62,9 +71,10 @@ else
     macos_status="unverified (not macOS)"
 fi
 
+now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 {
     echo "== xnet keytool selftest =="
-    echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    echo "date=$now"
     echo "source_commit=$source_commit"
     echo "image=$image"
     echo "linux_container=$linux_status"

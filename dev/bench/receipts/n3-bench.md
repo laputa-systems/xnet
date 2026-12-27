@@ -1,56 +1,16 @@
-# N3 relay benchmark receipt (prepared, not run)
+# N3 relay benchmark receipt (N3-E-BENCH-001)
 
-schema: xnet-bench-receipt-v1
-kind: benchmark
-qualification_claim: false
-status: unverified (harness prepared; N2/N3 run request pending)
-scenario: xnet-relay-udp-echo / xnet-relay-goodput
-
-## Environment and workload
-
-Not measured yet. `tests/netns/n3.sh n3-bench` measures an isolated namespace
-topology (namespaces `a`, `b`, `svc` over a veth bridge, kernel WireGuard MTU
-1420, controller TLS 8443 and TLS relay 443 in `svc`, xnet relay path forced by
-agent configuration with no direct underlay peer) using the pinned Alpine
-container and pinned XSH from `tests/netns/Dockerfile`. The planned workload
-matches the N0 RTT workload for the RTT half (inner 64-byte UDP echo, 500
-samples, 1 ms spacing) and measures a one-way inner UDP 1200-byte blast for
-goodput; the N0 throughput baseline used iperf3 TCP `-P 4`, so throughput is
-recorded as reference only under an explicitly different workload.
-
-## Measured results
-
-Not run. No numbers are recorded in this prepared receipt; they are produced
-only by a committed `tests/netns/n3.sh n3-bench` run and copied here by
-`tests/netns/run-n3.sh` (alongside `n3-bench.json`, schema-shaped, and
-`n3-loopback-selftest.json`).
-
-## N0 baseline references (retained, not remeasured here)
-
-- `dev/spike/receipts/adapter-relay-rtt.txt` (kernel WG + adapter + C TLS
-  relay, RTT via netmeasure echo, 500 samples, 64-byte payload, 1 ms spacing)
-- `dev/spike/receipts/adapter-relay-tcp-1.json` (iperf3 TCP `-P 4 -t 4`)
-- Conditions and caveats: `docs/backend-decision.md` (same Linux host family,
-  higher container load average during N0 runs; N0 used a dev C TLS relay and
-  iperf3 TCP goodput, while this harness measures the xnet XSH relay and UDP
-  echo/blast).
-
-## DERP and Tailscale comparison
-
-Status: **unverified**. Exact blocker: the pinned `--network none` Alpine
-qualification container has no pinned offline DERP or Tailscale binary,
-service, or network environment (`sources.lock.json` pins reference revisions
-only; no offline executable was staged). No DERP/Tailscale numbers are
-estimated or invented. When a pinned offline comparison binary/environment
-exists, the same namespaces, MTU, payload, concurrency, path and impairment
-must be measured in the same run.
-
-## Exact run command after the N2/N3 run request
-
-```sh
-sh tests/netns/run-n3.sh n3-bench
-```
-
-Then commit the copied `dev/bench/receipts/n3-bench.md` and
-`dev/bench/receipts/n3-bench.json` with the measured environment, raw samples
-and comparison notes.
+status: ok (prepared by tests/netns/n3.sh; qualification_claim=false)
+kernel: Linux 7.3.9-0-stable x86_64
+os: alpine 3.25.1
+host: ad1867523dc7 cpu=32 load=7.00/8.54/9.21
+conditions: isolated netns a/b/svc over veth bridge, kernel WireGuard MTU 1420, relay TLS 443.
+workload: inner UDP echo 64B 500 samples 1ms spacing over xnet TLS relay.
+xnet-relay-rtt: client sent=500 received=500 failed=0 bytes_tx=32000 rtt_us_min=230.1 rtt_us_p50=289.8 rtt_us_p95=434.6 rtt_us_max=2700.9 rtt_us_mean=329.173896
+xnet-relay-goodput: blast 1200B x2000 one-way: blast sent=2000 bytes=2400000 elapsed_ms=113 offered_mbps=169.67821639773464
+xnet-relay-sink: sink received=274 requested=2000 bytes=328800 elapsed_ms=32 mbps=79.86976709782799
+baseline-n0-rtt-file: dev/spike/receipts/adapter-relay-rtt.txt
+baseline-n0-tcp-file: dev/spike/receipts/adapter-relay-tcp-1.json
+baseline-caveat: N0 baseline measured iperf3 TCP -P4 and netmeasure echo on threadripper with higher host load; RTT workload matches 64B/1ms echo, throughput workload differs (UDP blast vs iperf3 TCP), so numbers are reference only and not a parity claim.
+derp-tailscale: unverified (blocker: no pinned offline DERP/Tailscale binary or environment in the --network none container; no invented numbers)
+loopback-selftest: /out/n3-loopback-selftest.json

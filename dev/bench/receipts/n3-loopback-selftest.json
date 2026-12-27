@@ -1,0 +1,57 @@
+{
+  "environment": {
+    "contended": false,
+    "contention_note": "load1 within cpu count; confirm the host is uncontended for qualification",
+    "cpu_count": 32,
+    "hostname": "ad1867523dc7",
+    "kernel_release": "7.3.9-0-stable",
+    "kernel_version": "#1-Alpine SMP PREEMPT_DYNAMIC 2026-12-17 08:40:30",
+    "load1": 6.91455078125,
+    "load15": 9.212890625,
+    "load5": 8.5537109375,
+    "machine": "x86_64",
+    "os_name": "Alpine Linux",
+    "os_version": "3.25.1",
+    "sysname": "Linux",
+    "xsh_version": "xsh 0.0.1 (52c07face589edfd1638557c3671e714f11185bc)"
+  },
+  "kind": "selftest",
+  "measurements": {
+    "completed": 16,
+    "failed": 0,
+    "max_ns": 53131,
+    "median_ns": 15780,
+    "min_ns": 15319,
+    "p95_ns": 53131,
+    "sample_ns": [
+      15319,
+      15350,
+      15369,
+      15520,
+      15539,
+      15559,
+      15610,
+      15760,
+      15780,
+      15880,
+      17153,
+      17183,
+      19708,
+      41299,
+      45687,
+      53131
+    ],
+    "total_elapsed_ns": 349847
+  },
+  "qualification_claim": false,
+  "scenario": "loopback-udp",
+  "schema": "xnet-bench-receipt-v1",
+  "status": "ok",
+  "workload": {
+    "concurrency": 1,
+    "mtu": 1280,
+    "payload_bytes": 64,
+    "samples": 16,
+    "scenario": "loopback-udp"
+  }
+}

@@ -1,0 +1,77 @@
+== environment ==
+xnet-commit: f5630bf661cbd8866930378fd249edc962ad6247
+xnet-image-id: sha256:fc6721cb028a87ffd5cbc17e23d617b69c45fd52207cdde0bdfe90dcd8cb5565
+xnet-root: /xnet
+base-image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+kernel: Linux 7.3.9-0-stable x86_64
+alpine-release: 3.25.1
+host-netns: net:[4026532843]
+host-links: lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> ;
+apk-iproute2: iproute2
+apk-wireguard-tools: wireguard-tools
+apk-nftables: nftables
+apk-tcpdump: tcpdump
+apk-openssh: openssh
+apk-busybox: busybox
+apk-curl: curl
+apk-build-base: build-base
+iproute2-version: ip utility, iproute2-7.3.0
+wg-version: wireguard-tools v1.0.20260223 - https://git.zx2c4.com/wireguard-tools/
+nft-version: nftables v1.1.7 (Commodore Bullmoose #8)
+tcpdump-version: tcpdump version 4.99.7
+ssh-version: OpenSSH_10.6p2, OpenSSL 3.5.10 1 Dec 2026
+curl-version: curl 8.24.0 (x86_64-alpine-linux-musl) libcurl/8.24.0 OpenSSL/3.5.10 zlib/1.4 brotli/1.2.1 zstd/1.6.0 c-ares/1.34.9 libidn2/2.3.8 libpsl/0.21.5 nghttp2/1.71.0
+xsh-version: xsh 0.0.1 (52c07face589edfd1638557c3671e714f11185bc)
+xsh-sha256: 405b53f1065022436fc780f93b8eabfd57e85c0abc35fd7c0ad4f6c7e47f9d13
+wireguard-module: loaded
+== section: selfcheck ==
+keys: generated dev-only WireGuard keypairs for alpha, beta, gamma (private keys not recorded)
+configs: wrote NodeConfig JSON files for alpha and beta in /tmp/xnet-n1-selfcheck.lEEAKH/config-base (gamma_peer=no; private keys not recorded)
+configs: wrote NodeConfig JSON files for alpha and beta in /tmp/xnet-n1-selfcheck.lEEAKH/config-gamma (gamma_peer=yes; private keys not recorded)
+$ env XNET_CONFIG_PATH=/tmp/xnet-n1-selfcheck.lEEAKH/config-base/alpha.json /xsh /xnet/tests/n1/validate_config
+config-ok device=alpha interface=wg0 peers=1 addresses=2 routes=2
+$ env XNET_CONFIG_PATH=/tmp/xnet-n1-selfcheck.lEEAKH/config-base/beta.json /xsh /xnet/tests/n1/validate_config
+config-ok device=beta interface=wg0 peers=1 addresses=2 routes=2
+$ env XNET_CONFIG_PATH=/tmp/xnet-n1-selfcheck.lEEAKH/config-gamma/alpha.json /xsh /xnet/tests/n1/validate_config
+config-ok device=alpha interface=wg0 peers=2 addresses=2 routes=4
+$ env XNET_CONFIG_PATH=/tmp/xnet-n1-selfcheck.lEEAKH/config-gamma/beta.json /xsh /xnet/tests/n1/validate_config
+config-ok device=beta interface=wg0 peers=1 addresses=2 routes=2
+$ ip -n hub link add br0 type bridge
+$ ip -n hub link set br0 type bridge stp_state 0 forward_delay 0
+$ ip -n hub link set p-a master br0
+$ ip -n hub link set p-b master br0
+$ ip -n hub link set p-c master br0
+topology: hub bridge br0; a=10.99.1.1/24 b=10.99.1.2/24 c=10.99.1.3/24
+adapters-none: container
+-- selfcheck: capture hook and underlay UDP/TCP probe --
+$ ip netns exec a tcpdump -i eth0 -n -U -w /tmp/xnet-n1-selfcheck.lEEAKH/sc-eth0.pcap &
+capture-started: a/eth0 pid=164
+$ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 10.99.1.2 19501 2000 &
+probe-server-ready: ready 10.99.1.2 19501;
+$ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 10.99.1.1 0 10.99.1.2 19501 SELFCHECK-UNDERLAY-UDP 2000
+ready 10.99.1.1 41626
+reply 22 match=yes
+udp-echo: a -> b delivered payload bytes=22
+probe-server-done: ready 10.99.1.2 19501;echoed 22;
+$ ip netns exec b /xsh /xnet/tests/n1/probe tcp-server 10.99.1.2 19502 2000 &
+probe-server-ready: ready 10.99.1.2 19502;
+$ ip netns exec a /xsh /xnet/tests/n1/probe tcp-client 10.99.1.1 10.99.1.2 19502 SELFCHECK-UNDERLAY-TCP 2000
+reply 22 match=yes
+tcp-echo: a -> b delivered payload bytes=22
+probe-server-done: ready 10.99.1.2 19502;echoed 22;
+capture-ended: selfcheck-eth0
+selfcheck-capture: packets=26 bytes=2436
+selfcheck-capture: marker=SELFCHECK-UNDERLAY-UDP:visible on unencrypted underlay
+-- selfcheck: HTTP and SSH helpers over the underlay --
+$ ip netns exec b /xsh /xnet/tests/n1/http_server 10.99.1.2 19503 SELFCHECK-HTTP-MARKER 3000 &
+http-server-ready: ready 10.99.1.2 19503;
+$ ip netns exec a curl --noproxy * --max-time 5 -fsS http://10.99.1.2:19503/?m=SELFCHECK-HTTP-MARKER
+xnet-n1-http SELFCHECK-HTTP-MARKER
+ssh: generated host/client keys and sshd config listen=10.99.1.2:12222
+$ ip netns exec b /usr/sbin/sshd -D -e -f /tmp/xnet-n1-selfcheck.lEEAKH/ssh/sshd_config &
+sshd-ready: Server listening on 10.99.1.2 port 12222.
+$ ip netns exec a ssh -p 12222 -i /tmp/xnet-n1-selfcheck.lEEAKH/ssh/id_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o ConnectTimeout=8 -o LogLevel=ERROR root@10.99.1.2 echo SELFCHECK-SSH-MARKER
+SELFCHECK-SSH-MARKER
+stopped: sshd
+adapters-none: container
+PASS: N1 harness selfcheck: config fixtures validate; underlay topology, capture hook, probe, HTTP and SSH helpers work

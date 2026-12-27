@@ -105,6 +105,7 @@ if [ ! -x "$KEYTOOL" ]; then
 fi
 chmod 755 "$KEYTOOL"
 mkdir -p "$OUT/.tools"
+chmod 755 "$OUT/.tools"
 cp "$KEYTOOL" "$OUT/.tools/xnet-keytool"
 chmod 755 "$OUT/.tools/xnet-keytool"
 KEYTOOL_SHA=$(sha256sum "$KEYTOOL" | cut -d' ' -f1)
@@ -182,7 +183,8 @@ cleanup_runtime() {
     fi
     finalize_receipt
   fi
-  chmod -R a+rX "$OUT" 2>/dev/null || true
+  find "$OUT" -type d -exec chmod 755 {} + 2>/dev/null || true
+  chmod -R a+r "$OUT" 2>/dev/null || true
 }
 
 trap 'cleanup_runtime $?' EXIT
@@ -1357,7 +1359,7 @@ WRAPPER
     fail "admission-75 attach did not produce the expected Error 9 refusal (status $CMD_STATUS)"
   fi
   pas_adm75=$CMD_OUTPUT
-  require_match "host admission 75" "$pas_adm75" 'attach session=sess-[0-9a-f]{16} phase=1 result=error:9:admission refused: 75 the tree has no room'
+  require_match "host admission 75" "$pas_adm75" 'attach session=sess-[0-9a-f]{16} phase=1 result=error:9:admission refused: 75 agent-admit: the tree has no room'
   parse_attach_session "$pas_adm75"
   pass "host SessionAttach maps a wrapper exit 75 to Error 9 admission refused: 75 for session $SESSION_ID"
   log "evidence: admission_75=wrapper_override (a real agent-admit exit 75 needs a full cgroup tree budget or a disk floor below threshold; host mapping of exit 75 exercised through the wrapper)"

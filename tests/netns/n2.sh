@@ -911,8 +911,8 @@ n2_enrollment_lifecycle() {
 
   invite_device alpha "$WORK/invite-alpha.bin" 120000
   invite_device beta "$WORK/invite-beta.bin" 120000
-  write_agent_config alpha 51830 51840 120000 '{"beta": "10.99.1.2:51840"}'
-  write_agent_config beta 51830 51840 120000 '{"alpha": "10.99.1.1:51840"}'
+  write_agent_config alpha 51830 52840 120000 '{"beta": "10.99.1.2:52840"}'
+  write_agent_config beta 51830 52840 120000 '{"alpha": "10.99.1.1:52840"}'
   enroll_device a alpha "$WORK/invite-alpha.bin"
   enroll_device b beta "$WORK/invite-beta.bin"
   log "lifecycle: enrolled alpha v4=$ALPHA_V4 v6=$ALPHA_V6 and beta v4=$BETA_V4 v6=$BETA_V6"
@@ -1044,9 +1044,9 @@ n2_acl_dataplane() {
   invite_device alpha "$WORK/invite-alpha.bin" 120000
   invite_device beta "$WORK/invite-beta.bin" 120000
   invite_device gamma "$WORK/invite-gamma.bin" 120000
-  write_agent_config alpha 51830 51840 120000 '{"beta": "10.99.1.2:51840", "gamma": "10.99.1.4:51840"}'
-  write_agent_config beta 51830 51840 120000 '{"alpha": "10.99.1.1:51840", "gamma": "10.99.1.4:51841"}'
-  write_agent_config gamma 51830 51840 120000 '{"alpha": "10.99.1.1:51841", "beta": "10.99.1.2:51841"}'
+  write_agent_config alpha 51830 52840 120000 '{"beta": "10.99.1.2:52840", "gamma": "10.99.1.4:52840"}'
+  write_agent_config beta 51830 52840 120000 '{"alpha": "10.99.1.1:52840", "gamma": "10.99.1.4:52841"}'
+  write_agent_config gamma 51830 52840 120000 '{"alpha": "10.99.1.1:52841", "beta": "10.99.1.2:52841"}'
   enroll_device a alpha "$WORK/invite-alpha.bin"
   enroll_device b beta "$WORK/invite-beta.bin"
   enroll_device g gamma "$WORK/invite-gamma.bin"
@@ -1130,8 +1130,8 @@ n2_dns() {
 
   invite_device alpha "$WORK/invite-alpha.bin" 120000
   invite_device beta "$WORK/invite-beta.bin" 120000
-  write_agent_config alpha 51830 51840 120000 '{"beta": "10.99.1.2:51840"}'
-  write_agent_config beta 51830 51840 120000 '{"alpha": "10.99.1.1:51840"}'
+  write_agent_config alpha 51830 52840 120000 '{"beta": "10.99.1.2:52840"}'
+  write_agent_config beta 51830 52840 120000 '{"alpha": "10.99.1.1:52840"}'
   enroll_device a alpha "$WORK/invite-alpha.bin"
   enroll_device b beta "$WORK/invite-beta.bin"
 
@@ -1264,8 +1264,8 @@ n2_routes() {
 
   invite_device alpha "$WORK/invite-alpha.bin" 120000
   invite_device beta "$WORK/invite-beta.bin" 120000
-  write_agent_config alpha 51830 51840 120000 '{"beta": "10.99.1.2:51840"}'
-  write_agent_config beta 51830 51840 120000 '{"alpha": "10.99.1.1:51840"}'
+  write_agent_config alpha 51830 52840 120000 '{"beta": "10.99.1.2:52840"}'
+  write_agent_config beta 51830 52840 120000 '{"alpha": "10.99.1.1:52840"}'
   enroll_device a alpha "$WORK/invite-alpha.bin"
   enroll_device b beta "$WORK/invite-beta.bin"
 
@@ -1349,8 +1349,8 @@ n2_expiry_outage() {
 
   invite_device alpha "$WORK/invite-alpha.bin" 120000
   invite_device beta "$WORK/invite-beta.bin" 120000
-  write_agent_config alpha 51830 51840 12000 '{"beta": "10.99.1.2:51840"}'
-  write_agent_config beta 51830 51840 12000 '{"alpha": "10.99.1.1:51840"}'
+  write_agent_config alpha 51830 52840 12000 '{"beta": "10.99.1.2:52840"}'
+  write_agent_config beta 51830 52840 12000 '{"alpha": "10.99.1.1:52840"}'
   enroll_device a alpha "$WORK/invite-alpha.bin"
   enroll_device b beta "$WORK/invite-beta.bin"
   write_policy_allow_all

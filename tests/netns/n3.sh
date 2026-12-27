@@ -1232,8 +1232,8 @@ n3_enroll_pair() {
   n3e_lease=$3
   invite_device alpha "$WORK/invite-alpha.bin" 120000
   invite_device beta "$WORK/invite-beta.bin" 120000
-  write_agent_config alpha 51830 51840 "$n3e_lease" "$n3e_peers_alpha" "$CERTS_DIR/ca.pem"
-  write_agent_config beta 51830 51840 "$n3e_lease" "$n3e_peers_beta" "$CERTS_DIR/ca.pem"
+  write_agent_config alpha 51830 52840 "$n3e_lease" "$n3e_peers_alpha" "$CERTS_DIR/ca.pem"
+  write_agent_config beta 51830 52840 "$n3e_lease" "$n3e_peers_beta" "$CERTS_DIR/ca.pem"
   enroll_device a alpha "$WORK/invite-alpha.bin"
   enroll_device b beta "$WORK/invite-beta.bin"
 }
@@ -1256,7 +1256,7 @@ n3_force_relay_rules() {
 table inet force_relay {
   chain out {
     type filter hook output priority filter; policy accept;
-    ip daddr 10.99.1.2 udp dport { 51840, 51820 } drop
+    ip daddr 10.99.1.2 udp dport { 52840, 51820 } drop
   }
 }
 EOF
@@ -1264,7 +1264,7 @@ EOF
 table inet force_relay {
   chain out {
     type filter hook output priority filter; policy accept;
-    ip daddr 10.99.1.1 udp dport { 51840, 51820 } drop
+    ip daddr 10.99.1.1 udp dport { 52840, 51820 } drop
   }
 }
 EOF
@@ -1272,7 +1272,7 @@ EOF
   nft_delete_table b inet force_relay
   nft_apply_noflush a "$WORK/force-a.nft"
   nft_apply_noflush b "$WORK/force-b.nft"
-  log "force-relay-nft: direct UDP 51840/51820 between a and b dropped; relay TLS 443 allowed"
+  log "force-relay-nft: direct UDP 52840/51820 between a and b dropped; relay TLS 443 allowed"
 }
 
 ensure_adapter_path_file() {
@@ -1373,13 +1373,13 @@ write_discovery_nat() {
 table ip nat {
   chain prerouting {
     type nat hook prerouting priority dstnat; policy accept;
-    iifname "eth0" udp dport $wdn_adapter_ext dnat to $wdn_client_ip:51840
+    iifname "eth0" udp dport $wdn_adapter_ext dnat to $wdn_client_ip:52840
     iifname "eth0" udp dport $wdn_probe_ext dnat to $wdn_client_ip:52900
     iifname "eth0" udp dport $wdn_stun_ext dnat to $wdn_client_ip:$wdn_stun_local
   }
   chain postrouting {
     type nat hook postrouting priority srcnat; policy accept;
-    ip saddr $wdn_client_ip oifname "eth0" meta l4proto udp udp sport 51840 snat to $wdn_ext_ip:$wdn_adapter_ext
+    ip saddr $wdn_client_ip oifname "eth0" meta l4proto udp udp sport 52840 snat to $wdn_ext_ip:$wdn_adapter_ext
     ip saddr $wdn_client_ip oifname "eth0" meta l4proto udp udp sport 52900 snat to $wdn_ext_ip:$wdn_probe_ext
     ip saddr $wdn_client_ip oifname "eth0" meta l4proto udp udp sport $wdn_stun_local snat to $wdn_ext_ip:$wdn_stun_ext
     oifname "eth0" masquerade
@@ -1458,8 +1458,8 @@ n3_direct_relay() {
   hs_before=$(handshake_ts a)
   [ -n "$hs_before" ] && [ "$hs_before" != "0" ] || fail "no WireGuard handshake after forced relay traffic"
   log "direct-switch: handshake before=$hs_before"
-  update_agent_underlay alpha '{"beta": "10.99.1.2:51840"}'
-  update_agent_underlay beta '{"alpha": "10.99.1.1:51840"}'
+  update_agent_underlay alpha '{"beta": "10.99.1.2:52840"}'
+  update_agent_underlay beta '{"alpha": "10.99.1.1:52840"}'
   agent_sync a alpha
   agent_sync b beta
   wait_adapter_mode a direct alpha
@@ -1486,13 +1486,13 @@ n3_direct_relay() {
   log "direct-state-alpha-post: $(tr '\n' ';' < "$(adapter_state_file a alpha)")"
   log "direct-state-beta-post: $(tr '\n' ';' < "$(adapter_state_file b beta)")"
   direct_udp=$(pcap_count "$WORK/direct-phase-a-eth0.pcap" udp and host 10.99.1.2)
-  direct_wg=$(pcap_count "$WORK/direct-phase-a-eth0.pcap" udp port 51840)
-  direct_b=$(pcap_count "$WORK/direct-phase-b-eth0.pcap" udp port 51840)
+  direct_wg=$(pcap_count "$WORK/direct-phase-a-eth0.pcap" udp port 52840)
+  direct_b=$(pcap_count "$WORK/direct-phase-b-eth0.pcap" udp port 52840)
   direct_svc_tcp=$(pcap_count "$WORK/direct-phase-svc-eth0.pcap" tcp port 443)
   hs_after=$(handshake_ts a)
-  log "direct-capture: a-direct-udp=$direct_udp a-udp51840=$direct_wg b-direct-udp51840=$direct_b svc-tcp443=$direct_svc_tcp handshake-before=$hs_before handshake-after=$hs_after"
+  log "direct-capture: a-direct-udp=$direct_udp a-udp52840=$direct_wg b-direct-udp52840=$direct_b svc-tcp443=$direct_svc_tcp handshake-before=$hs_before handshake-after=$hs_after"
   [ "$direct_udp" -gt 0 ] || fail "no direct UDP packets observed on alpha eth0 after switching to direct"
-  [ "$direct_wg" -gt 0 ] || fail "no UDP 51840 underlay packets observed on alpha eth0 after switching to direct"
+  [ "$direct_wg" -gt 0 ] || fail "no UDP 52840 underlay packets observed on alpha eth0 after switching to direct"
   [ "$direct_b" -gt 0 ] || fail "no direct UDP packets observed on beta eth0 after switching to direct"
   [ "$direct_svc_tcp" = "0" ] || fail "relay TLS traffic observed on svc eth0 during direct phase"
   [ -n "$hs_after" ] && [ "$hs_after" != "0" ] || fail "WireGuard handshake lost after direct switch"
@@ -1594,10 +1594,10 @@ n3_discovery_migration() {
   refresh_adapter_state a
   refresh_adapter_state b
   log "discovery-direct-state-post: alpha=$(tr '\n' ';' < "$(adapter_state_file a alpha)") beta=$(tr '\n' ';' < "$(adapter_state_file b beta)")"
-  dm_direct_udp=$(pcap_count "$WORK/dm-direct-a-eth0.pcap" udp port 51840)
-  dm_direct_b=$(pcap_count "$WORK/dm-direct-b-eth0.pcap" udp port 51840)
+  dm_direct_udp=$(pcap_count "$WORK/dm-direct-a-eth0.pcap" udp port 52840)
+  dm_direct_b=$(pcap_count "$WORK/dm-direct-b-eth0.pcap" udp port 52840)
   dm_direct_svc=$(pcap_count "$WORK/dm-direct-svc-eth0.pcap" tcp port 443)
-  log "discovery-direct-capture: a-udp51840=$dm_direct_udp b-udp51840=$dm_direct_b svc-tcp443=$dm_direct_svc"
+  log "discovery-direct-capture: a-udp52840=$dm_direct_udp b-udp52840=$dm_direct_b svc-tcp443=$dm_direct_svc"
   [ "$dm_direct_udp" -gt 0 ] || fail "no direct underlay UDP packets on alpha eth0 after path upgrade"
   [ "$dm_direct_b" -gt 0 ] || fail "no direct underlay UDP packets on beta eth0 after path upgrade"
   [ "$dm_direct_svc" = "0" ] || fail "relay TLS traffic observed on svc eth0 during discovery direct phase"
@@ -1644,13 +1644,13 @@ write_router_fixed_nat() {
 table ip nat {
   chain prerouting {
     type nat hook prerouting priority dstnat; policy accept;
-    meta l4proto udp udp dport 31540 dnat to 10.80.0.2:51840
-    meta l4proto udp udp dport 31541 dnat to 10.81.0.2:51840
+    meta l4proto udp udp dport 31540 dnat to 10.80.0.2:52840
+    meta l4proto udp udp dport 31541 dnat to 10.81.0.2:52840
   }
   chain postrouting {
     type nat hook postrouting priority srcnat; policy accept;
-    ip saddr 10.80.0.2 meta l4proto udp udp sport 51840 snat to 10.99.1.11:31540
-    ip saddr 10.81.0.2 meta l4proto udp udp sport 51840 snat to 10.99.1.11:31541
+    ip saddr 10.80.0.2 meta l4proto udp udp sport 52840 snat to 10.99.1.11:31540
+    ip saddr 10.81.0.2 meta l4proto udp udp sport 52840 snat to 10.99.1.11:31541
     oifname "eth0" masquerade
   }
 }
@@ -1746,7 +1746,7 @@ table ip nat {
 EOF
     nft_flush router
     nft_apply_noflush router "$WORK/router-impair.nft"
-    ip netns exec router "$XSH" "$UDP_IMPAIR" bounce 10.99.1.11 31940 10.80.0.2:51840 10.81.0.2:51840 50 10 11 >"$WORK/impair.log" 2>&1 &
+    ip netns exec router "$XSH" "$UDP_IMPAIR" bounce 10.99.1.11 31940 10.80.0.2:52840 10.81.0.2:52840 50 10 11 >"$WORK/impair.log" 2>&1 &
     BG_PIDS="$BG_PIDS $!"
     sleep 0.6
     grep -q '^ready ' "$WORK/impair.log" || fail "udp_impair bounce did not become ready: $(cat "$WORK/impair.log" 2>/dev/null)"
@@ -1950,7 +1950,7 @@ n3_outage_expiry() {
   require_n3_relay
   hub_topology
   n3_setup_services 60000
-  n3_enroll_pair '{"beta": "10.99.1.2:51840"}' '{"alpha": "10.99.1.1:51840"}' 60000
+  n3_enroll_pair '{"beta": "10.99.1.2:52840"}' '{"alpha": "10.99.1.1:52840"}' 60000
   n3_allow_all_policy
   sync_pair
   wait_adapter_mode a direct alpha

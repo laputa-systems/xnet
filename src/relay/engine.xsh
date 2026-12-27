@@ -7,6 +7,7 @@
 
 use contracts.control as ctl
 use contracts.error as xerr
+use contracts.relay as relay
 use contracts.wire as wire
 use relay.frames as frames
 use relay.session as session
@@ -19,12 +20,17 @@ export type SendEffect = {core: session.Core, target: Str, frame: Bytes, charged
 
 ## Verifies a Bind frame's grant, binds the device endpoint and prepares its BindAck.
 export pure bind(core: session.Core, current: Str?, frame: wire.RelayFrame, endpoint: ctl.Endpoint, key: Bytes, relay_name: Str, now_ms: Int) -> Result[BindEffect, Error] {
+  bind_for(core, current, frame, endpoint, key, relay_name, relay.MAX_BINDING_MS, now_ms)
+}
+
+## Like `bind` with an explicit binding lifetime cap in milliseconds.
+export pure bind_for(core: session.Core, current: Str?, frame: wire.RelayFrame, endpoint: ctl.Endpoint, key: Bytes, relay_name: Str, binding_ms: Int, now_ms: Int) -> Result[BindEffect, Error] {
   if frame.kind != .Bind { return Err(xerr.XnetError.Invalid("relay frame is not a bind")) }
   guard let device = frame.device else { return Err(xerr.XnetError.Invalid("a bind needs a device")) }
   if let bound = current {
     if bound != device { return Err(xerr.XnetError.Denied("connection is already bound to another device")) }
   }
-  let admitted = session.admit(core, key, relay_name, frame.payload, endpoint, now_ms)?
+  let admitted = session.admit_for(core, key, relay_name, frame.payload, endpoint, binding_ms, now_ms)?
   if admitted.grant.device != device { return Err(xerr.XnetError.Denied("bind device does not match its grant")) }
   let ack = frames.bind_ack_frame(device)?
   Ok(BindEffect(core: admitted.core, device:, ack:))

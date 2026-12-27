@@ -33,8 +33,15 @@ export pure open(capacity: Int, per_second: Int) -> Result[Core, Error] {
 ## and binds the device endpoint, capping the binding at the grant expiry and
 ## `MAX_BINDING_MS`.
 export pure admit(core: Core, key: Bytes, relay_name: Str, token: Bytes, endpoint: ctl.Endpoint, now_ms: Int) -> Result[Admitted, Error] {
+  admit_for(core, key, relay_name, token, endpoint, relay.MAX_BINDING_MS, now_ms)
+}
+
+## Like `admit` but caps the binding lifetime at `binding_ms` as well, so a
+## relay can rotate bindings sooner than `MAX_BINDING_MS` requires.
+export pure admit_for(core: Core, key: Bytes, relay_name: Str, token: Bytes, endpoint: ctl.Endpoint, binding_ms: Int, now_ms: Int) -> Result[Admitted, Error] {
   let grant = relay.admit_grant(key, relay_name, token, now_ms)?
   var lifetime = grant.expires_ms - now_ms
+  if lifetime > binding_ms { lifetime = binding_ms }
   if lifetime > relay.MAX_BINDING_MS { lifetime = relay.MAX_BINDING_MS }
   let table = relay.bind(core.table, key, relay_name, token, endpoint, lifetime, now_ms)?
   let binding = table.bindings.get(grant.device)?

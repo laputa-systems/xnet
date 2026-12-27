@@ -44,7 +44,7 @@ proc measure(payload_size: Int, iterations: Int) -> Result[Str, Error] {
     queue_limit_bytes: 1048576, endpoints: endpoints(),
     cert_chain: p"tests/relay/fixtures/server.pem",
     key_file: p"tests/relay/fixtures/server.key",
-    connections: 2, handshake_timeout: 3s, deadline_ms: 60000,
+    connections: 2, handshake_timeout: 3s, deadline_ms: 60000, binding_ms: relay.MAX_BINDING_MS,
   )
   let payload = bytes.from_ints([i % 251 for i in range(payload_size)])?
   let results = [0, 1, 2] |> par-map(jobs: 3) { |slot|

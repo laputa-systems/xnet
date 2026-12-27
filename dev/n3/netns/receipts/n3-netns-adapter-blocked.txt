@@ -1,0 +1,11 @@
+case=N3-D-NETNS-001
+status=blocked
+blocker=adapter_relay_mode_missing
+date=2026-12-27T10:10:40Z
+source_commit=59e061ed04275fac8b15dbed588219d697711261
+adapter_sha256=bf4ca73f4f9f87ff6daa21a1da517c6e811a5c69ec57256f20845052752cf59b
+adapter_reproducible_check=single_build
+adapter_help=usage: xnet-adapter --wg-bind HOST:PORT --wg-upstream HOST:PORT --underlay-bind HOST:PORT --underlay-peer HOST:PORT --state PATH
+adapter_relay_supported=no
+evidence_completed=N3-D-NETNS-002 (n3-netns-stun-path.txt); relay transport across namespaces with XSH clients (n3-netns-relay.txt)
+missing=WireGuard over adapter relay mode and direct path-file migration receipts need native/adapter --relay/--grant-file/--path-file from lane B1

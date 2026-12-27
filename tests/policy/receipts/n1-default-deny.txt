@@ -1,0 +1,127 @@
+== driver ==
+host-kernel: Linux 7.3.9-0-stable x86_64
+docker-client-server: 0.0.0/0.0.0
+base-image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+harness-image: xnet-netns:alpine3.25-n0
+xsh-host-path: /home/josh/repos/boss/.work/tools/release-52c07face589edfd1638557c3671e714f11185bc/xsh
+xsh-sha256: 405b53f1065022436fc780f93b8eabfd57e85c0abc35fd7c0ad4f6c7e47f9d13
+worktree-source: n1-c at base main 5a11651
+build-command: docker build --pull=false -t xnet-netns:alpine3.25-n0 -f tests/netns/Dockerfile tests/netns
+run-command: docker run --rm --privileged --network none -v /home/josh/xnet-n1-c:/xnet:ro -v /home/josh/repos/boss/.work/tools/release-52c07face589edfd1638557c3671e714f11185bc/xsh:/xsh:ro xnet-netns:alpine3.25-n0 sh /xnet/tests/policy/receipt-firewall.sh
+harness-sha256: 684b8d46edf9bb1520e1fa549d126b44f4dfec87a5e32398a076f1a4f6da9f0d
+built-image-id: sha256:b5bc5d82ae9a3298a0d047f360a9ddd192471ce88563e4d1ac6fe086c5f26227
+== harness ==
+== environment ==
+kernel: Linux 7.3.9-0-stable x86_64
+alpine-release: 3.25.1
+host-netns: net:[4026532840]
+host-links: lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> ;
+apk-iproute2: iproute2
+apk-wireguard-tools: wireguard-tools
+apk-nftables: nftables
+apk-tcpdump: tcpdump
+iproute2-version: ip utility, iproute2-7.3.0
+wg-version: wireguard-tools v1.0.20260223 - https://git.zx2c4.com/wireguard-tools/
+nft-version: nftables v1.1.7 (Commodore Bullmoose #8)
+tcpdump-version: tcpdump version 4.99.7 libpcap version 1.11.1 (64-bit time_t, with TPACKET_V3) 
+xsh-version: xsh 0.0.1 (52c07face589edfd1638557c3671e714f11185bc)
+xsh-sha256: 405b53f1065022436fc780f93b8eabfd57e85c0abc35fd7c0ad4f6c7e47f9d13
+wireguard-module: loaded
+PASS: topology: namespaces a,b,c with veth 10.99.1.0/24 and 10.99.2.0/24 and kernel WireGuard wg0
+== route isolation ==
+a sysctl ip_forward=0
+a sysctl ipv6.forwarding=0
+b sysctl ip_forward=0
+b sysctl ipv6.forwarding=0
+c sysctl ip_forward=0
+c sysctl ipv6.forwarding=0
+a ipv4-routes: 10.99.1.0/24 dev eth0 proto kernel scope link src 10.99.1.1 ;100.64.0.2 dev wg0 scope link 
+a ipv6-routes: fd00::1 dev wg0 proto kernel metric 256 pref medium;fd00::2 dev wg0 metric 1024 pref medium;fe80::/64 dev eth0 proto kernel metric 256 pref medium
+b ipv4-routes: 10.99.1.0/24 dev eth0 proto kernel scope link src 10.99.1.2 ;10.99.2.0/24 dev eth1 proto kernel scope link src 10.99.2.2 ;100.64.0.1 dev wg0 scope link ;100.64.0.3 dev wg0 scope link 
+b ipv6-routes: fd00::1 dev wg0 metric 1024 pref medium;fd00::2 dev wg0 proto kernel metric 256 pref medium;fd00::3 dev wg0 metric 1024 pref medium;fe80::/64 dev eth0 proto kernel metric 256 pref medium;fe80::/64 dev eth1 proto kernel metric 256 pref medium
+c ipv4-routes: 10.99.2.0/24 dev eth0 proto kernel scope link src 10.99.2.3 ;100.64.0.2 dev wg0 scope link 
+c ipv6-routes: fd00::2 dev wg0 metric 1024 pref medium;fd00::3 dev wg0 proto kernel metric 256 pref medium;fe80::/64 dev eth0 proto kernel metric 256 pref medium
+a route get 10.99.1.2: 10.99.1.2 dev eth0 src 10.99.1.1 uid 0 
+    cache 
+a route get 100.64.0.2: 100.64.0.2 dev wg0 src 100.64.0.1 uid 0 
+    cache 
+b route get 10.99.1.1: 10.99.1.1 dev eth0 src 10.99.1.2 uid 0 
+    cache 
+b route get 100.64.0.1: 100.64.0.1 dev wg0 src 100.64.0.2 uid 0 
+    cache 
+a ipv6 route get fd00::2: fd00::2 from :: dev wg0 src fd00::1 metric 1024 pref medium
+a route get 192.0.2.1: RTNETLINK answers: Network unreachable
+a wg0 routes: 100.64.0.2 scope link  ipv6=fd00::1 proto kernel metric 256 pref medium;fd00::2 metric 1024 pref medium
+b wg0 routes: 100.64.0.1 scope link ;100.64.0.3 scope link  ipv6=fd00::1 metric 1024 pref medium;fd00::2 proto kernel metric 256 pref medium;fd00::3 metric 1024 pref medium
+PASS: route isolation: no default routes, forwarding disabled, only /32 and /128 mesh routes use wg0, underlay stays on eth0
+PASS: listeners: busybox nc TCP echo on b ports 22,23,80,3306,8080
+== baseline before firewall ==
+PASS: baseline: TCP 22 from 100.64.0.1 to 100.64.0.2 reached listener
+PASS: baseline: TCP 23 from 100.64.0.1 to 100.64.0.2 reached listener
+PASS: baseline: TCP 3306 from 100.64.0.1 to 100.64.0.2 reached listener
+PASS: baseline: TCP 22 from 100.64.0.3 to 100.64.0.2 reached listener
+PASS: baseline: UDP 53 from 100.64.0.1 to 100.64.0.2 received echo reply
+PASS: baseline: a and c reach b over WireGuard before the firewall, including open listeners on denied ports
+== malformed CLI input ==
+bad-policy stderr: apply_firewall: invalid port range 30-20
+PASS: malformed policy refused with diagnostic and nonzero exit
+missing-args stderr: apply_firewall: --interface, --self, --policy and --devices are required unless --clear is given
+PASS: missing required options refused with diagnostic and nonzero exit
+== apply firewall policy on b ==
+PASS: apply_firewall applied policy on b for self beta (table xnet)
+== nft ruleset on b after idempotent replace ==
+table inet xnet {
+	chain input {
+		type filter hook input priority filter; policy drop;
+		iifname != "wg0" accept
+		iifname "wg0" ip saddr 100.64.0.1 tcp dport 3306 drop
+		iifname "wg0" ip6 saddr fd00::1 tcp dport 3306 drop
+		iifname "wg0" ip saddr 100.64.0.1 tcp dport 3306 accept
+		iifname "wg0" ip6 saddr fd00::1 tcp dport 3306 accept
+		iifname "wg0" ip saddr 100.64.0.1 tcp dport 22 accept
+		iifname "wg0" ip6 saddr fd00::1 tcp dport 22 accept
+		iifname "wg0" ip saddr 100.64.0.1 tcp dport 80 accept
+		iifname "wg0" ip6 saddr fd00::1 tcp dport 80 accept
+		iifname "wg0" ip saddr 100.64.0.1 tcp dport 8080 accept
+		iifname "wg0" ip6 saddr fd00::1 tcp dport 8080 accept
+		iifname "wg0" ip saddr 100.64.0.1 udp dport 9999 accept
+		iifname "wg0" ip6 saddr fd00::1 udp dport 9999 accept
+	}
+}
+PASS: apply is idempotent: one xnet table remains after a second apply
+== allowed traffic after apply ==
+PASS: allowed: TCP 22 from 100.64.0.1 to 100.64.0.2 reached listener
+PASS: allowed: TCP 80 from 100.64.0.1 to 100.64.0.2 reached listener
+PASS: allowed: TCP 8080 from 100.64.0.1 to 100.64.0.2 reached listener
+PASS: allowed: UDP 9999 from 100.64.0.1 to 100.64.0.2 received echo reply
+PASS: allowed-ipv6: UDP 9999 from fd00::1 to fd00::2 received echo reply
+== denied traffic after apply ==
+PASS: denied: TCP 23 from 100.64.0.1 to 100.64.0.2 timed out with no reply
+PASS: denied-explicit-first-match: TCP 3306 from 100.64.0.1 to 100.64.0.2 timed out with no reply
+PASS: listener on b port 23 is alive locally while remote wg0 traffic is dropped
+PASS: denied-udp: UDP 53 from 100.64.0.1 to 100.64.0.2 received no reply
+== source policy and spoofing ==
+PASS: unlisted-peer: TCP 22 from 100.64.0.3 to 100.64.0.2 timed out with no reply
+capture packets=1 filter-file=/tmp/xnet-firewall.PLGDDN/unlisted.pcap
+capture b wg0 src 100.64.0.3 tcp/22 packets=1
+PASS: firewall source match: packet from gamma arrived on wg0 but was dropped (no alpha source match)
+PASS: spoof-alpha: TCP 22 from 100.64.0.1 to 100.64.0.2 timed out with no reply
+capture packets=0 filter-file=/tmp/xnet-firewall.PLGDDN/spoof.pcap
+capture b wg0 src 100.64.0.1 tcp/22 packets=0
+PASS: WireGuard allowed-ips rejects gamma using alpha's source address 100.64.0.1
+PASS: unbound-source: TCP 22 from 100.64.0.99 to 100.64.0.2 timed out with no reply
+capture packets=1 filter-file=/tmp/xnet-firewall.PLGDDN/unbound.pcap
+capture b wg0 src 100.64.0.99 tcp/22 packets=1
+PASS: firewall source match: packet with unbound source 100.64.0.99 reached wg0 and was dropped
+== empty policy default deny ==
+PASS: empty-policy: TCP 22 from 100.64.0.1 to 100.64.0.2 timed out with no reply
+PASS: empty policy denies traffic from alpha to beta port 22 (default deny)
+== clear firewall and positive control ==
+PASS: clear removed the xnet table
+PASS: nft list ruleset on b has no table xnet after clear
+PASS: clear is idempotent when table xnet is absent
+PASS: after-clear: TCP 23 from 100.64.0.1 to 100.64.0.2 reached listener
+PASS: after-clear: TCP 3306 from 100.64.0.1 to 100.64.0.2 reached listener
+PASS: after-clear: UDP 53 from 100.64.0.1 to 100.64.0.2 received echo reply
+PASS: positive control: previously denied ports 23, 3306 and UDP 53 work after clear
+ALL FIREWALL RECEIPT CHECKS PASSED

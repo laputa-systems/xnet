@@ -38,27 +38,34 @@ test admit_commit_release_and_renew {
   assert lease.name == "worker-1"
   assert lease.memory_bytes == 104857600 and lease.pids == 10
   assert lease.admitted_ms == 1000 and lease.expires_ms == 4000
-  let committed_two = adm.commit_lease(committed, lease)?
+  let committed_two = adm.commit_lease(budget, committed, lease)?
   assert committed_two.memory_bytes == 104857600 and committed_two.pids == 10
   assert committed_two.leases.len() == 1
   let second = adm.admit(budget, committed_two, request("worker-2", 52428800, 5))?
   assert second.lease_id == "lease-sess-0123456789abcdef-worker-2"
-  let committed_three = adm.commit_lease(committed_two, second)?
+  let committed_three = adm.commit_lease(budget, committed_two, second)?
   assert committed_three.memory_bytes == 157286400 and committed_three.pids == 15
   assert committed_three.leases.len() == 2
   let released = adm.release(committed_three, lease.lease_id)?
   assert released.memory_bytes == 52428800 and released.pids == 5
   assert released.leases.len() == 1
   assert adm.release(released, lease.lease_id) is Err(_)
+  var inconsistent = committed_two
+  inconsistent.memory_bytes = 1
+  assert adm.release(inconsistent, lease.lease_id) is Err(_)
   let renewed = adm.renew(released, second.lease_id, 2000, 3000)?
   assert renewed.now_ms == 2000
   assert renewed.leases.get(second.lease_id)?.expires_ms == 3000
   assert renewed.memory_bytes == 52428800 and renewed.pids == 5
   assert adm.renew(renewed, second.lease_id, 1500, 3500) is Err(_)
+  assert adm.renew(released, second.lease_id, 4000, 4000) is Err(_)
+  assert adm.renew(released, second.lease_id, 3999, 4000) is Ok(_)
+  assert adm.renew(released, second.lease_id, 4000, 4001) is Err(_)
   assert adm.renew(renewed, second.lease_id, 2000, 4001) is Err(_)
   assert adm.renew(renewed, second.lease_id, 2000, 2000) is Err(_)
   assert adm.renew(renewed, "lease-missing", 2000, 3000) is Err(_)
-  let renewable = adm.renew(renewed, second.lease_id, 3000, 4000)?
+  assert adm.renew(renewed, second.lease_id, 3000, 4000) is Err(_)
+  let renewable = adm.renew(renewed, second.lease_id, 2999, 4000)?
   assert renewable.leases.get(second.lease_id)?.expires_ms == 4000
   let _ = committed
 }
@@ -72,7 +79,7 @@ test admission_refusals_map_to_69_75_78 {
   assert admit_code(budget, committed, many_pids) == 69
 
   let first = adm.admit(budget, committed, request("first", 536870912, 100))?
-  let committed_one = adm.commit_lease(committed, first)?
+  let committed_one = adm.commit_lease(budget, committed, first)?
   let over_memory = request("second", 629145600, 1)
   assert admit_code(budget, committed_one, over_memory) == 75
   let over_pids = request("second-pids", 1024, 4000)
@@ -131,9 +138,9 @@ test commit_and_limits {
   let budget = adm.default_budget(.Agent)
   let committed = adm.empty_committed("alpha", 4000, 1000)
   let lease = adm.admit(budget, committed, request("one", 1024, 1))?
-  let next = adm.commit_lease(committed, lease)?
+  let next = adm.commit_lease(budget, committed, lease)?
   assert admit_code(budget, next, request("one", 1024, 1)) == 78
-  let duplicate = match adm.commit_lease(next, lease) {
+  let duplicate = match adm.commit_lease(budget, next, lease) {
     Ok(_) => 0
     Err(failure) => adm.refusal_code(failure)
   }
@@ -142,7 +149,7 @@ test commit_and_limits {
     lease_id: "lease-outside", session_id: session_id(), class: .Agent, name: "outside",
     memory_bytes: 1, pids: 1, admitted_ms: 1000, expires_ms: 4001,
   )
-  match adm.commit_lease(committed, outside) {
+  match adm.commit_lease(budget, committed, outside) {
     Ok(_) => assert false
     Err(failure) => assert adm.refusal_code(failure) == 78
   }
@@ -150,7 +157,7 @@ test commit_and_limits {
     lease_id: "lease-invalid", session_id: "BAD", class: .Agent, name: "invalid",
     memory_bytes: 1, pids: 1, admitted_ms: 1000, expires_ms: 4000,
   )
-  match adm.commit_lease(committed, invalid) {
+  match adm.commit_lease(budget, committed, invalid) {
     Ok(_) => assert false
     Err(failure) => assert adm.refusal_code(failure) == 78
   }
@@ -158,12 +165,12 @@ test commit_and_limits {
   var index = 0
   while index < adm.MAX_LEASES {
     let lease_i = adm.admit(budget, full, request(f"worker-{index}", 1, 1))?
-    full = adm.commit_lease(full, lease_i)?
+    full = adm.commit_lease(budget, full, lease_i)?
     index += 1
   }
   assert full.leases.len() == adm.MAX_LEASES
   let extra = adm.admit(budget, full, request("extra", 1, 1))?
-  match adm.commit_lease(full, extra) {
+  match adm.commit_lease(budget, full, extra) {
     Ok(_) => assert false
     Err(failure) => assert adm.refusal_code(failure) == 78
   }
@@ -193,4 +200,64 @@ test refusal_helpers_and_determinism {
   let other: Error = xerr.XnetError.Invalid(message: "other")
   assert adm.refusal_code(other) == 78
   assert adm.refusal_text(other) == "other"
+}
+
+test class_mismatch_and_commit_budget_checks {
+  let budget = adm.default_budget(.Agent)
+  let committed = adm.empty_committed("alpha", 4000, 1000)
+  let wrong_class = adm.AdmissionRequest(
+    session_id: session_id(), class: .Bench, name: "bench",
+    memory_bytes: 1024, pids: 1, command: "script",
+  )
+  assert admit_code(budget, committed, wrong_class) == 78
+
+  let lease = adm.admit(budget, committed, request("one", 1024, 1))?
+  let small_budget = adm.HostBudget(memory_max_bytes: 512, pids_max: 4096, class: .Agent)
+  match adm.commit_lease(small_budget, committed, lease) {
+    Ok(_) => assert false
+    Err(failure) => assert adm.refusal_code(failure) == 69
+  }
+  var full_committed = adm.empty_committed("alpha", 4000, 1000)
+  full_committed.memory_bytes = budget.memory_max_bytes
+  match adm.commit_lease(budget, full_committed, lease) {
+    Ok(_) => assert false
+    Err(failure) => assert adm.refusal_code(failure) == 75
+  }
+  let wrong_class_lease = adm.ExecLease(
+    lease_id: "lease-class", session_id: session_id(), class: .Qualification, name: "qual",
+    memory_bytes: 1, pids: 1, admitted_ms: 1000, expires_ms: 4000,
+  )
+  match adm.commit_lease(budget, committed, wrong_class_lease) {
+    Ok(_) => assert false
+    Err(failure) => assert adm.refusal_code(failure) == 78
+  }
+  let _ = lease
+}
+
+test lease_live_and_parse_size {
+  let budget = adm.default_budget(.Agent)
+  let committed = adm.empty_committed("alpha", 4000, 1000)
+  let lease = adm.admit(budget, committed, request("live", 1024, 1))?
+  assert adm.lease_live(lease, 1000)
+  assert adm.lease_live(lease, 3999)
+  assert !adm.lease_live(lease, 4000)
+  assert !adm.lease_live(lease, 999)
+  let live_committed = adm.commit_lease(budget, committed, lease)?
+  assert adm.renew(live_committed, lease.lease_id, 4000, 4000) is Err(_)
+  assert adm.renew(live_committed, lease.lease_id, 5000, 6000) is Err(_)
+
+  assert adm.parse_size("60000")? == 60000
+  assert adm.parse_size("16MiB")? == 16777216
+  assert adm.parse_size("16Mi")? == 16777216
+  assert adm.parse_size("1G")? == 1073741824
+  assert adm.parse_size("1GiB")? == 1073741824
+  assert adm.parse_size("1GB")? == 1000000000
+  assert adm.parse_size("2M")? == 2097152
+  assert adm.parse_size("4K")? == 4096
+  assert adm.parse_size("") is Err(_)
+  assert adm.parse_size("0") is Err(_)
+  assert adm.parse_size("-1") is Err(_)
+  assert adm.parse_size("abc") is Err(_)
+  assert adm.parse_size("12XB") is Err(_)
+  assert adm.parse_size("99999999999999999G") is Err(_)
 }

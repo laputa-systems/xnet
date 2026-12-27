@@ -12,15 +12,19 @@
 ##! ASCII `xnet-pair-v1` followed by a zero byte and every ticket byte before
 ##! the signature. Client authorization signatures are Ed25519 by the subject
 ##! control key over `xnet-n4-auth-v1`, zero, kind byte (1 ticket, 2 session
-##! token), zero, blob, zero, u64 big-endian now_ms, zero, 16-byte nonce; the
-##! nonce is the ticket nonce for kind 1 and the SessionToken nonce for kind 2.
+##! token), zero, blob, zero, u64 big-endian now_ms, zero, the 16-byte
+##! per-connection server challenge. The challenge comes from the host's
+##! ServerChallenge frame on that connection, never from the ticket or token,
+##! so a captured PairRequest does not replay on another connection.
 ##!
 ##! Redemption checks the ticket signature, ticket window, configured skew and
 ##! per-ticket monotonic timestamp, subject authorization signature, revoked and
 ##! consumed sets, and the controller registry device/lease state. Refusals
-##! never consume the ticket. Ticket state is persisted in
-##! `<state_dir>/ticket-state.json` with mode 0600 through a temporary file,
-##! file fsync, rename and directory fsync.
+##! never consume the ticket. Host state keeps a `high_water_ms` so a backwards
+##! wall clock cannot revive expired tickets, tokens or leases; entries past
+##! their expiry plus `MAX_SKEW_MS` are pruned on save. Ticket state is
+##! persisted in `<state_dir>/ticket-state.json` with mode 0600 through a
+##! temporary file, file fsync, rename and directory fsync.
 
 use bytes
 use contracts.control as ctl
@@ -31,6 +35,7 @@ use fs
 use json
 use random
 use store.registry as reg
+use time
 use framing as strm
 
 ## Ticket binary format version.
@@ -115,13 +120,19 @@ export type SessionToken = {
 }
 
 ## One consumed ticket record kept in host state.
-export type ConsumedTicket = {ticket_id: Str, subject: Str, consumed_ms: Int}
+export type ConsumedTicket = {ticket_id: Str, subject: Str, consumed_ms: Int, expires_ms: Int}
+
+## One revoked ticket or session record; `expires_ms` 0 means unknown expiry
+## and the record is kept until the state bound prunes it.
+export type RevokedRecord = {revoked_ms: Int, expires_ms: Int}
 
 ## Durable host pairing state.
 export type TicketState = {
   version: Int,
+  high_water_ms: Int,
   consumed_tickets: Map[ConsumedTicket],
-  revoked_tickets: Map[Bool],
+  revoked_tickets: Map[RevokedRecord],
+  revoked_sessions: Map[RevokedRecord],
   last_ticket_ms: Map[Int],
   last_session_ms: Map[Int],
 }
@@ -213,8 +224,10 @@ export proc new_nonce() -> Result[Bytes, Error] {
 export pure empty_state() -> TicketState {
   TicketState(
     version: 1,
+    high_water_ms: 0,
     consumed_tickets: {},
     revoked_tickets: {},
+    revoked_sessions: {},
     last_ticket_ms: {},
     last_session_ms: {},
   )
@@ -644,7 +657,8 @@ export pure issue_token(
   ))
 }
 
-## Redeems a one-use ticket: verifies signatures, window, registry lease and state.
+## Redeems a one-use ticket: verifies signatures, window, registry lease and
+## state. `challenge` is the per-connection server challenge the subject signed.
 export proc redeem_ticket(
   db: SqliteDb,
   state: TicketState,
@@ -654,6 +668,7 @@ export proc redeem_ticket(
   at_ms: Int,
   host_control_key: Bytes,
   session_id: Str,
+  challenge: Bytes,
 ) -> Result[Redemption, Error] {
   guard ticket_bytes.len() <= strm.MAX_BLOB_BYTES else {
     return Err(PairError.Bounds(message: "ticket exceeds blob bound"))
@@ -668,31 +683,37 @@ export proc redeem_ticket(
   if ticket.ticket_id in state.consumed_tickets {
     return Err(PairError.Conflict(message: f"ticket {ticket.ticket_id} was already consumed"))
   }
+  let effective = effective_now(state, now_ms)
+  let effective_at = effective_now(state, at_ms)
   let _ = check_authority_time(
-    now_ms, at_ms, ticket.issued_ms, ticket.expires_ms, state.last_ticket_ms.get(ticket.ticket_id) ?? null,
+    effective, effective_at, ticket.issued_ms, ticket.expires_ms,
+    state.last_ticket_ms.get(ticket.ticket_id) ?? null,
   )?
-  guard verify_auth(ticket.subject_control_key, 1, ticket_bytes, now_ms, ticket.nonce, signature)? else {
+  guard verify_auth(ticket.subject_control_key, 1, ticket_bytes, effective, challenge, signature)? else {
     return Err(PairError.Unauthenticated(message: "ticket authorization signature is invalid"))
   }
-  let authorized = check_device_lease(db, ticket.subject, now_ms)?
+  let authorized = check_device_lease(db, ticket.subject, effective)?
   if authorized.device.control_key != ticket.subject_control_key {
     return Err(PairError.Forbidden(message: "ticket control key does not match the registered device"))
   }
   if authorized.device.wg_key != ticket.subject_wg_key {
     return Err(PairError.Forbidden(message: "ticket WireGuard key does not match the registered device"))
   }
-  let token = issue_token(ticket, authorized.lease.expires_ms, session_id, now_ms)?
+  let token = issue_token(ticket, authorized.lease.expires_ms, session_id, effective)?
   let token_bytes = encode_token(token)?
   var next_state = state
+  next_state.high_water_ms = effective
   next_state.consumed_tickets[ticket.ticket_id] = ConsumedTicket(
-    ticket_id: ticket.ticket_id, subject: ticket.subject, consumed_ms: now_ms,
+    ticket_id: ticket.ticket_id, subject: ticket.subject, consumed_ms: effective,
+    expires_ms: ticket.expires_ms,
   )
-  next_state.last_ticket_ms[ticket.ticket_id] = now_ms
-  next_state.last_session_ms[token.session_id] = now_ms
+  next_state.last_ticket_ms[ticket.ticket_id] = effective
+  next_state.last_session_ms[token.session_id] = effective
   Ok(Redemption(ticket:, token:, token_bytes:, state: next_state))
 }
 
 ## Authorizes a session token against the registry and monotonic state.
+## `challenge` is the per-connection server challenge the device signed.
 export proc authorize_token(
   db: SqliteDb,
   state: TicketState,
@@ -700,22 +721,65 @@ export proc authorize_token(
   signature: Bytes,
   now_ms: Int,
   at_ms: Int,
+  challenge: Bytes,
 ) -> Result[SessionAuthorization, Error] {
   let token = decode_token(token_bytes)?
+  if token.session_id in state.revoked_sessions {
+    return Err(PairError.Revoked(message: f"session {token.session_id} is revoked"))
+  }
   if token.session_id in state.revoked_tickets {
     return Err(PairError.Revoked(message: f"session {token.session_id} is revoked"))
   }
-  let authorized = check_device_lease(db, token.device, now_ms)?
+  let effective = effective_now(state, now_ms)
+  let effective_at = effective_now(state, at_ms)
+  let authorized = check_device_lease(db, token.device, effective)?
   let _ = check_authority_time(
-    now_ms, at_ms, token.issued_ms, token.expires_ms,
+    effective, effective_at, token.issued_ms, token.expires_ms,
     state.last_session_ms.get(token.session_id) ?? null,
   )?
-  guard verify_auth(authorized.device.control_key, 2, token_bytes, now_ms, token.nonce, signature)? else {
+  guard verify_auth(authorized.device.control_key, 2, token_bytes, effective, challenge, signature)? else {
     return Err(PairError.Unauthenticated(message: "session authorization signature is invalid"))
   }
   var next_state = state
-  next_state.last_session_ms[token.session_id] = now_ms
+  next_state.high_water_ms = effective
+  next_state.last_session_ms[token.session_id] = effective
   Ok(SessionAuthorization(token:, state: next_state))
+}
+
+## Effective wall-clock time: never earlier than the recorded high-water mark.
+export pure effective_now(state: TicketState, now_ms: Int) -> Int {
+  if now_ms > state.high_water_ms { now_ms } else { state.high_water_ms }
+}
+
+## Drops state entries whose expiry plus skew is already behind the high-water
+## mark, then validates bounds.
+export pure prune_state(state: TicketState) -> Result[TicketState, Error] {
+  let horizon = state.high_water_ms
+  var consumed: Map[ConsumedTicket] = {}
+  for {key, value: entry} in state.consumed_tickets {
+    if entry.expires_ms + ctl.MAX_SKEW_MS >= horizon { consumed[key] = entry }
+  }
+  var revoked: Map[RevokedRecord] = {}
+  for {key, value: entry} in state.revoked_tickets {
+    if entry.expires_ms == 0 or entry.expires_ms + ctl.MAX_SKEW_MS >= horizon { revoked[key] = entry }
+  }
+  var revoked_sessions: Map[RevokedRecord] = {}
+  for {key, value: entry} in state.revoked_sessions {
+    if entry.expires_ms == 0 or entry.expires_ms + ctl.MAX_SKEW_MS >= horizon { revoked_sessions[key] = entry }
+  }
+  var ticket_times: Map[Int] = {}
+  for {key, value} in state.last_ticket_ms {
+    if value + ctl.MAX_LEASE_MS + ctl.MAX_SKEW_MS >= horizon { ticket_times[key] = value }
+  }
+  var session_times: Map[Int] = {}
+  for {key, value} in state.last_session_ms {
+    if value + ctl.MAX_LEASE_MS + ctl.MAX_SKEW_MS >= horizon { session_times[key] = value }
+  }
+  Ok(TicketState(
+    version: state.version, high_water_ms: state.high_water_ms,
+    consumed_tickets: consumed, revoked_tickets: revoked, revoked_sessions:,
+    last_ticket_ms: ticket_times, last_session_ms: session_times,
+  ))
 }
 
 ## Validates the host ticket state structure and bounds.
@@ -723,20 +787,30 @@ export pure validate_state(state: TicketState) -> Result[TicketState, Error] {
   if state.version != 1 {
     return Err(PairError.Malformed(message: f"ticket state version {state.version}"))
   }
+  if state.high_water_ms < 0 {
+    return Err(PairError.Malformed(message: "ticket state high-water mark is negative"))
+  }
   if state.consumed_tickets.len() > MAX_STATE_ENTRIES
     or state.revoked_tickets.len() > MAX_STATE_ENTRIES
+    or state.revoked_sessions.len() > MAX_STATE_ENTRIES
     or state.last_ticket_ms.len() > MAX_STATE_ENTRIES
     or state.last_session_ms.len() > MAX_STATE_ENTRIES {
     return Err(PairError.Bounds(message: "ticket state exceeds entry bound"))
   }
   for {key, value} in state.consumed_tickets {
-    if key != value.ticket_id or !ticket_id_ok(key) or !id.name_ok(value.subject) or value.consumed_ms < 0 {
+    if key != value.ticket_id or !ticket_id_ok(key) or !id.name_ok(value.subject)
+      or value.consumed_ms < 0 or value.expires_ms < 0 or value.expires_ms < value.consumed_ms {
       return Err(PairError.Malformed(message: "malformed consumed ticket record"))
     }
   }
   for {key, value} in state.revoked_tickets {
-    if !ticket_id_ok(key) or !value {
+    if !ticket_id_ok(key) or value.revoked_ms < 0 or value.expires_ms < 0 {
       return Err(PairError.Malformed(message: "malformed revoked ticket record"))
+    }
+  }
+  for {key, value} in state.revoked_sessions {
+    if !session_id_ok(key) or value.revoked_ms < 0 or value.expires_ms < 0 {
+      return Err(PairError.Malformed(message: "malformed revoked session record"))
     }
   }
   for {key, value} in state.last_ticket_ms {
@@ -763,13 +837,25 @@ export proc load_state(state_dir: Path) -> Result[TicketState, Error] {
     return Err(PairError.Bounds(message: f"ticket state is {meta.size} bytes"))
   }
   let text = path.read_text()?
-  let decoded = json.decode(text)?.require(TicketState)?
-  validate_state(decoded)
+  let decoded = match json.decode(text) {
+    Ok(value) => value
+    Err(failure) => {
+      return Err(PairError.Malformed(message: failure.message), cause: failure)
+    }
+  }
+  let parsed = match decoded.require(TicketState) {
+    Ok(value) => value
+    Err(failure) => {
+      return Err(PairError.Malformed(message: failure.message), cause: failure)
+    }
+  }
+  validate_state(parsed)
 }
 
-## Saves host ticket state atomically with mode 0600 and directory fsync.
+## Saves host ticket state atomically after pruning expired entries.
 export proc save_state(state_dir: Path, state: TicketState) -> Result[Unit, Error] {
-  let checked = validate_state(state)?
+  let validated = validate_state(state)?
+  let checked = prune_state(validated)?
   let kind = state_dir.kind()?
   if kind != "dir" { return Err(PairError.Malformed(message: "state directory is missing")) }
   let text = json.encode(checked)?
@@ -784,7 +870,19 @@ export proc revoke_ticket(state_dir: Path, ticket_id: Str) -> Result[TicketState
   }
   let state = load_state(state_dir)?
   var next = state
-  next.revoked_tickets[ticket_id] = true
+  next.revoked_tickets[ticket_id] = RevokedRecord(revoked_ms: time.now(), expires_ms: 0)
+  save_state(state_dir, next)?
+  Ok(next)
+}
+
+## Marks a session revoked in durable state.
+export proc revoke_session(state_dir: Path, session_id: Str) -> Result[TicketState, Error] {
+  guard session_id_ok(session_id) else {
+    return Err(PairError.Malformed(message: f"invalid session id {session_id}"))
+  }
+  let state = load_state(state_dir)?
+  var next = state
+  next.revoked_sessions[session_id] = RevokedRecord(revoked_ms: time.now(), expires_ms: 0)
   save_state(state_dir, next)?
   Ok(next)
 }

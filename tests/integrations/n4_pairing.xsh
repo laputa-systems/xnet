@@ -38,6 +38,24 @@ proc default_registry(path: Path) -> Result[Unit, Error] {
   )
 }
 
+proc redeem_code_with(
+  db: SqliteDb,
+  state: pairing.TicketState,
+  ticket_bytes: Bytes,
+  signature: Bytes,
+  now_ms: Int,
+  at_ms: Int,
+  host_key: Bytes,
+  challenge: Bytes,
+) -> Int {
+  match pairing.redeem_ticket(
+    db, state, ticket_bytes, signature, now_ms, at_ms, host_key, fixtures.session_id(), challenge,
+  ) {
+    Ok(_) => 0
+    Err(failure) => pairing.pair_error_code(failure)
+  }
+}
+
 proc redeem_code(
   db: SqliteDb,
   state: pairing.TicketState,
@@ -47,9 +65,19 @@ proc redeem_code(
   at_ms: Int,
   host_key: Bytes,
 ) -> Int {
-  match pairing.redeem_ticket(
-    db, state, ticket_bytes, signature, now_ms, at_ms, host_key, fixtures.session_id(),
-  ) {
+  redeem_code_with(db, state, ticket_bytes, signature, now_ms, at_ms, host_key, fixtures.challenge())
+}
+
+proc authorize_code_with(
+  db: SqliteDb,
+  state: pairing.TicketState,
+  token_bytes: Bytes,
+  signature: Bytes,
+  now_ms: Int,
+  at_ms: Int,
+  challenge: Bytes,
+) -> Int {
+  match pairing.authorize_token(db, state, token_bytes, signature, now_ms, at_ms, challenge) {
     Ok(_) => 0
     Err(failure) => pairing.pair_error_code(failure)
   }
@@ -63,10 +91,7 @@ proc authorize_code(
   now_ms: Int,
   at_ms: Int,
 ) -> Int {
-  match pairing.authorize_token(db, state, token_bytes, signature, now_ms, at_ms) {
-    Ok(_) => 0
-    Err(failure) => pairing.pair_error_code(failure)
-  }
+  authorize_code_with(db, state, token_bytes, signature, now_ms, at_ms, fixtures.challenge())
 }
 
 test ticket_codec_and_fixed_signature_vectors {
@@ -256,10 +281,16 @@ test ticket_state_persistence_and_revoke { |ctx| {
   let empty = pairing.load_state(dir)?
   assert empty.consumed_tickets.len() == 0 and empty.revoked_tickets.len() == 0
   var state = pairing.empty_state()
+  state.high_water_ms = 1500
   state.consumed_tickets[fixtures.ticket_id()] = pairing.ConsumedTicket(
-    ticket_id: fixtures.ticket_id(), subject: "client-a", consumed_ms: 1500,
+    ticket_id: fixtures.ticket_id(), subject: "client-a", consumed_ms: 1500, expires_ms: 400000,
   )
-  state.revoked_tickets[fixtures.ticket_id()] = true
+  state.revoked_tickets[fixtures.ticket_id()] = pairing.RevokedRecord(
+    revoked_ms: 1400, expires_ms: 400000,
+  )
+  state.revoked_sessions[fixtures.session_id()] = pairing.RevokedRecord(
+    revoked_ms: 1400, expires_ms: 0,
+  )
   state.last_ticket_ms[fixtures.ticket_id()] = 1500
   state.last_session_ms[fixtures.session_id()] = 2500
   pairing.save_state(dir, state)?
@@ -269,30 +300,47 @@ test ticket_state_persistence_and_revoke { |ctx| {
   assert meta.mode % 4096 == 384
   let loaded = pairing.load_state(dir)?
   assert loaded.consumed_tickets.get(fixtures.ticket_id())?.consumed_ms == 1500
-  assert loaded.revoked_tickets.get(fixtures.ticket_id())? == true
+  assert loaded.consumed_tickets.get(fixtures.ticket_id())?.expires_ms == 400000
+  assert loaded.revoked_tickets.get(fixtures.ticket_id())?.revoked_ms == 1400
+  assert loaded.revoked_sessions.get(fixtures.session_id())?.revoked_ms == 1400
+  assert loaded.high_water_ms == 1500
   assert loaded.last_ticket_ms.get(fixtures.ticket_id())? == 1500
   assert loaded.last_session_ms.get(fixtures.session_id())? == 2500
   let _ = pairing.revoke_ticket(dir, "pair-fedcba9876543210")?
-  assert pairing.load_state(dir)?.revoked_tickets.get("pair-fedcba9876543210")? == true
+  assert pairing.load_state(dir)?.revoked_tickets.get("pair-fedcba9876543210")?.revoked_ms >= 0
   assert pairing.revoke_ticket(dir, "bad-id") is Err(_)
+  let _ = pairing.revoke_session(dir, "sess-0123456789abcdef")?
+  assert pairing.load_state(dir)?.revoked_sessions.get("sess-0123456789abcdef")?.revoked_ms >= 0
+  assert pairing.revoke_session(dir, "pair-0123456789abcdef") is Err(_)
 
   path.write("{truncated")?
   assert pairing.load_state(dir) is Err(_)
   let wrong_version = pairing.TicketState(
-    version: 2, consumed_tickets: {}, revoked_tickets: {}, last_ticket_ms: {}, last_session_ms: {},
+    version: 2, high_water_ms: 0, consumed_tickets: {}, revoked_tickets: {},
+    revoked_sessions: {}, last_ticket_ms: {}, last_session_ms: {},
   )
   assert pairing.validate_state(wrong_version) is Err(_)
   var bad_consumed = pairing.empty_state()
   bad_consumed.consumed_tickets["pair-0123456789abcdef"] = pairing.ConsumedTicket(
-    ticket_id: "pair-ffffffffffffffff", subject: "client-a", consumed_ms: 1,
+    ticket_id: "pair-ffffffffffffffff", subject: "client-a", consumed_ms: 1, expires_ms: 400000,
   )
   assert pairing.validate_state(bad_consumed) is Err(_)
   var bad_session = pairing.empty_state()
   bad_session.last_session_ms["not-a-session"] = 10
   assert pairing.validate_state(bad_session) is Err(_)
   var bad_revoked = pairing.empty_state()
-  bad_revoked.revoked_tickets["pair-0123456789abcdef"] = false
+  bad_revoked.revoked_tickets["pair-0123456789abcdef"] = pairing.RevokedRecord(
+    revoked_ms: -1, expires_ms: 0,
+  )
   assert pairing.validate_state(bad_revoked) is Err(_)
+  var bad_revoked_session = pairing.empty_state()
+  bad_revoked_session.revoked_sessions["not-a-session"] = pairing.RevokedRecord(
+    revoked_ms: 1, expires_ms: 0,
+  )
+  assert pairing.validate_state(bad_revoked_session) is Err(_)
+  var bad_high_water = pairing.empty_state()
+  bad_high_water.high_water_ms = -1
+  assert pairing.validate_state(bad_high_water) is Err(_)
 }}
 
 test redeem_ticket_flow_and_refusals { |ctx| {
@@ -304,6 +352,7 @@ test redeem_ticket_flow_and_refusals { |ctx| {
   let host = fixtures.host_key()?
   let redemption = pairing.redeem_ticket(
     db, pairing.empty_state(), ticket_raw, auth1, 1500, 1500, host, fixtures.session_id(),
+    fixtures.challenge(),
   )?
   assert redemption.ticket.ticket_id == fixtures.ticket_id()
   assert redemption.token.session_id == fixtures.session_id()
@@ -313,20 +362,27 @@ test redeem_ticket_flow_and_refusals { |ctx| {
   assert redemption.token.expires_ms == 300000
   assert redemption.token.nonce == fixtures.nonce()
   assert redemption.token_bytes == fixtures.token_bytes()?
+  assert redemption.state.high_water_ms == 1500
   assert redemption.state.consumed_tickets.get(fixtures.ticket_id())?.subject == "client-a"
   assert redemption.state.consumed_tickets.get(fixtures.ticket_id())?.consumed_ms == 1500
+  assert redemption.state.consumed_tickets.get(fixtures.ticket_id())?.expires_ms == 400000
   assert redemption.state.last_ticket_ms.get(fixtures.ticket_id())? == 1500
   assert redemption.state.last_session_ms.get(fixtures.session_id())? == 1500
 
   assert redeem_code(db, redemption.state, ticket_raw, auth1, 1500, 1500, host) == 8
   assert redeem_code(db, pairing.empty_state(), ticket_raw, bytes.zero(64)?, 1500, 1500, host) == 1
+  assert redeem_code_with(
+    db, pairing.empty_state(), ticket_raw, auth1, 1500, 1500, host, fixtures.other_challenge(),
+  ) == 1
   assert redeem_code(db, pairing.empty_state(), ticket_raw, auth1, 400000, 400000, host) == 3
   assert redeem_code(db, pairing.empty_state(), ticket_raw, bytes.zero(64)?, 350000, 0, host) == 5
   var last_state = pairing.empty_state()
   last_state.last_ticket_ms[fixtures.ticket_id()] = 1500
   assert redeem_code(db, last_state, ticket_raw, auth1, 1500, 1500, host) == 8
   var revoked_state = pairing.empty_state()
-  revoked_state.revoked_tickets[fixtures.ticket_id()] = true
+  revoked_state.revoked_tickets[fixtures.ticket_id()] = pairing.RevokedRecord(
+    revoked_ms: 1400, expires_ms: 0,
+  )
   assert redeem_code(db, revoked_state, ticket_raw, auth1, 1500, 1500, host) == 4
   assert redeem_code(db, pairing.empty_state(), ticket_raw, auth1, 1500, 1500, fixtures.subject_key()?) == 1
   let tampered = bytes.concat([ticket_raw.slice(0, ticket_raw.len() - 1), bytes.from_ints([1])?])
@@ -369,15 +425,28 @@ test authorize_token_flow_and_refusals { |ctx| {
   let db = reg.open(db_path)?
   let raw = fixtures.token_bytes()?
   let auth2 = fixtures.auth2_signature()?
-  let authorized = pairing.authorize_token(db, pairing.empty_state(), raw, auth2, 2500, 2500)?
+  let authorized = pairing.authorize_token(
+    db, pairing.empty_state(), raw, auth2, 2500, 2500, fixtures.challenge(),
+  )?
   assert authorized.token.session_id == fixtures.session_id()
   assert authorized.token.device == "client-a"
   assert authorized.state.last_session_ms.get(fixtures.session_id())? == 2500
   assert authorize_code(db, authorized.state, raw, auth2, 2500, 2500) == 8
   assert authorize_code(db, pairing.empty_state(), raw, bytes.zero(64)?, 2500, 2500) == 1
+  assert authorize_code_with(db, pairing.empty_state(), raw, auth2, 2500, 2500, fixtures.other_challenge()) == 1
   var revoked_state = pairing.empty_state()
-  revoked_state.revoked_tickets[fixtures.session_id()] = true
+  revoked_state.revoked_sessions[fixtures.session_id()] = pairing.RevokedRecord(
+    revoked_ms: 2400, expires_ms: 0,
+  )
   assert authorize_code(db, revoked_state, raw, auth2, 2500, 2500) == 4
+  var revoked_session_ticket = pairing.empty_state()
+  revoked_session_ticket.revoked_tickets[fixtures.session_id()] = pairing.RevokedRecord(
+    revoked_ms: 1, expires_ms: 0,
+  )
+  assert authorize_code(db, revoked_session_ticket, raw, auth2, 2500, 2500) == 4
+  var rolled_back = pairing.empty_state()
+  rolled_back.high_water_ms = 300000
+  assert authorize_code(db, rolled_back, raw, auth2, 100, 100) == 3
 
   let revoked_db_path = fp"{ctx.temp_root}/revoked.db"
   setup_registry(revoked_db_path, "client-a", fixtures.subject_key()?, fixtures.wg_key()?, false, 2000, 300000)?
@@ -408,4 +477,136 @@ test authorize_token_flow_and_refusals { |ctx| {
     Ok(_) => assert false
     Err(failure) => assert pairing.pair_error_code(failure) == 6
   }
+}}
+
+test session_revoke_persists_and_refuses { |ctx| {
+  let dir = fp"{ctx.temp_root}/state"
+  dir.mkdir()?
+  dir.chmod(0o700)
+  let _ = pairing.revoke_session(dir, fixtures.session_id())?
+  let reloaded = pairing.load_state(dir)?
+  assert reloaded.revoked_sessions.get(fixtures.session_id())?.revoked_ms >= 0
+  let db_path = fp"{ctx.temp_root}/registry.db"
+  default_registry(db_path)?
+  let db = reg.open(db_path)?
+  assert authorize_code(db, reloaded, fixtures.token_bytes()?, fixtures.auth2_signature()?, 2500, 2500) == 4
+  assert recompute_revoke_code(db, reloaded) == 4
+}}
+
+proc recompute_revoke_code(db: SqliteDb, state: pairing.TicketState) -> Int {
+  match pairing.authorize_token(
+    db, state, fixtures.token_bytes()?, fixtures.auth2_signature()?, 2500, 2500,
+    fixtures.challenge(),
+  ) {
+    Ok(_) => 0
+    Err(failure) => pairing.pair_error_code(failure)
+  }
+}
+
+test pruning_drops_expired_ticket_state_entries { |ctx| {
+  let dir = fp"{ctx.temp_root}/state"
+  dir.mkdir()?
+  dir.chmod(0o700)
+  var state = pairing.empty_state()
+  state.high_water_ms = 100000000
+  state.consumed_tickets["pair-0123456789abcdef"] = pairing.ConsumedTicket(
+    ticket_id: "pair-0123456789abcdef", subject: "client-a", consumed_ms: 1000, expires_ms: 400000,
+  )
+  state.consumed_tickets["pair-fedcba9876543210"] = pairing.ConsumedTicket(
+    ticket_id: "pair-fedcba9876543210", subject: "client-a", consumed_ms: 900000,
+    expires_ms: 200000000,
+  )
+  state.revoked_tickets["pair-1111111111111111"] = pairing.RevokedRecord(
+    revoked_ms: 1000, expires_ms: 400000,
+  )
+  state.revoked_tickets["pair-2222222222222222"] = pairing.RevokedRecord(
+    revoked_ms: 1000, expires_ms: 0,
+  )
+  state.revoked_sessions["sess-1111111111111111"] = pairing.RevokedRecord(
+    revoked_ms: 1000, expires_ms: 400000,
+  )
+  state.revoked_sessions["sess-2222222222222222"] = pairing.RevokedRecord(
+    revoked_ms: 1000, expires_ms: 0,
+  )
+  state.last_ticket_ms["pair-0123456789abcdef"] = 1000
+  state.last_session_ms["sess-1111111111111111"] = 99000000
+  let pruned = pairing.prune_state(state)?
+  assert !(("pair-0123456789abcdef" in pruned.consumed_tickets))
+  assert "pair-fedcba9876543210" in pruned.consumed_tickets
+  assert !(("pair-1111111111111111" in pruned.revoked_tickets))
+  assert "pair-2222222222222222" in pruned.revoked_tickets
+  assert !(("sess-1111111111111111" in pruned.revoked_sessions))
+  assert "sess-2222222222222222" in pruned.revoked_sessions
+  assert !(("pair-0123456789abcdef" in pruned.last_ticket_ms))
+  assert "sess-1111111111111111" in pruned.last_session_ms
+  pairing.save_state(dir, state)?
+  let loaded = pairing.load_state(dir)?
+  assert loaded.high_water_ms == 100000000
+  assert !(("pair-0123456789abcdef" in loaded.consumed_tickets))
+  assert "pair-fedcba9876543210" in loaded.consumed_tickets
+  assert "pair-2222222222222222" in loaded.revoked_tickets
+  assert "sess-2222222222222222" in loaded.revoked_sessions
+}}
+
+test clock_rollback_cannot_revive_expired_authority { |ctx| {
+  let db_path = fp"{ctx.temp_root}/registry.db"
+  default_registry(db_path)?
+  let db = reg.open(db_path)?
+  let ticket_raw = fixtures.ticket_bytes()?
+  let auth1 = fixtures.auth1_signature()?
+  let host = fixtures.host_key()?
+  let redemption = pairing.redeem_ticket(
+    db, pairing.empty_state(), ticket_raw, auth1, 1500, 1500, host, fixtures.session_id(),
+    fixtures.challenge(),
+  )?
+  assert redemption.state.high_water_ms == 1500
+  assert pairing.effective_now(redemption.state, 100) == 1500
+  let authorized = pairing.authorize_token(
+    db, redemption.state, fixtures.token_bytes()?, fixtures.auth2_signature()?, 2500, 2500,
+    fixtures.challenge(),
+  )?
+  assert authorized.state.high_water_ms == 2500
+  var rolled_back = authorized.state
+  rolled_back.high_water_ms = 400000
+  assert authorize_code(db, rolled_back, fixtures.token_bytes()?, fixtures.auth2_signature()?, 100, 100) == 3
+  var expired_ticket_state = pairing.empty_state()
+  expired_ticket_state.high_water_ms = 400000
+  assert redeem_code(db, expired_ticket_state, ticket_raw, auth1, 100, 100, host) == 3
+  let high_water_state = pairing.TicketState(
+    version: 1, high_water_ms: 300000, consumed_tickets: {}, revoked_tickets: {},
+    revoked_sessions: {}, last_ticket_ms: {}, last_session_ms: {},
+  )
+  assert authorize_code(db, high_water_state, fixtures.token_bytes()?, fixtures.auth2_signature()?, 299999, 299999) == 3
+}}
+
+test replayed_pair_request_is_refused_on_another_connection { |ctx| {
+  let db_path = fp"{ctx.temp_root}/registry.db"
+  default_registry(db_path)?
+  let db = reg.open(db_path)?
+  let ticket_raw = fixtures.ticket_bytes()?
+  let auth1 = fixtures.auth1_signature()?
+  let host = fixtures.host_key()?
+  let redemption_a = pairing.redeem_ticket(
+    db, pairing.empty_state(), ticket_raw, auth1, 1500, 1500, host, fixtures.session_id(),
+    fixtures.challenge(),
+  )?
+  assert redemption_a.state.consumed_tickets.get(fixtures.ticket_id())?.consumed_ms == 1500
+  var fresh = pairing.empty_state()
+  assert redeem_code_with(
+    db, fresh, ticket_raw, auth1, 1500, 1500, host, fixtures.other_challenge(),
+  ) == 1
+  fresh = pairing.empty_state()
+  let redemption_b = pairing.redeem_ticket(
+    db, fresh, ticket_raw, auth1, 1500, 1500, host, fixtures.session_id(), fixtures.challenge(),
+  )?
+  assert redemption_b.token.session_id == fixtures.session_id()
+
+  let token_bytes = fixtures.token_bytes()?
+  let auth2 = fixtures.auth2_signature()?
+  assert authorize_code_with(
+    db, pairing.empty_state(), token_bytes, auth2, 2500, 2500, fixtures.other_challenge(),
+  ) == 1
+  assert authorize_code_with(
+    db, pairing.empty_state(), token_bytes, auth2, 2500, 2500, fixtures.challenge(),
+  ) == 0
 }}

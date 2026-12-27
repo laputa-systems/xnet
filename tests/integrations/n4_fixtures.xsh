@@ -28,6 +28,16 @@ export pure nonce() -> Bytes {
   bytes.from_ints([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]) ?? bytes.zero(0)?
 }
 
+## Fixed per-connection server challenge matching the vector signatures.
+export pure challenge() -> Bytes {
+  nonce()
+}
+
+## A different per-connection challenge used to show replay refusal.
+export pure other_challenge() -> Bytes {
+  bytes.from_ints([1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]) ?? bytes.zero(0)?
+}
+
 ## Fixed ticket id.
 export pure ticket_id() -> Str { "pair-0123456789abcdef" }
 

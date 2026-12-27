@@ -3,12 +3,18 @@
 ##! Sessions live under `<state_dir>/sessions/<id>` (mode 0700) with their
 ##! durable record beside them at `<state_dir>/sessions/<id>.json` (mode 0600).
 ##! The record holds the Session, its SessionToken, bounded terminal output
-##! history, pending response frames and optional execution lease. Every frame
-##! after PairRequest re-checks the registry device/lease state, the token
-##! expiry, the session owner and the ticket op scope. File operations stay in
-##! the session work directory, refuse symlinks and escape segments, and bound
-##! payloads to 1 MiB. TCP loopback transport frames are a u32 big-endian length
-##! prefix followed by one stream frame, with bounded reads.
+##! history, pending response frames (op, request id, payload), processed
+##! mutating-request responses for idempotent retries, a wall-clock high-water
+##! mark and the optional execution lease. Every connection starts with a host
+##! ServerChallenge frame (op 17) whose 16-byte nonce the client signs as the
+##! auth nonce; every frame after PairRequest re-checks the registry
+##! device/lease state, the token expiry, the session owner and the ticket op
+##! scope at `effective_now = max(time.now(), high_water_ms)`. File operations
+##! stay in the session work directory, refuse symlinks and escape segments,
+##! and bound payloads to `MAX_FILE_BYTES` (60000). Oversize responses become
+##! Error 7 instead of closing the connection. TCP loopback transport frames
+##! are a u32 big-endian length prefix followed by one stream frame, with
+##! bounded reads and an idle read timeout.
 
 use admission as adm
 use bytes
@@ -57,6 +63,12 @@ export const DEFAULT_SESSION_PIDS = 16
 ## Largest TCP transport frame, including its 4-byte length prefix.
 export const MAX_TCP_FRAME_BYTES = strm.MAX_FRAME_BYTES + 4
 
+## Default per-read idle timeout for host connections, in milliseconds.
+export const IDLE_TIMEOUT_MS = 120000
+
+## Most processed mutating-request responses retained per session.
+export const MAX_PROCESSED_RECORDS = 64
+
 ## Session lifecycle phase.
 export enum Phase: Str {
   Ready = "ready",
@@ -94,7 +106,11 @@ export type TerminalRecord = {
 }
 
 ## One pending response frame persisted for SessionResume.
-export type PendingRecord = {seq: Int, payload_b64: Str}
+export type PendingRecord = {seq: Int, op: Int, request_id: Int, payload_b64: Str}
+
+## One processed mutating-request response kept for idempotent duplicate
+## request ids.
+export type ProcessedRecord = {request_id: Int, op: Int, payload_b64: Str}
 
 ## Complete durable per-session file.
 export type SessionFile = {
@@ -102,7 +118,18 @@ export type SessionFile = {
   token_b64: Str,
   terminal: TerminalRecord,
   pending: List[PendingRecord],
+  processed: List[ProcessedRecord],
+  high_water_ms: Int,
   lease: adm.ExecLease?,
+}
+
+## Host admission and timing limits configured by the `host` CLI.
+export type HostLimits = {
+  budget: adm.HostBudget,
+  committed_memory_bytes: Int,
+  committed_pids: Int,
+  lease_ms: Int,
+  idle_ms: Int,
 }
 
 ## Host configuration for one listener.
@@ -116,6 +143,7 @@ export type HostConfig = {
   listen_port: Int,
   stop_file: Str?,
   ready_file: Str?,
+  limits: HostLimits,
 }
 
 ## Client-side persisted session token.
@@ -168,6 +196,34 @@ export pure phase_of(code: Int) -> Phase? {
     4 => .Ended
     else => null
   }
+}
+
+## Default host limits: 1 GiB / 4096 pids host budget, no pre-existing
+## committed leaves, lease bounded by the session expiry, default idle timeout.
+export pure default_limits() -> HostLimits {
+  HostLimits(
+    budget: adm.default_budget(.Agent),
+    committed_memory_bytes: 0,
+    committed_pids: 0,
+    lease_ms: 0,
+    idle_ms: IDLE_TIMEOUT_MS,
+  )
+}
+
+## Whether a listen host is the loopback address only.
+export pure listen_host_ok(host: Str) -> Bool {
+  host == "127.0.0.1"
+}
+
+## Clips text to at most `limit` bytes without splitting a UTF-8 scalar.
+export pure truncate_utf8(text: Str, limit: Int) -> Str {
+  if limit <= 0 { return "" }
+  if text.byte_len() <= limit { return text }
+  var cut = text.count_chars()
+  while cut > 0 and text[0..cut].byte_len() > limit {
+    cut -= 1
+  }
+  text[0..cut]
 }
 
 ## Deterministic terminal name for a session.
@@ -334,6 +390,8 @@ export pure new_session_file(
     token_b64: token_bytes.base64(),
     terminal: empty_terminal(session_id),
     pending: [],
+    processed: [],
+    high_water_ms: created_ms,
     lease: null,
   )
 }
@@ -410,11 +468,37 @@ export pure validate_session_file(sfile: SessionFile) -> Result[SessionFile, Err
   if sfile.pending.len() > strm.MAX_PENDING_FRAMES {
     return Err(SessionError.Bounds(message: "pending frame queue exceeds bound"))
   }
+  var previous_pending = 0
   for frame in sfile.pending {
+    if frame.seq <= previous_pending or frame.seq < 0 {
+      return Err(SessionError.Malformed(message: "pending frame sequence is not increasing"))
+    }
+    previous_pending = frame.seq
+    if frame.op < 1 or frame.op > 17 {
+      return Err(SessionError.Malformed(message: "pending frame op is out of range"))
+    }
+    if frame.request_id < 0 {
+      return Err(SessionError.Malformed(message: "pending frame request id is negative"))
+    }
     let raw = b64_bytes(frame.payload_b64)?
     if raw.len() > strm.MAX_PAYLOAD_BYTES {
       return Err(SessionError.Bounds(message: "pending frame payload exceeds bound"))
     }
+  }
+  if sfile.processed.len() > MAX_PROCESSED_RECORDS {
+    return Err(SessionError.Bounds(message: "processed request table exceeds bound"))
+  }
+  for record in sfile.processed {
+    if record.request_id < 0 or record.op < 1 or record.op > 17 {
+      return Err(SessionError.Malformed(message: "processed request record is malformed"))
+    }
+    let raw = b64_bytes(record.payload_b64)?
+    if raw.len() > strm.MAX_PAYLOAD_BYTES {
+      return Err(SessionError.Bounds(message: "processed response exceeds bound"))
+    }
+  }
+  if sfile.high_water_ms < 0 {
+    return Err(SessionError.Malformed(message: "session high-water mark is negative"))
   }
   if let lease = sfile.lease {
     if lease.session_id != session_id {
@@ -442,8 +526,24 @@ export proc load_session_file(state_dir: Path, session_id: Str) -> Result[Sessio
   if meta.size > MAX_SESSION_FILE_BYTES {
     return Err(SessionError.Bounds(message: f"session record is {meta.size} bytes"))
   }
-  let decoded = json.decode(path.read_text()?)?.require(SessionFile)?
-  validate_session_file(decoded)
+  let decoded = match json.decode(path.read_text()?) {
+    Ok(value) => value
+    Err(failure) => {
+      return Err(SessionError.Malformed(message: failure.message), cause: failure)
+    }
+  }
+  let parsed = match decoded.require(SessionFile) {
+    Ok(value) => value
+    Err(failure) => {
+      return Err(SessionError.Malformed(message: failure.message), cause: failure)
+    }
+  }
+  let checked = validate_session_file(parsed)?
+  let expected_workdir = session_workdir(state_dir, session_id).display()
+  if checked.session.workdir != expected_workdir {
+    return Err(SessionError.Malformed(message: "session workdir is outside the state directory"))
+  }
+  Ok(checked)
 }
 
 ## Loads every session file on the host.
@@ -471,7 +571,7 @@ export proc load_all_sessions(state_dir: Path) -> Result[List[SessionFile], Erro
     }
     out += [loaded]
   }
-  if out.len() > MAX_SESSIONS_TOTAL {
+  if out.len() > 256 {
     return Err(SessionError.Bounds(message: "host session table exceeds bound"))
   }
   out
@@ -480,6 +580,10 @@ export proc load_all_sessions(state_dir: Path) -> Result[List[SessionFile], Erro
 ## Saves one session file atomically with mode 0600.
 export proc save_session_file(state_dir: Path, sfile: SessionFile) -> Result[Unit, Error] {
   let checked = validate_session_file(sfile)?
+  let expected_workdir = session_workdir(state_dir, checked.session.id).display()
+  if checked.session.workdir != expected_workdir {
+    return Err(SessionError.Malformed(message: "session workdir is outside the state directory"))
+  }
   let dir = state_dir / "sessions"
   let kind = dir.kind()?
   if kind == null {
@@ -493,6 +597,63 @@ export proc save_session_file(state_dir: Path, sfile: SessionFile) -> Result[Uni
   write_private_atomic(target, bytes.from_text(text + "\n"))
 }
 
+pure count_device_sessions(sessions: List[SessionFile], device: Str) -> Int {
+  var count = 0
+  for existing in sessions {
+    if existing.session.device == device { count += 1 }
+  }
+  count
+}
+
+## Removes one session's durable record, workdir and host markers.
+export proc remove_session(state_dir: Path, sfile: SessionFile) -> Result[Unit, Error] {
+  let session_id = sfile.session.id
+  session_record_path(state_dir, session_id).remove()?
+  let workdir = session_workdir(state_dir, session_id)
+  if workdir.kind()? != null { workdir.remove()? }
+  cont.remove_markers(state_dir, session_id)?
+  let goal = fp"{sfile.session.workdir}"
+  let _ = goal
+  Ok(())
+}
+
+## Prunes Ended and expired sessions (oldest first) until the host and device
+## session limits have room; returns the number removed.
+export proc prune_sessions(state_dir: Path, now_ms: Int) -> Result[Int, Error] {
+  let sessions = load_all_sessions(state_dir)?
+  var candidates: List[SessionFile] = []
+  for existing in sessions {
+    let expired = effective_time(existing, now_ms) >= existing.session.expires_ms
+    if existing.session.phase == .Ended or expired {
+      candidates += [existing]
+    }
+  }
+  let ordered = candidates |> sort-by .session.created_ms
+  var removed = 0
+  for candidate in ordered {
+    let _ = candidate
+    let current = load_all_sessions(state_dir)?
+    var device_count = count_device_sessions(current, candidate.session.device)
+    if current.len() < MAX_SESSIONS_TOTAL and device_count < MAX_SESSIONS_PER_DEVICE {
+      break
+    }
+    let _ = device_count
+    remove_session(state_dir, candidate)?
+    removed += 1
+  }
+  Ok(removed)
+}
+
+## Effective session time: never earlier than the session high-water mark.
+export pure session_effective_time(sfile: SessionFile, now_ms: Int) -> Int {
+  if now_ms > sfile.high_water_ms { now_ms } else { sfile.high_water_ms }
+}
+
+## Alias used by pruning checks.
+export pure effective_time(sfile: SessionFile, now_ms: Int) -> Int {
+  session_effective_time(sfile, now_ms)
+}
+
 ## Creates a new durable session with its 0700 workdir.
 export proc create_session(
   state_dir: Path,
@@ -502,16 +663,20 @@ export proc create_session(
   command: Str,
 ) -> Result[SessionFile, Error] {
   let checked = pairing.validate_token(token)?
-  let sessions = load_all_sessions(state_dir)?
-  if sessions.len() >= MAX_SESSIONS_TOTAL {
-    return Err(SessionError.Bounds(message: "host session table is full"))
-  }
-  var device_count = 0
+  var sessions = load_all_sessions(state_dir)?
   for existing in sessions {
-    if existing.session.device == checked.device { device_count += 1 }
     if existing.session.id == checked.session_id {
       return Err(SessionError.Conflict(message: f"session {checked.session_id} already exists"))
     }
+  }
+  var device_count = count_device_sessions(sessions, checked.device)
+  if sessions.len() >= MAX_SESSIONS_TOTAL or device_count >= MAX_SESSIONS_PER_DEVICE {
+    let _ = prune_sessions(state_dir, now_ms)?
+    sessions = load_all_sessions(state_dir)?
+    device_count = count_device_sessions(sessions, checked.device)
+  }
+  if sessions.len() >= MAX_SESSIONS_TOTAL {
+    return Err(SessionError.Bounds(message: "host session table is full"))
   }
   if device_count >= MAX_SESSIONS_PER_DEVICE {
     return Err(SessionError.Bounds(message: "device session limit reached"))
@@ -759,7 +924,7 @@ export proc file_get(workdir: Path, rel_path: Str) -> Result[strm.FileGetRespons
   var closed = false
   defer { if !closed { let _ = handle.close() } }
   let size = handle.size()?
-  if size > strm.MAX_DATA_BYTES {
+  if size > strm.MAX_FILE_BYTES {
     return Err(SessionError.Bounds(message: f"file is {size} bytes"))
   }
   let data = handle.read_at(0, size)?
@@ -780,7 +945,7 @@ export proc file_put(
   if expected_sha.len() != 32 {
     return Err(SessionError.Bounds(message: "expected sha256 must be 32 bytes"))
   }
-  if data.len() > strm.MAX_DATA_BYTES {
+  if data.len() > strm.MAX_FILE_BYTES {
     return Err(SessionError.Bounds(message: f"file payload is {data.len()} bytes"))
   }
   let sha = sha256_bytes(data)?
@@ -846,10 +1011,14 @@ proc build_committed(
   except_id: Str,
   session: Session,
   now_ms: Int,
+  lease_expires_ms: Int,
+  limits: HostLimits,
 ) -> adm.Committed {
-  var committed = adm.empty_committed(session.device, session.expires_ms, now_ms)
+  var committed = adm.empty_committed(session.device, lease_expires_ms, now_ms)
+  committed.memory_bytes = limits.committed_memory_bytes
+  committed.pids = limits.committed_pids
   for lease in committable_sessions(sessions, except_id) {
-    if lease.expires_ms > now_ms {
+    if adm.lease_live(lease, now_ms) {
       committed.memory_bytes += lease.memory_bytes
       committed.pids += lease.pids
       committed.leases = committed.leases.set(lease.lease_id, lease)
@@ -858,38 +1027,50 @@ proc build_committed(
   committed
 }
 
+pure admission_error(refusal: Error) -> Error {
+  SessionError.Admission(
+    message: f"admission refused: {adm.refusal_code(refusal)} {adm.refusal_text(refusal)}",
+  )
+}
+
+pure lease_expiry(session_expires_ms: Int, now_ms: Int, lease_ms: Int) -> Int {
+  if lease_ms <= 0 { return session_expires_ms }
+  let candidate = now_ms + lease_ms
+  if candidate < session_expires_ms { candidate } else { session_expires_ms }
+}
+
 proc ensure_session_lease(
   state_dir: Path,
   sfile: SessionFile,
   now_ms: Int,
+  limits: HostLimits,
 ) -> Result[SessionFile, Error] {
-  if let lease = sfile.lease {
-    if lease.expires_ms > now_ms and lease.session_id == sfile.session.id {
-      return Ok(sfile)
+  if let existing = sfile.lease {
+    if !adm.lease_live(existing, now_ms) or existing.session_id != sfile.session.id {
+      return Err(SessionError.Admission(
+        message: "admission refused: 78 execution lease expired",
+      ))
     }
+    return Ok(sfile)
   }
   let sessions = load_all_sessions(state_dir)?
-  let committed = build_committed(sessions, sfile.session.id, sfile.session, now_ms)
-  let budget = adm.default_budget(.Agent)
+  let expires = lease_expiry(sfile.session.expires_ms, now_ms, limits.lease_ms)
+  let committed = build_committed(sessions, sfile.session.id, sfile.session, now_ms, expires, limits)
   let request = adm.AdmissionRequest(
-    session_id: sfile.session.id, class: .Agent,
+    session_id: sfile.session.id, class: limits.budget.class,
     name: f"sess-{sfile.session.id}", memory_bytes: DEFAULT_SESSION_MEMORY_BYTES,
     pids: DEFAULT_SESSION_PIDS, command: sfile.session.command,
   )
-  let lease = match adm.admit(budget, committed, request) {
+  let lease = match adm.admit(limits.budget, committed, request) {
     Ok(value) => value
     Err(refusal) => {
-      return Err(SessionError.Admission(
-        message: f"{adm.refusal_code(refusal)} {adm.refusal_text(refusal)}",
-      ))
+      return Err(admission_error(refusal))
     }
   }
-  let committed_with = match adm.commit_lease(committed, lease) {
+  let committed_with = match adm.commit_lease(limits.budget, committed, lease) {
     Ok(value) => value
     Err(refusal) => {
-      return Err(SessionError.Admission(
-        message: f"{adm.refusal_code(refusal)} {adm.refusal_text(refusal)}",
-      ))
+      return Err(admission_error(refusal))
     }
   }
   let _ = committed_with
@@ -951,6 +1132,39 @@ export proc prepare_session_task(state_dir: Path, session: Session) -> Result[Un
   Ok(())
 }
 
+proc commit_effect_step(
+  store: cont.Continuation,
+  session: Session,
+  effect: cont.TaskEffect,
+  index: Int,
+  outcome: cont.EffectState,
+  result_sha256: Str,
+) -> Result[cont.Continuation, Error] {
+  var current_store = match cont.settle(store, effect.key, outcome, result_sha256) {
+    Ok(value) => value
+    Err(failure) => {
+      return Err(wrap_continuation(failure))
+    }
+  }
+  if outcome != .Applied { return Ok(current_store) }
+  guard let current = find_task(current_store.state.tasks, session.task_id) else {
+    return Ok(current_store)
+  }
+  if current.steps_completed == index and current.phase != .Done {
+    let action = cont.Action(
+      task_id: current.id, task_kind: current.kind, effect_index: index,
+      effect_key: effect.key, replay: effect.replay, input_sha256: effect.input_sha256,
+    )
+    current_store = match cont.commit(current_store, action) {
+      Ok(value) => value
+      Err(failure) => {
+        return Err(wrap_continuation(failure))
+      }
+    }
+  }
+  Ok(current_store)
+}
+
 proc reconcile_continuation(
   state_dir: Path,
   session: Session,
@@ -961,7 +1175,6 @@ proc reconcile_continuation(
       return Err(wrap_continuation(failure))
     }
   }
-  let workdir = fp"{session.workdir}"
   guard let task = find_task(store.state.tasks, session.task_id) else {
     return Ok(store)
   }
@@ -970,39 +1183,27 @@ proc reconcile_continuation(
     if effect.key in store.state.effects {
       let status = store.state.effects.get(effect.key)?
       if status.state == .Doubt {
-        let marker_sha = match cont.marker_sha256(workdir, effect.key) {
+        let marker_sha = match cont.marker_sha256(state_dir, session.id, effect.key) {
           Ok(value) => value
           Err(failure) => {
             return Err(wrap_continuation(failure))
           }
         }
         if let sha = marker_sha {
-          store = match cont.settle(store, effect.key, .Applied, sha) {
+          let expected = status.result_sha256
+          let matches = match cont.marker_matches(
+            state_dir, session.id, effect.key, effect.input_sha256, expected,
+          ) {
             Ok(value) => value
             Err(failure) => {
               return Err(wrap_continuation(failure))
             }
           }
-          guard let current = find_task(store.state.tasks, session.task_id) else { break }
-          if current.steps_completed == index and current.phase != .Done {
-            let action = cont.Action(
-              task_id: current.id, task_kind: current.kind, effect_index: index,
-              effect_key: effect.key, replay: effect.replay, input_sha256: effect.input_sha256,
-            )
-            store = match cont.commit(store, action) {
-              Ok(value) => value
-              Err(failure) => {
-                return Err(wrap_continuation(failure))
-              }
-            }
+          if matches and sha == expected {
+            store = commit_effect_step(store, session, effect, index, .Applied, expected)?
           }
         } else {
-          store = match cont.settle(store, effect.key, .NotApplied, "") {
-            Ok(value) => value
-            Err(failure) => {
-              return Err(wrap_continuation(failure))
-            }
-          }
+          store = commit_effect_step(store, session, effect, index, .NotApplied, "")?
         }
       }
     }
@@ -1015,8 +1216,9 @@ proc execute_session_task(
   state_dir: Path,
   sfile: SessionFile,
   now_ms: Int,
+  limits: HostLimits,
 ) -> Result[SessionFile, Error] {
-  var updated = ensure_session_lease(state_dir, sfile, now_ms)?
+  var updated = ensure_session_lease(state_dir, sfile, now_ms, limits)?
   var store = reconcile_continuation(state_dir, updated.session)?
   store = ensure_session_task(store, updated.session)?
   let step = match cont.next_step(store) {
@@ -1027,34 +1229,25 @@ proc execute_session_task(
   }
   store = step.store
   if let action = step.action {
-    let lease_live = if let lease = updated.lease {
-      lease.expires_ms > now_ms and lease.session_id == updated.session.id
+    let live = if let lease = updated.lease {
+      adm.lease_live(lease, now_ms) and lease.session_id == updated.session.id
     } else {
       false
     }
-    if !lease_live {
-      return Err(SessionError.Admission(message: "78 no live execution lease"))
+    if !live {
+      return Err(SessionError.Admission(message: "admission refused: 78 execution lease expired"))
     }
-    let workdir = fp"{updated.session.workdir}"
-    let payload = session_task_payload(updated.session.id)
-    let sha = match cont.scripted_task(workdir, action.effect_key, payload) {
+    let expected = match cont.scripted_task(
+      state_dir, updated.session.id, action.effect_key, action.input_sha256,
+    ) {
       Ok(value) => value
       Err(failure) => {
         return Err(wrap_continuation(failure))
       }
     }
-    store = match cont.settle(store, action.effect_key, .Applied, sha) {
-      Ok(value) => value
-      Err(failure) => {
-        return Err(wrap_continuation(failure))
-      }
-    }
-    store = match cont.commit(store, action) {
-      Ok(value) => value
-      Err(failure) => {
-        return Err(wrap_continuation(failure))
-      }
-    }
+    store = commit_effect_step(store, updated.session, cont.TaskEffect(
+      key: action.effect_key, replay: action.replay, input_sha256: action.input_sha256,
+    ), action.effect_index, .Applied, expected)?
     updated.session.seq += 1
     updated.session.phase = .Running
     save_session_file(state_dir, updated)?
@@ -1068,20 +1261,31 @@ proc execute_session_task(
   Ok(updated)
 }
 
+proc require_live_session(sfile: SessionFile, now_ms: Int) -> Result[Int, Error] {
+  let effective = session_effective_time(sfile, now_ms)
+  if effective >= sfile.session.expires_ms {
+    return Err(SessionError.Expired(message: "session token expired"))
+  }
+  if sfile.session.phase == .Ended {
+    return Err(SessionError.Conflict(message: "session already ended"))
+  }
+  Ok(effective)
+}
+
 ## Attaches a session, starting or reconciling its scripted task.
 export proc session_attach(
   state_dir: Path,
   sfile: SessionFile,
   now_ms: Int,
+  limits: HostLimits,
 ) -> Result[SessionFile, Error] {
-  if sfile.session.phase == .Ended {
-    return Err(SessionError.Conflict(message: "session already ended"))
-  }
+  let effective = require_live_session(sfile, now_ms)?
   var current = sfile
+  current.high_water_ms = effective
   if current.session.phase != .Running {
     current.session.phase = .Running
   }
-  execute_session_task(state_dir, current, now_ms)
+  execute_session_task(state_dir, current, effective, limits)
 }
 
 ## Detaches a session while keeping its terminal and task state.
@@ -1096,32 +1300,85 @@ export proc session_detach(state_dir: Path, sfile: SessionFile) -> Result[Sessio
 }
 
 ## Result of resuming one session.
-export type SessionResumeResult = {file: SessionFile, pending: List[strm.PendingFrame]}
+export type SessionResumeResult = {
+  file: SessionFile,
+  pending: List[strm.PendingFrame],
+  delivered_count: Int,
+}
 
-## Resumes a session, reconciling continuation doubt and returning pending frames.
+pure pending_frame_size(record: PendingRecord) -> Result[Int, Error] {
+  let raw = b64_bytes(record.payload_b64)?
+  Ok(4 + 1 + 4 + 4 + raw.len())
+}
+
+## Resumes a session, reconciling continuation doubt and returning pending
+## frames after `from_seq` that fit in one response frame; the rest stay
+## queued for a later resume.
 export proc session_resume(
   state_dir: Path,
   sfile: SessionFile,
+  from_seq: Int,
   now_ms: Int,
+  limits: HostLimits,
 ) -> Result[SessionResumeResult, Error] {
-  if sfile.session.phase == .Ended {
-    return Err(SessionError.Conflict(message: "session already ended"))
-  }
+  let effective = require_live_session(sfile, now_ms)?
+  if from_seq < 0 { return Err(SessionError.Malformed(message: "from_seq is negative")) }
   var current = sfile
+  current.high_water_ms = effective
   if current.session.phase == .Detached or current.session.phase == .Ready {
     current.session.phase = .Running
   }
-  current = match execute_session_task(state_dir, current, now_ms) {
+  current = match execute_session_task(state_dir, current, effective, limits) {
     Ok(value) => value
     Err(failure) => {
       return Err(failure)
     }
   }
+  let id_len = current.session.id.byte_len()
+  let base = 2 + id_len + 1 + 4 + 2
+  let budget = strm.MAX_PAYLOAD_BYTES - base
   var pending: List[strm.PendingFrame] = []
+  var used = 0
+  var consumed = 0
+  var delivered: List[Int] = []
+  var position = 0
   for record in current.pending {
-    pending += [strm.PendingFrame(seq: record.seq, payload: b64_bytes(record.payload_b64)?)]
+    if record.seq <= from_seq {
+      consumed += 1
+      position += 1
+      continue
+    }
+    if pending.len() >= strm.MAX_PENDING_FRAMES { break }
+    let size = pending_frame_size(record)?
+    if used + size > budget { break }
+    let raw = b64_bytes(record.payload_b64)?
+    pending += [strm.PendingFrame(seq: record.seq, op: record.op, request_id: record.request_id, payload: raw)]
+    used += size
+    consumed += 1
+    delivered += [position]
+    position += 1
   }
-  Ok(SessionResumeResult(file: current, pending: pending))
+  let _ = delivered
+  Ok(SessionResumeResult(file: current, pending:, delivered_count: consumed))
+}
+
+## Clears the first `count` pending records after a successful resume response.
+export proc clear_pending_count(
+  state_dir: Path,
+  sfile: SessionFile,
+  count: Int,
+) -> Result[SessionFile, Error] {
+  if count <= 0 { return Ok(sfile) }
+  var remaining: List[PendingRecord] = []
+  var position = 0
+  for record in sfile.pending {
+    if position >= count { remaining += [record] }
+    position += 1
+  }
+  var updated = sfile
+  updated.pending = remaining
+  save_session_file(state_dir, updated)?
+  Ok(updated)
 }
 
 ## Clears the pending response queue after a successful resume response.
@@ -1132,10 +1389,13 @@ export proc clear_pending(state_dir: Path, sfile: SessionFile) -> Result[Session
   Ok(updated)
 }
 
-## Appends one pending response payload for later SessionResume delivery.
+## Appends one pending response frame (op, request id, payload) for later
+## SessionResume delivery.
 export proc queue_pending(
   state_dir: Path,
   session_id: Str,
+  op_code: Int,
+  request_id: Int,
   payload: Bytes,
 ) -> Result[Unit, Error] {
   guard let loaded = load_session_file(state_dir, session_id)? else {
@@ -1144,12 +1404,69 @@ export proc queue_pending(
   if loaded.pending.len() >= strm.MAX_PENDING_FRAMES {
     return Err(SessionError.Bounds(message: "pending frame queue is full"))
   }
+  if op_code < 1 or op_code > 17 {
+    return Err(SessionError.Malformed(message: "pending op code is out of range"))
+  }
   var updated = loaded
   let seq = updated.session.seq + 1
   updated.session.seq = seq
-  updated.pending = [@updated.pending, PendingRecord(seq:, payload_b64: payload.base64())]
+  updated.pending = [@updated.pending, PendingRecord(
+    seq:, op: op_code, request_id:, payload_b64: payload.base64(),
+  )]
   save_session_file(state_dir, updated)?
   Ok(())
+}
+
+## Whether an op is a mutating op whose duplicate request ids are answered
+## from the processed-response cache instead of re-applying.
+export pure mutating_op(op_code: Int) -> Bool {
+  op_code == 3 or op_code == 8 or op_code == 10 or op_code == 11
+}
+
+## Cached response for a processed mutating request id, or null.
+export pure cached_response(
+  sfile: SessionFile,
+  op_code: Int,
+  request_id: Int,
+) -> Result[Bytes?, Error] {
+  for record in sfile.processed {
+    if record.op == op_code and record.request_id == request_id {
+      let value: Bytes? = b64_bytes(record.payload_b64)?
+      return Ok(value)
+    }
+  }
+  let missing: Bytes? = null
+  Ok(missing)
+}
+
+## Remembers the response of a processed mutating request id, bounded to the
+## most recent `MAX_PROCESSED_RECORDS` entries.
+export proc remember_response(
+  state_dir: Path,
+  sfile: SessionFile,
+  op_code: Int,
+  request_id: Int,
+  payload: Bytes,
+) -> Result[SessionFile, Error] {
+  var records: List[ProcessedRecord] = []
+  for record in sfile.processed {
+    if record.op == op_code and record.request_id == request_id { continue }
+    records += [record]
+  }
+  records += [ProcessedRecord(request_id:, op: op_code, payload_b64: payload.base64())]
+  while records.len() > MAX_PROCESSED_RECORDS {
+    var rest: List[ProcessedRecord] = []
+    var position = 0
+    for record in records {
+      if position > 0 { rest += [record] }
+      position += 1
+    }
+    records = rest
+  }
+  var updated = sfile
+  updated.processed = records
+  save_session_file(state_dir, updated)?
+  Ok(updated)
 }
 
 ## Loads the client-side persisted session token.
@@ -1259,6 +1576,28 @@ export pure rpc_error_fields(failure: RpcError) -> ErrorFields {
   }
 }
 
+## Wire code for a stream-layer failure (encode/decode of frames or payloads).
+export pure stream_error_code(failure: Error) -> Int {
+  match failure {
+    xerr.XnetError.Bounds {..} => 7
+    xerr.XnetError.Unsupported {..} => 5
+    xerr.XnetError.Invalid {..} => 5
+    else => 11
+  }
+}
+
+## Duration for a host read idle timeout from milliseconds, defaulting when
+## zero or negative.
+export pure idle_timeout(idle_ms: Int) -> Duration {
+  if idle_ms <= 0 { return time.millis(IDLE_TIMEOUT_MS) }
+  time.millis(idle_ms)
+}
+
+## Whether the read idle deadline has passed.
+export pure idle_expired(deadline_ms: Int, now_ms: Int) -> Bool {
+  now_ms >= deadline_ms
+}
+
 ## Opens a loopback TCP connection labelled direct or relay.
 export proc open_channel(
   host: Str,
@@ -1275,7 +1614,44 @@ export proc open_channel(
   }
 }
 
-## Sends one encoded response frame, queueing it when the peer has gone away.
+## A connected channel with its per-connection server challenge.
+export type Channel = {conn: TcpConnection, challenge: Bytes, path: Str}
+
+## Reads the host's ServerChallenge frame that opens every connection.
+export proc read_server_challenge(conn: TcpConnection, timeout: Duration) -> Result[Bytes, Error] {
+  let raw = recv_tcp_frame(conn, timeout)?
+  let frame = strm.decode_frame(raw)?
+  if frame.op != .ServerChallenge {
+    return Err(SessionError.Unauthenticated(message: "expected a server challenge frame"))
+  }
+  if frame.request_id != 0 {
+    return Err(SessionError.Unauthenticated(message: "server challenge request id is not zero"))
+  }
+  let payload = strm.decode_server_challenge(frame.payload)?
+  Ok(payload.challenge)
+}
+
+## Opens a channel and reads its server challenge.
+export proc connect_session(
+  host: Str,
+  port: Int,
+  path_label: Str,
+  timeout: Duration,
+) -> Result[Channel, Error] {
+  let conn = open_channel(host, port, path_label, timeout)?
+  let challenge = match read_server_challenge(conn, timeout) {
+    Ok(value) => value
+    Err(failure) => {
+      let _ = conn.close()
+      return Err(failure)
+    }
+  }
+  Ok(Channel(conn:, challenge:, path: path_label))
+}
+
+## Sends one encoded response frame; an oversize payload becomes Error 7
+## instead of closing the connection, and a transport failure queues the
+## pending frame for SessionResume.
 export proc send_response(
   conn: TcpConnection,
   state_dir: Path,
@@ -1285,19 +1661,30 @@ export proc send_response(
   payload: Bytes,
   timeout: Duration,
 ) -> Result[Unit, Error] {
-  let frame = strm.encode_frame(op, request_id, payload)?
+  if payload.len() > strm.MAX_PAYLOAD_BYTES {
+    return send_error(conn, request_id, 7, "response exceeds frame bound", timeout)
+  }
+  let frame = match strm.encode_frame(op, request_id, payload) {
+    Ok(value) => value
+    Err(failure) => {
+      return send_error(conn, request_id, stream_error_code(failure), failure.message, timeout)
+    }
+  }
+  if frame.len() > strm.MAX_FRAME_BYTES {
+    return send_error(conn, request_id, 7, "response exceeds frame bound", timeout)
+  }
   match send_tcp_frame(conn, frame, timeout) {
     Ok(_) => Ok(())
     Err(failure) => {
       if let id_text = session_id {
-        let _ = try { queue_pending(state_dir, id_text, payload)? }
+        let _ = try { queue_pending(state_dir, id_text, strm.op_code(op), request_id, payload)? }
       }
       Err(failure)
     }
   }
 }
 
-## Sends an Error response frame.
+## Sends an Error response frame with text clipped on a UTF-8 boundary.
 export proc send_error(
   conn: TcpConnection,
   request_id: Int,
@@ -1305,11 +1692,7 @@ export proc send_error(
   text: Str,
   timeout: Duration,
 ) -> Result[Unit, Error] {
-  let trimmed = if text.byte_len() > strm.MAX_ERROR_TEXT_BYTES {
-    text[0..strm.MAX_ERROR_TEXT_BYTES]
-  } else {
-    text
-  }
+  let trimmed = truncate_utf8(text, strm.MAX_ERROR_TEXT_BYTES)
   let payload = strm.encode_error(strm.ErrorPayload(code:, text: trimmed))?
   let frame = strm.encode_frame(.Failure, request_id, payload)?
   send_tcp_frame(conn, frame, timeout)
@@ -1317,6 +1700,9 @@ export proc send_error(
 
 ## Starts the session host accept loop until its stop file appears.
 export proc host_run(config: HostConfig, db: SqliteDb) -> Result[Unit, Error] {
+  if !listen_host_ok(config.listen_host) {
+    return Err(SessionError.Malformed(message: "host listens on loopback 127.0.0.1 only"))
+  }
   let kind = config.state_dir.kind()?
   if kind == null {
     config.state_dir.mkdir()?
@@ -1362,7 +1748,9 @@ export proc host_run(config: HostConfig, db: SqliteDb) -> Result[Unit, Error] {
       }
       Err(NetError.Timeout {..}) => {}
       Err(failure) => {
-        if running { return Err(SessionError.Malformed(message: failure.message)) }
+        if running {
+          return Err(SessionError.Malformed(message: failure.message), cause: failure)
+        }
       }
     }
   }
@@ -1384,12 +1772,55 @@ proc send_frame_reply(
   send_response(conn, state_dir, session_id, op, request_id, payload, 5s)
 }
 
-proc handle_connection(
+proc reply_encoded(
+  conn: TcpConnection,
+  state_dir: Path,
+  session_id: Str?,
+  op: strm.Op,
+  request_id: Int,
+  encoded: Result[Bytes, Error],
+) -> Result[Unit, Error] {
+  match encoded {
+    Ok(payload) => send_frame_reply(conn, state_dir, session_id, op, request_id, payload)
+    Err(failure) => {
+      let _ = send_error(conn, request_id, stream_error_code(failure), failure.message, 5s)
+      Ok(())
+    }
+  }
+}
+
+proc decode_error_code(failure: Error) -> Int {
+  stream_error_code(failure)
+}
+
+## Handles one host connection: sends the server challenge, then serves frames
+## until idle timeout, stop request, peer close, or an unrecoverable refusal.
+export proc handle_connection(
   conn: TcpConnection,
   config: HostConfig,
   db: SqliteDb,
 ) -> Result[Unit, Error] {
+  let state_dir = config.state_dir
+  let challenge = random.secure_bytes(strm.CHALLENGE_BYTES)?
+  let challenge_payload = strm.encode_server_challenge(challenge)?
+  let challenge_frame = match strm.encode_frame(.ServerChallenge, 0, challenge_payload) {
+    Ok(value) => value
+    Err(failure) => {
+      return Err(SessionError.Malformed(message: failure.message), cause: failure)
+    }
+  }
+  match send_tcp_frame(conn, challenge_frame, 5s) {
+    Ok(_) => {}
+    Err(_) => {
+      return Ok(())
+    }
+  }
   var binding: Binding? = null
+  var ticket_state = pairing.empty_state()
+  var high_water_ms = 0
+  let idle = idle_timeout(config.limits.idle_ms)
+  let idle_ms = if config.limits.idle_ms > 0 { config.limits.idle_ms } else { IDLE_TIMEOUT_MS }
+  var idle_deadline_ms = time.now() + idle_ms
   var running = true
   while running {
     let stop_requested = if let stop_path = config.stop_file {
@@ -1404,7 +1835,15 @@ proc handle_connection(
     let raw_result = recv_tcp_frame(conn, 100ms)
     let raw = match raw_result {
       Ok(value) => value
-      Err(TransportError.Timeout {..}) => { continue }
+      Err(TransportError.Timeout {..}) => {
+        if idle_expired(idle_deadline_ms, time.now()) {
+          let bye_payload = strm.encode_bye_request(strm.ByeRequest(reason: 1))?
+          let bye_frame = strm.encode_frame(.Bye, 0, bye_payload)?
+          let _ = send_tcp_frame(conn, bye_frame, 1s)
+          return Ok(())
+        }
+        continue
+      }
       Err(TransportError.Closed {..}) => {
         return Ok(())
       }
@@ -1412,34 +1851,36 @@ proc handle_connection(
         return Err(SessionError.Malformed(message: failure.message), cause: failure)
       }
     }
+    idle_deadline_ms = time.now() + idle_ms
     let frame = match strm.decode_frame(raw) {
       Ok(value) => value
       Err(failure) => {
-        let _ = send_error(conn, 0, 5, failure.message, 5s)
+        let _ = send_error(conn, 0, stream_error_code(failure), failure.message, 5s)
         return Ok(())
       }
     }
-    if frame.op == .Failure {
-      let _ = send_error(conn, frame.request_id, 5, "unexpected error frame", 5s)
+    if frame.op == .Failure or frame.op == .ServerChallenge {
+      let _ = send_error(conn, frame.request_id, 5, "unexpected error or challenge frame", 5s)
       return Ok(())
     }
     if frame.op == .PairRequest {
       let request = match strm.decode_pair_request(frame.payload) {
         Ok(value) => value
         Err(failure) => {
-          let _ = send_error(conn, frame.request_id, 5, failure.message, 5s)
+          let _ = send_error(conn, frame.request_id, decode_error_code(failure), failure.message, 5s)
           return Ok(())
         }
       }
       let now_ms = time.now()
-      let state_dir = config.state_dir
-      let ticket_state = match pairing.load_state(state_dir) {
+      let loaded_state = match pairing.load_state(state_dir) {
         Ok(value) => value
         Err(failure) => {
           let _ = send_error(conn, frame.request_id, pairing.pair_error_code(failure), failure.message, 5s)
           return Ok(())
         }
       }
+      ticket_state = loaded_state
+      if ticket_state.high_water_ms > high_water_ms { high_water_ms = ticket_state.high_water_ms }
       if request.kind == 1 {
         let session_id = match pairing.new_session_id() {
           Ok(value) => value
@@ -1450,7 +1891,7 @@ proc handle_connection(
         }
         let redemption = match pairing.redeem_ticket(
           db, ticket_state, request.blob, request.signature, request.now_ms,
-          now_ms, config.host_control_key, session_id,
+          now_ms, config.host_control_key, session_id, challenge,
         ) {
           Ok(value) => value
           Err(failure) => {
@@ -1468,11 +1909,7 @@ proc handle_connection(
             return Ok(())
           }
         }
-        let prepared = match prepare_session_task(state_dir, created.session) {
-          Ok(_) => Ok(())
-          Err(failure) => Err(failure)
-        }
-        match prepared {
+        match prepare_session_task(state_dir, created.session) {
           Ok(_) => {}
           Err(failure) => {
             let _ = send_error(conn, frame.request_id, session_error_code(failure), failure.message, 5s)
@@ -1486,11 +1923,13 @@ proc handle_connection(
             return Ok(())
           }
         }
+        ticket_state = redemption.state
+        if ticket_state.high_water_ms > high_water_ms { high_water_ms = ticket_state.high_water_ms }
         let response = strm.PairResponsePayload(token: token_bytes, expires_ms: redemption.token.expires_ms)
         let payload = match strm.encode_pair_response(response) {
           Ok(value) => value
           Err(failure) => {
-            let _ = send_error(conn, frame.request_id, 5, failure.message, 5s)
+            let _ = send_error(conn, frame.request_id, stream_error_code(failure), failure.message, 5s)
             return Ok(())
           }
         }
@@ -1508,7 +1947,7 @@ proc handle_connection(
         }
       } else {
         let authorized = match pairing.authorize_token(
-          db, ticket_state, request.blob, request.signature, request.now_ms, now_ms,
+          db, ticket_state, request.blob, request.signature, request.now_ms, now_ms, challenge,
         ) {
           Ok(value) => value
           Err(failure) => {
@@ -1518,35 +1957,37 @@ proc handle_connection(
         }
         let token_bytes = pairing.encode_token(authorized.token)?
         let session_id = authorized.token.session_id
-        let loaded = match load_session_file(config.state_dir, session_id) {
+        let loaded = match load_session_file(state_dir, session_id) {
           Ok(value) => value
           Err(failure) => {
             let _ = send_error(conn, frame.request_id, session_error_code(failure), failure.message, 5s)
             return Ok(())
           }
         }
-        guard let sfile = loaded else {
+        guard let existing = loaded else {
           let _ = send_error(conn, frame.request_id, 6, "session token names no session", 5s)
           return Ok(())
         }
-        if sfile.session.device != authorized.token.device {
+        if existing.session.device != authorized.token.device {
           let _ = send_error(conn, frame.request_id, 1, "session token device mismatch", 5s)
           return Ok(())
         }
-        if b64_bytes(sfile.token_b64)? != request.blob {
+        if b64_bytes(existing.token_b64)? != request.blob {
           let _ = send_error(conn, frame.request_id, 1, "session token does not match the stored token", 5s)
           return Ok(())
         }
-        match pairing.save_state(config.state_dir, authorized.state) {
+        match pairing.save_state(state_dir, authorized.state) {
           Ok(_) => {}
           Err(failure) => {
             let _ = send_error(conn, frame.request_id, 11, failure.message, 5s)
             return Ok(())
           }
         }
+        ticket_state = authorized.state
+        if ticket_state.high_water_ms > high_water_ms { high_water_ms = ticket_state.high_water_ms }
         let response = strm.PairResponsePayload(token: token_bytes, expires_ms: authorized.token.expires_ms)
         let payload = strm.encode_pair_response(response)?
-        match send_frame_reply(conn, config.state_dir, session_id, .PairRequest, frame.request_id, payload) {
+        match send_frame_reply(conn, state_dir, session_id, .PairRequest, frame.request_id, payload) {
           Ok(_) => {
             binding = Binding(
               token: authorized.token, token_bytes:, session_id:, device: authorized.token.device,
@@ -1564,12 +2005,30 @@ proc handle_connection(
       let _ = send_error(conn, frame.request_id, 1, "unauthenticated session request", 5s)
       return Ok(())
     }
-    let now_ms = time.now()
+    let op_state = match pairing.load_state(state_dir) {
+      Ok(value) => value
+      Err(failure) => {
+        let _ = send_error(conn, frame.request_id, 11, failure.message, 5s)
+        continue
+      }
+    }
+    if bound.session_id in op_state.revoked_sessions {
+      let _ = send_error(conn, frame.request_id, 4, "session is revoked", 5s)
+      return Ok(())
+    }
+    ticket_state = op_state
+    if ticket_state.high_water_ms > high_water_ms { high_water_ms = ticket_state.high_water_ms }
+    let raw_now = time.now()
+    if raw_now > high_water_ms { high_water_ms = raw_now }
+    if high_water_ms > ticket_state.high_water_ms {
+      ticket_state.high_water_ms = high_water_ms
+      let _ = try { pairing.save_state(state_dir, ticket_state)? }
+    }
     if !strm.op_authorized(bound.ops, frame.op) {
       let _ = send_error(conn, frame.request_id, 2, "op is outside the ticket scope", 5s)
       continue
     }
-    match pairing.check_device_lease(db, bound.device, now_ms) {
+    match pairing.check_device_lease(db, bound.device, high_water_ms) {
       Ok(_) => {}
       Err(failure) => {
         let code = pairing.pair_error_code(failure)
@@ -1578,20 +2037,25 @@ proc handle_connection(
         continue
       }
     }
-    if now_ms >= bound.token.expires_ms {
+    if high_water_ms >= bound.token.expires_ms {
       let _ = send_error(conn, frame.request_id, 3, "session token expired", 5s)
       return Ok(())
     }
-    let loaded = match load_session_file(config.state_dir, bound.session_id) {
+    let loaded = match load_session_file(state_dir, bound.session_id) {
       Ok(value) => value
       Err(failure) => {
         let _ = send_error(conn, frame.request_id, session_error_code(failure), failure.message, 5s)
         continue
       }
     }
-    guard let sfile = loaded else {
+    guard let current = loaded else {
       let _ = send_error(conn, frame.request_id, 1, "session no longer exists", 5s)
       return Ok(())
+    }
+    var sfile = current
+    if high_water_ms > sfile.high_water_ms {
+      sfile.high_water_ms = high_water_ms
+      save_session_file(state_dir, sfile)?
     }
     if sfile.session.device != bound.device {
       let _ = send_error(conn, frame.request_id, 2, "session belongs to another device", 5s)
@@ -1601,12 +2065,30 @@ proc handle_connection(
       let _ = send_error(conn, frame.request_id, 8, "session ended", 5s)
       continue
     }
+    let op_number = strm.op_code(frame.op)
+    if mutating_op(op_number) {
+      let cached = match cached_response(sfile, op_number, frame.request_id) {
+        Ok(value) => value
+        Err(failure) => {
+          let _ = send_error(conn, frame.request_id, session_error_code(failure), failure.message, 5s)
+          continue
+        }
+      }
+      if let cached_payload = cached {
+        let sent = send_frame_reply(conn, state_dir, bound.session_id, frame.op, frame.request_id, cached_payload)
+        match sent { Ok(_) => {}, Err(_) => return Ok(()) }
+        continue
+      }
+    }
     match frame.op {
       strm.PairRequest => {
         return Ok(())
       }
+      strm.ServerChallenge => {
+        return Ok(())
+      }
       strm.SessionList => {
-        let sessions = match list_sessions(config.state_dir, bound.device) {
+        let sessions = match list_sessions(state_dir, bound.device) {
           Ok(value) => value
           Err(failure) => {
             let _ = send_error(conn, frame.request_id, session_error_code(failure), failure.message, 5s)
@@ -1620,14 +2102,17 @@ proc handle_connection(
             id: session.id, phase: phase_code(session.phase), command: session.command,
           )]
         }
-        let payload = strm.encode_session_list_response(strm.SessionListResponse(sessions: summaries))?
-        let _ = send_frame_reply(conn, config.state_dir, bound.session_id, .SessionList, frame.request_id, payload)
+        let sent = reply_encoded(
+          conn, state_dir, bound.session_id, .SessionList, frame.request_id,
+          strm.encode_session_list_response(strm.SessionListResponse(sessions: summaries)),
+        )
+        match sent { Ok(_) => {}, Err(_) => return Ok(()) }
       }
       strm.SessionAttach => {
         let request = match strm.decode_session_attach_request(frame.payload) {
           Ok(value) => value
           Err(failure) => {
-            let _ = send_error(conn, frame.request_id, 5, failure.message, 5s)
+            let _ = send_error(conn, frame.request_id, decode_error_code(failure), failure.message, 5s)
             continue
           }
         }
@@ -1635,25 +2120,39 @@ proc handle_connection(
           let _ = send_error(conn, frame.request_id, 2, "session is not bound to this token", 5s)
           continue
         }
-        let updated = match session_attach(config.state_dir, sfile, now_ms) {
+        let updated = match session_attach(state_dir, sfile, high_water_ms, config.limits) {
           Ok(value) => value
           Err(failure) => {
             let _ = send_error(conn, frame.request_id, session_error_code(failure), failure.message, 5s)
             continue
           }
         }
-        let payload = strm.encode_session_attach_response(strm.SessionAttachResponse(
+        let payload = match strm.encode_session_attach_response(strm.SessionAttachResponse(
           id: updated.session.id, phase: phase_code(updated.session.phase),
           last_seq: updated.terminal.last_seq,
-        ))?
-        let sent = send_frame_reply(conn, config.state_dir, bound.session_id, .SessionAttach, frame.request_id, payload)
+        )) {
+          Ok(value) => value
+          Err(failure) => {
+            let _ = send_error(conn, frame.request_id, stream_error_code(failure), failure.message, 5s)
+            continue
+          }
+        }
+        let remembered = match remember_response(state_dir, updated, op_number, frame.request_id, payload) {
+          Ok(value) => value
+          Err(failure) => {
+            let _ = send_error(conn, frame.request_id, session_error_code(failure), failure.message, 5s)
+            continue
+          }
+        }
+        sfile = remembered
+        let sent = send_frame_reply(conn, state_dir, bound.session_id, .SessionAttach, frame.request_id, payload)
         match sent { Ok(_) => {}, Err(_) => return Ok(()) }
       }
       strm.SessionDetach => {
         let request = match strm.decode_session_detach_request(frame.payload) {
           Ok(value) => value
           Err(failure) => {
-            let _ = send_error(conn, frame.request_id, 5, failure.message, 5s)
+            let _ = send_error(conn, frame.request_id, decode_error_code(failure), failure.message, 5s)
             continue
           }
         }
@@ -1661,24 +2160,31 @@ proc handle_connection(
           let _ = send_error(conn, frame.request_id, 2, "session is not bound to this token", 5s)
           continue
         }
-        let updated = match session_detach(config.state_dir, sfile) {
+        let updated = match session_detach(state_dir, sfile) {
           Ok(value) => value
           Err(failure) => {
             let _ = send_error(conn, frame.request_id, session_error_code(failure), failure.message, 5s)
             continue
           }
         }
-        let payload = strm.encode_session_detach_response(strm.SessionDetachResponse(
+        let payload = match strm.encode_session_detach_response(strm.SessionDetachResponse(
           id: updated.session.id, phase: phase_code(updated.session.phase),
-        ))?
-        let sent = send_frame_reply(conn, config.state_dir, bound.session_id, .SessionDetach, frame.request_id, payload)
+        )) {
+          Ok(value) => value
+          Err(failure) => {
+            let _ = send_error(conn, frame.request_id, stream_error_code(failure), failure.message, 5s)
+            continue
+          }
+        }
+        sfile = updated
+        let sent = send_frame_reply(conn, state_dir, bound.session_id, .SessionDetach, frame.request_id, payload)
         match sent { Ok(_) => {}, Err(_) => return Ok(()) }
       }
       strm.SessionResume => {
         let request = match strm.decode_session_resume_request(frame.payload) {
           Ok(value) => value
           Err(failure) => {
-            let _ = send_error(conn, frame.request_id, 5, failure.message, 5s)
+            let _ = send_error(conn, frame.request_id, decode_error_code(failure), failure.message, 5s)
             continue
           }
         }
@@ -1686,7 +2192,7 @@ proc handle_connection(
           let _ = send_error(conn, frame.request_id, 2, "session is not bound to this token", 5s)
           continue
         }
-        let resumed = match session_resume(config.state_dir, sfile, now_ms) {
+        let resumed = match session_resume(state_dir, sfile, request.from_seq, high_water_ms, config.limits) {
           Ok(value) => value
           Err(failure) => {
             let _ = send_error(conn, frame.request_id, session_error_code(failure), failure.message, 5s)
@@ -1697,21 +2203,28 @@ proc handle_connection(
           id: resumed.file.session.id, phase: phase_code(resumed.file.session.phase),
           next_seq: resumed.file.terminal.last_seq, pending: resumed.pending,
         )
-        let payload = strm.encode_session_resume_response(response)?
-        match send_frame_reply(conn, config.state_dir, bound.session_id, .SessionResume, frame.request_id, payload) {
+        let payload = match strm.encode_session_resume_response(response) {
+          Ok(value) => value
+          Err(failure) => {
+            let _ = send_error(conn, frame.request_id, stream_error_code(failure), failure.message, 5s)
+            continue
+          }
+        }
+        match send_frame_reply(conn, state_dir, bound.session_id, .SessionResume, frame.request_id, payload) {
           Ok(_) => {
-            let _ = clear_pending(config.state_dir, resumed.file)
+            sfile = match clear_pending_count(state_dir, resumed.file, resumed.delivered_count) {
+              Ok(value) => value
+              Err(_) => resumed.file
+            }
           }
-          Err(_) => {
-            return Ok(())
-          }
+          Err(_) => return Ok(())
         }
       }
       strm.FileList => {
         let request = match strm.decode_file_list_request(frame.payload) {
           Ok(value) => value
           Err(failure) => {
-            let _ = send_error(conn, frame.request_id, 5, failure.message, 5s)
+            let _ = send_error(conn, frame.request_id, decode_error_code(failure), failure.message, 5s)
             continue
           }
         }
@@ -1722,15 +2235,17 @@ proc handle_connection(
             continue
           }
         }
-        let payload = strm.encode_file_list_response(strm.FileListResponse(entries:))? 
-        let sent = send_frame_reply(conn, config.state_dir, bound.session_id, .FileList, frame.request_id, payload)
+        let sent = reply_encoded(
+          conn, state_dir, bound.session_id, .FileList, frame.request_id,
+          strm.encode_file_list_response(strm.FileListResponse(entries: entries)),
+        )
         match sent { Ok(_) => {}, Err(_) => return Ok(()) }
       }
       strm.FileGet => {
         let request = match strm.decode_file_get_request(frame.payload) {
           Ok(value) => value
           Err(failure) => {
-            let _ = send_error(conn, frame.request_id, 5, failure.message, 5s)
+            let _ = send_error(conn, frame.request_id, decode_error_code(failure), failure.message, 5s)
             continue
           }
         }
@@ -1741,15 +2256,17 @@ proc handle_connection(
             continue
           }
         }
-        let payload = strm.encode_file_get_response(response)?
-        let sent = send_frame_reply(conn, config.state_dir, bound.session_id, .FileGet, frame.request_id, payload)
+        let sent = reply_encoded(
+          conn, state_dir, bound.session_id, .FileGet, frame.request_id,
+          strm.encode_file_get_response(response),
+        )
         match sent { Ok(_) => {}, Err(_) => return Ok(()) }
       }
       strm.FilePut => {
         let request = match strm.decode_file_put_request(frame.payload) {
           Ok(value) => value
           Err(failure) => {
-            let _ = send_error(conn, frame.request_id, 5, failure.message, 5s)
+            let _ = send_error(conn, frame.request_id, decode_error_code(failure), failure.message, 5s)
             continue
           }
         }
@@ -1760,15 +2277,28 @@ proc handle_connection(
             continue
           }
         }
-        let payload = strm.encode_file_put_response(response)?
-        let sent = send_frame_reply(conn, config.state_dir, bound.session_id, .FilePut, frame.request_id, payload)
+        let payload = match strm.encode_file_put_response(response) {
+          Ok(value) => value
+          Err(failure) => {
+            let _ = send_error(conn, frame.request_id, stream_error_code(failure), failure.message, 5s)
+            continue
+          }
+        }
+        sfile = match remember_response(state_dir, sfile, op_number, frame.request_id, payload) {
+          Ok(value) => value
+          Err(failure) => {
+            let _ = send_error(conn, frame.request_id, session_error_code(failure), failure.message, 5s)
+            continue
+          }
+        }
+        let sent = send_frame_reply(conn, state_dir, bound.session_id, .FilePut, frame.request_id, payload)
         match sent { Ok(_) => {}, Err(_) => return Ok(()) }
       }
       strm.TerminalAttach => {
         let request = match strm.decode_terminal_attach_request(frame.payload) {
           Ok(value) => value
           Err(failure) => {
-            let _ = send_error(conn, frame.request_id, 5, failure.message, 5s)
+            let _ = send_error(conn, frame.request_id, decode_error_code(failure), failure.message, 5s)
             continue
           }
         }
@@ -1776,17 +2306,19 @@ proc handle_connection(
           let _ = send_error(conn, frame.request_id, 2, "session is not bound to this token", 5s)
           continue
         }
-        let payload = strm.encode_terminal_attach_response(strm.TerminalAttachResponse(
-          term: sfile.terminal.term, next_seq: sfile.terminal.last_seq,
-        ))?
-        let sent = send_frame_reply(conn, config.state_dir, bound.session_id, .TerminalAttach, frame.request_id, payload)
+        let sent = reply_encoded(
+          conn, state_dir, bound.session_id, .TerminalAttach, frame.request_id,
+          strm.encode_terminal_attach_response(strm.TerminalAttachResponse(
+            term: sfile.terminal.term, next_seq: sfile.terminal.last_seq,
+          )),
+        )
         match sent { Ok(_) => {}, Err(_) => return Ok(()) }
       }
       strm.TerminalInput => {
         let request = match strm.decode_terminal_input_request(frame.payload) {
           Ok(value) => value
           Err(failure) => {
-            let _ = send_error(conn, frame.request_id, 5, failure.message, 5s)
+            let _ = send_error(conn, frame.request_id, decode_error_code(failure), failure.message, 5s)
             continue
           }
         }
@@ -1799,7 +2331,7 @@ proc handle_connection(
         }
         var updated = processed.file
         if processed.run_task {
-          updated = match execute_session_task(config.state_dir, updated, now_ms) {
+          updated = match execute_session_task(state_dir, updated, high_water_ms, config.limits) {
             Ok(value) => value
             Err(failure) => {
               let _ = send_error(conn, frame.request_id, session_error_code(failure), failure.message, 5s)
@@ -1807,16 +2339,31 @@ proc handle_connection(
             }
           }
         }
-        save_session_file(config.state_dir, updated)?
-        let payload = strm.encode_terminal_input_response(strm.TerminalInputResponse(acked_seq: processed.acked_seq))?
-        let sent = send_frame_reply(conn, config.state_dir, bound.session_id, .TerminalInput, frame.request_id, payload)
+        save_session_file(state_dir, updated)?
+        let payload = match strm.encode_terminal_input_response(strm.TerminalInputResponse(
+          acked_seq: processed.acked_seq,
+        )) {
+          Ok(value) => value
+          Err(failure) => {
+            let _ = send_error(conn, frame.request_id, stream_error_code(failure), failure.message, 5s)
+            continue
+          }
+        }
+        sfile = match remember_response(state_dir, updated, op_number, frame.request_id, payload) {
+          Ok(value) => value
+          Err(failure) => {
+            let _ = send_error(conn, frame.request_id, session_error_code(failure), failure.message, 5s)
+            continue
+          }
+        }
+        let sent = send_frame_reply(conn, state_dir, bound.session_id, .TerminalInput, frame.request_id, payload)
         match sent { Ok(_) => {}, Err(_) => return Ok(()) }
       }
       strm.TerminalResize => {
         let request = match strm.decode_terminal_resize(frame.payload) {
           Ok(value) => value
           Err(failure) => {
-            let _ = send_error(conn, frame.request_id, 5, failure.message, 5s)
+            let _ = send_error(conn, frame.request_id, decode_error_code(failure), failure.message, 5s)
             continue
           }
         }
@@ -1827,16 +2374,29 @@ proc handle_connection(
             continue
           }
         }
-        save_session_file(config.state_dir, updated)?
-        let payload = strm.encode_terminal_resize(request)?
-        let sent = send_frame_reply(conn, config.state_dir, bound.session_id, .TerminalResize, frame.request_id, payload)
+        let payload = match strm.encode_terminal_resize(request) {
+          Ok(value) => value
+          Err(failure) => {
+            let _ = send_error(conn, frame.request_id, stream_error_code(failure), failure.message, 5s)
+            continue
+          }
+        }
+        sfile = match remember_response(state_dir, updated, op_number, frame.request_id, payload) {
+          Ok(value) => value
+          Err(failure) => {
+            let _ = send_error(conn, frame.request_id, session_error_code(failure), failure.message, 5s)
+            continue
+          }
+        }
+        save_session_file(state_dir, sfile)?
+        let sent = send_frame_reply(conn, state_dir, bound.session_id, .TerminalResize, frame.request_id, payload)
         match sent { Ok(_) => {}, Err(_) => return Ok(()) }
       }
       strm.TerminalOutput => {
         let request = match strm.decode_terminal_output_request(frame.payload) {
           Ok(value) => value
           Err(failure) => {
-            let _ = send_error(conn, frame.request_id, 5, failure.message, 5s)
+            let _ = send_error(conn, frame.request_id, decode_error_code(failure), failure.message, 5s)
             continue
           }
         }
@@ -1847,15 +2407,17 @@ proc handle_connection(
             continue
           }
         }
-        let payload = strm.encode_terminal_output_response(response)?
-        let sent = send_frame_reply(conn, config.state_dir, bound.session_id, .TerminalOutput, frame.request_id, payload)
+        let sent = reply_encoded(
+          conn, state_dir, bound.session_id, .TerminalOutput, frame.request_id,
+          strm.encode_terminal_output_response(response),
+        )
         match sent { Ok(_) => {}, Err(_) => return Ok(()) }
       }
       strm.TerminalDetach => {
         let request = match strm.decode_terminal_detach_request(frame.payload) {
           Ok(value) => value
           Err(failure) => {
-            let _ = send_error(conn, frame.request_id, 5, failure.message, 5s)
+            let _ = send_error(conn, frame.request_id, decode_error_code(failure), failure.message, 5s)
             continue
           }
         }
@@ -1863,45 +2425,47 @@ proc handle_connection(
           let _ = send_error(conn, frame.request_id, 6, "unknown terminal", 5s)
           continue
         }
-        let payload = strm.encode_terminal_detach_response(strm.TerminalDetachResponse(
-          term: sfile.terminal.term, next_seq: sfile.terminal.last_seq,
-        ))?
-        let sent = send_frame_reply(conn, config.state_dir, bound.session_id, .TerminalDetach, frame.request_id, payload)
+        let sent = reply_encoded(
+          conn, state_dir, bound.session_id, .TerminalDetach, frame.request_id,
+          strm.encode_terminal_detach_response(strm.TerminalDetachResponse(
+            term: sfile.terminal.term, next_seq: sfile.terminal.last_seq,
+          )),
+        )
         match sent { Ok(_) => {}, Err(_) => return Ok(()) }
       }
       strm.Ping => {
         let ping = match strm.decode_ping(frame.payload) {
           Ok(value) => value
           Err(failure) => {
-            let _ = send_error(conn, frame.request_id, 5, failure.message, 5s)
+            let _ = send_error(conn, frame.request_id, decode_error_code(failure), failure.message, 5s)
             continue
           }
         }
-        let payload = strm.encode_ping(ping)?
-        let sent = send_frame_reply(conn, config.state_dir, bound.session_id, .Ping, frame.request_id, payload)
+        let sent = reply_encoded(
+          conn, state_dir, bound.session_id, .Ping, frame.request_id, strm.encode_ping(ping),
+        )
         match sent { Ok(_) => {}, Err(_) => return Ok(()) }
       }
       strm.Bye => {
         let request = match strm.decode_bye_request(frame.payload) {
           Ok(value) => value
           Err(failure) => {
-            let _ = send_error(conn, frame.request_id, 5, failure.message, 5s)
+            let _ = send_error(conn, frame.request_id, decode_error_code(failure), failure.message, 5s)
             return Ok(())
           }
         }
         let _ = request
-        let updated = match session_detach(config.state_dir, sfile) {
+        let updated = match session_detach(state_dir, sfile) {
           Ok(value) => value
           Err(_) => sfile
         }
         let _ = updated
-        let payload = strm.encode_bye_response()?
-        let _ = send_frame_reply(conn, config.state_dir, bound.session_id, .Bye, frame.request_id, payload)
+        let _ = reply_encoded(
+          conn, state_dir, bound.session_id, .Bye, frame.request_id, strm.encode_bye_response(),
+        )
         return Ok(())
       }
-      strm.Failure => {
-        return Ok(())
-      }
+      strm.Failure => return Ok(())
     }
   }
   Ok(())

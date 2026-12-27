@@ -146,6 +146,7 @@ test durable_crash_recovery_and_settle { |ctx| {
   assert action.replay == .Once and action.input_sha256 == sha_a
   let pending = store.state.effects.get("effect-1")?
   assert pending.state == .Pending and pending.attempts == 1
+  assert pending.result_sha256 == cont.expected_marker_sha256("effect-1", sha_a)?
   assert next_code(store) == 10
   let reopened = cont.open(dir)?
   assert reopened.state.effects.get("effect-1")?.state == .Doubt
@@ -164,11 +165,10 @@ test durable_crash_recovery_and_settle { |ctx| {
   assert cont.next_step(reloaded)?.action == null
   assert settle_code(reloaded, "missing", .Applied) == 5
   assert settle_code(reloaded, "effect-1", .Pending) == 5
-  match cont.settle(reloaded, "effect-1", .Applied, "short") {
-    Ok(_) => assert false
-    Err(failure) => assert cont.continuation_error_code(failure) == 5
-  }
-  let _ = sha_b
+  assert settle_code(reloaded, "effect-1", .Applied) == 8
+  assert settle_code(reloaded, "effect-1", .Rejected) == 8
+  assert settle_code(reloaded, "effect-1", .NotApplied) == 8
+  assert settle_code(reloaded, "effect-1", .Doubt) == 8
 }}
 
 test outcomes_retry_reject_and_doubt { |ctx| {
@@ -282,32 +282,154 @@ test replay_kinds_keyed_once_and_repeatable { |ctx| {
   let _ = repeat_state
 }}
 test scripted_task_writes_one_marker { |ctx| {
-  let workdir = fp"{ctx.temp_root}/work"
-  workdir.mkdir()?
-  workdir.chmod(0o700)?
-  let payload = bytes.from_text("scripted-marker-payload\n")
-  let expected = hash.sha256(payload).hex()
-  let sha = cont.scripted_task(workdir, "effect-one", payload)?
-  assert sha == expected
-  let marker = cont.marker_path(workdir, "effect-one")?
-  assert marker.display() == fp"{workdir}/marker-effect-one".display()
+  let state_dir = fp"{ctx.temp_root}/state"
+  state_dir.mkdir()?
+  state_dir.chmod(0o700)
+  let session_id = "sess-0123456789abcdef"
+  let effect_key = "sess-0123456789abcdef-effect"
+  let input_sha = sha_hex("a")?
+  let expected = cont.expected_marker_sha256(effect_key, input_sha)?
+  let content = cont.marker_content_text(effect_key, input_sha)?
+  assert content == f"{effect_key}|{input_sha}|{cont.derived_result_sha256(effect_key, input_sha)?}\n"
+  let dir = cont.marker_dir(state_dir, session_id)?
+  assert dir.display() == fp"{state_dir}/host/{session_id}/markers".display()
+  assert cont.scripted_task(state_dir, session_id, effect_key, input_sha)? == expected
+  assert dir.kind()? == "dir"
+  assert dir.metadata()?.mode % 4096 == 448
+  let marker = cont.marker_path(state_dir, session_id, effect_key)?
+  assert marker.display() == fp"{dir}/marker-{effect_key}".display()
   assert marker.kind()? == "file"
   assert marker.metadata()?.mode % 4096 == 384
-  assert marker.read_bytes()? == payload
-  assert cont.marker_sha256(workdir, "effect-one")? == expected
-  assert cont.marker_sha256(workdir, "effect-two")? == null
-  let again = cont.scripted_task(workdir, "effect-one", payload)?
-  assert again == expected
+  assert marker.read_text()? == content
+  assert cont.marker_sha256(state_dir, session_id, effect_key)? == expected
+  assert cont.marker_matches(state_dir, session_id, effect_key, input_sha, expected)?
+  assert !(cont.marker_matches(state_dir, session_id, effect_key, sha_hex("b")?, expected)?)
+  assert !(cont.marker_matches(state_dir, session_id, effect_key, input_sha, sha_hex("c")?)?)
+  assert cont.marker_sha256(state_dir, session_id, "other-effect")? == null
+  assert cont.scripted_task(state_dir, session_id, effect_key, input_sha)? == expected
   var markers = 0
-  for entry in fs.children(workdir)? {
+  for entry in fs.children(dir, ordered: true)? {
     if entry.name.starts_with("marker-") { markers += 1 }
   }
   assert markers == 1
-  assert cont.scripted_task(workdir, "../escape", payload) is Err(_)
-  let missing = fp"{ctx.temp_root}/missing"
-  assert cont.scripted_task(missing, "effect-one", payload) is Err(_)
-  assert cont.marker_path(workdir, "bad/key") is Err(_)
+  let workdir = fp"{ctx.temp_root}/workdir"
+  workdir.mkdir()?
+  workdir.chmod(0o700)?
+  (workdir / f"marker-{effect_key}").write("pre-planted-in-workdir")?
+  assert cont.marker_matches(state_dir, session_id, effect_key, input_sha, expected)?
+  assert cont.scripted_task(state_dir, session_id, "../escape", input_sha) is Err(_)
+  assert cont.marker_dir(state_dir, "../escape") is Err(_)
+  let fresh_file = fp"{ctx.temp_root}/not-a-dir"
+  fresh_file.write("x")?
+  assert cont.scripted_task(fresh_file, "sess-1111111111111111", effect_key, input_sha) is Err(_)
+  assert cont.marker_sha256(state_dir, session_id, "../bad") is Err(_)
+  assert cont.marker_matches(state_dir, session_id, "missing-effect", input_sha, expected)? == false
+  marker.write("wrong-content")?
+  assert !(cont.marker_matches(state_dir, session_id, effect_key, input_sha, expected)?)
+  assert cont.marker_sha256(state_dir, session_id, effect_key)? != expected
+  assert cont.remove_markers(state_dir, session_id) is Ok(_)
+  assert dir.kind()? == null
+  let _ = workdir
 }}
+
+test settle_transition_guards { |ctx| {
+  let dir = fp"{ctx.temp_root}/state"
+  dir.mkdir()?
+  dir.chmod(0o700)
+  let sha_a = sha_hex("a")?
+  let sha_b = sha_hex("b")?
+  var store = cont.open(dir)?
+  store = cont.submit(store, single_task("task-1", "session", "effect-1", .Once, sha_a))?
+  let step = cont.next_step(store)?
+  let action = require_action(step)?
+  store = step.store
+  store = cont.settle(store, "effect-1", .NotApplied, "")?
+  assert store.state.effects.get("effect-1")?.state == .NotApplied
+  assert settle_code(store, "effect-1", .Rejected) == 8
+  store = cont.settle(store, "effect-1", .Doubt, "")?
+  assert store.state.effects.get("effect-1")?.state == .Doubt
+  store = cont.settle(store, "effect-1", .Applied, sha_b)?
+  assert settle_code(store, "effect-1", .Applied) == 8
+  assert settle_code(store, "effect-1", .Rejected) == 8
+  assert settle_code(store, "effect-1", .NotApplied) == 8
+  assert settle_code(store, "effect-1", .Doubt) == 8
+  store = cont.commit(store, action)?
+  assert store.state.tasks[0].phase == .Done
+
+  let rejected_dir = fp"{ctx.temp_root}/rejected"
+  rejected_dir.mkdir()?
+  rejected_dir.chmod(0o700)
+  var rejected_store = cont.open(rejected_dir)?
+  rejected_store = cont.submit(
+    rejected_store, single_task("task-1", "session", "effect-r", .Once, sha_a),
+  )?
+  let rejected_step = cont.next_step(rejected_store)?
+  let _ = require_action(rejected_step)?
+  rejected_store = rejected_step.store
+  rejected_store = cont.settle(rejected_store, "effect-r", .Rejected, "")?
+  assert rejected_store.state.effects.get("effect-r")?.state == .Rejected
+  assert settle_code(rejected_store, "effect-r", .Applied) == 8
+  assert settle_code(rejected_store, "effect-r", .Doubt) == 8
+  assert settle_code(rejected_store, "effect-r", .Rejected) == 8
+  let short_dir = fp"{ctx.temp_root}/short"
+  short_dir.mkdir()?
+  short_dir.chmod(0o700)
+  var short_store = cont.open(short_dir)?
+  short_store = cont.submit(short_store, single_task("task-1", "session", "effect-s", .Once, sha_a))?
+  let short_step = cont.next_step(short_store)?
+  let _ = require_action(short_step)?
+  short_store = short_step.store
+  match cont.settle(short_store, "effect-s", .Applied, "short") {
+    Ok(_) => assert false
+    Err(failure) => assert cont.continuation_error_code(failure) == 5
+  }
+}}
+
+test doubt_scoped_per_task { |ctx| {
+  let dir = fp"{ctx.temp_root}/state"
+  dir.mkdir()?
+  dir.chmod(0o700)
+  let sha_a = sha_hex("a")?
+  var store = cont.open(dir)?
+  store = cont.submit(store, single_task("task-a", "session", "effect-a", .Once, sha_a))?
+  store = cont.submit(store, single_task("task-b", "session", "effect-b", .Once, sha_a))?
+  let first = cont.next_step(store)?
+  let action_a = require_action(first)?
+  store = first.store
+  assert action_a.task_id == "task-a"
+  store = cont.recover(store)?
+  assert store.state.effects.get("effect-a")?.state == .Doubt
+  let blocked = cont.next_step(store)?
+  let action_b = require_action(blocked)?
+  assert action_b.task_id == "task-b"
+  store = blocked.store
+  store = cont.settle(store, "effect-a", .Applied, sha_a)?
+  store = cont.settle(store, "effect-b", .Applied, sha_a)?
+  store = cont.commit(store, action_b)?
+  assert store.state.tasks[1].phase == .Done
+  let after = cont.next_step(store)?
+  assert after.action == null
+  assert after.store.state.tasks[0].phase == .Done
+  let mismatched = cont.submit(
+    cont.Continuation(dir: dir, state: after.store.state),
+    single_task("task-c", "session", "effect-b", .Once, sha_hex("b")?),
+  )
+  assert mismatched is Err(_)
+
+  let single_dir = fp"{ctx.temp_root}/single"
+  single_dir.mkdir()?
+  single_dir.chmod(0o700)
+  var single = cont.open(single_dir)?
+  single = cont.submit(single, single_task("task-s", "session", "effect-s", .Once, sha_a))?
+  let single_step = cont.next_step(single)?
+  let _ = require_action(single_step)?
+  single = cont.recover(single_step.store)?
+  match cont.next_step(single) {
+    Ok(_) => assert false
+    Err(failure) => assert cont.continuation_error_code(failure) == 10
+  }
+}}
+
 test corrupt_state_and_bounds { |ctx| {
   let dir = fp"{ctx.temp_root}/corrupt"
   dir.mkdir()?

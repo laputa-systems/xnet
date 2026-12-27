@@ -1,9 +1,13 @@
 ##! CLI for the N4-A synthetic remote-execution consumer.
 ##!
-##! Subcommands: `ticket-create`, `ticket-revoke`, `host`, `client`, `selfcheck`.
-##! The CLI consumes a controller registry SQLite database prepared by the
-##! harness and never creates registry entries. All lines printed for receipts
-##! are concise `key=value` pairs.
+##! Subcommands: `ticket-create`, `ticket-revoke`, `session-revoke`, `host`,
+##! `client`, `selfcheck`. The CLI consumes a controller registry SQLite
+##! database prepared by the harness and never creates registry entries. All
+##! lines printed for receipts are concise `key=value` pairs. Connections read
+##! the host's ServerChallenge frame first and sign it as the auth nonce. The
+##! host accepts configurable admission limits (`--memory-max`, `--pids-max`,
+##! `--committed-memory`, `--committed-pids`), `--lease-ms` and `--idle-ms`,
+##! and listens on loopback 127.0.0.1 only.
 
 use admission as adm
 use bytes
@@ -45,7 +49,7 @@ type ClientContext = {
 }
 
 proc usage() {
-  eprint "usage: xsh integrations/n4/consumer.xsh ticket-create|ticket-revoke|host|client|selfcheck ..."
+  eprint "usage: xsh integrations/n4/consumer.xsh ticket-create|ticket-revoke|session-revoke|host|client|selfcheck ..."
   exit 2
 }
 
@@ -81,8 +85,11 @@ proc load_seed(text: Str) -> Result[Str, Error] {
   if text.is_empty() { return Err(xerr.XnetError.Invalid("seed file is required")) }
   let path = fp"{text}"
   let kind = path.kind()?
-  if kind != "file" { return Err(xerr.XnetError.Invalid("seed file is not a regular file")) }
+  if kind != "file" { return Err(xerr.XnetError.Invalid("seed file is not a regular 0600 file")) }
   let meta = path.metadata()?
+  if meta.mode % 4096 != 384 {
+    return Err(xerr.XnetError.Denied("seed file must have mode 0600"))
+  }
   if meta.size > 1024 { return Err(xerr.XnetError.Bounds(limit: 1024, received: meta.size)) }
   var seed_text = ""
   for line in path.read_text()?.split("\n") {
@@ -210,16 +217,22 @@ proc rpc_expect_remote(
   }
 }
 
+proc connect_host(context: ClientContext, label: Str) -> Result[sess.Channel, Error] {
+  sess.connect_session(context.host, context.port, label, 5s)
+}
+
 proc pair_kind1(
   conn: TcpConnection,
+  challenge: Bytes,
   context: ClientContext,
   ticket: pairing.Ticket,
   ticket_bytes: Bytes,
   now_ms: Int,
   request_id: Int,
 ) -> Result[PairOpened, Error] {
+  let _ = ticket
   let payload = auth_payload(
-    context.keytool, context.seed, context.tmp_dir, 1, ticket_bytes, now_ms, ticket.nonce,
+    context.keytool, context.seed, context.tmp_dir, 1, ticket_bytes, now_ms, challenge,
   )?
   let frame = rpc_ok(conn, .PairRequest, request_id, payload, "pair")?
   let response = strm.decode_pair_response(frame.payload)?
@@ -232,6 +245,7 @@ proc pair_kind1(
 
 proc pair_kind2(
   conn: TcpConnection,
+  challenge: Bytes,
   context: ClientContext,
   token_bytes: Bytes,
   token: pairing.SessionToken,
@@ -239,7 +253,7 @@ proc pair_kind2(
   request_id: Int,
 ) -> Result[PairOpened, Error] {
   let payload = auth_payload(
-    context.keytool, context.seed, context.tmp_dir, 2, token_bytes, now_ms, token.nonce,
+    context.keytool, context.seed, context.tmp_dir, 2, token_bytes, now_ms, challenge,
   )?
   let frame = rpc_ok(conn, .PairRequest, request_id, payload, "reattach")?
   let response = strm.decode_pair_response(frame.payload)?
@@ -325,7 +339,7 @@ proc chunks_text(response: strm.TerminalOutputResponse) -> Result[Str, Error] {
 proc count_markers(workdir: Path) -> Result[Int, Error] {
   let kind = workdir.kind()?
   if kind == null { return Ok(0) }
-  if kind != "dir" { return Err(xerr.XnetError.Invalid("session workdir is not a directory")) }
+  if kind != "dir" { return Err(xerr.XnetError.Invalid("marker directory is not a directory")) }
   var count = 0
   for entry in fs.children(workdir, ordered: true)? {
     if entry.kind == "file" and entry.name.starts_with("marker-") { count += 1 }
@@ -420,6 +434,32 @@ proc ticket_revoke(state_text: Str, ticket_id: Str) -> Result[Unit, Error] {
   Ok(())
 }
 
+proc session_revoke(state_text: Str, session_id: Str) -> Result[Unit, Error] {
+  let state_dir = state_directory(state_text)?
+  let _ = pairing.revoke_session(state_dir, session_id)?
+  print f"session id={session_id} revoked=1"
+  Ok(())
+}
+
+proc size_or_exit_78(text: Str, what: Str) -> Int {
+  match adm.parse_size(text) {
+    Ok(value) => value
+    Err(failure) => {
+      eprint f"host refused: 78 invalid {what}: {failure.message}"
+      exit 78
+    }
+  }
+}
+
+proc int_or_exit_78(text: Str, what: Str, minimum: Int) -> Int {
+  let parsed = text.parse_int() ?? -1
+  if parsed < minimum {
+    eprint f"host refused: 78 invalid {what}: {text}"
+    exit 78
+  }
+  parsed
+}
+
 proc host_command(
   state_text: Str,
   registry_text: Str,
@@ -429,12 +469,42 @@ proc host_command(
   listen_text: Str,
   stop_text: Str,
   ready_text: Str,
+  memory_max_text: Str,
+  pids_max_text: Str,
+  committed_memory_text: Str,
+  committed_pids_text: Str,
+  lease_ms_text: Str,
+  idle_ms_text: Str,
 ) -> Result[Unit, Error] {
   let state_dir = state_directory(state_text)?
   if registry_text.is_empty() or host_device.is_empty() or host_seed_text.is_empty()
     or keytool_text.is_empty() {
     return Err(xerr.XnetError.Invalid("missing required host argument"))
   }
+  let memory_max = size_or_exit_78(
+    if memory_max_text.is_empty() { "1G" } else { memory_max_text }, "--memory-max",
+  )
+  let pids_max = int_or_exit_78(
+    if pids_max_text.is_empty() { "4096" } else { pids_max_text }, "--pids-max", 1,
+  )
+  if memory_max > adm.MAX_HOST_MEMORY_BYTES or pids_max > adm.MAX_HOST_PIDS {
+    eprint "host refused: 78 host limits exceed the lab declaration bounds"
+    exit 78
+  }
+  let committed_memory = if committed_memory_text.is_empty() {
+    0
+  } else {
+    size_or_exit_78(committed_memory_text, "--committed-memory")
+  }
+  let committed_pids = int_or_exit_78(
+    if committed_pids_text.is_empty() { "0" } else { committed_pids_text }, "--committed-pids", 0,
+  )
+  let lease_ms = int_or_exit_78(
+    if lease_ms_text.is_empty() { "0" } else { lease_ms_text }, "--lease-ms", 0,
+  )
+  let idle_ms = int_or_exit_78(
+    if idle_ms_text.is_empty() { "0" } else { idle_ms_text }, "--idle-ms", 0,
+  )
   let keytool = fp"{keytool_text}"
   let tmp_dir = ensure_dir(state_dir / "tmp")?
   let seed = load_seed(host_seed_text)?
@@ -443,12 +513,23 @@ proc host_command(
   check_seed_matches(keytool, seed, control_key)?
   let _ = tmp_dir
   let addr = parse_addr(if listen_text.is_empty() { "127.0.0.1:0" } else { listen_text }, "listen")?
+  if !sess.listen_host_ok(addr.host) {
+    eprint "host refused: --listen host must be 127.0.0.1"
+    exit 2
+  }
   let stop_file: Str? = if stop_text.is_empty() { null } else { stop_text }
   let ready_file: Str? = if ready_text.is_empty() { null } else { ready_text }
+  let limits = sess.HostLimits(
+    budget: adm.HostBudget(memory_max_bytes: memory_max, pids_max:, class: .Agent),
+    committed_memory_bytes: committed_memory,
+    committed_pids:,
+    lease_ms:,
+    idle_ms:,
+  )
   let config = sess.HostConfig(
     state_dir:, registry: fp"{registry_text}", host_device:, host_control_key: control_key,
     keytool:, listen_host: addr.host, listen_port: addr.port,
-    stop_file:, ready_file:,
+    stop_file:, ready_file:, limits:,
   )
   sess.host_run(config, db)
 }
@@ -504,12 +585,11 @@ proc scenario_pair(
   db: SqliteDb,
 ) -> Result[Unit, Error] {
   let loaded = load_ticket(context)?
-  let key = pairing.decode_ticket(loaded.bytes)?
-  let _ = key
-  let conn = sess.open_channel(context.host, context.port, "direct", 5s)?
+  let channel = connect_host(context, "direct")?
+  let conn = channel.conn
   defer { let _ = conn.close() }
   let now = time.now()
-  let opened = pair_kind1(conn, context, loaded.ticket, loaded.bytes, now, 1)?
+  let opened = pair_kind1(conn, channel.challenge, context, loaded.ticket, loaded.bytes, now, 1)?
   save_paired_state(context.state_dir, context.device, loaded.ticket.ticket_id, opened)?
   let attached = attach_rpc(conn, opened.token.session_id, 2)?
   let list_payload = bytes.zero(0)?
@@ -522,11 +602,12 @@ proc scenario_pair(
 
 proc scenario_revoke(context: ClientContext, db: SqliteDb) -> Result[Unit, Error] {
   let loaded = load_ticket(context)?
-  let conn = sess.open_channel(context.host, context.port, "direct", 5s)?
+  let channel = connect_host(context, "direct")?
+  let conn = channel.conn
   defer { let _ = conn.close() }
   let now = time.now()
   let payload = auth_payload(
-    context.keytool, context.seed, context.tmp_dir, 1, loaded.bytes, now, loaded.ticket.nonce,
+    context.keytool, context.seed, context.tmp_dir, 1, loaded.bytes, now, channel.challenge,
   )?
   match sess.rpc(conn, .PairRequest, 1, payload, 5s) {
     Ok(frame) => {
@@ -564,6 +645,11 @@ proc file_put_rpc(
   data: Bytes,
   request_id: Int,
 ) -> Result[strm.FilePutResponse, Error] {
+  if data.len() > strm.MAX_FILE_BYTES {
+    return Err(xerr.XnetError.Denied(
+      f"file payload exceeds MAX_FILE_BYTES: error 7 bounds limit={strm.MAX_FILE_BYTES}",
+    ))
+  }
   let sha = sess.sha256_bytes(data)?
   let payload = strm.encode_file_put_request(strm.FilePutRequest(path:, sha256: sha, data:))? 
   let frame = rpc_ok(conn, .FilePut, request_id, payload, "file-put")?
@@ -600,10 +686,12 @@ proc file_list_rpc(
 }
 
 proc scenario_files(context: ClientContext, db: SqliteDb) -> Result[Unit, Error] {
+  let _ = db
   let loaded = load_ticket(context)?
-  let conn = sess.open_channel(context.host, context.port, "direct", 5s)?
+  let channel = connect_host(context, "direct")?
+  let conn = channel.conn
   defer { let _ = conn.close() }
-  let opened = pair_kind1(conn, context, loaded.ticket, loaded.bytes, time.now(), 1)?
+  let opened = pair_kind1(conn, channel.challenge, context, loaded.ticket, loaded.bytes, time.now(), 1)?
   save_paired_state(context.state_dir, context.device, loaded.ticket.ticket_id, opened)?
   let _ = attach_rpc(conn, opened.token.session_id, 2)?
   let data = bytes.from_text(f"hello-from-{context.device}\n")
@@ -682,10 +770,12 @@ proc scenario_files(context: ClientContext, db: SqliteDb) -> Result[Unit, Error]
 }
 
 proc scenario_terminal(context: ClientContext, db: SqliteDb) -> Result[Unit, Error] {
+  let _ = db
   let loaded = load_ticket(context)?
-  let conn = sess.open_channel(context.host, context.port, "direct", 5s)?
+  let channel = connect_host(context, "direct")?
+  let conn = channel.conn
   defer { let _ = conn.close() }
-  let opened = pair_kind1(conn, context, loaded.ticket, loaded.bytes, time.now(), 1)?
+  let opened = pair_kind1(conn, channel.challenge, context, loaded.ticket, loaded.bytes, time.now(), 1)?
   save_paired_state(context.state_dir, context.device, loaded.ticket.ticket_id, opened)?
   let _ = attach_rpc(conn, opened.token.session_id, 2)?
   let term_info = terminal_attach_rpc(conn, opened.token.session_id, 3)?
@@ -730,9 +820,11 @@ proc scenario_terminal(context: ClientContext, db: SqliteDb) -> Result[Unit, Err
 }
 
 proc scenario_reconnect(context: ClientContext, db: SqliteDb) -> Result[Unit, Error] {
+  let _ = db
   let loaded = load_ticket(context)?
-  let direct = sess.open_channel(context.host, context.port, "direct", 5s)?
-  let opened = pair_kind1(direct, context, loaded.ticket, loaded.bytes, time.now(), 1)?
+  let direct_channel = connect_host(context, "direct")?
+  let direct = direct_channel.conn
+  let opened = pair_kind1(direct, direct_channel.challenge, context, loaded.ticket, loaded.bytes, time.now(), 1)?
   save_paired_state(context.state_dir, context.device, loaded.ticket.ticket_id, opened)?
   let _ = attach_rpc(direct, opened.token.session_id, 2)?
   let term_info = terminal_attach_rpc(direct, opened.token.session_id, 3)?
@@ -747,10 +839,11 @@ proc scenario_reconnect(context: ClientContext, db: SqliteDb) -> Result[Unit, Er
   let _ = sess.send_tcp_frame(direct, raw_frame, 5s)?
   let _ = direct.close()?
   let _ = time.sleep(30ms)?
-  let relay = sess.open_channel(context.host, context.port, "relay", 5s)?
+  let relay_channel = connect_host(context, "relay")?
+  let relay = relay_channel.conn
   defer { let _ = relay.close() }
   let now = fresh_now(opened.token.issued_ms)?
-  let reattached = pair_kind2(relay, context, opened.token_bytes, opened.token, now, 1)?
+  let reattached = pair_kind2(relay, relay_channel.challenge, context, opened.token_bytes, opened.token, now, 1)?
   let resume_payload = strm.encode_session_resume_request(strm.SessionResumeRequest(
     id: opened.token.session_id, from_seq: cursor,
   ))?
@@ -768,9 +861,11 @@ proc scenario_reconnect(context: ClientContext, db: SqliteDb) -> Result[Unit, Er
 }
 
 proc scenario_continuation_crash(context: ClientContext, db: SqliteDb) -> Result[Unit, Error] {
+  let _ = db
   let loaded = load_ticket(context)?
-  let conn = sess.open_channel(context.host, context.port, "direct", 5s)?
-  let opened = pair_kind1(conn, context, loaded.ticket, loaded.bytes, time.now(), 1)?
+  let channel = connect_host(context, "direct")?
+  let conn = channel.conn
+  let opened = pair_kind1(conn, channel.challenge, context, loaded.ticket, loaded.bytes, time.now(), 1)?
   save_paired_state(context.state_dir, context.device, loaded.ticket.ticket_id, opened)?
   let payload = strm.encode_session_attach_request(strm.SessionAttachRequest(
     id: opened.token.session_id,
@@ -783,8 +878,8 @@ proc scenario_continuation_crash(context: ClientContext, db: SqliteDb) -> Result
     Err(sess.RpcError.Transport { message }) => {
       let _ = message
       let _ = conn.close()
-      let workdir = sess.session_workdir(context.state_dir, opened.token.session_id)
-      let markers = count_markers(workdir)?
+      let markers_dir = cont.marker_dir(context.state_dir, opened.token.session_id)?
+      let markers = count_markers(markers_dir)?
       if markers != 1 {
         return Err(xerr.XnetError.Denied(f"expected one marker after crash, found {markers}"))
       }
@@ -816,22 +911,145 @@ proc scenario_continuation_resume(context: ClientContext, db: SqliteDb) -> Resul
   }
   let token = pairing.decode_token(token_bytes)?
   let _ = time.sleep(5ms)?
-  let conn = sess.open_channel(context.host, context.port, "direct", 5s)?
+  let channel = connect_host(context, "direct")?
+  let conn = channel.conn
   defer { let _ = conn.close() }
   let now = time.now()
-  let reopened = pair_kind2(conn, context, token_bytes, token, now, 1)?
+  let reopened = pair_kind2(conn, channel.challenge, context, token_bytes, token, now, 1)?
   let resume_payload = strm.encode_session_resume_request(strm.SessionResumeRequest(
     id: state.session_id, from_seq: 0,
   ))?
   let resume_frame = rpc_ok(conn, .SessionResume, 2, resume_payload, "resume")?
   let resumed = strm.decode_session_resume_response(resume_frame.payload)?
-  let workdir = sess.session_workdir(context.state_dir, state.session_id)
-  let markers = count_markers(workdir)?
+  let markers_dir = cont.marker_dir(context.state_dir, state.session_id)?
+  let markers = count_markers(markers_dir)?
   if markers != 1 {
     return Err(xerr.XnetError.Denied(f"expected one marker across recovery, found {markers}"))
   }
   print f"doubt_resolved=applied marker_count={markers} phase={resumed.phase} session={reopened.token.session_id}"
   print "scenario=continuation-resume ok"
+  Ok(())
+}
+
+proc scenario_admission(context: ClientContext, expect_text: Str) -> Result[Unit, Error] {
+  let loaded = load_ticket(context)?
+  let channel = connect_host(context, "direct")?
+  let conn = channel.conn
+  defer { let _ = conn.close() }
+  let opened = pair_kind1(conn, channel.challenge, context, loaded.ticket, loaded.bytes, time.now(), 1)?
+  save_paired_state(context.state_dir, context.device, loaded.ticket.ticket_id, opened)?
+  let payload = strm.encode_session_attach_request(strm.SessionAttachRequest(
+    id: opened.token.session_id,
+  ))?
+  let refused = rpc_expect_remote(conn, .SessionAttach, 2, payload, "admission")?
+  if refused.code != 9 {
+    return Err(xerr.XnetError.Denied(f"expected admission code 9, got {refused.code} {refused.text}"))
+  }
+  if !expect_text.is_empty() and !(expect_text in refused.text) {
+    return Err(xerr.XnetError.Denied(f"admission text missing {expect_text}: {refused.text}"))
+  }
+  print f"admission_refused code={refused.code} text={refused.text}"
+  print "scenario=admission ok"
+  Ok(())
+}
+
+proc scenario_idempotent(context: ClientContext, db: SqliteDb) -> Result[Unit, Error] {
+  let _ = db
+  let loaded = load_ticket(context)?
+  let channel = connect_host(context, "direct")?
+  let conn = channel.conn
+  defer { let _ = conn.close() }
+  let opened = pair_kind1(conn, channel.challenge, context, loaded.ticket, loaded.bytes, time.now(), 1)?
+  save_paired_state(context.state_dir, context.device, loaded.ticket.ticket_id, opened)?
+  let attach_payload = strm.encode_session_attach_request(strm.SessionAttachRequest(
+    id: opened.token.session_id,
+  ))?
+  let attach_first = rpc_ok(conn, .SessionAttach, 2, attach_payload, "attach")?
+  let attach_again = rpc_ok(conn, .SessionAttach, 2, attach_payload, "attach-dup")?
+  if attach_first.payload != attach_again.payload {
+    return Err(xerr.XnetError.Denied("duplicate attach returned a different response"))
+  }
+  let data_a = bytes.from_text("idempotent-first")
+  let data_b = bytes.from_text("idempotent-second")
+  let put_a = strm.encode_file_put_request(strm.FilePutRequest(
+    path: "idem.txt", sha256: sess.sha256_bytes(data_a)?, data: data_a,
+  ))?
+  let put_b = strm.encode_file_put_request(strm.FilePutRequest(
+    path: "idem.txt", sha256: sess.sha256_bytes(data_b)?, data: data_b,
+  ))?
+  let first_put = rpc_ok(conn, .FilePut, 10, put_a, "file-put")?
+  let duplicate_put = rpc_ok(conn, .FilePut, 10, put_b, "file-put-dup")?
+  if first_put.payload != duplicate_put.payload {
+    return Err(xerr.XnetError.Denied("duplicate file-put returned a different response"))
+  }
+  let got = file_get_rpc(conn, "idem.txt", 11)?
+  if got.data != data_a {
+    return Err(xerr.XnetError.Denied("duplicate file-put overwrote the file"))
+  }
+  let term_info = terminal_attach_rpc(conn, opened.token.session_id, 12)?
+  let term = term_info.term
+  let input_a = strm.encode_terminal_input_request(strm.TerminalInputRequest(
+    term:, input: bytes.from_text("first\n"),
+  ))?
+  let input_b = strm.encode_terminal_input_request(strm.TerminalInputRequest(
+    term:, input: bytes.from_text("second\n"),
+  ))?
+  let first_input = rpc_ok(conn, .TerminalInput, 20, input_a, "terminal-input")?
+  let duplicate_input = rpc_ok(conn, .TerminalInput, 20, input_b, "terminal-input-dup")?
+  if first_input.payload != duplicate_input.payload {
+    return Err(xerr.XnetError.Denied("duplicate terminal-input returned a different response"))
+  }
+  let output = terminal_output_rpc(conn, term, term_info.next_seq, 21)?
+  let text = chunks_text(output)?
+  if !("OUT: first" in text) or ("OUT: second" in text) {
+    return Err(xerr.XnetError.Denied("duplicate terminal-input was applied twice"))
+  }
+  print f"duplicate_attach=1 duplicate_put=1 duplicate_input=1 echoes={text.split("OUT: first").len() - 1}"
+  print "scenario=idempotent ok"
+  Ok(())
+}
+
+proc scenario_idle(context: ClientContext, db: SqliteDb) -> Result[Unit, Error] {
+  let _ = db
+  let channel = connect_host(context, "direct")?
+  let conn = channel.conn
+  defer { let _ = conn.close() }
+  let raw = sess.recv_tcp_frame(conn, 3s)?
+  let frame = strm.decode_frame(raw)?
+  if frame.op != .Bye {
+    return Err(xerr.XnetError.Denied("expected the host Bye frame on idle timeout"))
+  }
+  let bye = strm.decode_bye_request(frame.payload)?
+  if bye.reason != 1 {
+    return Err(xerr.XnetError.Denied(f"expected idle Bye reason 1, got {bye.reason}"))
+  }
+  print f"idle_bye=1 reason={bye.reason}"
+  print "scenario=idle ok"
+  Ok(())
+}
+
+proc scenario_lease_expiry(context: ClientContext, db: SqliteDb) -> Result[Unit, Error] {
+  let _ = db
+  let loaded = load_ticket(context)?
+  let channel = connect_host(context, "direct")?
+  let conn = channel.conn
+  defer { let _ = conn.close() }
+  let opened = pair_kind1(conn, channel.challenge, context, loaded.ticket, loaded.bytes, time.now(), 1)?
+  save_paired_state(context.state_dir, context.device, loaded.ticket.ticket_id, opened)?
+  let _ = attach_rpc(conn, opened.token.session_id, 2)?
+  let _ = time.sleep(250ms)?
+  let payload = strm.encode_session_attach_request(strm.SessionAttachRequest(
+    id: opened.token.session_id,
+  ))?
+  let refused = rpc_expect_remote(conn, .SessionAttach, 3, payload, "lease-expiry")?
+  if refused.code != 9 {
+    return Err(xerr.XnetError.Denied(f"expected lease refusal code 9, got {refused.code} {refused.text}"))
+  }
+  if !("78" in refused.text) {
+    return Err(xerr.XnetError.Denied(f"lease refusal text missing 78: {refused.text}"))
+  }
+  print f"lease_refused code={refused.code} text={refused.text}"
+  print "scenario=lease-expiry ok"
   Ok(())
 }
 
@@ -907,9 +1125,10 @@ proc send_simple_request(
 proc scenario_scope(context: ClientContext, db: SqliteDb) -> Result[Unit, Error] {
   let _ = db
   let loaded = load_ticket(context)?
-  let conn = sess.open_channel(context.host, context.port, "direct", 5s)?
+  let channel = connect_host(context, "direct")?
+  let conn = channel.conn
   defer { let _ = conn.close() }
-  let opened = pair_kind1(conn, context, loaded.ticket, loaded.bytes, time.now(), 1)?
+  let opened = pair_kind1(conn, channel.challenge, context, loaded.ticket, loaded.bytes, time.now(), 1)?
   save_paired_state(context.state_dir, context.device, loaded.ticket.ticket_id, opened)?
   let candidates: List[strm.Op] = [
     strm.SessionList, strm.FileList, strm.FileGet, strm.TerminalAttach, strm.Ping,
@@ -940,6 +1159,7 @@ proc scenario_scope(context: ClientContext, db: SqliteDb) -> Result[Unit, Error]
 }
 
 proc scenario_privileges(context: ClientContext, db: SqliteDb) -> Result[Unit, Error] {
+  let _ = db
   let budget = adm.default_budget(.Agent)
   let session_id = "sess-0123456789abcdef"
   let committed = adm.empty_committed("alpha", 4000, 1000)
@@ -961,7 +1181,7 @@ proc scenario_privileges(context: ClientContext, db: SqliteDb) -> Result[Unit, E
       return Err(xerr.XnetError.Denied(f"first admit refused {adm.refusal_code(failure)}"))
     }
   }
-  let committed_with = match adm.commit_lease(committed, lease) {
+  let committed_with = match adm.commit_lease(budget, committed, lease) {
     Ok(value) => value
     Err(failure) => {
       return Err(xerr.XnetError.Denied(f"commit refused {adm.refusal_code(failure)}"))
@@ -990,16 +1210,17 @@ proc scenario_privileges(context: ClientContext, db: SqliteDb) -> Result[Unit, E
   if conflict_code != 78 {
     return Err(xerr.XnetError.Denied(f"expected execution-account refusal 78, got {conflict_code}"))
   }
-  let unauth_conn = sess.open_channel(context.host, context.port, "direct", 5s)?
-  let unauth = rpc_expect_remote(unauth_conn, .SessionList, 1, bytes.zero(0)?, "unauthenticated")?
-  let _ = unauth_conn.close()?
+  let unauth_channel = connect_host(context, "direct")?
+  let unauth = rpc_expect_remote(unauth_channel.conn, .SessionList, 1, bytes.zero(0)?, "unauthenticated")?
+  let _ = unauth_channel.conn.close()?
   if unauth.code != 1 {
     return Err(xerr.XnetError.Denied(f"expected unauthenticated code 1, got {unauth.code}"))
   }
   let loaded = load_ticket(context)?
-  let conn = sess.open_channel(context.host, context.port, "direct", 5s)?
+  let channel = connect_host(context, "direct")?
+  let conn = channel.conn
   defer { let _ = conn.close() }
-  let opened = pair_kind1(conn, context, loaded.ticket, loaded.bytes, time.now(), 2)?
+  let opened = pair_kind1(conn, channel.challenge, context, loaded.ticket, loaded.bytes, time.now(), 2)?
   let _ = attach_rpc(conn, opened.token.session_id, 3)?
   guard let sfile = sess.load_session_file(context.state_dir, opened.token.session_id)? else {
     return Err(xerr.XnetError.Denied("session record missing after attach"))
@@ -1031,6 +1252,7 @@ proc client_command(
   ticket_text: Str,
   scenario: Str,
   workdir_text: Str,
+  expect_admission: Str,
 ) -> Result[Unit, Error] {
   let context = open_client_context(
     state_text, registry_text, device, seed_text, keytool_text, host_addr, ticket_text, workdir_text,
@@ -1046,6 +1268,10 @@ proc client_command(
     "continuation-resume" => scenario_continuation_resume(context, db)
     "privileges" => scenario_privileges(context, db)
     "scope" => scenario_scope(context, db)
+    "admission" => scenario_admission(context, expect_admission)
+    "idempotent" => scenario_idempotent(context, db)
+    "idle" => scenario_idle(context, db)
+    "lease-expiry" => scenario_lease_expiry(context, db)
     else => Err(xerr.XnetError.Invalid(f"unknown scenario {scenario}"))
   }
 }
@@ -1058,6 +1284,13 @@ proc selfcheck() -> Result[Unit, Error] {
   if decoded.op != .Ping or decoded.request_id != 7 { return Err(xerr.XnetError.Invalid("stream selfcheck failed")) }
   if pairing.ops_text(pairing.ops_parse("4,1,3")?) != "1,3,4" {
     return Err(xerr.XnetError.Invalid("pairing ops selfcheck failed"))
+  }
+  let challenge = strm.encode_server_challenge(bytes.zero(strm.CHALLENGE_BYTES)?)?
+  if strm.decode_server_challenge(challenge)?.challenge.len() != strm.CHALLENGE_BYTES {
+    return Err(xerr.XnetError.Invalid("challenge selfcheck failed"))
+  }
+  if strm.op_code(.ServerChallenge) != 17 {
+    return Err(xerr.XnetError.Invalid("server challenge op selfcheck failed"))
   }
   let state = cont.recover_state(cont.empty_state())?
   let _ = state
@@ -1093,12 +1326,20 @@ var host_addr = ""
 var ticket_text = ""
 var scenario = ""
 var workdir_text = ""
+var session_text = ""
+var memory_max_text = ""
+var pids_max_text = ""
+var committed_memory_text = ""
+var committed_pids_text = ""
+var lease_ms_text = ""
+var idle_ms_text = ""
+var expect_admission_text = ""
 
 var arg_index = 0
 while arg_index < args.len() {
   let argument = args[arg_index]
-  if argument == "ticket-create" or argument == "ticket-revoke" or argument == "host"
-    or argument == "client" or argument == "selfcheck" {
+  if argument == "ticket-create" or argument == "ticket-revoke" or argument == "session-revoke"
+    or argument == "host" or argument == "client" or argument == "selfcheck" {
     if !command.is_empty() { usage() }
     command = argument
     arg_index += 1
@@ -1107,7 +1348,10 @@ while arg_index < args.len() {
     or argument == "--ops" or argument == "--ttl-ms" or argument == "--out" or argument == "--ticket"
     or argument == "--keytool" or argument == "--listen" or argument == "--stop-file"
     or argument == "--ready-file" or argument == "--device" or argument == "--seed-file"
-    or argument == "--host-addr" or argument == "--scenario" or argument == "--workdir" {
+    or argument == "--host-addr" or argument == "--scenario" or argument == "--workdir"
+    or argument == "--session" or argument == "--memory-max" or argument == "--pids-max"
+    or argument == "--committed-memory" or argument == "--committed-pids"
+    or argument == "--lease-ms" or argument == "--idle-ms" or argument == "--expect-admission" {
     if arg_index + 1 >= args.len() { usage() }
     let value = args[arg_index + 1]
     if argument == "--state" { state_text = value }
@@ -1129,6 +1373,14 @@ while arg_index < args.len() {
     if argument == "--host-addr" { host_addr = value }
     if argument == "--scenario" { scenario = value }
     if argument == "--workdir" { workdir_text = value }
+    if argument == "--session" { session_text = value }
+    if argument == "--memory-max" { memory_max_text = value }
+    if argument == "--pids-max" { pids_max_text = value }
+    if argument == "--committed-memory" { committed_memory_text = value }
+    if argument == "--committed-pids" { committed_pids_text = value }
+    if argument == "--lease-ms" { lease_ms_text = value }
+    if argument == "--idle-ms" { idle_ms_text = value }
+    if argument == "--expect-admission" { expect_admission_text = value }
     arg_index += 2
   } else if argument == "--help" or argument == "-h" {
     usage()
@@ -1145,13 +1397,15 @@ let outcome = match command {
     subject, ops_text, ttl_text, out_text,
   )
   "ticket-revoke" => ticket_revoke(state_text, ticket_text)
+  "session-revoke" => session_revoke(state_text, session_text)
   "host" => host_command(
     state_text, registry_text, host_device, host_seed_text, keytool_text,
-    listen_text, stop_text, ready_text,
+    listen_text, stop_text, ready_text, memory_max_text, pids_max_text,
+    committed_memory_text, committed_pids_text, lease_ms_text, idle_ms_text,
   )
   "client" => client_command(
     state_text, registry_text, device, seed_text, keytool_text, host_addr,
-    ticket_text, scenario, workdir_text,
+    ticket_text, scenario, workdir_text, expect_admission_text,
   )
   "selfcheck" => selfcheck()
   else => {

@@ -13,6 +13,8 @@ proc one_byte_tail(payload: Bytes) -> Bytes {
 
 test frame_round_trip_and_refusals {
   assert strm.MAX_FRAME_BYTES == 10 + 65536
+  assert strm.MAX_FILE_BYTES == 60000
+  assert strm.MAX_LIST_ENTRIES == 64
   let ping = strm.PingPayload(nonce: bytes.zero(32)?)
   let payload = strm.encode_ping(ping)?
   let frame = strm.encode_frame(.Ping, 42, payload)?
@@ -24,7 +26,7 @@ test frame_round_trip_and_refusals {
   assert strm.encode_frame(.Ping, 0, bytes.zero(strm.MAX_PAYLOAD_BYTES + 1)?) is Err(_)
   let wrong_version = bytes.concat([bytes.from_ints([2])?, frame.slice(1, frame.len() - 1)])
   assert strm.decode_frame(wrong_version) is Err(_)
-  let unknown_op = bytes.concat([frame.slice(0, 1), bytes.from_ints([17])?, frame.slice(2, frame.len() - 2)])
+  let unknown_op = bytes.concat([frame.slice(0, 1), bytes.from_ints([18])?, frame.slice(2, frame.len() - 2)])
   assert strm.decode_frame(unknown_op) is Err(_)
   assert strm.decode_frame(frame.slice(0, strm.HEADER_BYTES - 1)) is Err(_)
   assert strm.decode_frame(one_byte_tail(frame)) is Err(_)
@@ -38,8 +40,17 @@ test frame_round_trip_and_refusals {
   assert strm.decode_frame(oversized_header) is Err(_)
   assert strm.op_code(.PairRequest) == 1
   assert strm.op_code(.Failure) == 16
+  assert strm.op_code(.ServerChallenge) == 17
   assert strm.op_of(16) == .Failure
+  assert strm.op_of(17) == .ServerChallenge
   assert strm.op_of(0) == null
+  let challenge_payload = strm.encode_server_challenge(bytes.zero(strm.CHALLENGE_BYTES)?)?
+  let challenge_frame = strm.encode_frame(.ServerChallenge, 0, challenge_payload)?
+  let challenge_decoded = strm.decode_frame(challenge_frame)?
+  assert challenge_decoded.op == .ServerChallenge
+  assert strm.decode_server_challenge(challenge_decoded.payload)?.challenge.len() == 16
+  assert strm.encode_server_challenge(bytes.zero(15)?) is Err(_)
+  assert strm.decode_server_challenge(bytes.zero(17)?) is Err(_)
   assert strm.error_code(.Unauthenticated) == 1
   assert strm.error_code(.Internal) == 11
   assert strm.error_of(11) == .Internal
@@ -106,15 +117,22 @@ test session_payload_codecs {
   assert decoded_request.id == "sess-a" and decoded_request.from_seq == 4
   let resume_response = strm.encode_session_resume_response(strm.SessionResumeResponse(
     id: "sess-a", phase: 2, next_seq: 6,
-    pending: [strm.PendingFrame(seq: 1, payload: bytes.from_text("x"))],
+    pending: [strm.PendingFrame(seq: 1, op: 8, request_id: 3, payload: bytes.from_text("x"))],
   ))?
   let decoded_resume = strm.decode_session_resume_response(resume_response)?
   assert decoded_resume.next_seq == 6
   assert decoded_resume.pending.len() == 1 and decoded_resume.pending[0].seq == 1
+  assert decoded_resume.pending[0].op == 8 and decoded_resume.pending[0].request_id == 3
+  assert decoded_resume.pending[0].payload == bytes.from_text("x")
   assert strm.decode_session_resume_response(one_byte_tail(resume_response)) is Err(_)
+  let bad_op = strm.encode_session_resume_response(strm.SessionResumeResponse(
+    id: "sess-a", phase: 2, next_seq: 1,
+    pending: [strm.PendingFrame(seq: 1, op: 0, request_id: 1, payload: bytes.zero(0)?)],
+  ))
+  assert bad_op is Err(_)
   var pending: List[strm.PendingFrame] = []
   for index in range(strm.MAX_PENDING_FRAMES + 1) {
-    pending += [strm.PendingFrame(seq: index, payload: bytes.zero(0)?)]
+    pending += [strm.PendingFrame(seq: index, op: 8, request_id: index, payload: bytes.zero(0)?)]
   }
   assert strm.encode_session_resume_response(strm.SessionResumeResponse(
     id: "sess-a", phase: 2, next_seq: 1, pending: pending,
@@ -134,9 +152,11 @@ test file_payload_codecs {
   assert decoded_list.entries[1].name == "b.txt"
   assert strm.decode_file_list_response(one_byte_tail(list_response)) is Err(_)
   var entries: List[strm.FileEntry] = []
-  for index in range(strm.MAX_LIST_ENTRIES + 1) {
+  for index in range(strm.MAX_LIST_ENTRIES) {
     entries += [strm.FileEntry(name: f"f{index}", size: 0)]
   }
+  assert strm.encode_file_list_response(strm.FileListResponse(entries: entries)) is Ok(_)
+  entries += [strm.FileEntry(name: "overflow", size: 0)]
   assert strm.encode_file_list_response(strm.FileListResponse(entries: entries)) is Err(_)
 
   let get_request = strm.encode_file_get_request(strm.FileGetRequest(path: "a.txt"))?
@@ -149,7 +169,10 @@ test file_payload_codecs {
   assert decoded_get.sha256 == sha and decoded_get.data == data
   assert strm.decode_file_get_response(one_byte_tail(get_response)) is Err(_)
   assert strm.encode_file_get_response(strm.FileGetResponse(sha256: bytes.zero(31)?, data:)) is Err(_)
-  assert strm.encode_file_get_response(strm.FileGetResponse(sha256: sha, data: bytes.zero(strm.MAX_DATA_BYTES + 1)?)) is Err(_)
+  assert strm.encode_file_get_response(strm.FileGetResponse(sha256: sha, data: bytes.zero(strm.MAX_FILE_BYTES)?)) is Ok(_)
+  assert strm.encode_file_get_response(strm.FileGetResponse(sha256: sha, data: bytes.zero(strm.MAX_FILE_BYTES + 1)?)) is Err(_)
+  assert strm.encode_file_put_request(strm.FilePutRequest(path: "a.txt", sha256: sha, data: bytes.zero(strm.MAX_FILE_BYTES)?)) is Ok(_)
+  assert strm.encode_file_put_request(strm.FilePutRequest(path: "a.txt", sha256: sha, data: bytes.zero(strm.MAX_FILE_BYTES + 1)?)) is Err(_)
 
   let put_request = strm.encode_file_put_request(strm.FilePutRequest(path: "a.txt", sha256: sha, data:))?
   let decoded_put = strm.decode_file_put_request(put_request)?

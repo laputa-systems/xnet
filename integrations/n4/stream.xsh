@@ -18,14 +18,16 @@
 ##!   `[u16 id_len][id][u8 phase]`.
 ##! - 5 SessionResume: request `[u16 id_len][id][u32 from_seq]`; response
 ##!   `[u16 id_len][id][u8 phase][u32 next_seq][u16 pending_count]` then per
-##!   pending frame `[u32 seq][u32 payload_len][payload]`.
+##!   pending frame `[u32 seq][u8 op][u32 request_id][u32 payload_len][payload]`,
+##!   including only pending frames whose seq is greater than `from_seq` and
+##!   as many as fit inside one frame.
 ##! - 6 FileList: request `[u16 path_len][path]` (empty = workdir root);
 ##!   response `[u16 count]` then per entry `[u16 name_len][name][u64 size]`,
-##!   count <= 256, sorted by name.
+##!   count <= 64, sorted by name.
 ##! - 7 FileGet: request `[u16 path_len][path]`; response
-##!   `[32 sha256][u32 data_len][data]`, data <= 1 MiB.
+##!   `[32 sha256][u32 data_len][data]`, data <= 60000 bytes.
 ##! - 8 FilePut: request `[u16 path_len][path][32 sha256][u32 data_len][data]`,
-##!   data <= 1 MiB; response `[32 sha256]`.
+##!   data <= 60000 bytes; response `[32 sha256]`.
 ##! - 9 TerminalAttach: request `[u16 id_len][id]`; response
 ##!   `[u16 term_len][term][u32 next_seq]`.
 ##! - 10 TerminalInput: request `[u16 term_len][term][input bytes]` (input
@@ -39,6 +41,9 @@
 ##! - 14 Ping: request and response `[32 nonce]`.
 ##! - 15 Bye: request `[u8 reason]`; response empty.
 ##! - 16 Error: `[u8 code][u16 text_len][text]`, code 1..11, text <= 255.
+##! - 17 ServerChallenge: unsolicited host frame sent on TCP accept before any
+##!   PairRequest: `[16 challenge]`; the client signs this connection's
+##!   challenge as the auth nonce in its PairRequest.
 ##!
 ##! Phase codes are 1 ready, 2 running, 3 detached, 4 ended.
 
@@ -72,11 +77,15 @@ export const MAX_PATH_BYTES = 255
 ## Largest terminal name in bytes.
 export const MAX_TERM_BYTES = 64
 
-## Largest file payload carried by FileGet or FilePut.
-export const MAX_DATA_BYTES = 1048576
+## Largest file payload carried by FileGet or FilePut; chosen so a full
+## FileGet response fits one frame (10 header + 2 + 32 + 4 + 60000 <= 65546).
+export const MAX_FILE_BYTES = 60000
 
 ## Largest FileList entry count.
-export const MAX_LIST_ENTRIES = 256
+export const MAX_LIST_ENTRIES = 64
+
+## Size of the server challenge in bytes.
+export const CHALLENGE_BYTES = 16
 
 ## Largest SessionList entry count.
 export const MAX_SESSIONS = 64
@@ -114,6 +123,7 @@ export enum Op: Str {
   Ping = "ping",
   Bye = "bye",
   Failure = "error",
+  ServerChallenge = "server-challenge",
 }
 
 ## Error codes carried by the Error op.
@@ -150,6 +160,7 @@ export pure op_code(op: Op) -> Int {
     Ping => 14
     Bye => 15
     Failure => 16
+    ServerChallenge => 17
   }
 }
 
@@ -172,6 +183,7 @@ export pure op_of(code: Int) -> Op? {
     14 => .Ping
     15 => .Bye
     16 => .Failure
+    17 => .ServerChallenge
     else => null
   }
 }
@@ -214,7 +226,8 @@ export pure error_of(code: Int) -> ErrorCode? {
 ## Whether a phase code names a known session phase.
 export pure phase_ok(code: Int) -> Bool { code >= 1 and code <= 4 }
 
-## Whether an op code 1..16 is authorized by an ops list.
+## Whether an op code 1..16 is authorized by an ops list. The pre-auth ops
+## PairRequest (1) and ServerChallenge (17) are not ticket-scoped.
 export pure op_authorized(ops: List[Int], op: Op) -> Bool {
   op_code(op) in ops
 }
@@ -485,8 +498,9 @@ export pure decode_session_detach_response(payload: Bytes) -> Result[SessionDeta
   Ok(SessionDetachResponse(id: id_part.value, phase:))
 }
 
-## One pending server frame returned by SessionResume.
-export type PendingFrame = {seq: Int, payload: Bytes}
+## One pending server frame returned by SessionResume: the original op,
+## request id and response payload.
+export type PendingFrame = {seq: Int, op: Int, request_id: Int, payload: Bytes}
 
 ## SessionResume request payload.
 export type SessionResumeRequest = {id: Str, from_seq: Int}
@@ -538,11 +552,19 @@ export pure encode_session_resume_response(response: SessionResumeResponse) -> R
     if frame.seq < 0 or frame.seq > 4294967295 {
       return Err(xerr.XnetError.Invalid("pending frame sequence is out of range"))
     }
+    if frame.op < 1 or frame.op > 17 {
+      return Err(xerr.XnetError.Invalid(f"pending frame op {frame.op} is out of range"))
+    }
+    if frame.request_id < 0 or frame.request_id > 4294967295 {
+      return Err(xerr.XnetError.Invalid("pending frame request id is out of range"))
+    }
     if frame.payload.len() > MAX_PAYLOAD_BYTES {
       return Err(xerr.XnetError.Bounds(limit: MAX_PAYLOAD_BYTES, received: frame.payload.len()))
     }
     parts += [
-      bytes.pack_be(frame.seq, 4)?, bytes.pack_be(frame.payload.len(), 4)?, frame.payload,
+      bytes.pack_be(frame.seq, 4)?, bytes.from_ints([frame.op])?,
+      bytes.pack_be(frame.request_id, 4)?,
+      bytes.pack_be(frame.payload.len(), 4)?, frame.payload,
     ]
   }
   Ok(bytes.concat(parts))
@@ -567,6 +589,13 @@ export pure decode_session_resume_response(payload: Bytes) -> Result[SessionResu
   for _ in range(count) {
     let seq = u32_at(payload, at)?
     at += 4
+    let op = byte_at(payload, at)?
+    at += 1
+    if op < 1 or op > 17 {
+      return Err(xerr.XnetError.Invalid(f"pending frame op {op} is out of range"))
+    }
+    let request_id = u32_at(payload, at)?
+    at += 4
     let length = u32_at(payload, at)?
     at += 4
     if length > MAX_PAYLOAD_BYTES {
@@ -574,7 +603,7 @@ export pure decode_session_resume_response(payload: Bytes) -> Result[SessionResu
     }
     let body = fixed_at(payload, at, length)?
     at += length
-    pending += [PendingFrame(seq:, payload: body)]
+    pending += [PendingFrame(seq:, op:, request_id:, payload: body)]
   }
   finish(payload, at)?
   Ok(SessionResumeResponse(id: id_part.value, phase:, next_seq:, pending:))
@@ -672,8 +701,8 @@ export pure encode_file_get_response(response: FileGetResponse) -> Result[Bytes,
   if response.sha256.len() != 32 {
     return Err(xerr.XnetError.Bounds(limit: 32, received: response.sha256.len()))
   }
-  if response.data.len() > MAX_DATA_BYTES {
-    return Err(xerr.XnetError.Bounds(limit: MAX_DATA_BYTES, received: response.data.len()))
+  if response.data.len() > MAX_FILE_BYTES {
+    return Err(xerr.XnetError.Bounds(limit: MAX_FILE_BYTES, received: response.data.len()))
   }
   Ok(bytes.concat([
     response.sha256, bytes.pack_be(response.data.len(), 4)?, response.data,
@@ -684,8 +713,8 @@ export pure encode_file_get_response(response: FileGetResponse) -> Result[Bytes,
 export pure decode_file_get_response(payload: Bytes) -> Result[FileGetResponse, Error] {
   let sha = fixed_at(payload, 0, 32)?
   let length = u32_at(payload, 32)?
-  if length > MAX_DATA_BYTES {
-    return Err(xerr.XnetError.Bounds(limit: MAX_DATA_BYTES, received: length))
+  if length > MAX_FILE_BYTES {
+    return Err(xerr.XnetError.Bounds(limit: MAX_FILE_BYTES, received: length))
   }
   let data = fixed_at(payload, 36, length)?
   finish(payload, 36 + length)?
@@ -704,8 +733,8 @@ export pure encode_file_put_request(request: FilePutRequest) -> Result[Bytes, Er
   if request.sha256.len() != 32 {
     return Err(xerr.XnetError.Bounds(limit: 32, received: request.sha256.len()))
   }
-  if request.data.len() > MAX_DATA_BYTES {
-    return Err(xerr.XnetError.Bounds(limit: MAX_DATA_BYTES, received: request.data.len()))
+  if request.data.len() > MAX_FILE_BYTES {
+    return Err(xerr.XnetError.Bounds(limit: MAX_FILE_BYTES, received: request.data.len()))
   }
   Ok(bytes.concat([
     put_u16(path_bytes.len())?, path_bytes, request.sha256,
@@ -725,8 +754,8 @@ export pure decode_file_put_request(payload: Bytes) -> Result[FilePutRequest, Er
   at += 32
   let length = u32_at(payload, at)?
   at += 4
-  if length > MAX_DATA_BYTES {
-    return Err(xerr.XnetError.Bounds(limit: MAX_DATA_BYTES, received: length))
+  if length > MAX_FILE_BYTES {
+    return Err(xerr.XnetError.Bounds(limit: MAX_FILE_BYTES, received: length))
   }
   let data = fixed_at(payload, at, length)?
   at += length
@@ -985,6 +1014,25 @@ export pure encode_ping(ping: PingPayload) -> Result[Bytes, Error] {
 export pure decode_ping(payload: Bytes) -> Result[PingPayload, Error] {
   if payload.len() != 32 { return Err(xerr.XnetError.Bounds(limit: 32, received: payload.len())) }
   Ok(PingPayload(nonce: payload))
+}
+
+## ServerChallenge payload: the per-connection 16-byte nonce the client signs.
+export type ServerChallengePayload = {challenge: Bytes}
+
+## Encodes the host's per-connection ServerChallenge payload.
+export pure encode_server_challenge(challenge: Bytes) -> Result[Bytes, Error] {
+  if challenge.len() != CHALLENGE_BYTES {
+    return Err(xerr.XnetError.Bounds(limit: CHALLENGE_BYTES, received: challenge.len()))
+  }
+  Ok(challenge)
+}
+
+## Decodes a ServerChallenge payload.
+export pure decode_server_challenge(payload: Bytes) -> Result[ServerChallengePayload, Error] {
+  if payload.len() != CHALLENGE_BYTES {
+    return Err(xerr.XnetError.Bounds(limit: CHALLENGE_BYTES, received: payload.len()))
+  }
+  Ok(ServerChallengePayload(challenge: payload))
 }
 
 ## Bye request payload.

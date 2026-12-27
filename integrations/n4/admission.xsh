@@ -5,8 +5,10 @@
 ##! ever hold with code 69, refuses requests that do not fit the committed
 ##! budget with code 75, and refuses missing or invalid limits with code 78.
 ##! Every admitted execution lease belongs to a distinct execution account
-##! `exec-<session_id>`, expires no later than the session, and is released by
-##! `release` or renewed only inside the session expiry.
+##! `exec-<session_id>`, matches the budget's execution class, expires no later
+##! than the session, and is released by `release` or renewed only while the
+##! lease and session are live. `commit_lease` re-checks the host budget, and
+##! `release` refuses inconsistent totals instead of clamping them.
 
 use contracts.error as xerr
 use contracts.identity as id
@@ -107,6 +109,47 @@ export pure refusal_text(failure: Error) -> Str {
   }
 }
 
+## Parses a bounded memory size: plain bytes or a K/M/G or Ki/Mi/Gi suffix
+## (Ki/Mi/Gi and K/M/G are 1024-based; KB/MB/GB are 1000-based).
+export pure parse_size(text: Str) -> Result[Int, Error] {
+  let trimmed = text.trim().lower()
+  if trimmed.is_empty() { return Err(xerr.XnetError.Invalid("empty size")) }
+  let suffixes = ["kib", "mib", "gib", "kb", "mb", "gb", "ki", "mi", "gi", "k", "m", "g"]
+  var digits = trimmed
+  var suffix = ""
+  for candidate in suffixes {
+    if trimmed.ends_with(candidate) {
+      suffix = candidate
+      digits = trimmed[0..trimmed.byte_len() - candidate.byte_len()]
+      break
+    }
+  }
+  if digits.is_empty() { return Err(xerr.XnetError.Invalid(f"invalid size {text}")) }
+  guard let value = digits.parse_int() else {
+    return Err(xerr.XnetError.Invalid(f"invalid size {text}"))
+  }
+  if value <= 0 { return Err(xerr.XnetError.Invalid(f"size must be positive: {text}")) }
+  let multiplier = match suffix {
+    "kib" => 1024
+    "mib" => 1048576
+    "gib" => 1073741824
+    "ki" => 1024
+    "mi" => 1048576
+    "gi" => 1073741824
+    "k" => 1024
+    "m" => 1048576
+    "g" => 1073741824
+    "kb" => 1000
+    "mb" => 1000000
+    "gb" => 1000000000
+    else => 1
+  }
+  if value > 1099511627776 / multiplier {
+    return Err(xerr.XnetError.Bounds(limit: 1099511627776, received: value))
+  }
+  Ok(value * multiplier)
+}
+
 ## The distinct execution account for one session.
 export pure execution_account(session_id: Str) -> Str {
   "exec-" + session_id
@@ -205,6 +248,11 @@ export pure admit(
       reason: "execution session equals the session device identity",
     ))
   }
+  if request.class != budget.class {
+    return Err(AdmissionRefusal.InvalidLimits(
+      reason: "execution class does not match the host budget class",
+    ))
+  }
   if request.memory_bytes > budget.memory_max_bytes or request.pids > budget.pids_max {
     return Err(AdmissionRefusal.OverHost(
       memory_bytes: request.memory_bytes, memory_max_bytes: budget.memory_max_bytes,
@@ -237,14 +285,23 @@ export pure admit(
   ))
 }
 
-## Commits an admitted lease into the committed budget.
-export pure commit_lease(committed: Committed, lease: ExecLease) -> Result[Committed, AdmissionRefusal] {
+## Commits an admitted lease into the committed budget, re-checking the host
+## memory and pid limits.
+export pure commit_lease(
+  budget: HostBudget,
+  committed: Committed,
+  lease: ExecLease,
+) -> Result[Committed, AdmissionRefusal] {
+  let _ = budget_ok(budget)?
   let _ = committed_ok(committed)?
   if lease.memory_bytes <= 0 or lease.pids <= 0 {
     return Err(AdmissionRefusal.InvalidLimits(reason: "lease limits must be positive"))
   }
   guard id.name_ok(lease.session_id) else {
     return Err(AdmissionRefusal.InvalidLimits(reason: "invalid lease session id"))
+  }
+  if lease.class != budget.class {
+    return Err(AdmissionRefusal.InvalidLimits(reason: "lease class does not match the host budget class"))
   }
   if lease.expires_ms <= committed.now_ms or lease.expires_ms > committed.session_expires_ms {
     return Err(AdmissionRefusal.InvalidLimits(reason: "lease expiry is outside the session"))
@@ -255,28 +312,53 @@ export pure commit_lease(committed: Committed, lease: ExecLease) -> Result[Commi
   if committed.leases.len() >= MAX_LEASES {
     return Err(AdmissionRefusal.InvalidLimits(reason: "lease table is full"))
   }
-  var next = committed
-  next.memory_bytes = committed.memory_bytes + lease.memory_bytes
-  next.pids = committed.pids + lease.pids
-  next.leases = committed.leases.set(lease.lease_id, lease)
-  Ok(next)
+  if lease.memory_bytes > budget.memory_max_bytes or lease.pids > budget.pids_max {
+    return Err(AdmissionRefusal.OverHost(
+      memory_bytes: lease.memory_bytes, memory_max_bytes: budget.memory_max_bytes,
+      pids: lease.pids, pids_max: budget.pids_max,
+    ))
+  }
+  let total_memory = committed.memory_bytes + lease.memory_bytes
+  let total_pids = committed.pids + lease.pids
+  if total_memory > budget.memory_max_bytes or total_pids > budget.pids_max {
+    return Err(AdmissionRefusal.BudgetFull(
+      committed_memory_bytes: committed.memory_bytes,
+      requested_memory_bytes: lease.memory_bytes,
+      committed_pids: committed.pids,
+      requested_pids: lease.pids,
+    ))
+  }
+  var updated_committed = committed
+  updated_committed.memory_bytes = total_memory
+  updated_committed.pids = total_pids
+  updated_committed.leases = committed.leases.set(lease.lease_id, lease)
+  Ok(updated_committed)
 }
 
-## Releases a lease and returns its budget to the committed state.
+## Whether a lease is still live at `now_ms`.
+export pure lease_live(lease: ExecLease, now_ms: Int) -> Bool {
+  now_ms >= lease.admitted_ms and now_ms < lease.expires_ms
+}
+
+## Releases a lease and returns its budget to the committed state; inconsistent
+## committed totals are refused rather than clamped.
 export pure release(committed: Committed, lease_id: Str) -> Result[Committed, Error] {
   guard let lease = committed.leases.get(lease_id) else {
     return Err(xerr.XnetError.Invalid(f"unknown lease {lease_id}"))
   }
-  var next = committed
   let memory_after = committed.memory_bytes - lease.memory_bytes
   let pids_after = committed.pids - lease.pids
-  next.memory_bytes = if memory_after < 0 { 0 } else { memory_after }
-  next.pids = if pids_after < 0 { 0 } else { pids_after }
-  next.leases = committed.leases.remove(lease_id)
-  Ok(next)
+  if memory_after < 0 or pids_after < 0 {
+    return Err(xerr.XnetError.Invalid("committed totals are smaller than the released lease"))
+  }
+  var updated_committed = committed
+  updated_committed.memory_bytes = memory_after
+  updated_committed.pids = pids_after
+  updated_committed.leases = committed.leases.remove(lease_id)
+  Ok(updated_committed)
 }
 
-## Renews a lease only inside the session expiry.
+## Renews a live lease only inside the session expiry.
 export pure renew(
   committed: Committed,
   lease_id: Str,
@@ -289,6 +371,9 @@ export pure renew(
   if now_ms < committed.now_ms {
     return Err(xerr.XnetError.Invalid("renewal time precedes admission"))
   }
+  if now_ms >= lease.expires_ms {
+    return Err(xerr.XnetError.Expired(deadline_ms: lease.expires_ms, now_ms:))
+  }
   if expires_ms <= now_ms {
     return Err(xerr.XnetError.Invalid("renewed lease must expire in the future"))
   }
@@ -300,8 +385,8 @@ export pure renew(
     name: lease.name, memory_bytes: lease.memory_bytes, pids: lease.pids,
     admitted_ms: lease.admitted_ms, expires_ms:,
   )
-  var next = committed
-  next.now_ms = now_ms
-  next.leases = committed.leases.set(lease_id, updated)
-  Ok(next)
+  var updated_committed = committed
+  updated_committed.now_ms = now_ms
+  updated_committed.leases = committed.leases.set(lease_id, updated)
+  Ok(updated_committed)
 }

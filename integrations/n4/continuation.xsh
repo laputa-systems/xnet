@@ -7,9 +7,20 @@
 ##! attempts, replay, result_sha256, input_sha256}], next_seq}`. Tasks are
 ##! bounded to 128, effects to 256, effect keys to 128 bytes and each task to
 ##! 32 effects. `recover` turns any effect left pending by a crash into doubt
-##! and `next` refuses that task until the doubt is settled; Once effects
-##! settled applied never repeat, Keyed effects dedupe on key plus input hash,
-##! and Repeatable effects may run again.
+##! and `next` refuses only that task until the doubt is settled, still
+##! returning actions for other tasks; Once effects settled applied never
+##! repeat, Keyed effects dedupe on key plus input hash, and Repeatable effects
+##! may run again. `Applied` and `Rejected` are terminal settle outcomes;
+##! `Pending`, `Doubt` and `NotApplied` may still settle.
+##!
+##! Starting an effect records its expected marker digest in `result_sha256`.
+##! Scripted markers live in the host-only directory
+##! `<state_dir>/host/<session_id>/markers/` (not the client-writable session
+##! workdir), named `marker-<effect_key>`, with deterministic content
+##! `<effect_key>|<input_sha256>|<derived_sha256>\n`; recovery settles Applied
+##! only when both the content and the marker file digest match the expected
+##! value, keeps Doubt on mismatch, and settles NotApplied when no marker was
+##! written.
 
 use bytes
 use contracts.error as xerr
@@ -231,7 +242,7 @@ export pure recover_state(state: ContinuationState) -> Result[ContinuationState,
     if status.state == .Pending {
       effects[key] = EffectStatus(
         state: .Doubt, attempts: status.attempts, replay: status.replay,
-        result_sha256: "", input_sha256: status.input_sha256,
+        result_sha256: status.result_sha256, input_sha256: status.input_sha256,
       )
       changed = true
     } else {
@@ -333,7 +344,8 @@ pure start_effect(
   }
   let status = EffectStatus(
     state: .Pending, attempts:, replay: effect.replay,
-    result_sha256: "", input_sha256: effect.input_sha256,
+    result_sha256: expected_marker_sha256(effect.key, effect.input_sha256)?,
+    input_sha256: effect.input_sha256,
   )
   var working = state
   working.effects = state.effects.set(effect.key, status)
@@ -400,6 +412,7 @@ pure plan_next(state: ContinuationState) -> Result[NextPlan, Error] {
   let _ = validate_state(state)?
   var working = state
   var changed = false
+  var first_failure: Error? = null
   var position = 0
   while position < working.tasks.len() {
     let task = working.tasks[position]
@@ -407,14 +420,22 @@ pure plan_next(state: ContinuationState) -> Result[NextPlan, Error] {
       position += 1
       continue
     }
-    let plan = advance_task(working, task, position)?
-    working = plan.state
-    if plan.changed { changed = true }
-    if let action = plan.action {
-      return Ok(NextPlan(state: working, action:, changed: true))
+    match advance_task(working, task, position) {
+      Ok(plan) => {
+        working = plan.state
+        if plan.changed { changed = true }
+        if let action = plan.action {
+          return Ok(NextPlan(state: working, action:, changed: true))
+        }
+        if !plan.changed { position += 1 }
+      }
+      Err(failure) => {
+        if first_failure == null { first_failure = failure }
+        position += 1
+      }
     }
-    if !plan.changed { position += 1 }
   }
+  if let failure = first_failure { return Err(failure) }
   Ok(NextPlan(state: working, action: null, changed:))
 }
 
@@ -458,6 +479,15 @@ export pure commit_action(state: ContinuationState, action: Action) -> Result[Co
   Ok(working)
 }
 
+## Whether one settle transition is allowed: Applied and Rejected are terminal,
+## Pending/Doubt settle to any outcome, and NotApplied may retry to Applied or
+## Doubt (or stay NotApplied) but not become Rejected.
+export pure settle_allowed(from: EffectState, to: EffectState) -> Bool {
+  if from == .Applied or from == .Rejected { return false }
+  if from == .NotApplied { return to != .Rejected }
+  true
+}
+
 ## Settles one effect with Applied, Rejected, NotApplied or Doubt.
 export pure settle_effect(
   state: ContinuationState,
@@ -473,6 +503,11 @@ export pure settle_effect(
     return Err(ContinuationError.Malformed(message: f"unknown effect {effect_key}"))
   }
   let previous = state.effects.get(effect_key)?
+  if !settle_allowed(previous.state, outcome) {
+    return Err(ContinuationError.Conflict(
+      message: f"effect {effect_key} cannot settle from {previous.state} to {outcome}",
+    ))
+  }
   var result = ""
   if outcome == .Applied {
     if result_sha256.is_empty() {
@@ -592,33 +627,99 @@ export proc recover(store: Continuation) -> Result[Continuation, Error] {
   Ok(Continuation(dir: store.dir, state: updated_state))
 }
 
-## Marker file path for one scripted effect in a work directory.
-export pure marker_path(workdir: Path, effect_key: Str) -> Result[Path, Error] {
+## Whether a session id is a safe host marker directory name.
+export pure session_dir_ok(session_id: Str) -> Bool {
+  session_id.byte_len() <= 64 and rx"^[a-z][a-z0-9-]*$".matches(session_id)
+}
+
+## Derived per-effect digest embedded in the marker content.
+export pure derived_result_sha256(effect_key: Str, input_sha256: Str) -> Result[Str, Error] {
   guard key_ok(effect_key) else {
     return Err(ContinuationError.Malformed(message: f"invalid effect key {effect_key}"))
   }
-  Ok(workdir / f"marker-{effect_key}")
+  guard hex64_ok(input_sha256) else {
+    return Err(ContinuationError.Malformed(message: "effect input hash must be 64 lowercase hex digits"))
+  }
+  Ok(hash.sha256(bytes.from_text(f"{effect_key}|{input_sha256}")).hex())
 }
 
-## Writes one marker file, returns its sha256, and can simulate a crash.
-export proc scripted_task(workdir: Path, effect_key: Str, payload: Bytes) -> Result[Str, Error] {
-  let kind = workdir.kind()?
-  if kind != "dir" {
-    return Err(ContinuationError.Malformed(message: "scripted task workdir is missing"))
+## Deterministic marker file content: `<key>|<input_sha256>|<derived>\n`.
+export pure marker_content_text(effect_key: Str, input_sha256: Str) -> Result[Str, Error] {
+  let derived = derived_result_sha256(effect_key, input_sha256)?
+  Ok(f"{effect_key}|{input_sha256}|{derived}\n")
+}
+
+## Expected marker file digest, recorded at start of the effect.
+export pure expected_marker_sha256(effect_key: Str, input_sha256: Str) -> Result[Str, Error] {
+  let content = marker_content_text(effect_key, input_sha256)?
+  Ok(hash.sha256(bytes.from_text(content)).hex())
+}
+
+## Host-only marker directory for one session: `<state_dir>/host/<id>/markers`.
+export pure marker_dir(state_dir: Path, session_id: Str) -> Result[Path, Error] {
+  guard session_dir_ok(session_id) else {
+    return Err(ContinuationError.Malformed(message: f"invalid session id {session_id}"))
   }
-  let marker = marker_path(workdir, effect_key)?
-  write_private_atomic(marker, payload)
-  let digest = hash.sha256(payload).hex()
+  Ok(state_dir / "host" / session_id / "markers")
+}
+
+## Marker file path for one scripted effect under the host-only directory.
+export pure marker_path(state_dir: Path, session_id: Str, effect_key: Str) -> Result[Path, Error] {
+  guard key_ok(effect_key) else {
+    return Err(ContinuationError.Malformed(message: f"invalid effect key {effect_key}"))
+  }
+  let dir = marker_dir(state_dir, session_id)?
+  Ok(dir / f"marker-{effect_key}")
+}
+
+## Ensures the host marker directory exists with mode 0700.
+export proc ensure_marker_dir(state_dir: Path, session_id: Str) -> Result[Path, Error] {
+  let dir = marker_dir(state_dir, session_id)?
+  let host_dir = dir.parent()
+  let host_kind = host_dir.kind()?
+  if host_kind == null {
+    host_dir.mkdir()?
+    host_dir.chmod(0o700)?
+  } else if host_kind != "dir" {
+    return Err(ContinuationError.Malformed(message: "host marker path is not a directory"))
+  }
+  let dir_kind = dir.kind()?
+  if dir_kind == null {
+    dir.mkdir()?
+    dir.chmod(0o700)?
+  } else if dir_kind != "dir" {
+    return Err(ContinuationError.Malformed(message: "marker path is not a directory"))
+  }
+  Ok(dir)
+}
+
+## Writes one deterministic host-only marker file, returns its sha256, and can
+## simulate a crash before settle.
+export proc scripted_task(
+  state_dir: Path,
+  session_id: Str,
+  effect_key: Str,
+  input_sha256: Str,
+) -> Result[Str, Error] {
+  let expected = expected_marker_sha256(effect_key, input_sha256)?
+  let content = marker_content_text(effect_key, input_sha256)?
+  let _ = ensure_marker_dir(state_dir, session_id)?
+  let marker = marker_path(state_dir, session_id, effect_key)?
+  write_private_atomic(marker, bytes.from_text(content))
   let crash = env.get_or("XNET_N4_CRASH_AFTER_MARKER", "0")?
   if crash == "1" {
     exit CRASH_EXIT_CODE
   }
-  Ok(digest)
+  Ok(expected)
 }
 
-## Returns the sha256 of an existing marker file, or null when absent.
-export proc marker_sha256(workdir: Path, effect_key: Str) -> Result[Str?, Error] {
-  let marker = marker_path(workdir, effect_key)?
+## Returns the sha256 of an existing host-only marker file, or null when absent.
+export proc marker_sha256(
+  state_dir: Path,
+  session_id: Str,
+  effect_key: Str,
+) -> Result[Str?, Error] {
+  let marker = marker_path(state_dir, session_id, effect_key)?
   let kind = marker.kind()?
   if kind == null { return Ok(null) }
   if kind != "file" {
@@ -626,6 +727,35 @@ export proc marker_sha256(workdir: Path, effect_key: Str) -> Result[Str?, Error]
   }
   let data = marker.read_bytes()?
   Ok(hash.sha256(data).hex())
+}
+
+## Whether the host-only marker exists with exact content and expected digest.
+export proc marker_matches(
+  state_dir: Path,
+  session_id: Str,
+  effect_key: Str,
+  input_sha256: Str,
+  expected_sha256: Str,
+) -> Result[Bool, Error] {
+  let marker = marker_path(state_dir, session_id, effect_key)?
+  let kind = marker.kind()?
+  if kind == null { return Ok(false) }
+  if kind != "file" { return Ok(false) }
+  let content = marker_content_text(effect_key, input_sha256)?
+  let data = marker.read_bytes()?
+  if data != bytes.from_text(content) { return Ok(false) }
+  hash.sha256(data).hex() == expected_sha256
+}
+
+## Removes a session's host marker directory.
+export proc remove_markers(state_dir: Path, session_id: Str) -> Result[Unit, Error] {
+  let dir = marker_dir(state_dir, session_id)?
+  let host_dir = dir.parent()
+  if dir.kind()? != null { dir.remove()? }
+  if host_dir.kind()? == "dir" {
+    let _ = try { host_dir.remove()? }
+  }
+  Ok(())
 }
 
 ## Atomically writes a private file: temp 0600, fsync, rename, directory fsync.

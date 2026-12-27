@@ -51,6 +51,22 @@ N2 complete: all nine N2 cases are `passing` (controller receipts under `dev/n2/
 
 N3 close: ten of eleven N3 cases `passing`; `N3-E-BENCH-001` is `implemented`, not passing. Measured and committed: relay opaque forwarding 18 PASS (`dev/n3/relay/receipts/n3-relay-opaque.txt`), TLS relay admission/expiry/quota/backpressure 15 PASS (`n3-relay-tls.txt`), adapter selftest 117 PASS (`dev/native/receipts/adapter-selftest.txt`), keytool selftest 39 PASS Linux / 35 macOS (`dev/native/receipts/keytool-selftest.txt`), lane D netns receipts (`dev/n3/netns/receipts/`: adapter relay 22 PASS, relay 11 PASS, STUN/path 7 PASS), and independent lane E receipts (`tests/netns/receipts/`: direct-relay 3 PASS, discovery-migration 5 PASS, impairment 5 PASS, zero-plaintext 2 PASS, outage 9 PASS, bench 1 PASS). Independent review `docs/reviews/n3-relay-review.md`; must-fix findings resolved at `c550a66`/`a7926aa`/`4b572a0`. `N3-E-BENCH-001` measured xnet relay RTT/goodput (`dev/bench/receipts/n3-bench.md`) but DERP/Tailscale comparison is **unverified** because no pinned offline DERP/Tailscale environment exists in the `--network none` qualification container; the N3 gate is not claimed until that comparison runs. Residual items are recorded in `docs/reviews/n3-relay-review.md` (relay nonce table is in-memory until restart; single-relay lab; keepalive does not extend bindings; IPv4 underlay; node agent does not launch path agents outside harnesses).
 
+## Residuals and unverified items at N2/N3 close (4550aa6)
+
+These are carried forward explicitly; none is a hidden pass:
+
+- `N3-E-BENCH-001` DERP/Tailscale matched comparison: UNVERIFIED at close with the recorded blocker (no pinned offline DERP/Tailscale binary or environment in the `--network none` qualification container). A bounded local self-hosted attempt (pinned Headscale `69349bdc`, pinned Tailscale/DERP `b3c6c817`, userspace-networking mode) was authorized by the owner on 2026-12-27; its result is recorded under `dev/bench/receipts/` and in the case notes. No numbers are inferred when unavailable.
+- Relay used-nonce table is in-memory and resets on relay restart; single-relay lab scope only. Multi-relay/HA needs a persisted nonce cache or relay-instance epoch.
+- Relay `Keepalive` is accepted but does not extend a binding; clients reconnect with a fresh grant.
+- Underlay transports (relay, probe, STUN) are IPv4-only.
+- The node agent does not launch path agents or pass `--path-file` outside harness configuration; path-agent integration is harness-driven.
+- Controller `serve` handles one TLS connection synchronously with 10 s timeouts (availability only, single-node lab).
+- XSH-719 (`tun_open`) and XSH-720 (Ed25519 signing) are pending upstream; the reviewed native `xnet-keytool` (OpenSSL Ed25519/X25519, static PIE, file-based secret inputs) is used for N2/N3. XSH-722 (TLS client certificates, P2) is pending; device authentication uses the in-session Ed25519 challenge over the pinned CA/`server_name` TLS channel.
+- macOS userspace WireGuard/utun runtime is unverified; Linux x86_64 kernel WireGuard + adapter was tested, macOS adapter/keytool builds and help were verified only.
+- Uncontended host performance is unverified: spike and benchmark hosts were loaded and baseline conditions differ (recorded in `dev/bench/receipts/n3-bench.md`); numbers are comparative, not parity claims.
+- Firewall table readback is not exposed by the current firewall module; `status` infers convergence from the absence of a sync-error marker and verifies map/lease, WireGuard peers/addresses, routes and adapters.
+- N4 gate proposal is recorded at [docs/n4-gate-proposal.md](n4-gate-proposal.md) and awaits the owner gate and consumer coordination; N4 cases remain planned.
+
 ## Revision discipline
 
 The matrix is data, not prose: edits change entries and their evidence pointers. The freeze commit and its SHA are recorded in the message that announces the checkpoint; later additions are new entries with their own evidence, and existing IDs keep their meaning.

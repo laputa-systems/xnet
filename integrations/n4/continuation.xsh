@@ -8,9 +8,10 @@
 ##! bounded to 128, effects to 256, effect keys to 128 bytes and each task to
 ##! 32 effects. `recover` turns any effect left pending by a crash into doubt
 ##! and `next` refuses only that task until the doubt is settled, still
-##! returning actions for other tasks; Once effects settled applied never
-##! repeat, Keyed effects dedupe on key plus input hash, and Repeatable effects
-##! may run again. `Applied` and `Rejected` are terminal settle outcomes;
+##! returning actions for other tasks; `next_step_for_task` advances exactly
+##! one named task so a caller never performs another task's effect. Once
+##! effects settled applied never repeat, Keyed effects dedupe on key plus
+##! input hash, and Repeatable effects may run again. `Applied` and `Rejected` are terminal settle outcomes;
 ##! `Pending`, `Doubt` and `NotApplied` may still settle.
 ##!
 ##! Starting an effect records its expected marker digest in `result_sha256`.
@@ -439,6 +440,20 @@ pure plan_next(state: ContinuationState) -> Result[NextPlan, Error] {
   Ok(NextPlan(state: working, action: null, changed:))
 }
 
+# Advances exactly one named task, leaving every other task untouched.
+pure plan_next_for_task(state: ContinuationState, task_id: Str) -> Result[NextPlan, Error] {
+  let _ = validate_state(state)?
+  let position = task_index(state.tasks, task_id)
+  if position < 0 {
+    return Err(ContinuationError.Malformed(message: f"unknown task {task_id}"))
+  }
+  let task = state.tasks[position]
+  if task.phase == .Done {
+    return Ok(NextPlan(state:, action: null, changed: false))
+  }
+  advance_task(state, task, position)
+}
+
 ## Commits one completed action into its task and advances the task.
 export pure commit_action(state: ContinuationState, action: Action) -> Result[ContinuationState, Error] {
   let _ = validate_state(state)?
@@ -598,7 +613,15 @@ export type NextStep = {store: Continuation, action: Action?}
 export proc next_step(store: Continuation) -> Result[NextStep, Error] {
   let plan = plan_next(store.state)?
   if plan.changed { save_state(store.dir, plan.state)? }
-  Ok({store: Continuation(dir: store.dir, state: plan.state), action: plan.action})
+  Ok(NextStep(store: Continuation(dir: store.dir, state: plan.state), action: plan.action))
+}
+
+## Returns the next action for one named task only; another task's doubt or
+## progress never blocks or leaks into this task.
+export proc next_step_for_task(store: Continuation, task_id: Str) -> Result[NextStep, Error] {
+  let plan = plan_next_for_task(store.state, task_id)?
+  if plan.changed { save_state(store.dir, plan.state)? }
+  Ok(NextStep(store: Continuation(dir: store.dir, state: plan.state), action: plan.action))
 }
 
 ## Commits one completed action atomically and persists the updated state.

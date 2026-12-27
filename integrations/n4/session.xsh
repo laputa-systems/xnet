@@ -1212,6 +1212,9 @@ proc reconcile_continuation(
   Ok(store)
 }
 
+# Executes the session's own continuation task only: reconcile its doubt, then
+# start and commit at most one effect for `updated.session.task_id`. Other
+# sessions' pending or doubtful tasks never affect this session.
 proc execute_session_task(
   state_dir: Path,
   sfile: SessionFile,
@@ -1221,7 +1224,7 @@ proc execute_session_task(
   var updated = ensure_session_lease(state_dir, sfile, now_ms, limits)?
   var store = reconcile_continuation(state_dir, updated.session)?
   store = ensure_session_task(store, updated.session)?
-  let step = match cont.next_step(store) {
+  let step = match cont.next_step_for_task(store, updated.session.task_id) {
     Ok(value) => value
     Err(failure) => {
       return Err(wrap_continuation(failure))
@@ -1229,6 +1232,9 @@ proc execute_session_task(
   }
   store = step.store
   if let action = step.action {
+    if action.task_id != updated.session.task_id {
+      return Err(SessionError.Conflict(message: "continuation returned another session's action"))
+    }
     let live = if let lease = updated.lease {
       adm.lease_live(lease, now_ms) and lease.session_id == updated.session.id
     } else {
@@ -1282,9 +1288,6 @@ export proc session_attach(
   let effective = require_live_session(sfile, now_ms)?
   var current = sfile
   current.high_water_ms = effective
-  if current.session.phase != .Running {
-    current.session.phase = .Running
-  }
   execute_session_task(state_dir, current, effective, limits)
 }
 
@@ -1325,9 +1328,6 @@ export proc session_resume(
   if from_seq < 0 { return Err(SessionError.Malformed(message: "from_seq is negative")) }
   var current = sfile
   current.high_water_ms = effective
-  if current.session.phase == .Detached or current.session.phase == .Ready {
-    current.session.phase = .Running
-  }
   current = match execute_session_task(state_dir, current, effective, limits) {
     Ok(value) => value
     Err(failure) => {

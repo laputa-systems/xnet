@@ -922,3 +922,102 @@ test challenge_handshake_and_oversize_response { |ctx| {
   assert ok_decoded.op == .Ping and ok_decoded.request_id == 78
   assert sess.truncate_utf8("héllo", 2) == "h"
 }}
+
+test pending_other_session_task_does_not_block_attach { |ctx| {
+  let state_dir = make_state_dir(ctx.temp_root, "state")?
+  let first_id = session_id_for(1)
+  let second_id = session_id_for(2)
+  let first = create_session(state_dir, first_id, "client-a")?
+  sess.prepare_session_task(state_dir, first.session)?
+  let before = cont.open(state_dir)?
+  let first_task_before = task_by_id(before.state.tasks, first.session.task_id)?
+  assert first_task_before.phase == .Ready and first_task_before.steps_completed == 0
+  assert !((sess.session_effect_key(first_id) in before.state.effects))
+
+  let second = create_session(state_dir, second_id, "client-a")?
+  sess.prepare_session_task(state_dir, second.session)?
+  assert attach_code(state_dir, second, 1100) == 0
+  let second_after = load_sfile(state_dir, second_id)?
+  assert second_after.session.phase == .Running
+  let second_key = sess.session_effect_key(second_id)
+  let after = cont.open(state_dir)?
+  let second_task = task_by_id(after.state.tasks, second.session.task_id)?
+  assert second_task.phase == .Done and second_task.steps_completed == 1
+  let second_status = after.state.effects.get(second_key)?
+  assert second_status.state == .Applied and second_status.attempts == 1
+  assert second_status.result_sha256 == cont.expected_marker_sha256(
+    second_key, sess.session_task_sha256(second_id)?,
+  )?
+  let first_task_after = task_by_id(after.state.tasks, first.session.task_id)?
+  assert first_task_after.phase == .Ready and first_task_after.steps_completed == 0
+  assert !((sess.session_effect_key(first_id) in after.state.effects))
+  assert count_markers_in(cont.marker_dir(state_dir, second_id)?)? == 1
+  assert count_markers_in(fp"{second.session.workdir}")? == 0
+  assert cont.marker_dir(state_dir, first_id)?.kind()? == null
+
+  assert attach_code(state_dir, load_sfile(state_dir, first_id)?, 1200) == 0
+  let first_after = load_sfile(state_dir, first_id)?
+  assert first_after.session.phase == .Running
+  let first_key = sess.session_effect_key(first_id)
+  let final = cont.open(state_dir)?
+  let first_task_final = task_by_id(final.state.tasks, first.session.task_id)?
+  assert first_task_final.phase == .Done and first_task_final.steps_completed == 1
+  assert final.state.effects.get(first_key)?.state == .Applied
+  assert final.state.effects.get(first_key)?.result_sha256 == cont.expected_marker_sha256(
+    first_key, sess.session_task_sha256(first_id)?,
+  )?
+  assert final.state.effects.get(second_key)?.attempts == 1
+  assert count_markers_in(cont.marker_dir(state_dir, first_id)?)? == 1
+  assert count_markers_in(cont.marker_dir(state_dir, second_id)?)? == 1
+  assert count_markers_in(fp"{first.session.workdir}")? == 0
+  assert count_markers_in(fp"{second.session.workdir}")? == 0
+}}
+
+test cross_session_doubt_does_not_block_other_session { |ctx| {
+  let state_dir = make_state_dir(ctx.temp_root, "state")?
+  let first_id = session_id_for(1)
+  let second_id = session_id_for(2)
+  let first = create_session(state_dir, first_id, "client-a")?
+  sess.prepare_session_task(state_dir, first.session)?
+  let first_sha = sess.session_task_sha256(first_id)?
+  let first_key = sess.session_effect_key(first_id)
+  var store = cont.open(state_dir)?
+  let first_step = cont.next_step_for_task(store, first.session.task_id)?
+  let _ = require_action(first_step)?
+  store = cont.recover(first_step.store)?
+  assert store.state.effects.get(first_key)?.state == .Doubt
+  let wrong_markers = cont.marker_dir(state_dir, first_id)?
+  wrong_markers.mkdir()?
+  wrong_markers.chmod(0o700)?
+  let wrong_path = cont.marker_path(state_dir, first_id, first_key)?
+  wrong_path.write("wrong-content")?
+  assert attach_code(state_dir, first, 1100) == 10
+  assert load_sfile(state_dir, first_id)?.session.phase == .Ready
+  assert cont.open(state_dir)?.state.effects.get(first_key)?.state == .Doubt
+  assert count_markers_in(wrong_markers)? == 1
+
+  let second = create_session(state_dir, second_id, "client-a")?
+  sess.prepare_session_task(state_dir, second.session)?
+  assert attach_code(state_dir, second, 1200) == 0
+  let second_after = load_sfile(state_dir, second_id)?
+  assert second_after.session.phase == .Running
+  let second_task = task_by_id(cont.open(state_dir)?.state.tasks, second.session.task_id)?
+  assert second_task.phase == .Done
+  assert attach_code(state_dir, first, 1300) == 10
+  assert cont.open(state_dir)?.state.effects.get(first_key)?.state == .Doubt
+
+  let _ = cont.scripted_task(state_dir, first_id, first_key, first_sha)?
+  assert attach_code(state_dir, first, 1400) == 0
+  let first_after = load_sfile(state_dir, first_id)?
+  assert first_after.session.phase == .Running
+  let final = cont.open(state_dir)?
+  let first_task = task_by_id(final.state.tasks, first.session.task_id)?
+  assert first_task.phase == .Done
+  assert final.state.effects.get(first_key)?.state == .Applied
+  assert final.state.effects.get(first_key)?.result_sha256 == cont.expected_marker_sha256(
+    first_key, first_sha,
+  )?
+  assert final.state.effects.get(sess.session_effect_key(second_id))?.attempts == 1
+  assert count_markers_in(cont.marker_dir(state_dir, first_id)?)? == 1
+  assert count_markers_in(cont.marker_dir(state_dir, second_id)?)? == 1
+}}

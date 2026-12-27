@@ -1,7 +1,7 @@
 case=N3-E-RELAY-002
 title=relay admission, binding expiry, quota and backpressure over real TLS
-date=2026-12-27T10:10:14Z
-source_commit=59e061ed04275fac8b15dbed588219d697711261
+date=2026-12-27T10:29:09Z
+source_commit=1d597b38432c6e2a1ffbe69538280c06c2ef42f6
 image=alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 kernel=Linux 7.3.9-0-stable x86_64
 xsh_version=xsh 0.0.1 (52c07face589edfd1638557c3671e714f11185bc)
@@ -13,10 +13,10 @@ tcpdump_version=tcpdump version 4.99.7
 relay_name=relay-a
 certificate=subject=CN=localhost
 issuer=CN=xnet-n3-dev-ca
-sha256 Fingerprint=A0:13:C9:BD:9C:55:EB:F7:BF:15:C2:2E:7F:8A:70:22:79:A2:B4:34:AE:D3:7F:9A:22:32:92:EF:CD:9D:33:A5
+sha256 Fingerprint=88:EE:EC:88:9B:F8:E7:61:74:DA:B4:8A:50:EF:66:2F:48:7A:17:5E:72:E6:E9:58:B6:E5:AD:CD:E1:60:B2:84
 PASS relay-admission valid_grant_bound device=alpha
 PASS relay-admission tampered_grant_rejected reason=relay grant signature does not verify
-PASS relay-admission expired_grant_rejected reason=relay grant expired at 1798366209932 before 1798366214932
+PASS relay-admission expired_grant_rejected reason=relay grant expired at 1798367344869 before 1798367349869
 PASS relay-admission reused_grant_rejected reason=relay grant was already used
 PASS relay-admission unbound_sender_rejected reason=sender has no relay binding
 PASS relay-admission oversized_frame_rejected reason=relay frame exceeds RELAY_BYTES
@@ -38,7 +38,7 @@ PASS relay-backpressure relay-summary backpressure=1
 relay listening=127.0.0.1:18442 relay=relay-a
 relay frame kind=Bind device=alpha grant_bytes=79 result=BindAck
 relay frame kind=Bind device=alpha result=Rejected reason=relay grant signature does not verify
-relay frame kind=Bind device=alpha result=Rejected reason=relay grant expired at 1798366209932 before 1798366214932
+relay frame kind=Bind device=alpha result=Rejected reason=relay grant expired at 1798367344869 before 1798367349869
 relay frame kind=Bind device=alpha grant_bytes=79 result=BindAck
 relay frame kind=Bind device=alpha result=Rejected reason=relay grant was already used
 relay frame kind=Send device=alpha peer=beta payload_bytes=7 result=Rejected reason=sender has no relay binding

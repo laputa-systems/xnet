@@ -14,11 +14,12 @@ source_commit=$(git -C "$repo" rev-parse HEAD 2>/dev/null || printf unknown)
 
 ssh -o BatchMode=yes "$host" "set -eu
   rm -rf '$stage'
-  mkdir -p '$stage/src' '$stage/bin' '$stage/out' '$stage/dev/n3/netns' '$stage/native/adapter'
+  mkdir -p '$stage/src' '$stage/bin' '$stage/out' '$stage/dev/n3/netns' '$stage/native/adapter' '$stage/native/keytool'
 "
 tar --no-xattrs --exclude=receipts -cf - -C "$here" . | ssh -o BatchMode=yes "$host" "tar xf - -C '$stage/dev/n3/netns'"
 tar --no-xattrs -cf - -C "$repo/src" . | ssh -o BatchMode=yes "$host" "tar xf - -C '$stage/src'"
 tar --no-xattrs -cf - -C "$repo/native/adapter" . | ssh -o BatchMode=yes "$host" "tar xf - -C '$stage/native/adapter'"
+tar --no-xattrs -cf - -C "$repo/native/keytool" . | ssh -o BatchMode=yes "$host" "tar xf - -C '$stage/native/keytool'"
 tar --no-xattrs -cf - -C "$repo" xsht-config.ini | ssh -o BatchMode=yes "$host" "tar xf - -C '$stage'"
 
 ssh -o BatchMode=yes "$host" "set -eu
@@ -30,7 +31,7 @@ ssh -o BatchMode=yes "$host" "set -eu
   chmod 755 '$stage/bin/xsh' '$stage/bin/xsht'
 "
 
-remote_cmd="apk add --no-cache iproute2=7.3.0-r0 wireguard-tools=1.0.20260223-r1 nftables=1.1.7-r1 tcpdump=4.99.7-r0 openssl=3.5.10-r0 gcc=15.2.0-r9 musl-dev=1.2.6-r7 >/dev/null && N3=/n3 N3_OUT=/n3/out N3_SOURCE_COMMIT=$source_commit sh /n3/dev/n3/netns/inside.sh"
+remote_cmd="apk add --no-cache iproute2=7.3.0-r0 wireguard-tools=1.0.20260223-r1 nftables=1.1.7-r1 tcpdump=4.99.7-r0 openssl=3.5.10-r0 openssl-dev=3.5.10-r0 openssl-libs-static=3.5.10-r0 gcc=15.2.0-r9 musl-dev=1.2.6-r7 >/dev/null && N3=/n3 N3_OUT=/n3/out N3_SOURCE_COMMIT=$source_commit sh /n3/dev/n3/netns/inside.sh"
 set +e
 ssh -o BatchMode=yes "$host" "sudo -n docker run --rm --privileged -v '$stage:/n3' -w /n3 $image sh -c \"$remote_cmd\""
 status=$?

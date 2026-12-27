@@ -1,0 +1,104 @@
+== xnet keytool selftest ==
+date=2026-12-27T10:11:40Z
+source_commit=551f6db6268b3972a045c870268292a322c20fe6
+image=alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+linux_container=PASS
+macos_local=verified
+--- linux x86_64 container ---
+platform=Linux x86_64 kernel=7.3.9-0-stable
+gcc_version=gcc (Alpine 15.2.0) 15.2.0
+keytool_sha256_build1=29d45136f2d1501de11f9e48fff83ef1bf92d30c76c0741f85e0f0ea465e151f
+keytool_sha256_build2=29d45136f2d1501de11f9e48fff83ef1bf92d30c76c0741f85e0f0ea465e151f
+PASS build_twice_identical
+keytool_size=16121672
+keytool_interp=absent
+PASS keytool_static_link
+PASS base64_roundtrip_lengths_0_to_64
+PASS base64_exact_capacity_roundtrip_all_lengths
+PASS base64_encode_rejects_short_capacity
+PASS base64_reject_empty
+PASS base64_reject_short
+PASS base64_reject_non_multiple_of_4
+PASS base64_reject_invalid_char
+PASS base64_reject_padding_middle
+PASS base64_reject_bad_padding_count
+PASS base64_reject_noncanonical_1
+PASS base64_reject_noncanonical_2
+PASS base64_reject_whitespace
+PASS base64_reject_small_output
+PASS base64_accept_valid_padding
+PASS base64_accept_valid_two_char_padding
+base64_checks=PASS
+PASS base64_checks_overall
+PASS rfc8032_vector1_ed_public
+PASS rfc8032_vector1_empty_signature
+PASS rfc7748_x25519_vector
+PASS reject_wrong_length_base64
+PASS reject_invalid_base64_char
+PASS reject_noncanonical_base64_padding
+PASS reject_unknown_command
+PASS ed_keygen_fields_present
+PASS ed_keygen_public_matches_seed
+PASS ed_sign_base64_length_88
+PASS ed_sign_deterministic
+PASS ed_sign_missing_file
+openssl_cli=OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)
+PASS openssl_verify_generated_signature
+PASS openssl_reject_wrong_message
+PASS wg_keygen_fields_present
+PASS wg_keygen_public_matches_private
+PASS wg_keygen_base64_length_44
+wg_version=wireguard-tools v1.0.20260223 - https://git.zx2c4.com/wireguard-tools/
+PASS wg_pubkey_crosscheck
+PASS wg_pubkey_accepts_keytool_private
+PASS_COUNT=22 FAIL_COUNT=0
+keytool_checks=PASS
+--- macOS arm64 local ---
+platform=Darwin arm64 kernel=27.3.0
+gcc_version=Apple clang version 21.0.0 (clang-2100.4.1.1)
+keytool_sha256_build1=27360526bf97e712b5066f21848b0c20a94db4e1c7f4ac9b9390a9a5fd5c5c03
+keytool_sha256_build2=27360526bf97e712b5066f21848b0c20a94db4e1c7f4ac9b9390a9a5fd5c5c03
+PASS build_twice_identical
+keytool_size=34944
+SKIP keytool_static_link reason=no_readelf
+PASS base64_roundtrip_lengths_0_to_64
+PASS base64_exact_capacity_roundtrip_all_lengths
+PASS base64_encode_rejects_short_capacity
+PASS base64_reject_empty
+PASS base64_reject_short
+PASS base64_reject_non_multiple_of_4
+PASS base64_reject_invalid_char
+PASS base64_reject_padding_middle
+PASS base64_reject_bad_padding_count
+PASS base64_reject_noncanonical_1
+PASS base64_reject_noncanonical_2
+PASS base64_reject_whitespace
+PASS base64_reject_small_output
+PASS base64_accept_valid_padding
+PASS base64_accept_valid_two_char_padding
+base64_checks=PASS
+PASS base64_checks_overall
+PASS rfc8032_vector1_ed_public
+PASS rfc8032_vector1_empty_signature
+PASS rfc7748_x25519_vector
+PASS reject_wrong_length_base64
+PASS reject_invalid_base64_char
+PASS reject_noncanonical_base64_padding
+PASS reject_unknown_command
+PASS ed_keygen_fields_present
+PASS ed_keygen_public_matches_seed
+PASS ed_sign_base64_length_88
+PASS ed_sign_deterministic
+PASS ed_sign_missing_file
+openssl_cli=OpenSSL 4.1.1 1 Dec 2026 (Library: OpenSSL 4.1.1 1 Dec 2026)
+PASS openssl_verify_generated_signature
+PASS openssl_reject_wrong_message
+PASS wg_keygen_fields_present
+PASS wg_keygen_public_matches_private
+PASS wg_keygen_base64_length_44
+SKIP wg_pubkey_crosscheck reason=no_wg_tool
+PASS_COUNT=19 FAIL_COUNT=0
+keytool_checks=PASS
+--- summary ---
+keytool_selftest_linux=PASS
+keytool_selftest_macos=verified

@@ -1,0 +1,181 @@
+== xnet adapter selftest ==
+date=2026-12-27T10:12:37Z
+source_commit=2c4b43a66ffa42f8101c95b33b579da27261c219
+image=alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+linux_container=PASS
+macos_local=build_verified
+--- linux x86_64 container ---
+platform=Linux x86_64 kernel=7.3.9-0-stable
+gcc_version=gcc (Alpine 15.2.0) 15.2.0
+openssl_version=OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)
+wg_version=wireguard-tools v1.0.20260223 - https://git.zx2c4.com/wireguard-tools/
+== builds ==
+adapter_sha256_build1=4b4789d031a4890d792c4ed51f0d583d72efa32586f263d4afe7430c5d4cab01
+adapter_sha256_build2=4b4789d031a4890d792c4ed51f0d583d72efa32586f263d4afe7430c5d4cab01
+PASS adapter_build_twice_identical
+adapter_interp=absent
+PASS adapter_static_link
+adapter_size=20393752
+== unit checks ==
+PASS bind_encode_length_13
+PASS bind_encode_exact_bytes
+PASS bind_decode_ok
+PASS bind_decode_fields
+PASS send_max_encode_length
+PASS send_max_length_65584
+PASS send_max_body_length_bytes
+PASS send_max_header_fields
+PASS send_max_decode_ok
+PASS send_max_decode_fields
+PASS send_max_payload_opaque
+PASS encode_rejects_payload_over_bound
+PASS encode_rejects_rejected_reason_over_256
+PASS max_frame_length_65701
+PASS max_frame_body_length_bytes
+PASS max_frame_name_lengths
+PASS max_frame_decode_ok
+PASS max_frame_decode_fields
+PASS bind_ack_length_8
+PASS bind_ack_decode
+PASS keepalive_length_12
+PASS keepalive_decode
+PASS rejected_length
+PASS rejected_decode
+PASS stream_first_frame
+PASS stream_second_frame
+PASS decode_incomplete_header
+PASS decode_incomplete_body
+PASS decode_reject_declared_below_3
+PASS decode_reject_declared_over_bound
+PASS decode_reject_unknown_kind
+PASS decode_reject_missing_device
+PASS decode_reject_invalid_device_name
+PASS decode_reject_bind_with_peer
+PASS decode_reject_send_empty_payload
+PASS decode_reject_keepalive_payload
+PASS decode_reject_payload_over_bound
+PASS name_rules_reject_invalid
+PASS name_rules_accept_valid
+PASS name_rules_reject_64_bytes
+frame_checks=PASS
+PASS frame_checks_overall
+PASS base64_roundtrip_lengths_0_to_64
+PASS base64_exact_capacity_roundtrip_all_lengths
+PASS base64_encode_rejects_short_capacity
+PASS base64_reject_empty
+PASS base64_reject_short
+PASS base64_reject_non_multiple_of_4
+PASS base64_reject_invalid_char
+PASS base64_reject_padding_middle
+PASS base64_reject_bad_padding_count
+PASS base64_reject_noncanonical_1
+PASS base64_reject_noncanonical_2
+PASS base64_reject_whitespace
+PASS base64_reject_small_output
+PASS base64_accept_valid_padding
+PASS base64_accept_valid_two_char_padding
+base64_checks=PASS
+PASS base64_checks_overall
+== dev tools and certs ==
+PASS dev_certificate_hostname_verifies
+grant_len=33
+== phase 1: relay forwarding ==
+stub_relay_port=39173
+PASS relay_both_bound
+PASS a1_relay_connects
+PASS b1_relay_connects
+PASS a1_mode_relay
+PASS a1_state_peer
+PASS bind_frame_a_shape
+PASS bind_frame_b_shape
+PASS bind_ack_a_shape
+-- relay a -> b --
+PASS relay_a_to_b_exact_payload
+PASS send_frame_a_to_b_shape
+PASS deliver_frame_a_to_b_shape
+-- relay b -> a --
+PASS relay_b_to_a_exact_payload
+PASS send_frame_b_to_a_shape
+PASS deliver_frame_b_to_a_shape
+-- relay large 65507-byte payload --
+PASS relay_large_65507_payload
+PASS large_frame_shape
+PASS a1_from_wg_pkts
+PASS a1_from_wg_bytes
+PASS a1_from_underlay_pkts
+PASS a1_relay_frames_tx
+PASS a1_relay_frames_rx
+PASS a1_relay_errors
+PASS a1_drops
+PASS b1_from_wg_pkts
+PASS b1_relay_frames_tx
+PASS b1_from_underlay_pkts
+PASS b1_from_underlay_bytes
+PASS b1_relay_frames_rx
+PASS b1_relay_errors
+PASS b1_drops
+-- oversized UDP datagram boundary --
+send_result=error errno=Message too large len=65568
+SKIP oversized_udp_datagram_drop reason=ipv4_udp_max_payload_65507_below_RELAY_BYTES_65568
+PASS oversized_udp_attempt_rejected_by_kernel
+== phase 2: path file direct/relay switching ==
+PASS path_phase_b_bound
+PASS path_a2_initial_mode_direct
+PASS path_a2_initial_peer_override
+PASS path_direct_no_bind_yet
+-- path file mode=direct -> sink --
+PASS path_direct_to_sink
+PASS path_direct_not_via_relay
+PASS path_a2_direct_from_wg_pkts
+PASS path_a2_direct_mode
+-- path file mode=relay -> relay --
+PASS path_relay_bind_after_switch
+PASS path_relay_connects_after_switch
+PASS path_a2_relay_mode
+PASS path_a2_peer_preserved_on_invalid
+PASS path_relay_to_b
+PASS path_relay_one_send_from_a
+-- path file back to direct --
+PASS path_a2_back_direct_mode
+PASS path_a2_peer_preserved
+PASS path_switch_back_direct
+PASS path_back_no_extra_relay_send
+== phase 3: direct-only UDP echo ==
+PASS direct_echo_a_b
+PASS direct_echo_b_side
+PASS a3_mode_direct
+PASS a3_peer_direct
+PASS a3_relay_connects_zero
+PASS a3_from_wg_pkts
+PASS a3_from_underlay_pkts
+PASS a3_drops_zero
+PASS b3_mode_direct
+PASS b3_peer_direct
+PASS b3_drops_zero
+== phase 4: malformed relay frame drop and reconnect ==
+PASS malformed_frame_reconnect
+PASS malformed_drop_counted
+PASS malformed_error_counted
+== phase 5: relay outage drops and direct path fallback ==
+PASS relay_outage_connects_zero
+PASS relay_outage_errors
+PASS relay_outage_drops
+PASS relay_outage_from_wg_zero
+PASS relay_failure_direct_mode
+PASS relay_failure_falls_back_to_path_file_direct
+== phase 6: relay certificate hostname verification ==
+PASS wrong_hostname_connects_zero
+PASS wrong_hostname_errors
+PASS wrong_hostname_no_bind_frame
+== phase 7: bounds and argument errors ==
+PASS grant_file_over_1024_rejected
+PASS relay_mode_without_relay_opts_rejected
+PASS help_exits_zero
+PASS_COUNT=80 FAIL_COUNT=0
+adapter_selftest=PASS
+--- macOS arm64 local ---
+macos_adapter_sha256=f764e7892b086c8c4b4e7749665cf2b7dd8f5568c39f71425cf47a3dc75bfc0f
+PASS macos_adapter_build_and_help
+--- summary ---
+adapter_selftest_linux=PASS
+adapter_selftest_macos=build_verified

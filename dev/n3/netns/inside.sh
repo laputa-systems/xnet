@@ -150,9 +150,9 @@ sh "$N3/native/keytool/build.sh" "$KEYTOOL" > "$WORK/keytool-build.log" 2>&1 || 
 "$KEYTOOL" ed-keygen > "$WORK/ed-alpha.txt"
 "$KEYTOOL" ed-keygen > "$WORK/ed-beta.txt"
 ALPHA_SEED=$(sed -n 's/^ed_seed=//p' "$WORK/ed-alpha.txt")
-ALPHA_PUB=$(sed -n 's/^ed_public=//p' "$WORK/ed-alpha.txt")
+ALPHA_ED_PUB=$(sed -n 's/^ed_public=//p' "$WORK/ed-alpha.txt")
 BETA_SEED=$(sed -n 's/^ed_seed=//p' "$WORK/ed-beta.txt")
-BETA_PUB=$(sed -n 's/^ed_public=//p' "$WORK/ed-beta.txt")
+BETA_ED_PUB=$(sed -n 's/^ed_public=//p' "$WORK/ed-beta.txt")
 [ -n "$ALPHA_SEED" ] && [ -n "$BETA_SEED" ] || fail "keytool produced no ed25519 seeds"
 
 # ============================================================================
@@ -229,10 +229,10 @@ ip netns exec pb sleep 300 &
 ADAPTER_B_PID=$!
 PIDS="$PIDS $ADAPTER_B_PID"
 cat > "$WORK/path-a.json" <<EOF
-{"device":"alpha","peer":"beta","adapter_pid":$ADAPTER_A_PID,"path_file":"$WORK/pa.path","candidates":["10.70.0.2:52900"],"relay_ready":true,"probe_interval_ms":300,"control_seed":"$ALPHA_SEED","peer_control_key":"$BETA_PUB","keytool_binary":"$KEYTOOL","fallback_mode":"relay","direct_peer":"10.70.0.2:51900"}
+{"device":"alpha","peer":"beta","adapter_pid":$ADAPTER_A_PID,"path_file":"$WORK/pa.path","candidates":["10.70.0.2:52900"],"relay_ready":true,"probe_interval_ms":300,"control_seed":"$ALPHA_SEED","peer_control_key":"$BETA_ED_PUB","keytool_binary":"$KEYTOOL","fallback_mode":"relay","direct_peer":"10.70.0.2:51900"}
 EOF
 cat > "$WORK/path-b.json" <<EOF
-{"device":"beta","peer":"alpha","adapter_pid":$ADAPTER_B_PID,"path_file":"$WORK/pb.path","candidates":["10.70.0.1:52900"],"relay_ready":true,"probe_interval_ms":300,"control_seed":"$BETA_SEED","peer_control_key":"$ALPHA_PUB","keytool_binary":"$KEYTOOL","fallback_mode":"relay","direct_peer":"10.70.0.1:51900"}
+{"device":"beta","peer":"alpha","adapter_pid":$ADAPTER_B_PID,"path_file":"$WORK/pb.path","candidates":["10.70.0.1:52900"],"relay_ready":true,"probe_interval_ms":300,"control_seed":"$BETA_SEED","peer_control_key":"$ALPHA_ED_PUB","keytool_binary":"$KEYTOOL","fallback_mode":"relay","direct_peer":"10.70.0.1:51900"}
 EOF
 chmod 600 "$WORK/path-a.json" "$WORK/path-b.json"
 rm -f "$WORK/pa.stop" "$WORK/pb.stop" "$WORK/pa.path" "$WORK/pb.path"

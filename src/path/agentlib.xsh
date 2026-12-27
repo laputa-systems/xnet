@@ -659,6 +659,10 @@ export proc run_agent(
                           let rtt = if answered_ms > entry.sent_ms { answered_ms - entry.sent_ms } else { 0 }
                           answers_received += 1
                           if !round_answered {
+                            if log {
+                              print f"path-agent probe answered rtt_ms={rtt} source={source.address}:{source.port}"
+                              let _ = io.flush_stdout()
+                            }
                             state = machine.probe_answered(state, source, answered_ms, rtt)
                             round_answered = true
                             if !(source in targets) and targets.len() < MAX_CANDIDATES {
@@ -686,6 +690,10 @@ export proc run_agent(
     if stopping { break }
     let end_ms = (time.monotonic()? - started_ns) / 1000000
     if !round_answered and attempted_this_round > 0 {
+      if log {
+        print f"path-agent probe failed round={completed_rounds} attempted={attempted_this_round}"
+        let _ = io.flush_stdout()
+      }
       state = machine.probe_failed(state, end_ms)
       let failed = sync_path_file(config.path_file, state.path, config.direct_peer, config.fallback_mode, last_written, path_writes, log)?
       last_written = failed.last

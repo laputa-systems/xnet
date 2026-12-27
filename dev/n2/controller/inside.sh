@@ -380,6 +380,16 @@ section_map_versions() {
   expect_ok "delta base mismatch is refused as stale" "apply refused stale" \
     "$XSH" "$DEVCLIENT" check-update --map "$WORK/map-mv2.bin" --update "$WORK/delta-mv2.bin" \
     --now-ms "$(( $(date +%s) * 1000 ))"
+  expect_ok "alpha sync before controller restart is up to date" \
+    "sync device=alpha update=up-to-date generation=2 peers=1" \
+    "$XSH" "$DEVCLIENT" sync --config "$WORK/mv2.json" --state "$WORK/state-mv2-a.json" \
+    --keytool "$KEYTOOL" --tmp-dir "$WORK/tmp" --map "$WORK/map-mv2.bin"
+  stop_controller
+  start_controller "$WORK/mv2.json" "$WORK/mv2-ctrl.log"
+  expect_ok "controller cache loss at equal generation returns up-to-date" \
+    "sync device=alpha update=up-to-date generation=2 peers=1" \
+    "$XSH" "$DEVCLIENT" sync --config "$WORK/mv2.json" --state "$WORK/state-mv2-a.json" \
+    --keytool "$KEYTOOL" --tmp-dir "$WORK/tmp" --map "$WORK/map-mv2.bin"
   stop_controller
 
   sleep 3.6
@@ -461,6 +471,13 @@ EOF
     "$XSH" "$CONTROLLER" dns-set --config "$WORK/dns.json" --zone "$WORK/zone.json" --split "$WORK/split-overlap.json"
   expect_failure "split suffix overlapping mesh zone is refused" "overlaps mesh zone" \
     "$XSH" "$CONTROLLER" dns-set --config "$WORK/dns.json" --zone "$WORK/zone.json" --split "$WORK/split-zone-overlap.json"
+  cat > "$WORK/split-loopback.json" <<'EOF'
+[
+  {"suffix": "corp.example", "servers": [{"address": "127.0.0.1", "port": 5354, "family": "v4"}]}
+]
+EOF
+  expect_failure "split DNS server on loopback is refused" "invalid DNS server" \
+    "$XSH" "$CONTROLLER" dns-set --config "$WORK/dns.json" --zone "$WORK/zone.json" --split "$WORK/split-loopback.json"
 
   expect_ok "zone and split payloads delivered over TLS" \
     "sync device=alpha update=up-to-date generation=1 peers=0" \
@@ -469,6 +486,9 @@ EOF
   grep -q '"name":"mesh.xnet"' "$WORK/dns-payloads/zone.json" || fail "zone payload file missing zone name"
   grep -q '"suffix":"corp.example"' "$WORK/dns-payloads/split.json" || fail "split payload file missing suffix"
   log "PASS fetched zone.json and split.json payload files"
+  expect_failure "wildcard DNS listener with forwarding is refused" "wildcard listener cannot forward" \
+    "$XSH" "$DNS_SERVER" --zone "$WORK/dns-payloads/zone.json" --split "$WORK/dns-payloads/split.json" \
+    --listen 0.0.0.0:5356 --upstream 192.0.2.53:5354
 
   rm -f "$WORK/stub.ready" "$WORK/stub.log"
   "$XSH" "$STUB" --host 0.0.0.0 --port 5354 --answer 203.0.113.7 --ready "$WORK/stub.ready" --count 2 > "$WORK/stub.log" 2>&1 &
@@ -567,6 +587,9 @@ EOF
     "$XSH" "$CONTROLLER" routes-set --config "$WORK/routes.json" --routes "$WORK/routes-shadow.json"
   expect_failure "route owned by an unknown device is refused" "not an active device" \
     "$XSH" "$CONTROLLER" routes-set --config "$WORK/routes.json" --routes "$WORK/routes-unknown.json"
+  expect_failure "route owned by a lease-expired device is refused" "not an active device" \
+    "$XSH" "$CONTROLLER" routes-set --config "$WORK/routes.json" --routes "$WORK/routes-ok.json" \
+    --now-ms "$(( $(date +%s) * 1000 + 3600000 ))"
 
   expect_ok "route payload delivered over TLS" \
     "sync device=alpha update=delta generation=2 peers=1" \

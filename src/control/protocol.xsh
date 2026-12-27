@@ -690,6 +690,75 @@ pure decode_map_response_common(
   ))
 }
 
+## Headroom reserved in every map response for the update field, relay offer
+## and framing headers when a controller setter checks payload size.
+export const PAYLOAD_HEADROOM_BYTES = 4096
+
+## Returns the encoded size of all payload fields plus the map response
+## header, status and length prefixes.
+export pure payload_wire_size(
+  policy: pol.Policy?,
+  zone: dnsx.Zone?,
+  split: List[dnsx.SplitRule]?,
+  routes_list: List[rtx.Route]?,
+  addresses: List[Str],
+  active_devices: List[Str],
+) -> Result[Int, Error] {
+  var total = 1 + 8 + 6 * 4
+  if let policy_value = policy {
+    total += 4 + payloads.encode_policy(policy_value)?.len()
+  }
+  if let zone_value = zone {
+    total += 4 + payloads.encode_zone(zone_value)?.len()
+  }
+  if let split_value = split {
+    guard let zone_value = zone else {
+      return Err(xerr.XnetError.Invalid("split payload requires a zone payload"))
+    }
+    total += 4 + payloads.encode_split(split_value, zone_value)?.len()
+  }
+  if let routes_value = routes_list {
+    total += 4 + payloads.encode_routes(routes_value, addresses, active_devices)?.len()
+  }
+  Ok(total)
+}
+
+## Checks all payload fields encoded together against an explicit byte limit.
+export pure check_payload_budget_with_limit(
+  policy: pol.Policy?,
+  zone: dnsx.Zone?,
+  split: List[dnsx.SplitRule]?,
+  routes_list: List[rtx.Route]?,
+  addresses: List[Str],
+  active_devices: List[Str],
+  limit: Int,
+) -> Result[Unit, Error] {
+  if limit < 0 or limit > wire.CONTROL_BYTES {
+    return Err(xerr.XnetError.Invalid(f"payload budget limit {limit} is out of range"))
+  }
+  let total = payload_wire_size(policy, zone, split, routes_list, addresses, active_devices)?
+  if total > limit {
+    return Err(xerr.XnetError.Bounds(limit:, received: total))
+  }
+  Ok(())
+}
+
+## Checks that all payload fields encoded together fit inside a control
+## response with payload headroom to spare.
+export pure check_payload_budget(
+  policy: pol.Policy?,
+  zone: dnsx.Zone?,
+  split: List[dnsx.SplitRule]?,
+  routes_list: List[rtx.Route]?,
+  addresses: List[Str],
+  active_devices: List[Str],
+) -> Result[Unit, Error] {
+  check_payload_budget_with_limit(
+    policy, zone, split, routes_list, addresses, active_devices,
+    wire.CONTROL_BYTES - PAYLOAD_HEADROOM_BYTES,
+  )
+}
+
 pure read_field(data: Bytes, at: Int) -> Result[BytesPart, Error] {
   let length = u32(data, at)?
   if length < 0 or length > wire.CONTROL_BYTES {

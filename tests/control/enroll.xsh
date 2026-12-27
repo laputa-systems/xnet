@@ -527,3 +527,130 @@ test fixed_seed_map_updates_track_registry { |ctx| {
     assert current_map.generation > map0.generation
   }
 }}
+
+test snapshot_continuity_rotations_and_missing_proof_refusal { |ctx| {
+  let path = fp"{ctx.temp_root}/continuity.db"
+  with db = reg.open(path)? {
+    issue(db, "inv-1", 1000, 9000000)?
+    issue(db, "inv-2", 1000, 9000000)?
+    issue(db, "inv-3", 1000, 9000000)?
+    issue(db, "inv-8", 1000, 9000000)?
+    let _ = enroll_using(db, "inv-1", 2000, 900000)?
+    let _ = enroll_using(db, "inv-2", 2000, 900000)?
+    let _ = enroll_using(db, "inv-3", 2000, 900000)?
+    let snap = must_snapshot(db, "alpha", 2000, 900000, 2000)?
+    assert snap.continuity.len() == 0
+    assert snap.generation == 3 and snap.peers.len() == 2
+    let base = ctl.apply(null, .Full(snap), 2000)?
+
+    let rotated_alpha = fixtures.material("alpha-rotated")?
+    let _ = ctrl.rotate(
+      db, "alpha", rotated_alpha.control_key, rotated_alpha.wg_key, rotated_alpha.binding,
+      fixtures.rotation("alpha-1")?, 3000,
+    )?
+    let update = must_update(db, "alpha", base, 3000, 900000, 3000)?
+    match update {
+      ctl.Full(snapshot) => {
+        assert snapshot.generation == 4
+        assert snapshot.self.control_key == rotated_alpha.control_key
+        assert snapshot.continuity.len() == 1 and snapshot.continuity[0].peer.device == "alpha"
+        guard let proof = snapshot.continuity[0].continuity else { fail "missing alpha proof" }
+        assert proof == fixtures.rotation("alpha-1")?
+      }
+      ctl.Incremental(_) => assert false
+    }
+    let map_alpha4 = ctl.apply(base, update, 3000)?
+    let alpha_initial = fixtures.material("alpha")?
+    assert alpha_initial.control_key.hex() in map_alpha4.retired_control
+    assert alpha_initial.wg_key.hex() in map_alpha4.retired_wg
+
+    let direct = ctrl.rotated_snapshot_for(db, "alpha", 3000, 900000, 3000)?
+    assert direct.continuity.len() == 1
+    assert direct.continuity[0].peer.device == "alpha"
+    let direct_map = ctl.apply(base, .Full(direct), 3000)?
+    assert direct_map.self.control_key == rotated_alpha.control_key
+
+    let rotated_beta = fixtures.material("beta-rotated")?
+    let _ = ctrl.rotate(
+      db, "beta", rotated_beta.control_key, rotated_beta.wg_key, rotated_beta.binding,
+      fixtures.rotation("beta-1")?, 4000,
+    )?
+    let update_beta = must_update(db, "alpha", map_alpha4, 4000, 900000, 4000)?
+    match update_beta {
+      ctl.Incremental(delta) => {
+        assert delta.base == 4 and delta.generation == 5
+        assert delta.changed.len() == 1 and delta.changed[0].peer.device == "beta"
+        assert delta.changed[0].continuity == fixtures.rotation("beta-1")?
+      }
+      ctl.Full(_) => assert false
+    }
+    let map_alpha5 = ctl.apply(map_alpha4, update_beta, 4000)?
+    assert map_alpha5.peers.get("beta")?.wg_key == rotated_beta.wg_key
+    assert "gamma" in map_alpha5.peers
+
+    let _ = ctrl.revoke(db, "beta", 5000)?
+    let update_removed = must_update(db, "alpha", map_alpha5, 5000, 900000, 5000)?
+    let map_alpha6 = ctl.apply(map_alpha5, update_removed, 5000)?
+    assert !("beta" in map_alpha6.peers)
+    assert rotated_beta.control_key.hex() in map_alpha6.retired_control
+    assert rotated_beta.wg_key.hex() in map_alpha6.retired_wg
+
+    let gamma_original = fixtures.material("gamma")?
+    let gamma_rotated = fixtures.material("gamma-rotated")?
+    let _ = ctrl.revoke(db, "gamma", 5000)?
+    let _ = enroll_using(db, "inv-8", 5100, 900000)?
+    assert must_device(db, "gamma").wg_key == gamma_rotated.wg_key
+    assert gamma_original.control_key.hex() != gamma_rotated.control_key.hex()
+    assert ctrl.update_for(db, "alpha", map_alpha4, 6000, 900000, 6000) is Err(_)
+    assert ctrl.update_for(db, "alpha", base, 6000, 900000, 6000) is Err(_)
+  }
+}}
+
+test full_snapshot_continuity_multiple_and_missing_proof_refused { |ctx| {
+  let path = fp"{ctx.temp_root}/continuity-full.db"
+  with db = reg.open(path)? {
+    issue(db, "inv-1", 1000, 9000000)?
+    issue(db, "inv-2", 1000, 9000000)?
+    let _ = enroll_using(db, "inv-1", 2000, 900000)?
+    let _ = enroll_using(db, "inv-2", 2000, 900000)?
+    let base = ctl.apply(null, .Full(must_snapshot(db, "alpha", 2000, 900000, 2000)?), 2000)?
+    assert base.generation == 2
+
+    let rotated_alpha = fixtures.material("alpha-rotated")?
+    let rotated_beta = fixtures.material("beta-rotated")?
+    let _ = ctrl.rotate(
+      db, "alpha", rotated_alpha.control_key, rotated_alpha.wg_key, rotated_alpha.binding,
+      fixtures.rotation("alpha-1")?, 3000,
+    )?
+    let _ = ctrl.rotate(
+      db, "beta", rotated_beta.control_key, rotated_beta.wg_key, rotated_beta.binding,
+      fixtures.rotation("beta-1")?, 3100,
+    )?
+    let update = must_update(db, "alpha", base, 3200, 900000, 3200)?
+    match update {
+      ctl.Full(snapshot) => {
+        assert snapshot.generation == 4
+        assert snapshot.continuity.len() == 2
+        var names: List[Str] = []
+        var alpha_proof: Bytes? = null
+        for entry in snapshot.continuity {
+          names = [@names, entry.peer.device]
+          if entry.peer.device == "alpha" { alpha_proof = entry.continuity }
+        }
+        assert "alpha" in names and "beta" in names
+        guard let proof = alpha_proof else { fail "missing alpha continuity" }
+        assert proof == fixtures.rotation("alpha-1")?
+      }
+      ctl.Incremental(_) => assert false
+    }
+    let advanced = ctl.apply(base, update, 3200)?
+    assert advanced.self.control_key == rotated_alpha.control_key
+    assert advanced.peers.get("beta")?.wg_key == rotated_beta.wg_key
+
+    db.begin(.Immediate)?
+    let _ = db.execute("DELETE FROM rotation_proof WHERE device = ?", ["alpha"])?
+    db.commit()?
+    assert ctrl.update_for(db, "alpha", base, 4000, 900000, 4000) is Err(_)
+    assert ctrl.rotated_snapshot_for(db, "alpha", 4000, 900000, 4000) is Err(_)
+  }
+}}

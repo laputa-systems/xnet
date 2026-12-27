@@ -301,8 +301,9 @@ proc rotate_command(
     device: state.device, control_seed: fresh_ed.seed, control_public: fresh_ed.public,
     wg_private: fresh_wg.private, wg_public: fresh_wg.public,
   )
+  let current = load_map(map_path)?
+  let map = ctl.apply(current, .Full(snapshot), time.now())?
   save_state(state_path, fresh)?
-  let map = ctl.apply(null, .Full(snapshot), time.now())?
   save_map(map_path, map)?
   print f"rotated device={state.device} generation={snapshot.generation} v4={snapshot.self.v4} v6={snapshot.self.v6}"
   Ok(())

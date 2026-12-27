@@ -122,3 +122,30 @@ test peer_map_and_update_round_trip {
   assert codecx.decode_map_update(bytes.from_ints([9, 0])?) is Err(_)
   assert codecx.decode_map_update(bytes.from_ints([0])?) is Err(_)
 }
+
+test snapshot_continuity_codec_round_trip_and_bounds {
+  let alpha = peer("alpha", "100.64.0.2", "fd00::2", 50000)?
+  let proof = bytes.from_ints([7 for _ in range(64)])?
+  let snap = ctl.Snapshot(
+    generation: 2, issued_ms: 1000, expires_ms: 60000,
+    self: peer("self", "100.64.0.1", "fd00::1", 60000)?, peers: [alpha],
+    continuity: [ctl.PeerUpdate(peer: alpha, continuity: proof)],
+  )
+  assert ctl.validate_snapshot(snap) is Ok(_)
+  let encoded = codecx.encode_snapshot(snap)?
+  let decoded = codecx.decode_snapshot(encoded)?
+  assert decoded.generation == 2 and decoded.peers.len() == 1 and decoded.peers[0].device == "alpha"
+  assert decoded.continuity.len() == 1 and decoded.continuity[0].peer.device == "alpha"
+  guard let decoded_proof = decoded.continuity[0].continuity else { fail "missing decoded continuity proof" }
+  assert decoded_proof == proof
+  assert codecx.decode_snapshot(bytes.concat([encoded, bytes.from_ints([0])?])) is Err(_)
+  assert codecx.decode_snapshot(encoded.slice(0, encoded.len() - 1)) is Err(_)
+  assert codecx.decode_snapshot(encoded.slice(0, encoded.len() - 70)) is Err(_)
+  assert codecx.decode_snapshot(bytes.zero(wire.CONTROL_BYTES + 1)?) is Err(_)
+  let bad = ctl.Snapshot(
+    generation: 2, issued_ms: 1000, expires_ms: 60000,
+    self: peer("self", "100.64.0.1", "fd00::1", 60000)?, peers: [alpha],
+    continuity: [ctl.PeerUpdate(peer: peer("beta", "100.64.0.3", "fd00::3", 50000)?, continuity: proof)],
+  )
+  assert codecx.encode_snapshot(bad) is Err(_)
+}

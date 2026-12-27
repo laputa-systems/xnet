@@ -4,6 +4,7 @@ use bytes
 use contracts.error as xerr
 use contracts.identity as id
 use control.keys as keys
+use fs
 
 pure hex_bytes(hex: Str) -> Result[Bytes, Error] {
   if hex.byte_len() % 2 != 0 { return Err(xerr.XnetError.Invalid("odd-length hex")) }
@@ -53,3 +54,61 @@ test verify_ed25519_rfc8032_vector_and_refusals {
   let non_canonical = hex_bytes("ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff")?
   assert keys.verify_ed25519(non_canonical, bytes.zero(0)?, bytes.zero(64)?) is Err(_)
 }
+
+test file_based_wrappers_write_private_temp_files_and_clean_up { |ctx| {
+  let wg_secret = "QUJDREVGR0hJSktMTU5PUFFSU1RVVldYWVpbXF1eX2A="
+  let wg_public = "WQib82O+IuAN1PmqH5JVW1Jr4IVDpMpcCci5KZR4ZRU="
+  let ed_secret = "7/IjURASwI/IrOyVVXprn5nZIg6HJHfsfKbWvzR2lK0="
+  let ed_public = "zPZXQfRd4cEEamWJo6/wFcJsB3uQOxsOvQY/zxuwo1I="
+  let signature = bytes.zero(64)?.base64()
+  let script_lines = [
+    "#!/bin/sh",
+    "set -eu",
+    "cmd=$1",
+    "case \"$cmd\" in",
+    "  wg-public)",
+    "    [ -f \"$2\" ] || exit 11",
+    "    [ \"$(cat \"$2\")\" = \"" + wg_secret + "\" ] || exit 12",
+    "    printf 'wg_public=%s\\n' '" + wg_public + "'",
+    "    ;;",
+    "  ed-public)",
+    "    [ -f \"$2\" ] || exit 21",
+    "    [ \"$(cat \"$2\")\" = \"" + ed_secret + "\" ] || exit 22",
+    "    printf 'ed_public=%s\\n' '" + ed_public + "'",
+    "    ;;",
+    "  ed-sign)",
+    "    [ -f \"$2\" ] || exit 31",
+    "    [ -f \"$3\" ] || exit 32",
+    "    [ \"$(cat \"$2\")\" = \"" + ed_secret + "\" ] || exit 33",
+    "    [ \"$(cat \"$3\")\" = \"hello-xnet\" ] || exit 34",
+    "    printf 'signature=%s\\n' '" + signature + "'",
+    "    ;;",
+    "  *)",
+    "    exit 40",
+    "    ;;",
+    "esac",
+  ]
+  let script = fp"{ctx.temp_root}/fake-keytool"
+  script.write((script_lines |> join("\n")) + "\n", mode: 0o755)?
+  script.chmod(0o755)
+  let work = fp"{ctx.temp_root}/work"
+  work.mkdir()?
+  work.chmod(0o700)
+
+  assert keys.wg_public(script, wg_secret)? == wg_public
+  assert keys.ed_public(script, ed_secret)? == ed_public
+  let signed = keys.sign(script, ed_secret, bytes.from_text("hello-xnet"), work)?
+  assert signed == bytes.zero(64)?
+  var leftovers = 0
+  for child in fs.children(work)? { let _ = child; leftovers += 1 }
+  assert leftovers == 0
+
+  assert keys.wg_public(script, "not-a-key") is Err(_)
+  assert keys.ed_public(script, "not-a-key") is Err(_)
+  assert keys.sign(script, ed_secret, bytes.from_text("wrong"), work) is Err(_)
+  leftovers = 0
+  for child in fs.children(work)? { let _ = child; leftovers += 1 }
+  assert leftovers == 0
+  let missing_dir = fp"{ctx.temp_root}/missing-dir"
+  assert keys.sign(script, ed_secret, bytes.from_text("hello-xnet"), missing_dir) is Err(_)
+}}

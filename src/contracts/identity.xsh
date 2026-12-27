@@ -262,8 +262,8 @@ export pure mesh_address_ok(family: IpFamily, text: Str) -> Bool {
 }
 
 ## Whether `text` is a unicast host address suitable as an underlay endpoint or
-## DNS server: unspecified, loopback, multicast, broadcast and IPv6 link-local
-## addresses are refused.
+## DNS server: unspecified, loopback, multicast, broadcast, IPv4 link-local,
+## IPv6 link-local and IPv4-mapped/IPv4-compatible IPv6 addresses are refused.
 export pure host_address_ok(family: IpFamily, text: Str) -> Bool {
   match family {
     V4 => {
@@ -286,6 +286,16 @@ export pure host_address_ok(family: IpFamily, text: Str) -> Bool {
           if (raw.byte_at(index) ?? 0) != 0 { middle_zero = false }
         }
         if middle_zero and (raw.byte_at(15) ?? 0) <= 1 { return false }
+        var prefix_zero = true
+        for index in range(2, 10) {
+          if (raw.byte_at(index) ?? 0) != 0 { prefix_zero = false }
+        }
+        if prefix_zero and (raw.byte_at(10) ?? 0) == 255 and (raw.byte_at(11) ?? 0) == 255 {
+          return false
+        }
+        if prefix_zero and (raw.byte_at(10) ?? 0) == 0 and (raw.byte_at(11) ?? 0) == 0 {
+          return false
+        }
       }
       true
     }

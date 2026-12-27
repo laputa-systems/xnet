@@ -110,6 +110,14 @@ pure min_int(left: Int, right: Int) -> Int {
   if left < right { left } else { right }
 }
 
+pure without_continuity(snapshot: ctl.Snapshot) -> ctl.Snapshot {
+  ctl.Snapshot(
+    generation: snapshot.generation, issued_ms: snapshot.issued_ms,
+    expires_ms: snapshot.expires_ms, self: snapshot.self, peers: snapshot.peers,
+    continuity: [],
+  )
+}
+
 proc update_cache(
   cache: Map[ctl.PeerMap],
   device: Str,
@@ -121,7 +129,7 @@ proc update_cache(
   if let actual = update {
     match actual {
       ctl.Full(snapshot) => {
-        next[device] = ctl.apply(null, .Full(snapshot), now_ms)?
+        next[device] = ctl.apply(null, .Full(without_continuity(snapshot)), now_ms)?
       }
       ctl.Incremental(delta) => {
         guard let old = cache.get(device) else {
@@ -134,21 +142,25 @@ proc update_cache(
   Ok(next)
 }
 
-proc build_payloads(
-  db: SqliteDb,
-  config: configx.ControllerConfig,
-  device: Str,
-  now_ms: Int,
-) -> Result[PayloadSection, Error] {
+## Registry addresses and lease-live active device names at `now_ms`.
+export type PayloadContext = {addresses: List[Str], active_devices: List[Str]}
+
+## Builds the mesh address list and lease-live active device names.
+export proc payload_context(db: SqliteDb, now_ms: Int) -> Result[PayloadContext, Error] {
   let devices = reg.list_devices(db)?
-  var addresses: List[Str] = []
+  let live = reg.active_devices(db, now_ms)?
   var active_devices: List[Str] = []
+  for entry in live { active_devices = [@active_devices, entry.device.device] }
+  var addresses: List[Str] = []
   for entry in devices {
     addresses = [@addresses, entry.v4, entry.v6]
-    if entry.active and entry.revoked_at_ms == null {
-      active_devices = [@active_devices, entry.device]
-    }
   }
+  Ok(PayloadContext(addresses:, active_devices:))
+}
+
+## Builds the stored payload fields, filtering out individual routes whose
+## owner is no longer active and lease-live at the context time.
+export proc stored_payloads(db: SqliteDb, context: PayloadContext) -> Result[proto.Payloads, Error] {
   let policy = reg.get_policy(db)?
   let zone_opt = reg.get_zone(db)?
   var zone: dnsx.Zone? = null
@@ -159,14 +171,26 @@ proc build_payloads(
     zone = stored_zone
     split = rules
   }
-  let stored_routes = reg.list_routes(db)?
   var route_list: List[rtx.Route] = []
+  let stored_routes = reg.list_routes(db)?
   for route in stored_routes {
-    match rtx.validate_routes([route], addresses, active_devices) {
+    match rtx.validate_routes([route], context.addresses, context.active_devices) {
       Ok(_) => { route_list = [@route_list, route] }
       Err(_) => ()
     }
   }
+  let routes_field: List[rtx.Route]? = route_list
+  Ok(proto.Payloads(policy:, zone:, split:, routes: routes_field))
+}
+
+proc build_payloads(
+  db: SqliteDb,
+  config: configx.ControllerConfig,
+  device: Str,
+  now_ms: Int,
+) -> Result[PayloadSection, Error] {
+  let context = payload_context(db, now_ms)?
+  let fields = stored_payloads(db, context)?
   var relay_offer: proto.RelayOffer? = null
   if configx.relay_enabled(config) {
     guard let relay_name = config.relay_name else { return Err(xerr.XnetError.Invalid("relay_name is missing")) }
@@ -188,10 +212,9 @@ proc build_payloads(
       ca_sha256: ca, grant: grant,
     )
   }
-  let route_field: List[rtx.Route]? = route_list
   Ok(PayloadSection(
-    payloads: proto.Payloads(policy: policy, zone:, split:, routes: route_field),
-    relay: relay_offer, addresses:, active_devices:,
+    payloads: fields, relay: relay_offer,
+    addresses: context.addresses, active_devices: context.active_devices,
   ))
 }
 
@@ -232,9 +255,14 @@ proc handle_acknowledge(
   if expires_ms <= issued_ms {
     return refused_outcome(.Expired, "device lease has expired", cache)
   }
-  let base = cached_base(cache, device.device, auth.has_generation)
-  let update = ctrl.update_for(db, device.device, base, issued_ms, expires_ms, now_ms)?
   let generation = reg.generation(db)?
+  let base = cached_base(cache, device.device, auth.has_generation)
+  var update: ctl.Update? = null
+  if auth.has_generation == generation and base == null {
+    update = null
+  } else {
+    update = ctrl.update_for(db, device.device, base, issued_ms, expires_ms, now_ms)?
+  }
   let status = if let actual = update {
     match actual {
       ctl.Full(snapshot) => {
@@ -340,7 +368,23 @@ proc handle_rotate(
   if expires_ms <= issued_ms {
     return refused_outcome(.Expired, "device lease has expired", cache)
   }
-  let update_opt = ctrl.update_for(db, request.device, null, issued_ms, expires_ms, now_ms)?
+  var cached_opt: ctl.PeerMap? = null
+  match cache.get(request.device) {
+    Ok(cached) => {
+      if cached.self.device == request.device { cached_opt = cached }
+    }
+    Err(_) => ()
+  }
+  var update_opt: ctl.Update? = null
+  if let base = cached_opt {
+    update_opt = ctrl.update_for(db, request.device, base, issued_ms, expires_ms, now_ms)?
+  } else {
+    let rotated_snapshot = ctrl.rotated_snapshot_for(
+      db, request.device, issued_ms, expires_ms, now_ms,
+    )?
+    let update: ctl.Update? = .Full(rotated_snapshot)
+    update_opt = update
+  }
   guard let update = update_opt else {
     return refused_outcome(.Internal, "rotation produced no snapshot", cache)
   }

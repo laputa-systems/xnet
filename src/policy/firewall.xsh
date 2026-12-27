@@ -216,6 +216,20 @@ pure validate_rule_references(
   Ok(())
 }
 
+pure ingress_rules_inner(
+  policy: pol.Policy,
+  self_device: Str,
+  devices: List[pol.DeviceAddress],
+  strict_references: Bool,
+) -> Result[List[pol.Rule], Error] {
+  let _ = pol.validate_policy(policy)?
+  let _ = validate_devices(self_device, devices)?
+  if strict_references {
+    let _ = validate_rule_references(policy, self_device, devices)?
+  }
+  Ok([rule for rule in policy.rules if covers_destination(rule.destinations, self_device)])
+}
+
 ## Returns the ordered policy rules whose destinations cover `self_device` or
 ## `*`. Every concrete device name in a rule must be listed in `devices` or
 ## be `self_device`; an unknown name is refused instead of compiling to no
@@ -225,10 +239,20 @@ export pure ingress_rules(
   self_device: Str,
   devices: List[pol.DeviceAddress],
 ) -> Result[List[pol.Rule], Error] {
-  let _ = pol.validate_policy(policy)?
-  let _ = validate_devices(self_device, devices)?
-  let _ = validate_rule_references(policy, self_device, devices)?
-  Ok([rule for rule in policy.rules if covers_destination(rule.destinations, self_device)])
+  ingress_rules_inner(policy, self_device, devices, true)
+}
+
+## Returns the ordered policy rules for node-side application. Concrete device
+## names absent from `devices` are allowed: absent or inactive sources compile
+## to no selectors, mixed lists keep only the known active selectors, and a
+## rule with no selectors emits no nftables rules. Unmatched traffic still hits
+## the default-drop chain policy.
+export pure ingress_rules_node(
+  policy: pol.Policy,
+  self_device: Str,
+  devices: List[pol.DeviceAddress],
+) -> Result[List[pol.Rule], Error] {
+  ingress_rules_inner(policy, self_device, devices, false)
 }
 
 pure nft_message_type(subtype: Int) -> Int {
@@ -570,23 +594,22 @@ pure finish_batch(state: EncodedBatch, seq: Int) -> Result[NetlinkBatch, Error] 
   ))
 }
 
-## Encodes the nftables operations that install the xnet table. Policies whose
-## encoded rule messages exceed MAX_BATCH_BYTES are split into ordered
-## batches: the first batch replaces (or creates) the table and chain with the
-## interface guard and the leading rules; later batches append the remaining
-## rules in first-match order to the default-drop chain. A later batch failing
-## leaves the earlier batches' restrictive rules active and returns an error.
-export pure encode_apply_batches(
+pure encode_rules_batches(
   interface: Str,
   self_device: Str,
   policy: pol.Policy,
   devices: List[pol.DeviceAddress],
   delete_existing: Bool,
+  strict_references: Bool,
 ) -> Result[List[NetlinkBatch], Error] {
   guard interface_ok(interface) else {
     return Err(xerr.XnetError.Invalid(f"invalid interface name {interface}"))
   }
-  let rules = ingress_rules(policy, self_device, devices)?
+  let rules = if strict_references {
+    ingress_rules(policy, self_device, devices)?
+  } else {
+    ingress_rules_node(policy, self_device, devices)?
+  }
   var self_active = false
   for entry in devices {
     if entry.device == self_device { self_active = entry.active }
@@ -634,6 +657,37 @@ export pure encode_apply_batches(
   Ok(batches)
 }
 
+## Encodes the nftables operations that install the xnet table, refusing rule
+## references to unknown devices.
+export pure encode_apply_batches(
+  interface: Str,
+  self_device: Str,
+  policy: pol.Policy,
+  devices: List[pol.DeviceAddress],
+  delete_existing: Bool,
+) -> Result[List[NetlinkBatch], Error] {
+  encode_rules_batches(interface, self_device, policy, devices, delete_existing, true)
+}
+
+## Encodes the nftables operations for node-side application, where rules may
+## name devices absent from the active set.
+export pure encode_apply_batches_node(
+  interface: Str,
+  self_device: Str,
+  policy: pol.Policy,
+  devices: List[pol.DeviceAddress],
+  delete_existing: Bool,
+) -> Result[List[NetlinkBatch], Error] {
+  encode_rules_batches(interface, self_device, policy, devices, delete_existing, false)
+}
+
+pure single_batch(batches: List[NetlinkBatch]) -> Result[NetlinkBatch, Error] {
+  if batches.len() == 1 { return Ok(batches[0]) }
+  var total = 0
+  for batch in batches { total += batch.batch.len() }
+  Err(xerr.XnetError.Bounds(limit: MAX_BATCH_BYTES, received: total))
+}
+
 ## Encodes one nftables batch that installs the xnet table. Policies that
 ## fit in one atomic batch (up to MAX_BATCH_BYTES) are supported; use
 ## `encode_apply_batches` for larger policies, which segments them into
@@ -645,11 +699,18 @@ export pure encode_apply_batch(
   devices: List[pol.DeviceAddress],
   delete_existing: Bool,
 ) -> Result[NetlinkBatch, Error] {
-  let batches = encode_apply_batches(interface, self_device, policy, devices, delete_existing)?
-  if batches.len() == 1 { return Ok(batches[0]) }
-  var total = 0
-  for batch in batches { total += batch.batch.len() }
-  Err(xerr.XnetError.Bounds(limit: MAX_BATCH_BYTES, received: total))
+  single_batch(encode_apply_batches(interface, self_device, policy, devices, delete_existing)?)
+}
+
+## Encodes one node-side nftables batch; rules may name absent devices.
+export pure encode_apply_batch_node(
+  interface: Str,
+  self_device: Str,
+  policy: pol.Policy,
+  devices: List[pol.DeviceAddress],
+  delete_existing: Bool,
+) -> Result[NetlinkBatch, Error] {
+  single_batch(encode_apply_batches_node(interface, self_device, policy, devices, delete_existing)?)
 }
 
 ## Encodes the nftables batch that deletes the xnet table.
@@ -777,22 +838,26 @@ proc apply_batch_list(batches: List[NetlinkBatch]) -> Result[Int, Error] {
   Ok(0)
 }
 
-## Installs the xnet ingress firewall on `interface` for `self_device`.
-## Replaces an existing table atomically when the encoded rules fit one batch;
-## larger policies apply ordered batches to a default-drop table, so a failure
-## after the first batch leaves a more restrictive table. A missing table is
-## created.
-export proc apply(
+proc apply_mode(
   interface: Str,
   self_device: Str,
   policy: pol.Policy,
   devices: List[pol.DeviceAddress],
+  strict_references: Bool,
 ) -> Result[Unit, Error] {
-  let replace = encode_apply_batches(interface, self_device, policy, devices, true)?
+  let replace = if strict_references {
+    encode_apply_batches(interface, self_device, policy, devices, true)?
+  } else {
+    encode_apply_batches_node(interface, self_device, policy, devices, true)?
+  }
   match apply_batch_list(replace) {
     Ok(0) => Ok(())
     Ok(2) => {
-      let create = encode_apply_batches(interface, self_device, policy, devices, false)?
+      let create = if strict_references {
+        encode_apply_batches(interface, self_device, policy, devices, false)?
+      } else {
+        encode_apply_batches_node(interface, self_device, policy, devices, false)?
+      }
       match apply_batch_list(create) {
         Ok(0) => Ok(())
         Ok(errno) => Err(xerr.XnetError.Unsupported(f"nftables rejected the firewall batch with errno {errno}")),
@@ -802,6 +867,33 @@ export proc apply(
     Ok(errno) => Err(xerr.XnetError.Unsupported(f"nftables rejected the firewall batch with errno {errno}")),
     Err(failure) => Err(failure),
   }
+}
+
+## Installs the xnet ingress firewall on `interface` for `self_device`.
+## Replaces an existing table atomically when the encoded rules fit one batch;
+## larger policies apply ordered batches to a default-drop table, so a failure
+## after the first batch leaves a more restrictive table. A missing table is
+## created. Rule references to unknown devices are refused.
+export proc apply(
+  interface: Str,
+  self_device: Str,
+  policy: pol.Policy,
+  devices: List[pol.DeviceAddress],
+) -> Result[Unit, Error] {
+  apply_mode(interface, self_device, policy, devices, true)
+}
+
+## Installs the xnet ingress firewall for a node agent: rules naming devices
+## absent from the active set compile only their known active selectors, and
+## absent-only rules emit no nftables rules while the default-drop policy is
+## unchanged.
+export proc apply_node(
+  interface: Str,
+  self_device: Str,
+  policy: pol.Policy,
+  devices: List[pol.DeviceAddress],
+) -> Result[Unit, Error] {
+  apply_mode(interface, self_device, policy, devices, false)
 }
 
 ## Removes the xnet table if present; a missing table is success.

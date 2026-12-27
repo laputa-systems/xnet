@@ -129,6 +129,25 @@ export proc snapshot_for(
   expires_ms: Int,
   now_ms: Int,
 ) -> Result[ctl.Snapshot, Error] {
+  let outer = db.in_transaction() ?? true
+  if !outer { db.begin(.Deferred)? }
+  defer {
+    if !outer {
+      if db.in_transaction() ?? false { let _ = db.rollback() }
+    }
+  }
+  let snap = snapshot_for_read(db, self_name, issued_ms, expires_ms, now_ms)?
+  if !outer { db.commit()? }
+  Ok(snap)
+}
+
+proc snapshot_for_read(
+  db: SqliteDb,
+  self_name: Str,
+  issued_ms: Int,
+  expires_ms: Int,
+  now_ms: Int,
+) -> Result[ctl.Snapshot, Error] {
   check_window(issued_ms, expires_ms, now_ms)?
   let found_device = reg.get_device(db, self_name)?
   guard let device = found_device else {
@@ -164,6 +183,27 @@ export proc snapshot_for(
   Ok(ctl.validate_snapshot(snap)?)
 }
 
+## Builds the snapshot that completes a key rotation, carrying the stored
+## continuity proof for the device's new keys so an existing map accepts it.
+export proc rotated_snapshot_for(
+  db: SqliteDb,
+  self_name: Str,
+  issued_ms: Int,
+  expires_ms: Int,
+  now_ms: Int,
+) -> Result[ctl.Snapshot, Error] {
+  let snap = snapshot_for(db, self_name, issued_ms, expires_ms, now_ms)?
+  let stored = reg.rotation_proof(db, self_name, snap.self.control_key, snap.self.wg_key)?
+  guard let proof = stored else {
+    return Err(xerr.XnetError.Denied(f"no rotation continuity proof is stored for {self_name}"))
+  }
+  let update = ctl.PeerUpdate(peer: snap.self, continuity: proof)
+  ctl.validate_snapshot(ctl.Snapshot(
+    generation: snap.generation, issued_ms: snap.issued_ms, expires_ms: snap.expires_ms,
+    self: snap.self, peers: snap.peers, continuity: [update],
+  ))
+}
+
 pure same_endpoint(left: ctl.Endpoint, right: ctl.Endpoint) -> Bool {
   left.address == right.address and left.port == right.port and left.family == right.family
 }
@@ -184,12 +224,45 @@ pure same_peer(left: ctl.Peer, right: ctl.Peer) -> Bool {
   true
 }
 
-## Issues the next map update for a device relative to `current`, or `null`
-## when the node already holds the registry's current generation. A delta is
-## emitted only when the base is exactly the previous generation, the device's
-## own record is unchanged and every key change carries a stored continuity
-## proof; otherwise a full snapshot replaces state.
-export proc update_for(
+proc continuity_for(
+  db: SqliteDb,
+  base: ctl.PeerMap,
+  snap: ctl.Snapshot,
+) -> Result[List[ctl.PeerUpdate], Error] {
+  var updates: List[ctl.PeerUpdate] = []
+  if snap.self.control_key != base.self.control_key or snap.self.wg_key != base.self.wg_key {
+    let stored = reg.rotation_proof(db, snap.self.device, snap.self.control_key, snap.self.wg_key)?
+    guard let proof = stored else {
+      return Err(xerr.XnetError.Denied(f"no rotation continuity proof is stored for {snap.self.device}"))
+    }
+    updates = [@updates, ctl.PeerUpdate(peer: snap.self, continuity: proof)]
+  }
+  for peer in snap.peers {
+    guard let previous = base.peers.get(peer.device) else { continue }
+    if peer.control_key != previous.control_key or peer.wg_key != previous.wg_key {
+      let stored = reg.rotation_proof(db, peer.device, peer.control_key, peer.wg_key)?
+      guard let proof = stored else {
+        return Err(xerr.XnetError.Denied(f"no rotation continuity proof is stored for {peer.device}"))
+      }
+      updates = [@updates, ctl.PeerUpdate(peer: peer, continuity: proof)]
+    }
+  }
+  Ok(updates)
+}
+
+proc full_snapshot_for_base(
+  db: SqliteDb,
+  base: ctl.PeerMap,
+  snap: ctl.Snapshot,
+) -> Result[ctl.Snapshot, Error] {
+  let updates = continuity_for(db, base, snap)?
+  ctl.validate_snapshot(ctl.Snapshot(
+    generation: snap.generation, issued_ms: snap.issued_ms, expires_ms: snap.expires_ms,
+    self: snap.self, peers: snap.peers, continuity: updates,
+  ))
+}
+
+proc update_for_inner(
   db: SqliteDb,
   self_name: Str,
   current: ctl.PeerMap?,
@@ -215,7 +288,8 @@ export proc update_for(
     return Ok(update)
   }
   let snap = snapshot_for(db, self_name, issued_ms, expires_ms, now_ms)?
-  let full: ctl.Update = .Full(snap)
+  let full_snap = full_snapshot_for_base(db, base, snap)?
+  let full: ctl.Update = .Full(full_snap)
   if !same_peer(base.self, snap.self) or snap.generation != base.generation + 1 or issued_ms < base.issued_ms {
     let _ = ctl.apply(base, full, now_ms)?
     let update: ctl.Update? = full
@@ -265,5 +339,36 @@ export proc update_for(
       let update: ctl.Update? = full
       Ok(update)
     }
+  }
+}
+
+## Issues the next map update for a device relative to `current`, or `null`
+## when the node already holds the registry's current generation. A delta is
+## emitted only when the base is exactly the previous generation, the device's
+## own record is unchanged and every key change carries a stored continuity
+## proof; otherwise a full snapshot replaces state and carries the continuity
+## proofs for every key that differs from the base map.
+export proc update_for(
+  db: SqliteDb,
+  self_name: Str,
+  current: ctl.PeerMap?,
+  issued_ms: Int,
+  expires_ms: Int,
+  now_ms: Int,
+) -> Result[ctl.Update?, Error] {
+  let outer = db.in_transaction() ?? true
+  if !outer { db.begin(.Deferred)? }
+  defer {
+    if !outer {
+      if db.in_transaction() ?? false { let _ = db.rollback() }
+    }
+  }
+  let outcome = update_for_inner(db, self_name, current, issued_ms, expires_ms, now_ms)
+  match outcome {
+    Ok(value) => {
+      if !outer { db.commit()? }
+      Ok(value)
+    }
+    Err(failure) => Err(failure),
   }
 }

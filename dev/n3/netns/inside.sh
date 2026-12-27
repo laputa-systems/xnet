@@ -409,35 +409,22 @@ relay_passes=$(grep -c '^PASS ' "$RELAY_RECEIPT")
 echo "total_pass=$relay_passes" >> "$RELAY_RECEIPT"
 
 # ============================================================================
-# Adapter relay check: native adapter relay mode receipt is only claimed when
-# the built adapter advertises the relay flags.
+# Adapter-based N3-D-NETNS-001 receipt: kernel WireGuard over xnet-adapter in
+# forced relay mode, then path-file migration to direct.
 # ============================================================================
 ADAPTER="$WORK/xnet-adapter"
+KEYTOOL="$WORK/xnet-keytool"
 sh "$N3/native/adapter/build.sh" "$ADAPTER" > "$WORK/adapter-build.log" 2>&1 || fail "adapter build failed"
+sh "$N3/native/keytool/build.sh" "$KEYTOOL" > "$WORK/keytool-build.log" 2>&1 || fail "keytool build failed"
+[ -x "$ADAPTER" ] || fail "adapter build produced no executable"
+[ -x "$KEYTOOL" ] || fail "keytool build produced no executable"
 ADAPTER_HELP=$("$ADAPTER" --help 2>&1 || true)
-if printf '%s' "$ADAPTER_HELP" | grep -q -- '--relay'; then
-  ADAPTER_RELAY=yes
-else
-  ADAPTER_RELAY=no
-fi
-{
-  echo "case=N3-D-NETNS-001"
-  echo "status=blocked"
-  echo "blocker=adapter_relay_mode_missing"
-  echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  echo "source_commit=$N3_SOURCE_COMMIT"
-  echo "adapter_sha256=$(sha256sum "$ADAPTER" | cut -d' ' -f1)"
-  echo "adapter_reproducible_check=single_build"
-  echo "adapter_help=$ADAPTER_HELP"
-  echo "adapter_relay_supported=$ADAPTER_RELAY"
-  echo "evidence_completed=N3-D-NETNS-002 (n3-netns-stun-path.txt); relay transport across namespaces with XSH clients (n3-netns-relay.txt)"
-  echo "missing=WireGuard over adapter relay mode and direct path-file migration receipts need native/adapter --relay/--grant-file/--path-file from lane B1"
-} > "$OUT/n3-netns-adapter-blocked.txt"
-if [ "$ADAPTER_RELAY" = "yes" ]; then
-  rm -f "$OUT/n3-netns-adapter-blocked.txt"
-  sh "$N3/dev/n3/netns/adapter-receipt.sh" "$ADAPTER"
-  adapter_rc=$?
-  [ "$adapter_rc" -eq 0 ] || fail "adapter receipt script exited $adapter_rc"
-fi
+printf '%s' "$ADAPTER_HELP" | grep -q -- '--relay' || fail "built adapter lacks relay flags"
+N3_STUN_OBSERVED="$observed" WORK="$WORK" AWORK="$WORK/adapter" sh "$N3/dev/n3/netns/adapter-receipt.sh" "$ADAPTER" "$KEYTOOL"
+adapter_rc=$?
+[ "$adapter_rc" -eq 0 ] || fail "adapter receipt script exited $adapter_rc"
+adapter_receipt="$OUT/n3-netns-adapter-relay.txt"
+grep -q '^total_pass=' "$adapter_receipt" || fail "adapter receipt has no total_pass"
+adapter_passes=$(grep -m1 '^total_pass=' "$adapter_receipt" | cut -d= -f2)
 
-echo "inside.sh: netns receipts written: n3-netns-stun-path.txt passes=$stun_path_passes; n3-netns-relay.txt passes=$relay_passes; adapter_relay_supported=$ADAPTER_RELAY"
+echo "inside.sh: netns receipts written: n3-netns-stun-path.txt passes=$stun_path_passes; n3-netns-relay.txt passes=$relay_passes; n3-netns-adapter-relay.txt passes=$adapter_passes"

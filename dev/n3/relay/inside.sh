@@ -177,11 +177,11 @@ stop_relay opaque
 grep '^PASS ' "$WORK/opaque-alpha.log" >> "$OPAQUE_RECEIPT"
 grep '^PASS ' "$WORK/opaque-beta.log" >> "$OPAQUE_RECEIPT"
 
-relay_marker_hits=$(grep -a -c -- "$MARKER" "$WORK/relay-opaque.log" || true)
+relay_marker_hits=$(grep -a -F -c -- "$MARKER" "$WORK/relay-opaque.log" || true)
 [ "$relay_marker_hits" -eq 0 ] || fail "relay log contains the plaintext marker"
-pcap_marker_hits=$(grep -a -c -- "$MARKER" "$WORK/relay-opaque.pcap" || true)
+pcap_marker_hits=$(grep -a -F -c -- "$MARKER" "$WORK/relay-opaque.pcap" || true)
 [ "$pcap_marker_hits" -eq 0 ] || fail "relay capture contains the plaintext marker"
-client_marker_hits=$(( $(grep -a -c -- "$MARKER" "$WORK/opaque-alpha.log" || true) + $(grep -a -c -- "$MARKER" "$WORK/opaque-beta.log" || true) ))
+client_marker_hits=$(( $(grep -a -F -c -- "$MARKER" "$WORK/opaque-alpha.log" || true) + $(grep -a -F -c -- "$MARKER" "$WORK/opaque-beta.log" || true) ))
 [ "$client_marker_hits" -gt 0 ] || fail "client logs do not show the round-tripped marker"
 pcap_packets=$( (tcpdump -r "$WORK/relay-opaque.pcap" -nn 2>/dev/null || true) | wc -l | tr -d ' ')
 if [ "$pcap_packets" -le 0 ]; then

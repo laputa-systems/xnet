@@ -7,10 +7,12 @@ This document freezes the module boundaries, wire messages and CLIs for N2 (cont
 Ed25519 signing/key generation and X25519 key generation are XSH producer gaps (XSH-720/721 pending). Until a pinned XSH release provides them, `native/keytool/` is a minimal reviewed C helper over OpenSSL 3/4 (vetted crypto, no custom cryptography, no shell-outs in shipped code). Built with `native/keytool/build.sh` as static musl on Linux (`openssl-dev openssl-libs-static`) and dynamically linked with Homebrew OpenSSL on macOS for tests. CLI (stdout, one `key=value` per line):
 
 - `xnet-keytool wg-keygen` → `wg_private=<base64 32-byte X25519 private>` and `wg_public=<base64 32-byte public>` (WireGuard key encoding; clamping inside OpenSSL; dev receipt cross-checks with `wg pubkey`).
-- `xnet-keytool wg-public <private_b64>` → `wg_public=<base64>`.
+- `xnet-keytool wg-public <private_key_file>` → `wg_public=<base64>`; the file holds the base64 private key (one line, optional trailing newline), opened `O_NOFOLLOW` and bounded to 128 bytes.
 - `xnet-keytool ed-keygen` → `ed_seed=<base64 32-byte seed>` and `ed_public=<base64 32-byte Ed25519 public>`.
-- `xnet-keytool ed-public <seed_b64>` → `ed_public=<base64>`.
-- `xnet-keytool ed-sign <seed_b64> <message_file>` → `signature=<base64 64-byte Ed25519 signature>` over the exact file bytes.
+- `xnet-keytool ed-public <seed_file>` → `ed_public=<base64>`; bounded as above.
+- `xnet-keytool ed-sign <seed_file> <message_file>` → `signature=<base64 64-byte Ed25519 signature>` over the exact message file bytes.
+
+Secrets are never passed in process argv; callers write the base64 secret to a private 0600 regular file (created with `O_NOFOLLOW|O_EXCL` under a private temp directory) and unlink it after the call. The tool opens secret files with `O_NOFOLLOW`, reads at most 128 bytes, and cleanses secret buffers before exit.
 
 Self-tests must verify RFC 8032 test vector 1 (seed `9d61b19d…` → public `d75a9801…`, empty-message signature `e5564300…`) and RFC 7748 X25519 vector, plus a `wg pubkey` cross-check in the Linux container.
 
@@ -25,6 +27,7 @@ One operation per TLS connection, each connection starting with a fresh server c
 - Client `Enroll` body: `[u8 version=1][u8 id_len][invitation_id][u8 name_len][device][32 control_key][32 wg_key][64 binding][64 enroll_proof][16 auth_nonce][64 auth_signature]`. `binding` is the Ed25519 signature by the new control key over `contracts.control.binding_message(device, wg_key)`; `enroll_proof` is over `enroll_proof_message(invitation_id, invitation.nonce, device, control_key)`; `auth_signature` is over `auth_message(challenge, auth_nonce, device)` with the new control key. The client obtains the invitation's nonce and trust anchor by decoding the invitation file (`contracts.codec.decode_invitation`).
 - Server `EnrollResult` body: `contracts.codec.encode_snapshot(snapshot)`.
 - Client `Rotate` body: `[u8 version=1][u8 name_len][device][32 new_control_key][32 new_wg_key][64 new_binding][64 rotation_proof][16 nonce][64 auth_signature]`. `rotation_proof` is the previous control key's signature over `contracts.control.rotation_message(device, old_control, old_wg, new_control, new_wg)`; `auth_signature` is over `auth_message(challenge, nonce, device)` with the **old** control key; `new_binding` is the new control key's binding signature. The controller verifies the old key against the registry and calls `control.enroll.rotate`.
+- `Snapshot` carries `continuity: List[PeerUpdate]`: a full snapshot replacing an existing map must include, for every peer (including `self`) whose control or WireGuard key differs from the node's current map, a `PeerUpdate` whose `continuity` proof verifies under the previous control key. Keys of peers or self dropped by the snapshot are retired; a snapshot that changes any key without a valid proof, reintroduces a retired key, or changes `self.device` is refused. Initial snapshots (no current map) need no continuity entries.
 - Server `MapSnapshot` / `MapDelta` / `Acknowledge` body (map response, common layout):
   `[u8 status][u64 generation][u32 update_len][update bytes][u32 policy_len][policy][u32 zone_len][zone][u32 split_len][split][u32 routes_len][routes][u32 relay_len][relay]`
   - `status` 0 = snapshot (`kind` must be `MapSnapshot`, update bytes from `contracts.codec.encode_snapshot`), 1 = delta (`MapDelta`, `encode_delta`), 2 = up to date (`Acknowledge`, update_len 0).

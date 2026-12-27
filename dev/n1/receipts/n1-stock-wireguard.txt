@@ -1,5 +1,5 @@
-date=2026-12-27T08:52:52Z
-source_commit=934a0a9533b45cd9e689c86054aad718772cd0df
+date=2026-12-27T09:20:04Z
+source_commit=bdc232c94145ec7e8296a8b2a6d6b991deea1dc2
 image=alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 kernel=Linux 7.3.9-0-stable x86_64
 nproc=32
@@ -8,8 +8,8 @@ xsht_sha256=ca000ac747a1457e2b6cc7d046644324bad0f29429100c516b2992b23a5c40e8
 xsh_version=xsh 0.0.1 (52c07face589edfd1638557c3671e714f11185bc)
 xsh_module_path=/n1/src
 adapter_build_flags=cc -O2 -Wall -Wextra -static
-adapter_sha256_build1=548bfb06abbef5ed6a43b75e91bc44c253a503eab21a42d1b001b5d0a9803f8c
-adapter_sha256_build2=548bfb06abbef5ed6a43b75e91bc44c253a503eab21a42d1b001b5d0a9803f8c
+adapter_sha256_build1=bf4ca73f4f9f87ff6daa21a1da517c6e811a5c69ec57256f20845052752cf59b
+adapter_sha256_build2=bf4ca73f4f9f87ff6daa21a1da517c6e811a5c69ec57256f20845052752cf59b
 adapter_reproducible=true
 echo_helper_build_flags=cc -O2 -Wall -Wextra -static
 echo_helper_sha256=6e0f42f4be5967c2903e4df993940936615906d9867c72b60a7cbfb06a33d13a
@@ -57,8 +57,8 @@ ping6=/bin/ping6
 + ip -n c addr add 10.99.2.2/24 dev eth0
 + ip -n a link set eth0 up
 + ip -n c link set eth0 up
-public_key_alpha=Ka08N9nLtUYBsL8IDjB4gQJ0kd+Jk8LQMTlDIfTDgWU=
-public_key_gamma=bvdrokcfzQTxN67O6Jr8EepDSukYm7JXumTuzslqoWA=
+public_key_alpha=tNnSodsSdTUq+tlhrtVs426ks35L5WjtGkgLArjbTWU=
+public_key_gamma=y/Go8+F58UJcuPiH7HJQ6MGpek5hZZT8k6J6F+4JST0=
 + sed (private_key redacted) /run/n1/a/config.json
 {
   "device": "alpha",
@@ -70,7 +70,7 @@ public_key_gamma=bvdrokcfzQTxN67O6Jr8EepDSukYm7JXumTuzslqoWA=
   "peers": [
     {
       "device": "gamma",
-      "public_key": "bvdrokcfzQTxN67O6Jr8EepDSukYm7JXumTuzslqoWA=",
+      "public_key": "y/Go8+F58UJcuPiH7HJQ6MGpek5hZZT8k6J6F+4JST0=",
       "allowed_ips": ["100.64.0.3/32", "fd00::3/128"],
       "adapter": {
         "wg_bind": "127.0.0.1:51831",
@@ -96,7 +96,7 @@ PASS: N1-B-NETNS-003 alpha node converged with gamma adapter
 + ip -n c link set wg0 up
 + ip -n c route add 100.64.0.1/32 dev wg0
 + ip -n c route add fd00::1/128 dev wg0
-+ ip netns exec c wg set wg0 private-key /run/n1/keys/c.key listen-port 51820 peer Ka08N9nLtUYBsL8IDjB4gQJ0kd+Jk8LQMTlDIfTDgWU= endpoint 10.99.2.1:51824 allowed-ips 100.64.0.1/32,fd00::1/128
++ ip netns exec c wg set wg0 private-key /run/n1/keys/c.key listen-port 51820 peer tNnSodsSdTUq+tlhrtVs426ks35L5WjtGkgLArjbTWU= endpoint 10.99.2.1:51824 allowed-ips 100.64.0.1/32,fd00::1/128
 + ip -n c link show wg0
 2: wg0: <POINTOPOINT,NOARP,UP,LOWER_UP> mtu 1420 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000
     link/none 
@@ -111,11 +111,11 @@ PASS: N1-B-NETNS-003 alpha node converged with gamma adapter
 100.64.0.1 scope link 
 + ip netns exec c wg show wg0
 interface: wg0
-  public key: bvdrokcfzQTxN67O6Jr8EepDSukYm7JXumTuzslqoWA=
+  public key: y/Go8+F58UJcuPiH7HJQ6MGpek5hZZT8k6J6F+4JST0=
   private key: (hidden)
   listening port: 51820
 
-peer: Ka08N9nLtUYBsL8IDjB4gQJ0kd+Jk8LQMTlDIfTDgWU=
+peer: tNnSodsSdTUq+tlhrtVs426ks35L5WjtGkgLArjbTWU=
   endpoint: 10.99.2.1:51824
   allowed ips: 100.64.0.1/32, fd00::1/128
 + (background) ip netns exec c /n1/bin/echo-helper server 100.64.0.3 9000 9000
@@ -124,50 +124,50 @@ READY tcp=100.64.0.3:9000 udp=100.64.0.3:9000
 READY tcp=[fd00::3]:9000 udp=[fd00::3]:9000
 --- phase 1: stock peer gamma initiates handshake to alpha responder ---
 + ip netns exec c wg show wg0 latest-handshakes
-Ka08N9nLtUYBsL8IDjB4gQJ0kd+Jk8LQMTlDIfTDgWU=	0
+tNnSodsSdTUq+tlhrtVs426ks35L5WjtGkgLArjbTWU=	0
 + ip netns exec a wg show wg0 latest-handshakes
-bvdrokcfzQTxN67O6Jr8EepDSukYm7JXumTuzslqoWA=	0
+y/Go8+F58UJcuPiH7HJQ6MGpek5hZZT8k6J6F+4JST0=	0
 + ip netns exec c ping -c 2 -W 3 100.64.0.1
 PING 100.64.0.1 (100.64.0.1): 56 data bytes
-64 bytes from 100.64.0.1: seq=0 ttl=64 time=1.101 ms
-64 bytes from 100.64.0.1: seq=1 ttl=64 time=0.234 ms
+64 bytes from 100.64.0.1: seq=0 ttl=64 time=0.726 ms
+64 bytes from 100.64.0.1: seq=1 ttl=64 time=0.253 ms
 
 --- 100.64.0.1 ping statistics ---
 2 packets transmitted, 2 packets received, 0% packet loss
-round-trip min/avg/max = 0.234/0.667/1.101 ms
+round-trip min/avg/max = 0.253/0.489/0.726 ms
 PASS: N1-B-NETNS-003 gamma (stock wg initiator) ping alpha over mesh IPv4
 + ip netns exec c ping6 -c 2 -W 3 fd00::1
 PING fd00::1 (fd00::1): 56 data bytes
-64 bytes from fd00::1: seq=0 ttl=64 time=0.335 ms
-64 bytes from fd00::1: seq=1 ttl=64 time=3.621 ms
+64 bytes from fd00::1: seq=0 ttl=64 time=0.271 ms
+64 bytes from fd00::1: seq=1 ttl=64 time=0.268 ms
 
 --- fd00::1 ping statistics ---
 2 packets transmitted, 2 packets received, 0% packet loss
-round-trip min/avg/max = 0.335/1.978/3.621 ms
+round-trip min/avg/max = 0.268/0.269/0.271 ms
 PASS: N1-B-NETNS-003 gamma (stock wg initiator) ping alpha over mesh IPv6
 + ip netns exec a wg show wg0
 interface: wg0
-  public key: Ka08N9nLtUYBsL8IDjB4gQJ0kd+Jk8LQMTlDIfTDgWU=
+  public key: tNnSodsSdTUq+tlhrtVs426ks35L5WjtGkgLArjbTWU=
   private key: (hidden)
   listening port: 51820
 
-peer: bvdrokcfzQTxN67O6Jr8EepDSukYm7JXumTuzslqoWA=
+peer: y/Go8+F58UJcuPiH7HJQ6MGpek5hZZT8k6J6F+4JST0=
   endpoint: 127.0.0.1:51831
   allowed ips: 100.64.0.3/32, fd00::3/128
   latest handshake: 2 seconds ago
   transfer: 692 B received, 636 B sent
 + ip netns exec c wg show wg0
 interface: wg0
-  public key: bvdrokcfzQTxN67O6Jr8EepDSukYm7JXumTuzslqoWA=
+  public key: y/Go8+F58UJcuPiH7HJQ6MGpek5hZZT8k6J6F+4JST0=
   private key: (hidden)
   listening port: 51820
 
-peer: Ka08N9nLtUYBsL8IDjB4gQJ0kd+Jk8LQMTlDIfTDgWU=
+peer: tNnSodsSdTUq+tlhrtVs426ks35L5WjtGkgLArjbTWU=
   endpoint: 10.99.2.1:51824
   allowed ips: 100.64.0.1/32, fd00::1/128
   latest handshake: 2 seconds ago
   transfer: 636 B received, 692 B sent
-phase1_alpha_handshake=1798361573 phase1_gamma_handshake=1798361573
+phase1_alpha_handshake=1798363205 phase1_gamma_handshake=1798363205
 PASS: N1-B-NETNS-003 stock peer initiation produced a WireGuard handshake through the adapter
 --- phase 2: alpha restarts fresh and initiates handshake to stock gamma responder ---
 + ip netns exec a /n1/bin/xsh /n1/src/node/node.xsh down --config /run/n1/a/config.json
@@ -178,65 +178,65 @@ up device=alpha interface=wg0 peers=1
 converged device=alpha interface=wg0 addresses=2 routes=2 peers=1 adapters=1
 + ip netns exec a wg show wg0
 interface: wg0
-  public key: Ka08N9nLtUYBsL8IDjB4gQJ0kd+Jk8LQMTlDIfTDgWU=
+  public key: tNnSodsSdTUq+tlhrtVs426ks35L5WjtGkgLArjbTWU=
   private key: (hidden)
   listening port: 51820
 
-peer: bvdrokcfzQTxN67O6Jr8EepDSukYm7JXumTuzslqoWA=
+peer: y/Go8+F58UJcuPiH7HJQ6MGpek5hZZT8k6J6F+4JST0=
   endpoint: 127.0.0.1:51831
   allowed ips: 100.64.0.3/32, fd00::3/128
 + ip netns exec c wg show wg0
 interface: wg0
-  public key: bvdrokcfzQTxN67O6Jr8EepDSukYm7JXumTuzslqoWA=
+  public key: y/Go8+F58UJcuPiH7HJQ6MGpek5hZZT8k6J6F+4JST0=
   private key: (hidden)
   listening port: 51820
 
-peer: Ka08N9nLtUYBsL8IDjB4gQJ0kd+Jk8LQMTlDIfTDgWU=
+peer: tNnSodsSdTUq+tlhrtVs426ks35L5WjtGkgLArjbTWU=
   endpoint: 10.99.2.1:51824
   allowed ips: 100.64.0.1/32, fd00::1/128
-  latest handshake: 4 seconds ago
+  latest handshake: 3 seconds ago
   transfer: 636 B received, 692 B sent
 + ip netns exec a ping -c 2 -W 3 100.64.0.3
 PING 100.64.0.3 (100.64.0.3): 56 data bytes
-64 bytes from 100.64.0.3: seq=0 ttl=64 time=0.971 ms
-64 bytes from 100.64.0.3: seq=1 ttl=64 time=4.856 ms
+64 bytes from 100.64.0.3: seq=0 ttl=64 time=0.671 ms
+64 bytes from 100.64.0.3: seq=1 ttl=64 time=2.042 ms
 
 --- 100.64.0.3 ping statistics ---
 2 packets transmitted, 2 packets received, 0% packet loss
-round-trip min/avg/max = 0.971/2.913/4.856 ms
+round-trip min/avg/max = 0.671/1.356/2.042 ms
 PASS: N1-B-NETNS-003 alpha (initiator) ping gamma over mesh IPv4
 + ip netns exec a ping6 -c 2 -W 3 fd00::3
 PING fd00::3 (fd00::3): 56 data bytes
-64 bytes from fd00::3: seq=0 ttl=64 time=1.558 ms
-64 bytes from fd00::3: seq=1 ttl=64 time=0.284 ms
+64 bytes from fd00::3: seq=0 ttl=64 time=0.544 ms
+64 bytes from fd00::3: seq=1 ttl=64 time=0.293 ms
 
 --- fd00::3 ping statistics ---
 2 packets transmitted, 2 packets received, 0% packet loss
-round-trip min/avg/max = 0.284/0.921/1.558 ms
+round-trip min/avg/max = 0.293/0.418/0.544 ms
 PASS: N1-B-NETNS-003 alpha (initiator) ping gamma over mesh IPv6
 + ip netns exec a wg show wg0
 interface: wg0
-  public key: Ka08N9nLtUYBsL8IDjB4gQJ0kd+Jk8LQMTlDIfTDgWU=
+  public key: tNnSodsSdTUq+tlhrtVs426ks35L5WjtGkgLArjbTWU=
   private key: (hidden)
   listening port: 51820
 
-peer: bvdrokcfzQTxN67O6Jr8EepDSukYm7JXumTuzslqoWA=
+peer: y/Go8+F58UJcuPiH7HJQ6MGpek5hZZT8k6J6F+4JST0=
   endpoint: 127.0.0.1:51831
   allowed ips: 100.64.0.3/32, fd00::3/128
   latest handshake: 2 seconds ago
   transfer: 636 B received, 692 B sent
 + ip netns exec c wg show wg0
 interface: wg0
-  public key: bvdrokcfzQTxN67O6Jr8EepDSukYm7JXumTuzslqoWA=
+  public key: y/Go8+F58UJcuPiH7HJQ6MGpek5hZZT8k6J6F+4JST0=
   private key: (hidden)
   listening port: 51820
 
-peer: Ka08N9nLtUYBsL8IDjB4gQJ0kd+Jk8LQMTlDIfTDgWU=
+peer: tNnSodsSdTUq+tlhrtVs426ks35L5WjtGkgLArjbTWU=
   endpoint: 10.99.2.1:51824
   allowed ips: 100.64.0.1/32, fd00::1/128
   latest handshake: 2 seconds ago
   transfer: 1.30 KiB received, 1.30 KiB sent
-phase2_alpha_handshake=1798361577 phase2_gamma_handshake=1798361577
+phase2_alpha_handshake=1798363208 phase2_gamma_handshake=1798363208
 PASS: N1-B-NETNS-003 alpha initiation produced a fresh handshake with stock gamma as responder
 + (background) ip netns exec a /n1/bin/echo-helper server 100.64.0.1 9000 9000
 READY tcp=100.64.0.1:9000 udp=100.64.0.1:9000
@@ -267,7 +267,7 @@ PASS: N1-B-NETNS-003 UDP gamma -> alpha over mesh IPv4
 + ip netns exec c /n1/bin/echo-helper client udp fd00::1 9000 XNET-STOCK-UDP-G2A-V6-3b91
 reply=XNET-STOCK-UDP-G2A-V6-3b91 proto=udp dst=fd00::1:9000 bytes=26
 PASS: N1-B-NETNS-003 UDP gamma -> alpha over mesh IPv6
-+ kill -HUP 578 (adapter state refresh for /run/xnet/a/node-alpha.json)
++ kill -HUP 745 (adapter state refresh for /run/xnet/a/node-alpha.json)
 + cat /run/xnet/a/adapter-gamma.state
 from_wg_pkts=29
 from_wg_bytes=3284

@@ -1,5 +1,5 @@
-date=2026-12-27T08:52:47Z
-source_commit=934a0a9533b45cd9e689c86054aad718772cd0df
+date=2026-12-27T09:19:59Z
+source_commit=bdc232c94145ec7e8296a8b2a6d6b991deea1dc2
 image=alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 kernel=Linux 7.3.9-0-stable x86_64
 nproc=32
@@ -8,8 +8,8 @@ xsht_sha256=ca000ac747a1457e2b6cc7d046644324bad0f29429100c516b2992b23a5c40e8
 xsh_version=xsh 0.0.1 (52c07face589edfd1638557c3671e714f11185bc)
 xsh_module_path=/n1/src
 adapter_build_flags=cc -O2 -Wall -Wextra -static
-adapter_sha256_build1=548bfb06abbef5ed6a43b75e91bc44c253a503eab21a42d1b001b5d0a9803f8c
-adapter_sha256_build2=548bfb06abbef5ed6a43b75e91bc44c253a503eab21a42d1b001b5d0a9803f8c
+adapter_sha256_build1=bf4ca73f4f9f87ff6daa21a1da517c6e811a5c69ec57256f20845052752cf59b
+adapter_sha256_build2=bf4ca73f4f9f87ff6daa21a1da517c6e811a5c69ec57256f20845052752cf59b
 adapter_reproducible=true
 echo_helper_build_flags=cc -O2 -Wall -Wextra -static
 echo_helper_sha256=6e0f42f4be5967c2903e4df993940936615906d9867c72b60a7cbfb06a33d13a
@@ -57,8 +57,8 @@ ping6=/bin/ping6
 + ip -n b addr add 10.99.1.2/24 dev eth0
 + ip -n a link set eth0 up
 + ip -n b link set eth0 up
-public_key_alpha=4mab5IbgTraVQ284Nn+O5v8RmGmEr2o0M8shyFtV8F0=
-public_key_beta=E8vm3/sKA6IKy1r0ysuoKGE9DkrQOBQ66Q293KvlEQs=
+public_key_alpha=4OHC5Ij71OjKBc8/RnJ9OMN903o8bMP5DEEo7/AwR3A=
+public_key_beta=EtC1mV7uZYnIrRg1sAoV6KUaAAWVxBpQ+NaZ4LuL82o=
 + sed (private_key redacted) /run/n1/a/config.json
 {
   "device": "alpha",
@@ -70,7 +70,7 @@ public_key_beta=E8vm3/sKA6IKy1r0ysuoKGE9DkrQOBQ66Q293KvlEQs=
   "peers": [
     {
       "device": "beta",
-      "public_key": "E8vm3/sKA6IKy1r0ysuoKGE9DkrQOBQ66Q293KvlEQs=",
+      "public_key": "EtC1mV7uZYnIrRg1sAoV6KUaAAWVxBpQ+NaZ4LuL82o=",
       "allowed_ips": ["100.64.0.2/32", "fd00::2/128"],
       "adapter": {
         "wg_bind": "127.0.0.1:51831",
@@ -93,7 +93,7 @@ public_key_beta=E8vm3/sKA6IKy1r0ysuoKGE9DkrQOBQ66Q293KvlEQs=
   "peers": [
     {
       "device": "alpha",
-      "public_key": "4mab5IbgTraVQ284Nn+O5v8RmGmEr2o0M8shyFtV8F0=",
+      "public_key": "4OHC5Ij71OjKBc8/RnJ9OMN903o8bMP5DEEo7/AwR3A=",
       "allowed_ips": ["100.64.0.1/32", "fd00::1/128"],
       "adapter": {
         "wg_bind": "127.0.0.1:51831",
@@ -115,21 +115,21 @@ converged device=alpha interface=wg0 addresses=2 routes=2 peers=1 adapters=1
 converged device=beta interface=wg0 addresses=2 routes=2 peers=1 adapters=1
 + ip netns exec a ping -c 2 -W 2 100.64.0.2
 PING 100.64.0.2 (100.64.0.2): 56 data bytes
-64 bytes from 100.64.0.2: seq=0 ttl=64 time=0.716 ms
-64 bytes from 100.64.0.2: seq=1 ttl=64 time=0.258 ms
+64 bytes from 100.64.0.2: seq=0 ttl=64 time=0.772 ms
+64 bytes from 100.64.0.2: seq=1 ttl=64 time=0.347 ms
 
 --- 100.64.0.2 ping statistics ---
 2 packets transmitted, 2 packets received, 0% packet loss
-round-trip min/avg/max = 0.258/0.487/0.716 ms
+round-trip min/avg/max = 0.347/0.559/0.772 ms
 PASS: N1-B-NETNS-002 mesh IPv4 reachable before applications
 + ip netns exec a ping6 -c 2 -W 2 fd00::2
 PING fd00::2 (fd00::2): 56 data bytes
-64 bytes from fd00::2: seq=0 ttl=64 time=0.246 ms
-64 bytes from fd00::2: seq=1 ttl=64 time=0.270 ms
+64 bytes from fd00::2: seq=0 ttl=64 time=0.249 ms
+64 bytes from fd00::2: seq=1 ttl=64 time=0.309 ms
 
 --- fd00::2 ping statistics ---
 2 packets transmitted, 2 packets received, 0% packet loss
-round-trip min/avg/max = 0.246/0.258/0.270 ms
+round-trip min/avg/max = 0.249/0.279/0.309 ms
 PASS: N1-B-NETNS-002 mesh IPv6 reachable before applications
 --- SSH server in b over mesh v4/v6 ---
 + (background) ip netns exec b /usr/sbin/sshd -D -e -f /run/n1/b/ssh/sshd_config
@@ -158,8 +158,8 @@ PASS: N1-B-NETNS-002 SSH v6 marker file transfer from a to b
 State  Recv-Q Send-Q Local Address:Port Peer Address:Port
 LISTEN 0      128       100.64.0.2:2222      0.0.0.0:*
 LISTEN 0      9         100.64.0.2:8080      0.0.0.0:*
-LISTEN 0      128        [fd00::2]:2222         [::]:*
 LISTEN 0      9          [fd00::2]:8080         [::]:*
+LISTEN 0      128        [fd00::2]:2222         [::]:*
 + ip netns exec a curl -fsS --max-time 5 http://100.64.0.2:8080/marker.txt
 XNET-HTTP-MARKER-7c3e9a
 PASS: N1-B-NETNS-002 HTTP GET over mesh IPv4

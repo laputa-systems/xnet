@@ -234,7 +234,9 @@ export pure encode_newlink_kind(interface: Str, kind: Str) -> Result[Bytes, Erro
   if interface.byte_len() == 0 or interface.byte_len() >= 16 {
     fail f"interface name {interface} has an invalid length"
   }
+  if (interface.find("\0") ?? -1) >= 0 { fail "interface name contains NUL" }
   if kind.byte_len() == 0 { fail "link kind is empty" }
+  if (kind.find("\0") ?? -1) >= 0 { fail "link kind contains NUL" }
   let name_text = bytes.concat([bytes.from_text(interface), bytes.from_ints([0])?])
   let name_attr = encode_attr(IFLA_IFNAME, name_text)?
   let kind_text = bytes.concat([bytes.from_text(kind), bytes.from_ints([0])?])

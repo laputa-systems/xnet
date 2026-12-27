@@ -15,15 +15,20 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
+#include <time.h>
 #include <unistd.h>
 
 #define RELAY_BYTES 65568
-#define STATE_TMP_BYTES 1024
+#define STATE_PATH_MAX 512
+#define STATE_BUFFER_BYTES 1024
+#define STATE_WRITE_SECONDS 5
+#define DRAIN_BUDGET 64
 
 typedef struct {
     unsigned long long from_wg_pkts, from_wg_bytes;
     unsigned long long from_underlay_pkts, from_underlay_bytes;
     unsigned long long drops, oversized;
+    int dirty;
 } Stats;
 
 typedef struct {
@@ -90,19 +95,44 @@ static int same_address(const struct sockaddr_in *left, const struct sockaddr_in
         && left->sin_addr.s_addr == right->sin_addr.s_addr;
 }
 
-static void dump_state(const char *path, const Stats *stats) {
-    char temporary[STATE_TMP_BYTES];
-    int length = snprintf(temporary, sizeof(temporary), "%s.tmp.%ld", path, (long)getpid());
-    if (length <= 0 || (size_t)length >= sizeof(temporary)) return;
-    FILE *file = fopen(temporary, "w");
-    if (!file) return;
-    fprintf(file,
-            "from_wg_pkts=%llu\nfrom_wg_bytes=%llu\n"
-            "from_underlay_pkts=%llu\nfrom_underlay_bytes=%llu\n"
-            "drops=%llu\noversized=%llu\n",
-            stats->from_wg_pkts, stats->from_wg_bytes, stats->from_underlay_pkts,
-            stats->from_underlay_bytes, stats->drops, stats->oversized);
-    if (fclose(file) != 0 || rename(temporary, path) != 0) unlink(temporary);
+static int dump_state(const char *path, const Stats *stats) {
+    char content[STATE_BUFFER_BYTES];
+    int content_length = snprintf(content, sizeof(content),
+                                  "from_wg_pkts=%llu\nfrom_wg_bytes=%llu\n"
+                                  "from_underlay_pkts=%llu\nfrom_underlay_bytes=%llu\n"
+                                  "drops=%llu\noversized=%llu\n",
+                                  stats->from_wg_pkts, stats->from_wg_bytes,
+                                  stats->from_underlay_pkts, stats->from_underlay_bytes,
+                                  stats->drops, stats->oversized);
+    if (content_length <= 0 || (size_t)content_length >= sizeof(content)) return 0;
+    for (int attempt = 0; attempt < 8; attempt++) {
+        char temporary[STATE_BUFFER_BYTES];
+        int path_length = snprintf(temporary, sizeof(temporary), "%s.tmp.%ld.%d", path,
+                                   (long)getpid(), attempt);
+        if (path_length <= 0 || (size_t)path_length >= sizeof(temporary)) return 0;
+        int fd = open(temporary, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+        if (fd < 0) {
+            if (errno == EEXIST || errno == ELOOP) continue;
+            return 0;
+        }
+        ssize_t written = 0;
+        while (written < content_length) {
+            ssize_t step = write(fd, content + written, (size_t)(content_length - written));
+            if (step < 0 && errno == EINTR) continue;
+            if (step <= 0) break;
+            written += step;
+        }
+        if (close(fd) != 0 || written != content_length) {
+            unlink(temporary);
+            return 0;
+        }
+        if (rename(temporary, path) != 0) {
+            unlink(temporary);
+            return 0;
+        }
+        return 1;
+    }
+    return 0;
 }
 
 static void install_handler(int signal_number, void (*handler)(int)) {
@@ -113,31 +143,51 @@ static void install_handler(int signal_number, void (*handler)(int)) {
     (void)sigaction(signal_number, &action, NULL);
 }
 
-static void forward_direction(Direction *direction, unsigned char *buffer, Stats *stats) {
+static int send_datagram(int fd, const unsigned char *buffer, size_t length,
+                         const struct sockaddr_in *destination) {
     for (;;) {
+        ssize_t sent = sendto(fd, buffer, length, 0, (const struct sockaddr *)destination,
+                              sizeof(*destination));
+        if (sent < 0) {
+            if (errno == EINTR) continue;
+            return -1;
+        }
+        return sent == (ssize_t)length ? 0 : -1;
+    }
+}
+
+static void forward_direction(Direction *direction, unsigned char *buffer, Stats *stats) {
+    for (int processed = 0; processed < DRAIN_BUDGET; processed++) {
         struct sockaddr_in source;
         socklen_t source_length = sizeof(source);
         ssize_t received = recvfrom(direction->input_fd, buffer, RELAY_BYTES, MSG_TRUNC,
                                     (struct sockaddr *)&source, &source_length);
         if (received < 0) {
-            if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) stats->drops++;
+            if (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
+                stats->drops++;
+                stats->dirty = 1;
+            }
             return;
         }
         if (received > RELAY_BYTES) {
             stats->oversized++;
             stats->drops++;
+            stats->dirty = 1;
             continue;
         }
         if (!same_address(&source, direction->expected_source)) {
             stats->drops++;
+            stats->dirty = 1;
             continue;
         }
-        (*direction->packets)++;
-        *direction->bytes += (unsigned long long)received;
-        ssize_t sent = sendto(direction->output_fd, buffer, (size_t)received, 0,
-                              (const struct sockaddr *)direction->destination,
-                              sizeof(*direction->destination));
-        if (sent != received) stats->drops++;
+        if (send_datagram(direction->output_fd, buffer, (size_t)received, direction->destination)
+            == 0) {
+            (*direction->packets)++;
+            *direction->bytes += (unsigned long long)received;
+        } else {
+            stats->drops++;
+        }
+        stats->dirty = 1;
     }
 }
 
@@ -175,7 +225,7 @@ int main(int argc, char **argv) {
         usage();
         return 2;
     }
-    if (strlen(state_path) >= STATE_TMP_BYTES - 32) {
+    if (strlen(state_path) >= STATE_PATH_MAX) {
         fprintf(stderr, "xnet-adapter: state path is too long\n");
         return 2;
     }
@@ -201,7 +251,8 @@ int main(int argc, char **argv) {
 
     Stats stats;
     memset(&stats, 0, sizeof(stats));
-    dump_state(state_path, &stats);
+    time_t last_write = time(NULL);
+    if (dump_state(state_path, &stats) == 1) stats.dirty = 0;
     unsigned char buffer[RELAY_BYTES];
     Direction from_wg = {
         .input_fd = wg_fd, .output_fd = underlay_fd,
@@ -215,8 +266,12 @@ int main(int argc, char **argv) {
     };
     struct pollfd descriptors[2];
     while (!g_stop) {
-        if (g_dump) {
-            dump_state(state_path, &stats);
+        time_t now = time(NULL);
+        if (g_dump || (stats.dirty && (now < last_write || now - last_write >= STATE_WRITE_SECONDS))) {
+            if (dump_state(state_path, &stats) == 1) {
+                stats.dirty = 0;
+                last_write = time(NULL);
+            }
             g_dump = 0;
         }
         descriptors[0] = (struct pollfd){.fd = wg_fd, .events = POLLIN, .revents = 0};
@@ -227,14 +282,19 @@ int main(int argc, char **argv) {
             perror("xnet-adapter: poll");
             break;
         }
-        if (ready == 0) {
-            dump_state(state_path, &stats);
-            continue;
+        if (ready == 0) continue;
+        int fatal = 0;
+        for (int index = 0; index < 2; index++) {
+            short revents = descriptors[index].revents;
+            if (revents & POLLNVAL) fatal = 1;
+            if (revents & (POLLIN | POLLERR)) {
+                forward_direction(index == 0 ? &from_wg : &from_underlay, buffer, &stats);
+            }
+            if (revents & POLLHUP) fatal = 1;
         }
-        if (descriptors[0].revents & POLLIN) forward_direction(&from_wg, buffer, &stats);
-        if (descriptors[1].revents & POLLIN) forward_direction(&from_underlay, buffer, &stats);
+        if (fatal) break;
     }
-    dump_state(state_path, &stats);
+    (void)dump_state(state_path, &stats);
     close(wg_fd);
     close(underlay_fd);
     return 0;

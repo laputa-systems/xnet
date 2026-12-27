@@ -1,24 +1,39 @@
 ##! Static mesh node CLI for the N1 Linux vertical slice.
 ##!
-##! `up` validates a `contracts.node.NodeConfig`, reconciles the kernel
-##! WireGuard interface, addresses, routes and peers through the platform
-##! netlink modules, and starts one detached adapter per peer. `down` stops the
-##! adapters and removes the interface and state files. `status` verifies
-##! convergence and exits non-zero with diagnostics on stderr otherwise.
+##! `up` validates a `contracts.node.NodeConfig` and its config file, adapter
+##! binary and state directory, reconciles the kernel WireGuard interface,
+##! addresses, routes and peers through the platform netlink modules, and
+##! starts one detached adapter per peer. `down` stops adapters, removes state
+##! files whose derived path is a regular file inside the state directory, and
+##! deletes the interface. `status` verifies convergence and exits non-zero with
+##! diagnostics on stderr otherwise.
+##!
+##! Config files must be a regular non-symlink file owned by root or the
+##! effective uid with no group or world permission bits (mode 0600).
+##! State directory checks: state_dir is created mode 0700 and an existing one
+##! must be a real directory owned by the effective uid (tightened to 0700).
+##! Adapter state files are always derived as `<state_dir>/adapter-<device>.state`;
+##! arbitrary paths from the node state JSON are never deleted. Adapter process
+##! identity uses exact argv token equality: `process.list()` exposes argv as a
+##! space-joined string, and every token of a valid adapter invocation is
+##! space-free (config validation restricts paths to `[A-Za-z0-9._/-]` and
+##! endpoints to `host:port`), so splitting on spaces recovers the exact argv.
 
-use bytes
 use contracts.identity as id
 use contracts.node as node
 use contracts.routes as routes
+use fs
 use json
 use platform.linux.rtnetlink as rtnetlink
 use platform.linux.wg as wg
 use process
 use time
+use unix
 
-const STATE_SCHEMA = "xnet-node-state-v1"
+const STATE_SCHEMA = "xnet-node-state-v2"
 const RT_TABLE_MAIN = 254
 const RTN_UNICAST = 1
+const ADAPTER_ARGV_LEN = 11
 const ADAPTER_PREFIX = "xnet-adapter"
 
 type AdapterRecord = {
@@ -26,6 +41,7 @@ type AdapterRecord = {
   pid: Int,
   state_file: Str,
   wg_bind: Str,
+  wg_upstream: Str,
   underlay_bind: Str,
   underlay_peer: Str,
 }
@@ -37,41 +53,62 @@ type NodeRecord = {
   adapters: List[AdapterRecord],
 }
 
+pure adapter_state_name(device: Str) -> Str {
+  f"adapter-{device}.state"
+}
+
 pure adapter_state_text(config: node.NodeConfig, device: Str) -> Str {
-  f"{config.state_dir}/adapter-{device}.state"
+  f"{config.state_dir}/{adapter_state_name(device)}"
 }
 
 pure adapter_log_text(config: node.NodeConfig, device: Str) -> Str {
   f"{config.state_dir}/adapter-{device}.log"
 }
 
+pure node_state_name(config: node.NodeConfig) -> Str {
+  f"node-{config.device}.json"
+}
+
 pure node_state_text(config: node.NodeConfig) -> Str {
-  f"{config.state_dir}/node-{config.device}.json"
+  f"{config.state_dir}/{node_state_name(config)}"
 }
 
-proc load_config(path_text: Str) -> Result[node.NodeConfig, Error] {
-  let path = fp"{path_text}"
-  let raw = json.read(path)?
-  let config = raw.require(node.NodeConfig)?
-  node.validate_node(config)
+pure adapter_upstream(config: node.NodeConfig) -> Str {
+  f"127.0.0.1:{config.listen_port}"
 }
 
-proc read_node_state(config: node.NodeConfig) -> Result[NodeRecord?, Error] {
-  let path = fp"{node_state_text(config)}"
-  if !(path.exists()?) {
-    let missing: NodeRecord? = null
-    return Ok(missing)
-  }
-  let raw = json.read(path)?
-  let state = raw.require(NodeRecord)?
-  if state.schema != STATE_SCHEMA {
-    fail f"node state schema {state.schema} is not {STATE_SCHEMA}"
-  }
-  Ok(state)
+pure permission_bits(mode: Int) -> Int {
+  mode % 4096
 }
 
-pure writable(text: Str) -> Bool {
-  !text.is_empty()
+pure group_write_set(perm: Int) -> Bool {
+  (perm / 16) % 2 == 1
+}
+
+pure adapter_tokens(config: node.NodeConfig, peer: node.NodePeer) -> List[Str] {
+  [
+    ADAPTER_PREFIX, "--wg-bind", peer.adapter.wg_bind, "--wg-upstream",
+    adapter_upstream(config), "--underlay-bind", peer.adapter.underlay_bind,
+    "--underlay-peer", peer.adapter.underlay_peer, "--state",
+    adapter_state_text(config, peer.device),
+  ]
+}
+
+pure adapter_record(config: node.NodeConfig, peer: node.NodePeer, pid: Int) -> AdapterRecord {
+  AdapterRecord(
+    device: peer.device, pid:, state_file: adapter_state_text(config, peer.device),
+    wg_bind: peer.adapter.wg_bind, wg_upstream: adapter_upstream(config),
+    underlay_bind: peer.adapter.underlay_bind, underlay_peer: peer.adapter.underlay_peer,
+  )
+}
+
+pure adapter_matches(config: node.NodeConfig, peer: node.NodePeer, running: AdapterRecord) -> Bool {
+  running.device == peer.device
+    and running.state_file == adapter_state_text(config, peer.device)
+    and running.wg_bind == peer.adapter.wg_bind
+    and running.wg_upstream == adapter_upstream(config)
+    and running.underlay_bind == peer.adapter.underlay_bind
+    and running.underlay_peer == peer.adapter.underlay_peer
 }
 
 pure masked_prefix_text(prefix: routes.Prefix) -> Result[Str, Error] {
@@ -132,91 +169,309 @@ pure address_matches(
   Ok(false)
 }
 
-proc adapter_process_alive(record: AdapterRecord) -> Result[Bool, Error] {
-  let entries = process.list()?
-  for entry in entries {
-    if entry.pid == record.pid {
-      if entry.status == "Z" or entry.status == "X" {
-        return Ok(false)
-      }
-      let argv = entry.argv
-      if argv.find(ADAPTER_PREFIX) != null and argv.find(record.state_file) != null
-        and argv.find(record.wg_bind) != null and argv.find(record.underlay_peer) != null {
-        return Ok(true)
-      }
-      return Ok(false)
-    }
+proc load_config(path_text: Str) -> Result[node.NodeConfig, Error] {
+  let path = fp"{path_text}"
+  let meta = path.metadata()?
+  if meta.kind != "file" { fail f"config {path_text} is a {meta.kind}, not a regular file" }
+  let euid = (unix.id()?).euid
+  if meta.uid != euid and meta.uid != 0 {
+    fail f"config {path_text} is owned by uid {meta.uid}, expected root or {euid}"
   }
-  Ok(false)
+  let perm = permission_bits(meta.mode)
+  if perm % 64 != 0 {
+    fail f"config {path_text} is group or world accessible; use mode 0600"
+  }
+  let raw = json.read(path)?
+  let config = raw.require(node.NodeConfig)?
+  node.validate_node(config)
 }
 
-proc adapter_pids(state_file: Str) -> Result[List[Int], Error] {
-  let entries = process.list()?
-  var pids: List[Int] = []
-  for entry in entries {
-    if entry.status != "Z" and entry.status != "X" {
-      let argv = entry.argv
-      if argv.find(ADAPTER_PREFIX) != null and argv.find(state_file) != null {
-        pids = [@pids, entry.pid]
-      }
-    }
+proc validate_adapter_binary(text: Str) -> Result[Unit, Error] {
+  let path = fp"{text}"
+  let meta = path.metadata()?
+  if meta.kind != "file" { fail f"adapter_binary {text} is a {meta.kind}, not a regular file" }
+  let euid = (unix.id()?).euid
+  if meta.uid != euid and meta.uid != 0 {
+    fail f"adapter_binary {text} is owned by uid {meta.uid}, expected root or {euid}"
   }
-  Ok(pids)
-}
-
-proc stop_adapter_state_file(state_file: Str) -> Result[Unit, Error] {
-  let initial = adapter_pids(state_file)?
-  for pid in initial {
-    let _ = try { process.kill(pid, signal: "SIGTERM") }
+  if meta.world_writable or group_write_set(permission_bits(meta.mode)) {
+    fail f"adapter_binary {text} is group or world writable"
   }
-  var attempts = 0
-  while attempts < 100 {
-    if (adapter_pids(state_file)?).is_empty() { return Ok(()) }
-    let _ = time.sleep(20ms)?
-    attempts += 1
-  }
-  let remaining = adapter_pids(state_file)?
-  for pid in remaining {
-    let _ = try { process.kill(pid, signal: "SIGKILL") }
-  }
-  attempts = 0
-  while attempts < 50 {
-    if (adapter_pids(state_file)?).is_empty() { return Ok(()) }
-    let _ = time.sleep(20ms)?
-    attempts += 1
-  }
-  let stubborn = adapter_pids(state_file)?
-  if !stubborn.is_empty() { fail f"adapter for {state_file} did not stop" }
+  if !meta.owner_executable { fail f"adapter_binary {text} is not executable" }
   Ok(())
 }
 
-proc wait_adapter_ready(pid: Int, state_file: Str, state_path: Path) -> Result[Bool, Error] {
-  var attempt = 0
-  while attempt < 100 {
-    let alive = (adapter_pids(state_file)?) |> any { |candidate| candidate == pid }
-    if alive {
-      if state_path.exists()? { return Ok(true) }
-    } else {
-      return Ok(false)
-    }
-    let _ = time.sleep(20ms)?
-    attempt += 1
+proc ensure_state_dir(text: Str) -> Result[Unit, Error] {
+  let path = fp"{text}"
+  let euid = (unix.id()?).euid
+  let kind = path.kind()?
+  if kind == null {
+    path.mkdir()?
+    path.chmod(0o700)?
   }
-  Ok(false)
+  let meta = path.metadata()?
+  if meta.kind != "dir" { fail f"state_dir {text} is a {meta.kind}, not a directory" }
+  if meta.uid != euid { fail f"state_dir {text} is owned by uid {meta.uid}, expected {euid}" }
+  if permission_bits(meta.mode) != 448 {
+    path.chmod(0o700)?
+    let tightened = path.metadata()?
+    if tightened.kind != "dir" or permission_bits(tightened.mode) != 448 {
+      fail f"state_dir {text} could not be tightened to mode 0700"
+    }
+  }
+  Ok(())
+}
+
+proc check_state_dir(text: Str) -> Result[Unit, Error] {
+  let path = fp"{text}"
+  let kind = path.kind()?
+  if kind == null { fail f"state_dir {text} does not exist" }
+  let meta = path.metadata()?
+  if meta.kind != "dir" { fail f"state_dir {text} is a {meta.kind}, not a directory" }
+  let euid = (unix.id()?).euid
+  if meta.uid != euid { fail f"state_dir {text} is owned by uid {meta.uid}, expected {euid}" }
+  if permission_bits(meta.mode) != 448 { fail f"state_dir {text} is not mode 0700" }
+  Ok(())
+}
+
+proc state_dir_usable(text: Str) -> Result[Bool, Error] {
+  let path = fp"{text}"
+  let kind = path.kind()?
+  if kind == null { return Ok(false) }
+  let meta = path.metadata()?
+  if meta.kind != "dir" { fail f"state_dir {text} is a {meta.kind}, not a directory" }
+  let euid = (unix.id()?).euid
+  if meta.uid != euid { fail f"state_dir {text} is owned by uid {meta.uid}, expected {euid}" }
+  Ok(true)
+}
+
+proc remove_state_file(state_dir: Str, name: Str) -> Result[Unit, Error] {
+  if name.is_empty() or name == "." or name == ".." or "/" in name {
+    fail f"refusing to remove unsafe state file name {name}"
+  }
+  if !(state_dir_usable(state_dir)?) { return Ok(()) }
+  let path = fp"{state_dir}/{name}"
+  let kind = path.kind()?
+  if kind == null { return Ok(()) }
+  let meta = path.metadata()?
+  if meta.kind != "file" {
+    fail f"refusing to remove {state_dir}/{name} because it is a {meta.kind}, not a regular file"
+  }
+  path.remove()
+}
+
+proc read_node_state(config: node.NodeConfig) -> Result[NodeRecord?, Error] {
+  let path = fp"{node_state_text(config)}"
+  let kind = path.kind()?
+  if kind == null {
+    let missing: NodeRecord? = null
+    return Ok(missing)
+  }
+  let meta = path.metadata()?
+  if meta.kind != "file" {
+    fail f"node state {node_state_text(config)} is a {meta.kind}, not a regular file"
+  }
+  let raw = json.read(path)?
+  let state = raw.require(NodeRecord)?
+  if state.schema != STATE_SCHEMA {
+    fail f"node state schema {state.schema} is not {STATE_SCHEMA}"
+  }
+  let found: NodeRecord? = state
+  Ok(found)
 }
 
 proc write_node_state(config: node.NodeConfig, adapters: List[AdapterRecord]) -> Result[Unit, Error] {
   let state = NodeRecord(
-    schema: STATE_SCHEMA, device: config.device, interface: config.interface, adapters: adapters,
+    schema: STATE_SCHEMA, device: config.device, interface: config.interface, adapters:,
   )
   let text = json.encode(state, pretty: true)?
   let path = fp"{node_state_text(config)}"
-  path.write_atomic(f"{text}\n")
+  path.write_atomic(f"{text}\n")?
+  path.chmod(0o600)
+}
+
+proc pid_alive(pid: Int) -> Result[Bool, Error] {
+  let listed = process.list()?
+  for entry in listed {
+    if entry.pid == pid {
+      if entry.status == "Z" or entry.status == "X" { return Ok(false) }
+      return Ok(true)
+    }
+  }
+  Ok(false)
+}
+
+proc adapter_processes(config: node.NodeConfig) -> Result[List[AdapterRecord], Error] {
+  let listed = process.list()?
+  let prefix = f"{config.state_dir}/adapter-"
+  var found: List[AdapterRecord] = []
+  for entry in listed {
+    if entry.status == "Z" or entry.status == "X" { continue }
+    let tokens = entry.argv.split(" ")
+    if tokens.len() != ADAPTER_ARGV_LEN { continue }
+    if tokens[0] != ADAPTER_PREFIX { continue }
+    if tokens[1] != "--wg-bind" or tokens[3] != "--wg-upstream" or tokens[5] != "--underlay-bind"
+      or tokens[7] != "--underlay-peer" or tokens[9] != "--state" { continue }
+    let state_text = tokens[10]
+    if !state_text.starts_with(prefix) or !state_text.ends_with(".state") { continue }
+    let rest = state_text[prefix.byte_len()..state_text.byte_len() - 6]
+    if rest.is_empty() or "/" in rest or !id.name_ok(rest) { continue }
+    found = [@found, AdapterRecord(
+      device: rest, pid: entry.pid, state_file: state_text, wg_bind: tokens[2],
+      wg_upstream: tokens[4], underlay_bind: tokens[6], underlay_peer: tokens[8],
+    )]
+  }
+  Ok(found)
+}
+
+proc stop_pid(pid: Int) -> Result[Unit, Error] {
+  let _ = try { process.kill(pid, signal: "SIGTERM") }
+  var attempts = 0
+  while attempts < 100 {
+    if !(pid_alive(pid)?) { return Ok(()) }
+    let _ = time.sleep(20ms)?
+    attempts += 1
+  }
+  let _ = try { process.kill(pid, signal: "SIGKILL") }
+  attempts = 0
+  while attempts < 50 {
+    if !(pid_alive(pid)?) { return Ok(()) }
+    let _ = time.sleep(20ms)?
+    attempts += 1
+  }
+  fail f"process {pid} did not stop"
+}
+
+proc cleanup_spawned(config: node.NodeConfig, records: List[AdapterRecord]) {
+  for record in records {
+    let _ = try { stop_pid(record.pid)? }
+    let _ = try { remove_state_file(config.state_dir, adapter_state_name(record.device)) }
+  }
+}
+
+proc stop_stale_adapters(config: node.NodeConfig) -> Result[Unit, Error] {
+  let processes = adapter_processes(config)?
+  var kept: Map[Bool] = {}
+  for running in processes {
+    var matched = false
+    for peer in config.peers {
+      if adapter_matches(config, peer, running) and !(peer.device in kept) {
+        matched = true
+        kept[peer.device] = true
+      }
+    }
+    if matched { continue }
+    stop_pid(running.pid)?
+    if id.name_ok(running.device) {
+      remove_state_file(config.state_dir, adapter_state_name(running.device))?
+    }
+  }
+  Ok(())
+}
+
+proc remove_stale_state_files(config: node.NodeConfig) -> Result[Unit, Error] {
+  if !(state_dir_usable(config.state_dir)?) { return Ok(()) }
+  let children = fs.children(fp"{config.state_dir}")?
+  for child in children {
+    let name = child.name
+    if !name.starts_with("adapter-") { continue }
+    if !name.ends_with(".state") and name.find(".state.tmp.") == null { continue }
+    var device = ""
+    if name.ends_with(".state") {
+      if name.byte_len() > 14 { device = name[8..name.byte_len() - 6] }
+    } else {
+      let marker = name.find(".state.tmp.") ?? -1
+      if marker > 8 { device = name[8..marker] }
+    }
+    var current = false
+    for peer in config.peers {
+      if adapter_state_name(peer.device) == name or (device != "" and peer.device == device) {
+        current = true
+      }
+    }
+    if current { continue }
+    remove_state_file(config.state_dir, name)?
+  }
+  Ok(())
+}
+
+proc wait_adapter_ready(
+  config: node.NodeConfig,
+  peer: node.NodePeer,
+  pid: Int,
+  state_path: Path,
+) -> Result[Unit, Error] {
+  var attempt = 0
+  while attempt < 100 {
+    if !(pid_alive(pid)?) {
+      let log_path = fp"{adapter_log_text(config, peer.device)}"
+      let logged = (try { log_path.read_text()? }) ?? ""
+      if !logged.is_empty() { eprint logged.trim() }
+      fail f"adapter for {peer.device} exited before becoming ready"
+    }
+    let kind = state_path.kind()?
+    if let found = kind {
+      if found == "file" { return Ok(()) }
+    }
+    let _ = time.sleep(20ms)?
+    attempt += 1
+  }
+  fail f"adapter for {peer.device} did not write its state file"
+}
+
+proc spawn_missing_adapters(
+  config: node.NodeConfig,
+  running: List[AdapterRecord],
+) -> Result[List[AdapterRecord], Error] {
+  var adapters: List[AdapterRecord] = []
+  var spawned: List[AdapterRecord] = []
+  let outcome = try {
+    for peer in config.peers {
+      var reused: Int? = null
+      for active in running {
+        if adapter_matches(config, peer, active) { reused = active.pid }
+      }
+      if let pid = reused {
+        adapters = [@adapters, adapter_record(config, peer, pid)]
+      } else {
+        remove_state_file(config.state_dir, adapter_state_name(peer.device))?
+        let state_text = adapter_state_text(config, peer.device)
+        let log_path = fp"{adapter_log_text(config, peer.device)}"
+        let command = process.command_argv(
+          config.adapter_binary,
+          adapter_tokens(config, peer),
+          detach: true, new_session: true, ignore_hup: true,
+          stdout: log_path, stderr: log_path, stdout_append: true, stderr_append: true,
+        )
+        let child = process.spawn(command)?
+        let record = adapter_record(config, peer, child.pid)
+        spawned = [@spawned, record]
+        wait_adapter_ready(config, peer, child.pid, fp"{state_text}")?
+        adapters = [@adapters, record]
+      }
+    }
+    Ok(adapters)
+  }
+  match outcome {
+    Ok(inner) => match inner {
+      Ok(values) => Ok(values)
+      Err(problem) => {
+        cleanup_spawned(config, spawned)
+        Err(problem)
+      }
+    }
+    Err(problem) => {
+      cleanup_spawned(config, spawned)
+      Err(problem)
+    }
+  }
 }
 
 proc up_node(config: node.NodeConfig) -> Result[Unit, Error] {
-  let state_dir = fp"{config.state_dir}"
-  state_dir.mkdir()?
+  validate_adapter_binary(config.adapter_binary)?
+  ensure_state_dir(config.state_dir)?
+  stop_stale_adapters(config)?
+  remove_stale_state_files(config)?
   let _ = wg.ensure_interface(config.interface)?
   wg.configure_device(config.interface, config.private_key, config.listen_port)?
   for address in config.addresses {
@@ -228,97 +483,117 @@ proc up_node(config: node.NodeConfig) -> Result[Unit, Error] {
   }
   for peer in config.peers {
     let wg_port = node.parse_host_port(peer.adapter.wg_bind)?.port
-    wg.add_peer(
-      config.interface, peer.public_key, f"127.0.0.1:{wg_port}", peer.allowed_ips,
-    )?
+    wg.add_peer(config.interface, peer.public_key, f"127.0.0.1:{wg_port}", peer.allowed_ips)?
   }
-  let existing = read_node_state(config)?
-  var adapters: List[AdapterRecord] = []
+  var desired_keys: Map[Bool] = {}
   for peer in config.peers {
-    let state_text = adapter_state_text(config, peer.device)
-    let state_path = fp"{state_text}"
-    let log_text = adapter_log_text(config, peer.device)
-    let log_path = fp"{log_text}"
-    var pid = 0
-    var reused = false
-    if let prior_state = existing {
-      for prior in prior_state.adapters {
-        if prior.device == peer.device and prior.state_file == state_text
-          and prior.wg_bind == peer.adapter.wg_bind
-          and prior.underlay_bind == peer.adapter.underlay_bind
-          and prior.underlay_peer == peer.adapter.underlay_peer {
-          if adapter_process_alive(prior)? {
-            pid = prior.pid
-            reused = true
-          }
-        }
-      }
-    }
-    if !reused {
-      state_path.remove()?
-      let command = process.command_argv(
-        config.adapter_binary,
-        [
-          ADAPTER_PREFIX, "--wg-bind", peer.adapter.wg_bind,
-          "--wg-upstream", f"127.0.0.1:{config.listen_port}",
-          "--underlay-bind", peer.adapter.underlay_bind,
-          "--underlay-peer", peer.adapter.underlay_peer,
-          "--state", state_text,
-        ],
-        detach: true,
-        new_session: true,
-        ignore_hup: true,
-        stdout: log_path,
-        stderr: log_path,
-        stdout_append: true,
-        stderr_append: true,
-      )
-      let spawned = process.spawn(command)?
-      pid = spawned.pid
-      let ready = wait_adapter_ready(pid, state_text, state_path)?
-      if !ready {
-        let _ = try { process.kill(pid, signal: "SIGKILL") }
-        if log_path.exists()? {
-          let text = log_path.read_text() ?? ""
-          if writable(text) { eprint text.trim() }
-        }
-        fail f"adapter for {peer.device} did not become ready"
-      }
-    }
-    adapters = [@adapters, AdapterRecord(
-      device: peer.device, pid:, state_file: state_text, wg_bind: peer.adapter.wg_bind,
-      underlay_bind: peer.adapter.underlay_bind, underlay_peer: peer.adapter.underlay_peer,
-    )]
+    desired_keys[(id.key_from_text(peer.public_key)?).hex()] = true
   }
+  let device = wg.get_device(config.interface)?
+  for actual in device.peers {
+    if !(actual.public_key.hex() in desired_keys) {
+      wg.remove_peer(config.interface, id.key_text(actual.public_key)?)?
+    }
+  }
+  var expected_routes: Map[Bool] = {}
+  for route in config.routes {
+    expected_routes[route_key(route)?] = true
+  }
+  for address in config.addresses {
+    expected_routes[route_key(address)?] = true
+  }
+  let link = rtnetlink.link_named(config.interface)?
+  guard let link_state = link else { fail f"interface {config.interface} is missing after configuration" }
+  for row in rtnetlink.routes()? {
+    if row.ifindex == link_state.ifindex and row.table == RT_TABLE_MAIN
+      and row.route_type == RTN_UNICAST {
+      let family = match row.family {
+        id.V4 => "v4"
+        id.V6 => "v6"
+      }
+      let key = f"{family}:{row.destination}/{row.prefix_length}"
+      if !(key in expected_routes) {
+        rtnetlink.route_delete(config.interface, f"{row.destination}/{row.prefix_length}")?
+      }
+    }
+  }
+  let running = adapter_processes(config)?
+  let adapters = spawn_missing_adapters(config, running)?
   write_node_state(config, adapters)?
   print f"up device={config.device} interface={config.interface} peers={config.peers.len()}"
   Ok(())
 }
 
 proc down_node(config: node.NodeConfig) -> Result[Unit, Error] {
-  let existing = read_node_state(config)?
-  let state_path = fp"{node_state_text(config)}"
-  if let state = existing {
-    for adapter in state.adapters {
-      stop_adapter_state_file(adapter.state_file)?
-      let path = fp"{adapter.state_file}"
-      path.remove()?
+  var failures: List[Str] = []
+  let scan = try { adapter_processes(config)? }
+  match scan {
+    Ok(found) => {
+      for running in found {
+        match (try { stop_pid(running.pid)? }) {
+          Ok(_) => ()
+          Err(problem) => { failures = [@failures, f"stop adapter {running.device}: {problem.message}"] }
+        }
+        if id.name_ok(running.device) {
+          match (try { remove_state_file(config.state_dir, adapter_state_name(running.device))? }) {
+            Ok(_) => ()
+            Err(problem) => { failures = [@failures, problem.message] }
+          }
+        }
+      }
     }
-    state_path.remove()?
+    Err(problem) => { failures = [@failures, f"adapter scan failed: {problem.message}"] }
+  }
+  let recorded = try { read_node_state(config)? }
+  match recorded {
+    Ok(state_opt) => {
+      if let state = state_opt {
+        for record in state.adapters {
+          if id.name_ok(record.device) {
+            match (try { remove_state_file(config.state_dir, adapter_state_name(record.device))? }) {
+              Ok(_) => ()
+              Err(problem) => { failures = [@failures, problem.message] }
+            }
+          }
+        }
+      }
+    }
+    Err(_) => ()
   }
   for peer in config.peers {
-    let state_text = adapter_state_text(config, peer.device)
-    stop_adapter_state_file(state_text)?
-    let path = fp"{state_text}"
-    path.remove()?
+    match (try { remove_state_file(config.state_dir, adapter_state_name(peer.device))? }) {
+      Ok(_) => ()
+      Err(problem) => { failures = [@failures, problem.message] }
+    }
   }
-  wg.delete_interface(config.interface)?
+  match (try { remove_state_file(config.state_dir, node_state_name(config))? }) {
+    Ok(_) => ()
+    Err(problem) => { failures = [@failures, problem.message] }
+  }
+  match (try { wg.delete_interface(config.interface)? }) {
+    Ok(_) => ()
+    Err(problem) => { failures = [@failures, f"delete interface {config.interface}: {problem.message}"] }
+  }
+  if !failures.is_empty() {
+    for line in failures {
+      eprint f"down: {line}"
+    }
+    fail f"down {config.device} reported {failures.len()} errors"
+  }
   print f"down device={config.device} interface={config.interface}"
   Ok(())
 }
 
 proc status_node(config: node.NodeConfig) -> Result[Unit, Error] {
   var failures: List[Str] = []
+  match (try { validate_adapter_binary(config.adapter_binary)? }) {
+    Ok(_) => ()
+    Err(problem) => { failures = [@failures, problem.message] }
+  }
+  match (try { check_state_dir(config.state_dir)? }) {
+    Ok(_) => ()
+    Err(problem) => { failures = [@failures, problem.message] }
+  }
   let link_found = rtnetlink.link_named(config.interface)?
   var ifindex = -1
   if let link = link_found {
@@ -404,45 +679,121 @@ proc status_node(config: node.NodeConfig) -> Result[Unit, Error] {
           failures = [@failures, f"peer {peer.device} is missing from wireguard"]
         }
       }
+      for actual in device.peers {
+        var known = false
+        for peer in config.peers {
+          if id.key_from_text(peer.public_key)? == actual.public_key { known = true }
+        }
+        if !known {
+          failures = [@failures, f"wireguard has an unexpected peer {actual.public_key.hex()}"]
+        }
+      }
     }
     Err(problem) => {
       failures = [@failures, f"wireguard readback failed: {problem.message}"]
     }
   }
-  let state = read_node_state(config)?
-  if let recorded = state {
-    if recorded.device != config.device or recorded.interface != config.interface {
-      failures = [@failures, "node state file does not match this device and interface"]
+  let scan = try { adapter_processes(config)? }
+  var running: List[AdapterRecord] = []
+  match scan {
+    Ok(found) => { running = found }
+    Err(problem) => { failures = [@failures, f"adapter scan failed: {problem.message}"] }
+  }
+  for peer in config.peers {
+    var matched = false
+    var named = false
+    for active in running {
+      if active.device == peer.device { named = true }
+      if adapter_matches(config, peer, active) { matched = true }
     }
-    for peer in config.peers {
-      let state_text = adapter_state_text(config, peer.device)
-      var found_record = false
-      for adapter in recorded.adapters {
-        if adapter.device == peer.device {
-          found_record = true
-          if adapter.state_file != state_text {
-            failures = [@failures, f"adapter {peer.device} state file path does not match"]
-          }
-          if !(adapter_process_alive(adapter)?) {
-            failures = [@failures, f"adapter {peer.device} pid {adapter.pid} is not running"]
-          }
-          let adapter_path = fp"{state_text}"
-          if !(adapter_path.exists()?) {
-            failures = [@failures, f"adapter {peer.device} state file is missing"]
+    if !matched {
+      if named {
+        failures = [@failures, f"adapter for {peer.device} is running with arguments that do not match the config"]
+      } else {
+        failures = [@failures, f"adapter for {peer.device} is not running"]
+      }
+    }
+    let state_text = adapter_state_text(config, peer.device)
+    let state_path = fp"{state_text}"
+    match (try { state_path.kind()? }) {
+      Ok(kind_opt) => {
+        if let kind = kind_opt {
+          if kind != "file" {
+            failures = [@failures, f"adapter state {state_text} is a {kind}, not a regular file"]
           } else {
-            let text = adapter_path.read_text() ?? ""
-            if text.find("from_wg_pkts=") == null {
-              failures = [@failures, f"adapter {peer.device} state file is malformed"]
+            match (try { state_path.read_text()? }) {
+              Ok(text) => {
+                if text.find("from_wg_pkts=") == null or text.find("from_underlay_pkts=") == null {
+                  failures = [@failures, f"adapter state file {state_text} is malformed"]
+                }
+              }
+              Err(problem) => { failures = [@failures, f"adapter state {state_text}: {problem.message}"] }
             }
           }
+        } else {
+          failures = [@failures, f"adapter state file {state_text} is missing"]
         }
       }
-      if !found_record {
-        failures = [@failures, f"adapter {peer.device} is missing from node state"]
+      Err(problem) => { failures = [@failures, f"adapter state {state_text}: {problem.message}"] }
+    }
+  }
+  for active in running {
+    var expected = false
+    for peer in config.peers {
+      if adapter_matches(config, peer, active) { expected = true }
+    }
+    if !expected {
+      failures = [@failures, f"unexpected adapter process pid {active.pid} for device {active.device}"]
+    }
+  }
+  let state_attempt = try { read_node_state(config)? }
+  match state_attempt {
+    Ok(state_opt) => {
+      if let state = state_opt {
+        if state.device != config.device or state.interface != config.interface {
+          failures = [@failures, "node state file does not match this device and interface"]
+        }
+        if state.adapters.len() != config.peers.len() {
+          failures = [@failures, f"node state records {state.adapters.len()} adapters, config has {config.peers.len()} peers"]
+        }
+        for peer in config.peers {
+          var found = false
+          for record in state.adapters {
+            if record.device == peer.device {
+              found = true
+              if record.state_file != adapter_state_text(config, peer.device) {
+                failures = [@failures, f"node state adapter {peer.device} has an unexpected state file path"]
+              }
+              if record.wg_bind != peer.adapter.wg_bind or record.wg_upstream != adapter_upstream(config)
+                or record.underlay_bind != peer.adapter.underlay_bind
+                or record.underlay_peer != peer.adapter.underlay_peer {
+                failures = [@failures, f"node state adapter {peer.device} does not match the config"]
+              }
+              if !(pid_alive(record.pid)?) {
+                failures = [@failures, f"node state adapter {peer.device} pid {record.pid} is not running"]
+              }
+            }
+          }
+          if !found {
+            failures = [@failures, f"node state has no adapter record for {peer.device}"]
+          }
+        }
+        for record in state.adapters {
+          var in_config = false
+          for peer in config.peers {
+            if peer.device == record.device { in_config = true }
+          }
+          if !in_config {
+            failures = [@failures, f"node state records a stale adapter for unknown peer {record.device}"]
+          }
+        }
+      } else {
+        failures = [@failures, f"node state file {node_state_text(config)} is missing"]
       }
     }
-  } else {
-    failures = [@failures, f"node state file {node_state_text(config)} is missing"]
+    Err(problem) => {
+      failures = [@failures, f"node state file is invalid: {problem.message}"]
+    }
   }
   if !failures.is_empty() {
     for line in failures {

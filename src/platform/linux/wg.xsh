@@ -34,6 +34,7 @@ const WGPEER_A_RX_BYTES = 7
 const WGPEER_A_TX_BYTES = 8
 const WGPEER_A_ALLOWEDIPS = 9
 const WGPEER_F_REPLACE_ALLOWEDIPS = 2
+const WGPEER_F_REMOVE_ME = 1
 const WGALLOWEDIP_A_FAMILY = 1
 const WGALLOWEDIP_A_IPADDR = 2
 const WGALLOWEDIP_A_CIDR_MASK = 3
@@ -206,6 +207,18 @@ export pure encode_add_peer_payload(
   Ok(bytes.concat([genl_header(WG_CMD_SET_DEVICE)?, encode_ifname_attr(interface)?, peers]))
 }
 
+## Encodes one WG_CMD_SET_DEVICE request that removes one peer by public key.
+export pure encode_remove_peer_payload(interface: Str, public_key: Bytes) -> Result[Bytes, Error] {
+  let _ = id.key_bytes(public_key)?
+  let body = bytes.concat([
+    rtnetlink.encode_attr(WGPEER_A_PUBLIC_KEY, public_key)?,
+    rtnetlink.encode_attr(WGPEER_A_FLAGS, rtnetlink.pack_u32_le(WGPEER_F_REMOVE_ME)?)?,
+  ])
+  let peer = rtnetlink.encode_nested_attr(0, body)?
+  let peers = rtnetlink.encode_nested_attr(WGDEVICE_A_PEERS, peer)?
+  Ok(bytes.concat([genl_header(WG_CMD_SET_DEVICE)?, encode_ifname_attr(interface)?, peers]))
+}
+
 ## Encodes an RTM_NEWLINK payload that creates a `wireguard` interface.
 export pure encode_newlink_wireguard(interface: Str) -> Result[Bytes, Error] {
   rtnetlink.encode_newlink_kind(interface, WG_GENL_NAME)
@@ -305,8 +318,12 @@ pure parse_peer(attrs: List[rtnetlink.NlAttr]) -> Result[WgPeer, Error] {
   ))
 }
 
-## Decodes WG_CMD_GET_DEVICE reply payloads (each after the netlink header).
+## Decodes one WG_CMD_GET_DEVICE reply payload (after the netlink header),
+## requiring exactly one data message and rejecting extra or missing payloads.
 export pure decode_device(payloads: List[Bytes], interface: Str) -> Result[WgDevice, Error] {
+  if payloads.len() != 1 {
+    fail f"wireguard get_device returned {payloads.len()} messages, expected exactly 1"
+  }
   var ifname = ""
   var ifindex = 0
   var listen_port = 0
@@ -412,6 +429,13 @@ export proc add_peer(
 ) -> Result[Unit, Error] {
   let key = id.key_from_text(public_key)?
   let payload = encode_add_peer_payload(interface, key, endpoint, allowed_ips)?
+  genl_set_device(payload, timeout_ms)
+}
+
+## Removes one peer through WG_CMD_SET_DEVICE; an absent peer succeeds.
+export proc remove_peer(interface: Str, public_key: Str, timeout_ms: Int = DEFAULT_TIMEOUT_MS) -> Result[Unit, Error] {
+  let key = id.key_from_text(public_key)?
+  let payload = encode_remove_peer_payload(interface, key)?
   genl_set_device(payload, timeout_ms)
 }
 

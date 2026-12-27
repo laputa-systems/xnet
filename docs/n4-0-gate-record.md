@@ -43,6 +43,10 @@ XSH 7ba9a973 compatibility probe (2026-12-27 on main `08fc90f`): with the darwin
 - Interface contract frozen in `docs/n4-implementation.md` (pairing envelope, stream framing/op codes, authorization/lease binding, admission gate, continuation store, session lifecycle, CLI, evidence map, consumer interface map for pinned usr/XD/xfx).
 - Conformance validator relaxed so N4 cases may leave `planned` with committed evidence; N5–N7 stay skeleton-planned.
 
+## N4-A completion (2026-12-27)
+
+N4-0..N4-3 done: `docs/n4-implementation.md` frozen and folded with the reviewed consumer contract; `integrations/n4/` synthetic consumer + 45 pure tests (`tests/integrations/n4_*.xsh`); independent lane E harness `dev/n4/synthetic/{run.sh,inside.sh,mkregistry.xsh,boundary.xsh}` and receipts `dev/n4/synthetic/receipts/n4-{pairing-revoke,session-ops,privileges}.txt` (38/38/32 PASS on source `f730ef3`, merge base `d8b4f5d`, pinned Alpine `--network none --cap-drop ALL --no-new-privileges`); independent review `docs/reviews/n4-fixture-review.md` with must-fix and should-fix findings resolved (`8ffd7fe`, `6433bd1`). N4-F-UNIT-001, N4-F-UNIT-002, N4-F-NEG-001 and N4-E-REVIEW-001 are `passing` in `conformance/cases.json`; baseline in `docs/acceptance.md`. **N4-B stays parked** until consumer-owner sign-off (XD `a853b8ca…`, usr `1177aa67…` via the Chief of Staff) and a new owner decision.
+
 ## Queued after restart (wind-down 2026-12-27)
 
 - Execute N4-0: re-verify pins via the consumer threads (XD `a853b8ca-f4dc-43e0-8da3-d916be7f7e38`, usr `1177aa67-be6a-4b3c-8b37-1d7fafa26940` through the Chief of Staff), run Linux XSH pin probes, bump xnet tool pin if the chosen release is confirmed, write `docs/n4-implementation.md` (pairing envelope, session stream framing/op codes, authorization/lease binding, XD continuation handoff, consumer interface map, evidence map).

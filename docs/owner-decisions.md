@@ -1,0 +1,28 @@
+# Owner decisions — xnet
+
+This record preserves owner decisions relayed through the Chief of Staff, verbatim where quoted, with the date and what they authorize. It does not itself authorize work beyond the quoted scope.
+
+## N2/N3 acceptance (2026-12-27)
+
+- N2 accepted (9/9 N2 cases).
+- N3 accepted with one unverified case (10/11 passing); `N3-E-BENCH-001` recorded as unverified with its exact blocker.
+- Bounded attempt authorized for the DERP/Tailscale comparison (one lane, ~2-3 h): pinned Headscale `69349bdc` and pinned Tailscale/DERP `b3c6c817` in throwaway containers, userspace-networking mode, no TUN, no host routes, no live host enrollment, no public control-plane auth. If infeasible, stop and record the blocker. Result: succeeded; recorded in `dev/bench/receipts/n3-derp-tailscale.md` and accepted-bounded (not a strict-rule pass; caveats recorded).
+- "Do not start N4. Prepare the N4 gate proposal ... and send it to me for the owner gate + consumer coordination. Also record the residuals ..." — `docs/n4-gate-proposal.md`, `docs/acceptance.md` residuals.
+
+## N4 gate answers (2026-12-27, verbatim selections relayed through the Chief of Staff)
+
+1. "Approve N4 gate: authorize N4-A (synthetic consumer) now; N4-B after N4-A evidence + review + consumer sign-off"
+
+Scope recorded from the relay: "record the gate approval; start N4-0 and N4-1..N4-3 (in-repo synthetic consumer: Hydra-inspired one-use expiring pairing bound to xnet device identity/ACL/lease, revoke via controller revoke + lease expiry, separate session/control identity from execution account and usr-supervised sandbox, file/terminal/session ops over authenticated bounded streams, reconnect across direct↔relay path change, durable continuation in XD's store with no blind replay, privilege-separation negatives, independent review). N4-B (isolated opt-in integration on pinned consumer interfaces with XD and usr) stays gated separately: do not start it until N4-A evidence + independent review + consumer-owner sign-off, then come back to me for the N4-B decision."
+
+2. "Confirm: N4–N6 stay lab-only/opt-in, no production defaults, no live host enrollment/route/DNS changes, no public Tailnet auth, no usr admission bypass; XD D7 live-provider turn stays deferred so N4 fixtures use scripted providers"
+
+Also recorded: "consumer pin/interface freezes coordinated through me with XD (a853b8ca-f4dc-43e0-8da3-d916be7f7e38) and usr (1177aa67-be6a-4b3c-8b37-1d7fafa26940); rollback removes opt-in and leaves defaults untouched."
+
+N4-0 gate record pins requested by the owner relay: "xnet 08fc90f (or current main), XSH release-12ec751eb… once it publishes (the current pin decision; 7ba9a9736 in the draft is fine if 12ec751eb hasn't published yet — note it), XD c64e88e (or its post-fix pin), usr 3b63c52e, xfx fdf813b/617b0b4, Hydra 350c517a. Keep the residuals recorded in docs/acceptance.md. Report N4-A SHAs + receipts."
+
+Status at recording (2026-12-27): XSH `12ec751eb` exists as a commit but no release tag/assets are published; the latest published release is `release-d28896cb865121c78ebd4ab4c7abd9d88d752997`; `release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd` is the fleet pin in usr and xfx and passed the xnet compatibility probe. xnet's own tool pin remains `release-52c07face589edfd1638557c3671e714f11185bc` until the controlled bump. XD head is `29f527e432dc9f26714cd6f85d8111b899ca5d69` (post-fix, on top of `c64e88e`), usr head `055a6dacc91f2ef870248aa233595a04d340cd73` (after `3b63c52e`), xfx head `287e93e57f9f7b8e5d55c8572c82f244d912d215` (after `fdf813b`/`617b0b4`).
+
+## Wind-down (2026-12-27)
+
+Owner restarting the host soon; CoS directed: stop starting new work, record the gate approval in the repo, commit and push everything, retire worktrees, kill heavy local processes/containers, and report the final main SHA and what remains queued. N4-A can resume after the restart. N4-B remains separately gated.

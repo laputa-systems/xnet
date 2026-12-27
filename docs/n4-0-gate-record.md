@@ -1,20 +1,22 @@
-# N4-0 gate record — draft (executes only when the N4 gate opens)
+# N4-0 gate record
 
-Status: draft prepared 2026-12-27 while N4 is held by the Chief of Staff pending the owner gate and consumer coordination. No N4 implementation, consumer-repository edit, or pin change has been made. When the gate opens this record is executed as N4-0: pins frozen, interface contract written, evidence map frozen.
+Status: **gate opened for N4-A only (owner answers 2026-12-27, see [owner-decisions.md](owner-decisions.md))**. N4-A (in-repo synthetic consumer: N4-0 record + N4-1..N4-3) is authorized; N4-B (isolated opt-in integration on pinned consumer interfaces with XD and usr) remains separately gated until N4-A evidence + independent review + consumer-owner sign-off and a new owner decision.
+
+This record was drafted while N4 was held and updated on gate opening. No N4 implementation, consumer-repository edit, or pin change has been made yet: the host is winding down for an owner restart, so the entry checks below that were not completed before the wind-down remain queued after the restart (recorded under "Queued after restart").
 
 ## Pins to freeze
 
 | Component | Revision | Notes |
 | --- | --- | --- |
-| xnet | `08fc90f2ae45d0b7c55d493fa8ee20d33797f42e` (main at drafting; N4-0 freezes the then-current main commit) | N2 accepted, N3 closed except `N3-E-BENCH-001` implemented/accepted-bounded |
-| XSH / XSHT | `release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd` (current fleet pin: usr `bootstrap/xsh-*.lock`, xfx `sources.lock.json`) | xnet and xd still pin `release-52c07face589edfd1638557c3671e714f11185bc`; N4-0 bumps xnet (and coordinates xd) to the current fleet pin after the compatibility probe below. XSH-719 (`tun_open`), XSH-720 (Ed25519 sign), XSH-722 (TLS client certs) remain pending; the native keytool and in-session Ed25519 challenge stay in use. |
-| XD | `c64e88e213ade8bb67d68f53c369de588f598167` (main) | xd `sources.lock.json` still pins XSH 52c07fac; consumer owner confirms pin and interface at gate opening |
-| usr | `3b63c52eaa287d5d6d19a22352237715db89e709` (main) | pins XSH 7ba9a973; default-off `xfx-worker` route and host admission are the consumer interfaces |
-| xfx | `fdf813b6c514e1467323582eedba4c67aee78c33` (main) | pins XSH 7ba9a973; `integrations/xd/src/xd_driver.xsh` is the XD durable driver contract |
+| xnet | `cc52a93` (main at gate opening; gate record updated in the following commit) | N2 accepted, N3 10/11 passing with `N3-E-BENCH-001` implemented/accepted-bounded. N4-A work starts from this main. |
+| XSH / XSHT | owner pin decision: `release-12ec751eb…` once it publishes; `release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd` is fine when `12ec751eb` has not published (explicit owner relay), and is the fleet pin in usr `bootstrap/xsh-*.lock` and xfx `sources.lock.json`. xnet and xd still pin `release-52c07face589edfd1638557c3671e714f11185bc`. | At gate opening `12ec751eb` exists as an XSH commit but has no published release/assets (latest published is `release-d28896cb865121c78ebd4ab4c7abd9d88d752997`). `7ba9a973` passed the xnet compatibility probe on darwin-arm64 (see below); xnet's tool pin stays `52c07fac` until the controlled bump (Linux probes + lock/buildlib update) runs after the restart. XSH-719 (`tun_open`), XSH-720 (Ed25519 sign), XSH-722 (TLS client certs) remain pending; the native keytool and in-session Ed25519 challenge stay in use. |
+| XD | owner relay pin `c64e88e213ade8bb67d68f53c369de588f598167`, or its post-fix pin; observed head at gate opening `29f527e432dc9f26714cd6f85d8111b899ca5d69` | xd `sources.lock.json` still pins XSH 52c07fac; consumer owner (XD thread `a853b8ca-f4dc-43e0-8da3-d916be7f7e38`) confirms exact pin/interface freeze at N4-0 execution |
+| usr | owner relay pin `3b63c52eaa287d5d6d19a22352237715db89e709`; observed head at gate opening `055a6dacc91f2ef870248aa233595a04d340cd73` | pins XSH 7ba9a973; default-off `xfx-worker` route and host admission are the consumer interfaces; consumer owner (usr thread `1177aa67-be6a-4b3c-8b37-1d7fafa26940`) confirms exact pin/interface freeze at N4-0 execution |
+| xfx | owner relay pin `fdf813b6c514e1467323582eedba4c67aee78c33` / `617b0b4`; observed head at gate opening `287e93e57f9f7b8e5d55c8572c82f244d912d215` | pins XSH 7ba9a973; `integrations/xd/src/xd_driver.xsh` is the XD durable driver contract |
 | Hydra reference | `350c517a30e46ae2b5d32e2ea994e17448d4b925` (`sources.lock.json` reference, dev-only) | pairing/identity/execution separation reference only; not a runtime dependency |
 | XSH digests | xsh darwin-arm64 23814880 B `202f911cdccfd653f95636a51d4e70a3786c0231d686eb706f597d33ac285b79`; xsh linux-musl arm64 24570568 B `8fde68b89140f476abb66123a0372e29a238f6201affd02e568806b1fbbb9b62`; xsh linux-musl x64 31223656 B `b8b146963e9352b51dd0ef9a4614692f1d0005a3624b58816e9d2f2404d55520`; xsht darwin-arm64 35245104 B `a5619e568a46f9a6eda7245457d2900f69f3aed03cb7601d18cef1affb00249c`; xsht linux-musl arm64 36039368 B `35a3367a2066a6431b7ca84eb393191dbb2cf5ac980dd06fc7953ac76dd8c24d`; xsht linux-musl x64 44665320 B `336db172ccc3372d82c4def41620b7ddf20690861082f83c8165a16279150f36`; portable x86_64 31043048 B `7ddb11dab3398638667bc1ae1eb0f537e6705e565862f6d73bd8f1d4875d86fb` | digests from usr `bootstrap/xsh-*.lock`; exact values confirmed against the release during N4-0 |
 
-XSH 7ba9a973 compatibility probe (draft evidence, 2026-12-27 on main `08fc90f`): with the darwin-arm64 pair from release-7ba9a973 (digests match usr's lock: xsh `202f911c…`, xsht `a5619e56…`), `xsht check .` was clean across 123 files and `xsht test` passed 264 tests, 0 failed, 0 skipped. No source change was needed. XSH 7ba9a973 predates the XSH-719..723 ticket commits (released before `docs(todo): file xnet N0 capability gaps`), so `ed25519_sign`, `tun_open` and TLS client certificates are still absent; the native keytool, in-session Ed25519 challenge and netlink IPv6 paths remain in use. N4-0 will run the same probe on both Linux targets in CI/containers before bumping `sources.lock.json`/`buildlib.toml`.
+XSH 7ba9a973 compatibility probe (2026-12-27 on main `08fc90f`): with the darwin-arm64 pair from release-7ba9a973 (digests match usr's lock: xsh `202f911c…`, xsht `a5619e56…`), `xsht check .` was clean across 123 files and `xsht test` passed 264 tests, 0 failed, 0 skipped. No source change was needed. XSH 7ba9a973 predates the XSH-719..723 ticket commits (released before `docs(todo): file xnet N0 capability gaps`), so `ed25519_sign`, `tun_open` and TLS client certificates are still absent; the native keytool, in-session Ed25519 challenge and netlink IPv6 paths remain in use. The Linux-target probes and the controlled `sources.lock.json`/`buildlib.toml` bump to the chosen fleet pin are queued after the restart (also pending `12ec751eb` publishing, if it publishes first).
 
 ## Contracts to freeze in N4-0 (docs/n4-implementation.md)
 
@@ -32,6 +34,15 @@ XSH 7ba9a973 compatibility probe (draft evidence, 2026-12-27 on main `08fc90f`):
 - Run the XSH 7ba9a973 compatibility probe; bump xnet `sources.lock.json`, `buildlib.toml` and `dev/acquire` pin as needed; update `docs/xsh-capabilities.md` if XSH-719/720/722 landed.
 - Confirm XD/usr/xfx interfaces at their pinned revisions; if an interface is unavailable, record the blocker and keep N4-B parked.
 - Confirm no N4 case becomes `passing` without committed receipts, and no consumer repository is edited without coordinated scope.
+
+## Queued after restart (wind-down 2026-12-27)
+
+- Execute N4-0: re-verify pins via the consumer threads (XD `a853b8ca-f4dc-43e0-8da3-d916be7f7e38`, usr `1177aa67-be6a-4b3c-8b37-1d7fafa26940` through the Chief of Staff), run Linux XSH pin probes, bump xnet tool pin if the chosen release is confirmed, write `docs/n4-implementation.md` (pairing envelope, session stream framing/op codes, authorization/lease binding, XD continuation handoff, consumer interface map, evidence map).
+- N4-1: synthetic pairing/revoke/ACL (N4-F-UNIT-001) — Hydra-inspired one-use expiring pairing bound to device identity/ACL/lease, revoke via controller revoke + lease expiry.
+- N4-2: file/terminal/session ops over authenticated bounded streams, reconnect across direct↔relay path change, durable continuation in XD's store with no blind replay (N4-F-UNIT-002).
+- N4-3: separate execution privileges without bypassing usr admission, negative tests (N4-F-NEG-001), independent review record `docs/reviews/n4-fixture-review.md` (N4-E-REVIEW-001).
+- Update `tests/model/conformance_test.xsh` so N4 cases may leave `planned` when evidence is committed (N5-N7 stay skeleton-planned), then `conformance/cases.json` and `docs/acceptance.md` N4 baseline.
+- N4-B stays parked until N4-A evidence + review + consumer-owner sign-off and a new owner decision.
 
 ## Scope reminder
 

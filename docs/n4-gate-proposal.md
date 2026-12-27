@@ -1,6 +1,6 @@
 # N4 gate proposal — Hydra-inspired XD/usr remote-execution pilot
 
-Status: proposal for the owner gate and consumer-owner coordination, 2026-12-27. No N4 implementation has started; all N4–N7 cases remain `planned` in `conformance/cases.json`. This proposal does not authorize edits or production changes in XD, usr, Laputa, stats, boxes or any other repository.
+Status: proposal for the owner gate and consumer-owner coordination, 2026-12-27. **Owner answered: N4-A authorized, N4-B separately gated** (verbatim answers in [owner-decisions.md](owner-decisions.md); gate record in [n4-0-gate-record.md](n4-0-gate-record.md)). N4 implementation is queued after the owner host restart; all N4–N7 cases remain `planned` in `conformance/cases.json`. This proposal does not authorize edits or production changes in XD, usr, Laputa, stats, boxes or any other repository.
 
 ## Context
 

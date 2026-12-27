@@ -1,0 +1,86 @@
+== kernel WG session survives adapter path change (direct -> relay -> direct) ==
+label=path-change
+date=2026-12-27T07:46:55Z
+hostname=a8a670a5e087
+kernel=7.3.9-0-stable
+arch=x86_64
+nproc=32
+loadavg=24.03 21.94 19.80 21/1647 157
+cpu_max=max 100000
+cpuset=0-31
+client_cpus=8,9 server_cpus=10,11 adapter_a_cpu=12 adapter_b_cpu=13 relay_cpus=14,15
+wg_mtu=1420 underlay_veth_mtu=1500
+--- rtt across both switches ---
+rtt proto=udp samples=300 received=300 failed=0 timeout=0 payload=64 interval_us=15000 min_us=160.73 p50_us=934.97 p95_us=3209.75 p99_us=4157.43 max_us=4969.83 mean_us=1290.47
+--- handshake timestamps a before/after ---
+KztznypuTzhxoNIaJoG6cVIbGy0P6F6xCgPX8xYw/Ao=	1798357615
+KztznypuTzhxoNIaJoG6cVIbGy0P6F6xCgPX8xYw/Ao=	1798357615
+--- handshake timestamps b before/after ---
+SLTVDy0buJgCA3WBILLEx0gKIaOvv2lD/3h+AFZ2U20=	1798357615
+SLTVDy0buJgCA3WBILLEx0gKIaOvv2lD/3h+AFZ2U20=	1798357615
+--- transfer a before/after ---
+KztznypuTzhxoNIaJoG6cVIbGy0P6F6xCgPX8xYw/Ao=	220	276
+KztznypuTzhxoNIaJoG6cVIbGy0P6F6xCgPX8xYw/Ao=	39260	39316
+--- adapter a stats before/mid/after ---
+reason=signal mode=direct switches=0 relay_connected=1
+from_wg_pkts=2 from_wg_bytes=276
+direct_tx_pkts=2 direct_tx_bytes=276
+direct_rx_pkts=2 direct_rx_bytes=220
+relay_tx_frames=0 relay_tx_bytes=0
+relay_rx_frames=0 relay_rx_bytes=0
+to_wg_pkts=2 to_wg_bytes=220
+wg_init_seen=1 wg_response_seen=0 wg_transport_seen=1 wg_other_seen=0
+drops=0 marker_hits=0 utime_ms=0 stime_ms=0 rchar=28002 wchar=2088
+reason=signal mode=relay switches=1 relay_connected=1
+from_wg_pkts=162 from_wg_bytes=20756
+direct_tx_pkts=77 direct_tx_bytes=9876
+direct_rx_pkts=77 direct_rx_bytes=9820
+relay_tx_frames=85 relay_tx_bytes=10880
+relay_rx_frames=85 relay_rx_bytes=10880
+to_wg_pkts=162 to_wg_bytes=20700
+wg_init_seen=1 wg_response_seen=0 wg_transport_seen=161 wg_other_seen=0
+drops=0 marker_hits=0 utime_ms=0 stime_ms=10 rchar=41993 wchar=16077
+reason=signal mode=direct switches=2 relay_connected=1
+from_wg_pkts=307 from_wg_bytes=39316
+direct_tx_pkts=209 direct_tx_bytes=26772
+direct_rx_pkts=209 direct_rx_bytes=26716
+relay_tx_frames=98 relay_tx_bytes=12544
+relay_rx_frames=98 relay_rx_bytes=12544
+to_wg_pkts=307 to_wg_bytes=39260
+wg_init_seen=1 wg_response_seen=0 wg_transport_seen=306 wg_other_seen=0
+drops=0 marker_hits=0 utime_ms=0 stime_ms=20 rchar=44420 wchar=18515
+--- adapter b stats before/mid/after ---
+reason=signal mode=direct switches=0 relay_connected=1
+from_wg_pkts=2 from_wg_bytes=220
+direct_tx_pkts=2 direct_tx_bytes=220
+direct_rx_pkts=2 direct_rx_bytes=276
+relay_tx_frames=0 relay_tx_bytes=0
+relay_rx_frames=0 relay_rx_bytes=0
+to_wg_pkts=2 to_wg_bytes=276
+wg_init_seen=0 wg_response_seen=1 wg_transport_seen=1 wg_other_seen=0
+drops=0 marker_hits=0 utime_ms=0 stime_ms=0 rchar=28002 wchar=2088
+reason=signal mode=relay switches=1 relay_connected=1
+from_wg_pkts=162 from_wg_bytes=20700
+direct_tx_pkts=77 direct_tx_bytes=9820
+direct_rx_pkts=77 direct_rx_bytes=9876
+relay_tx_frames=85 relay_tx_bytes=10880
+relay_rx_frames=85 relay_rx_bytes=10880
+to_wg_pkts=162 to_wg_bytes=20756
+wg_init_seen=0 wg_response_seen=1 wg_transport_seen=161 wg_other_seen=0
+drops=0 marker_hits=0 utime_ms=0 stime_ms=0 rchar=41993 wchar=16077
+reason=signal mode=direct switches=2 relay_connected=1
+from_wg_pkts=307 from_wg_bytes=39260
+direct_tx_pkts=209 direct_tx_bytes=26716
+direct_rx_pkts=209 direct_rx_bytes=26772
+relay_tx_frames=98 relay_tx_bytes=12544
+relay_rx_frames=98 relay_rx_bytes=12544
+to_wg_pkts=307 to_wg_bytes=39316
+wg_init_seen=0 wg_response_seen=1 wg_transport_seen=306 wg_other_seen=0
+drops=0 marker_hits=0 utime_ms=0 stime_ms=10 rchar=44420 wchar=18514
+--- relay stats after ---
+reason=signal frames_rx=196 frames_tx=196 bytes_rx=25088 bytes_tx=25088 marker_hits=0 malformed=0 dropped=0 sample_frames=8 utime_ms=10 stime_ms=0
+samples=sample_frame_0=kind:3,len:128,first32:04000000380610454c00000000000000800496f560d72eae0a32f6519d690749 sample_frame_1=kind:3,len:128,first32:040000002321bb734c00000000000000e5673eb9ce6322b3a16fcd4725fc0a00 sample_frame_2=kind:3,len:128,first32:04000000380610454d00000000000000f83da22e349c44c1d94ed4c55e90687b sample_frame_3=kind:3,len:128,first32:040000002321bb734d0000000000000002934e30865382159412ba377d762ec7 sample_frame_4=kind:3,len:128,first32:04000000380610454e000000000000009bb9fa8a1c00c35e850166d84903901a sample_frame_5=kind:3,len:128,first32:040000002321bb734e00000000000000145b4e756e3597c82397ef705b5988ff sample_frame_6=kind:3,len:128,first32:04000000380610454f0000000000000045e442748e80d585c9d474f8a74e82d6 sample_frame_7=kind:3,len:128,first32:040000002321bb734f000000000000007c255ac4afb639e2d48ce185c7e0a954 
+--- capture checks ---
+pcapcheck label=path-direct1 file=/spike/out/path-direct1.pcap linktype=1 packets=87 captured_bytes=14710 marker=XNET-PLAINTEXT-MARKER-2f6a9c1d marker_hits=0 udp_packets=86 wg_init=0 wg_response=0 wg_cookie=0 wg_transport=86 wg_transport_bytes=11008 wg_bad=0 udp_other=0 tcp_packets=0 result=PASS
+pcapcheck label=path-relay file=/spike/out/path-relay.pcap linktype=1 packets=122 captured_bytes=26962 marker=XNET-PLAINTEXT-MARKER-2f6a9c1d marker_hits=0 udp_packets=0 wg_init=0 wg_response=0 wg_cookie=0 wg_transport=0 wg_transport_bytes=0 wg_bad=0 udp_other=0 tcp_packets=122 result=PASS
+pcapcheck label=path-direct2 file=/spike/out/path-direct2.pcap linktype=1 packets=239 captured_bytes=40274 marker=XNET-PLAINTEXT-MARKER-2f6a9c1d marker_hits=0 udp_packets=236 wg_init=0 wg_response=0 wg_cookie=0 wg_transport=236 wg_transport_bytes=30208 wg_bad=0 udp_other=0 tcp_packets=0 result=PASS

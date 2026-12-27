@@ -1,0 +1,11 @@
+label=path-change
+date=2026-12-27T07:46:55Z
+hostname=a8a670a5e087
+kernel=7.3.9-0-stable
+arch=x86_64
+nproc=32
+loadavg=24.03 21.94 19.80 21/1647 157
+cpu_max=max 100000
+cpuset=0-31
+client_cpus=8,9 server_cpus=10,11 adapter_a_cpu=12 adapter_b_cpu=13 relay_cpus=14,15
+wg_mtu=1420 underlay_veth_mtu=1500

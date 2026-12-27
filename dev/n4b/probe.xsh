@@ -53,16 +53,20 @@ proc checkpoint_command(file_text: Str) -> Result[Unit, Error] {
   var states: List[Str] = []
   var operations: List[Str] = []
   var numbers: List[Str] = []
+  var attempts: List[Str] = []
   for effect in effects {
     states = [@states, json.get(effect, ["state"], "").require(Str)?]
     operations = [@operations, json.get(effect, ["operation"], "").require(Str)?]
     let number_value = json.get(effect, ["number"], 0).require(Int)?
     numbers = [@numbers, f"{number_value}"]
+    let attempt_value = json.get(effect, ["attempt"], 0).require(Int)?
+    attempts = [@attempts, f"{attempt_value}"]
   }
   let states_joined = states.join(",")
   let operations_joined = operations.join(",")
   let numbers_joined = numbers.join(",")
-  print f"effect_count={effects.len()} effect_numbers={numbers_joined} effect_states={states_joined} effect_operations={operations_joined}"
+  let attempts_joined = attempts.join(",")
+  print f"effect_count={effects.len()} effect_numbers={numbers_joined} effect_states={states_joined} effect_attempts={attempts_joined} effect_operations={operations_joined}"
   Ok(())
 }
 

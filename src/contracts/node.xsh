@@ -85,63 +85,79 @@ pure check_address_cidr(text: Str) -> Result[Unit, Error] {
   Ok(())
 }
 
-## Checks one adapter endpoint pair: loopback IPv4 for the WireGuard-facing
-## endpoint, a local IPv4 bind for underlay traffic and a unicast IPv4 peer.
+## Checks one adapter endpoint set: loopback IPv4 for the WireGuard-facing
+## endpoint, a local IPv4 bind (0.0.0.0 or a unicast host) for underlay
+## traffic and a unicast IPv4 peer.
 export pure validate_adapter(adapter: AdapterConfig) -> Result[AdapterConfig, Error] {
   let wg = parse_host_port(adapter.wg_bind)?
   if wg.host != "127.0.0.1" { return Err(xerr.XnetError.Invalid("wg_bind must be a 127.0.0.1 endpoint")) }
   let bind = parse_host_port(adapter.underlay_bind)?
-  if bind.host != "0.0.0.0" and bind.host == "127.0.0.1" {
-    return Err(xerr.XnetError.Invalid("underlay_bind cannot be the loopback address"))
+  if bind.host != "0.0.0.0" {
+    guard id.host_address_ok(id.V4, bind.host) else {
+      return Err(xerr.XnetError.Invalid(f"underlay_bind {bind.host} is not a unicast host"))
+    }
   }
   let peer = parse_host_port(adapter.underlay_peer)?
   guard id.host_address_ok(id.V4, peer.host) else { return Err(xerr.XnetError.Invalid(f"underlay_peer {peer.host} is not a unicast host")) }
-  if wg.port == bind.port and bind.host == "0.0.0.0" {
-    return Err(xerr.XnetError.Invalid("adapter endpoints share a port on the same address"))
+  if wg.port == peer.port and bind.host == "0.0.0.0" {
+    return Err(xerr.XnetError.Invalid("underlay_bind shares a port with the underlay peer"))
   }
   Ok(adapter)
 }
 
-## Checks one peer: device name, WireGuard public key, allowed-IP CIDRs and adapter.
+## Checks one peer: device name, WireGuard public key, mesh host allowed-IPs
+## (each `/32` in 100.64.0.0/10 or `/128` in fd00::/8) and adapter endpoints.
 export pure validate_peer(peer: NodePeer) -> Result[NodePeer, Error] {
   guard id.name_ok(peer.device) else { return Err(xerr.XnetError.Invalid(f"invalid peer device name {peer.device}")) }
   let key = id.key_from_text(peer.public_key)?
-  if peer.allowed_ips.is_empty() or peer.allowed_ips.len() > 64 {
-    return Err(xerr.XnetError.Bounds(limit: 64, received: peer.allowed_ips.len()))
+  if peer.allowed_ips.is_empty() or peer.allowed_ips.len() > 16 {
+    return Err(xerr.XnetError.Bounds(limit: 16, received: peer.allowed_ips.len()))
   }
   for cidr in peer.allowed_ips {
-    let _ = check_cidr(cidr)?
+    let _ = check_address_cidr(cidr)?
   }
   let adapter = validate_adapter(peer.adapter)?
   Ok(NodePeer(device: peer.device, public_key: key.base64(), allowed_ips: peer.allowed_ips, adapter: adapter))
 }
 
-## Checks a node config: device, interface, key, port, addresses, routes,
-## distinct peers and adapter endpoints with no shared ports.
+# Whether `path` is an absolute, normalized path of safe characters: no
+# relative segments, no empty components, no control or whitespace bytes.
+pure safe_absolute_path(path: Str, allow_trailing_slash: Bool) -> Bool {
+  if !path.starts_with("/") or path == "/" { return false }
+  if path.byte_len() > 200 { return false }
+  if path.find("//") != null { return false }
+  if path.ends_with("/") and !allow_trailing_slash { return false }
+  guard rx"^[A-Za-z0-9._/-]+$".matches(path) else { return false }
+  for part in path.split("/") {
+    if part == "." or part == ".." { return false }
+  }
+  true
+}
+
+## Checks a node config: device, interface, key, port, bounded addresses,
+## routes that are exactly the peers' mesh host allowed-IPs (no default,
+## supernet, overlapping or shadowing route), distinct peers and adapter
+## endpoints with no shared ports, and safe absolute adapter_binary/state_dir.
 export pure validate_node(config: NodeConfig) -> Result[NodeConfig, Error] {
   guard id.name_ok(config.device) else { return Err(xerr.XnetError.Invalid(f"invalid device name {config.device}")) }
   guard interface_ok(config.interface) else { return Err(xerr.XnetError.Invalid(f"invalid interface name {config.interface}")) }
   let _ = id.key_from_text(config.private_key)?
   guard id.port_ok(config.listen_port) else { return Err(xerr.XnetError.Invalid(f"invalid listen port {config.listen_port}")) }
-  if config.addresses.is_empty() { return Err(xerr.XnetError.Invalid("a node needs at least one mesh address")) }
+  if config.addresses.is_empty() or config.addresses.len() > 16 {
+    return Err(xerr.XnetError.Bounds(limit: 16, received: config.addresses.len()))
+  }
   for address in config.addresses {
     let _ = check_address_cidr(address)?
   }
-  for cidr in config.routes {
-    let _ = check_cidr(cidr)?
-    let prefix = routes.parse_prefix(cidr)?
-    if routes.default_route(prefix) { return Err(xerr.XnetError.Denied(f"route {cidr} is a default route")) }
-  }
   if config.peers.len() > 64 { return Err(xerr.XnetError.Bounds(limit: 64, received: config.peers.len())) }
+  if config.routes.len() > routes.MAX_ROUTES { return Err(xerr.XnetError.Bounds(limit: routes.MAX_ROUTES, received: config.routes.len())) }
   var devices: Map[Bool] = {}
   var keys: Map[Bool] = {}
   var wg_ports: Map[Bool] = {}
   var bind_ports: Map[Bool] = {}
-  var routes_seen: Map[Bool] = {}
-  for cidr in config.routes {
-    if cidr in routes_seen { return Err(xerr.XnetError.Invalid(f"duplicate route {cidr}")) }
-    routes_seen[cidr] = true
-  }
+  var peer_routes: Map[Bool] = {}
+  var self_addresses: Map[Bool] = {}
+  for address in config.addresses { self_addresses[address] = true }
   for peer in config.peers {
     let checked = validate_peer(peer)?
     if checked.device == config.device { return Err(xerr.XnetError.Invalid("a node cannot list itself as a peer")) }
@@ -150,18 +166,44 @@ export pure validate_node(config: NodeConfig) -> Result[NodeConfig, Error] {
     let key_hex = id.key_from_text(checked.public_key)?.hex()
     if key_hex in keys { return Err(xerr.XnetError.Invalid(f"duplicate peer key for {checked.device}")) }
     keys[key_hex] = true
+    for cidr in checked.allowed_ips {
+      if cidr in self_addresses { return Err(xerr.XnetError.Denied(f"peer {checked.device} claims the node's own address {cidr}")) }
+      if cidr in peer_routes { return Err(xerr.XnetError.Denied(f"two peers claim allowed IP {cidr}")) }
+      peer_routes[cidr] = true
+    }
     let wg = parse_host_port(checked.adapter.wg_bind)?
     let bind = parse_host_port(checked.adapter.underlay_bind)?
-    if wg.port == config.listen_port {
-      return Err(xerr.XnetError.Invalid(f"adapter wg_bind port {wg.port} equals the WireGuard listen port"))
+    if wg.port == config.listen_port or (bind.host == "0.0.0.0" and bind.port == config.listen_port) {
+      return Err(xerr.XnetError.Invalid(f"adapter port matches the WireGuard listen port {config.listen_port}"))
     }
     if f"{wg.port}" in wg_ports { return Err(xerr.XnetError.Invalid(f"two adapters share wg_bind port {wg.port}")) }
-    if f"{bind.port}" in bind_ports { return Err(xerr.XnetError.Invalid(f"two adapters share underlay_bind port {bind.port}")) }
+    if f"{bind.host}:{bind.port}" in bind_ports { return Err(xerr.XnetError.Invalid(f"two adapters share underlay_bind {bind.host}:{bind.port}")) }
     wg_ports[f"{wg.port}"] = true
-    bind_ports[f"{bind.port}"] = true
+    bind_ports[f"{bind.host}:{bind.port}"] = true
   }
-  if config.adapter_binary.is_empty() or config.state_dir.is_empty() {
-    return Err(xerr.XnetError.Invalid("adapter_binary and state_dir are required"))
+  var routes_seen: Map[Bool] = {}
+  for cidr in config.routes {
+    let prefix = routes.parse_prefix(cidr)?
+    guard routes.prefix_ok(prefix) else { return Err(xerr.XnetError.Invalid(f"invalid route {cidr}")) }
+    if routes.default_route(prefix) { return Err(xerr.XnetError.Denied(f"route {cidr} is a default route")) }
+    let _ = check_address_cidr(cidr)?
+    if cidr in routes_seen { return Err(xerr.XnetError.Invalid(f"duplicate route {cidr}")) }
+    routes_seen[cidr] = true
+    if !(cidr in peer_routes) {
+      return Err(xerr.XnetError.Denied(f"route {cidr} is not a peer allowed IP"))
+    }
+  }
+  for {key: cidr, value} in peer_routes {
+    let _ = value
+    if !(cidr in routes_seen) {
+      return Err(xerr.XnetError.Denied(f"peer allowed IP {cidr} has no matching route"))
+    }
+  }
+  guard safe_absolute_path(config.adapter_binary, false) else {
+    return Err(xerr.XnetError.Invalid(f"adapter_binary {config.adapter_binary} is not an absolute safe path"))
+  }
+  guard safe_absolute_path(config.state_dir, true) else {
+    return Err(xerr.XnetError.Invalid(f"state_dir {config.state_dir} is not an absolute safe path"))
   }
   Ok(config)
 }

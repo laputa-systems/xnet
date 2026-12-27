@@ -6,10 +6,12 @@ use contracts.node as node
 
 pure sample_peer(device: Str, wg_port: Int, underlay_port: Int) -> node.NodePeer {
   let key = if device == "gamma" { "6BMdfl0nl3b6FQ/sCjkIWHuxongDn8cDIEwPn9f6gqQ=" } else { "uk5+U2zh+zO1KE8u5vep2q+SXtudmO+3OiAFyfDpffE=" }
+  let v4 = if device == "gamma" { "100.64.0.3/32" } else { "100.64.0.2/32" }
+  let v6 = if device == "gamma" { "fd00::3/128" } else { "fd00::2/128" }
   node.NodePeer(
     device: device,
     public_key: key,
-    allowed_ips: ["100.64.0.2/32", "fd00::2/128"],
+    allowed_ips: [v4, v6],
     adapter: node.AdapterConfig(
       wg_bind: f"127.0.0.1:{wg_port}",
       underlay_bind: f"0.0.0.0:{underlay_port}",
@@ -25,7 +27,7 @@ pure sample_config() -> node.NodeConfig {
     private_key: "qvJhAuLueoSZQof0zD5gfzovDfnrjZ5tT9Xsb16rGFY=",
     listen_port: 51820,
     addresses: ["100.64.0.1/32", "fd00::1/128"],
-    routes: ["100.64.0.2/32", "fd00::2/128"],
+    routes: ["100.64.0.2/32", "fd00::2/128", "100.64.0.3/32", "fd00::3/128"],
     peers: [sample_peer("beta", 51831, 51822), sample_peer("gamma", 51832, 51823)],
     adapter_binary: "/n1/xnet-adapter",
     state_dir: "/run/xnet",
@@ -92,4 +94,48 @@ test node_config_refuses_bad_fields {
   assert node.validate_peer(loopback_underlay) is Err(_)
   let _ = xerr.XnetError.Invalid("unused")
   let _ = id.NAME_BYTES
+}
+
+test route_isolation_and_allowed_ip_bounds {
+  let good = sample_config()
+  let bad_peer = node.NodePeer(device: "beta", public_key: "uk5+U2zh+zO1KE8u5vep2q+SXtudmO+3OiAFyfDpffE=", allowed_ips: ["0.0.0.0/0"], adapter: node.AdapterConfig(wg_bind: "127.0.0.1:51831", underlay_bind: "0.0.0.0:51822", underlay_peer: "10.99.1.2:51822"))
+  assert node.validate_peer(bad_peer) is Err(_)
+  let supernet_peer = node.NodePeer(device: "beta", public_key: "uk5+U2zh+zO1KE8u5vep2q+SXtudmO+3OiAFyfDpffE=", allowed_ips: ["100.64.0.0/24"], adapter: node.AdapterConfig(wg_bind: "127.0.0.1:51831", underlay_bind: "0.0.0.0:51822", underlay_peer: "10.99.1.2:51822"))
+  assert node.validate_peer(supernet_peer) is Err(_)
+  let public_peer = node.NodePeer(device: "beta", public_key: "uk5+U2zh+zO1KE8u5vep2q+SXtudmO+3OiAFyfDpffE=", allowed_ips: ["1.2.3.4/32"], adapter: node.AdapterConfig(wg_bind: "127.0.0.1:51831", underlay_bind: "0.0.0.0:51822", underlay_peer: "10.99.1.2:51822"))
+  assert node.validate_peer(public_peer) is Err(_)
+  let supernet_routes = node.NodeConfig(device: "alpha", interface: "wg0", private_key: good.private_key, listen_port: 51820, addresses: good.addresses, routes: ["100.64.0.0/24", "fd00::/64"], peers: good.peers, adapter_binary: good.adapter_binary, state_dir: good.state_dir)
+  assert node.validate_node(supernet_routes) is Err(_)
+  let missing_route = node.NodeConfig(device: "alpha", interface: "wg0", private_key: good.private_key, listen_port: 51820, addresses: good.addresses, routes: ["100.64.0.2/32"], peers: good.peers, adapter_binary: good.adapter_binary, state_dir: good.state_dir)
+  assert node.validate_node(missing_route) is Err(_)
+  let orphan_route = node.NodeConfig(device: "alpha", interface: "wg0", private_key: good.private_key, listen_port: 51820, addresses: good.addresses, routes: good.routes, peers: [good.peers[0]], adapter_binary: good.adapter_binary, state_dir: good.state_dir)
+  assert node.validate_node(orphan_route) is Err(_)
+  let shared_allowed = node.NodeConfig(device: "alpha", interface: "wg0", private_key: good.private_key, listen_port: 51820, addresses: good.addresses, routes: good.routes, peers: [good.peers[0], node.NodePeer(device: "gamma", public_key: "6BMdfl0nl3b6FQ/sCjkIWHuxongDn8cDIEwPn9f6gqQ=", allowed_ips: ["100.64.0.2/32", "fd00::2/128"], adapter: node.AdapterConfig(wg_bind: "127.0.0.1:51832", underlay_bind: "0.0.0.0:51823", underlay_peer: "10.99.1.3:51822"))], adapter_binary: good.adapter_binary, state_dir: good.state_dir)
+  assert node.validate_node(shared_allowed) is Err(_)
+  let self_shadow = node.NodePeer(device: "beta", public_key: "uk5+U2zh+zO1KE8u5vep2q+SXtudmO+3OiAFyfDpffE=", allowed_ips: ["100.64.0.1/32", "100.64.0.2/32"], adapter: node.AdapterConfig(wg_bind: "127.0.0.1:51831", underlay_bind: "0.0.0.0:51822", underlay_peer: "10.99.1.2:51822"))
+  assert node.validate_peer(self_shadow) is Ok(_)
+  let shadow_route = node.NodeConfig(device: "alpha", interface: "wg0", private_key: good.private_key, listen_port: 51820, addresses: good.addresses, routes: good.routes, peers: [node.NodePeer(device: "beta", public_key: "uk5+U2zh+zO1KE8u5vep2q+SXtudmO+3OiAFyfDpffE=", allowed_ips: ["100.64.0.1/32", "100.64.0.2/32", "fd00::2/128", "fd00::3/128"], adapter: node.AdapterConfig(wg_bind: "127.0.0.1:51831", underlay_bind: "0.0.0.0:51822", underlay_peer: "10.99.1.2:51822")), good.peers[1]], adapter_binary: good.adapter_binary, state_dir: good.state_dir)
+  assert node.validate_node(shadow_route) is Err(_)
+}
+
+test adapter_and_path_validation {
+  let good = sample_config()
+  let relative_dir = node.NodeConfig(device: "alpha", interface: "wg0", private_key: good.private_key, listen_port: 51820, addresses: good.addresses, routes: good.routes, peers: good.peers, adapter_binary: good.adapter_binary, state_dir: "run/xnet")
+  assert node.validate_node(relative_dir) is Err(_)
+  let traversal = node.NodeConfig(device: "alpha", interface: "wg0", private_key: good.private_key, listen_port: 51820, addresses: good.addresses, routes: good.routes, peers: good.peers, adapter_binary: good.adapter_binary, state_dir: "/run/../etc")
+  assert node.validate_node(traversal) is Err(_)
+  let root_dir = node.NodeConfig(device: "alpha", interface: "wg0", private_key: good.private_key, listen_port: 51820, addresses: good.addresses, routes: good.routes, peers: good.peers, adapter_binary: good.adapter_binary, state_dir: "/")
+  assert node.validate_node(root_dir) is Err(_)
+  let relative_binary = node.NodeConfig(device: "alpha", interface: "wg0", private_key: good.private_key, listen_port: 51820, addresses: good.addresses, routes: good.routes, peers: good.peers, adapter_binary: "xnet-adapter", state_dir: good.state_dir)
+  assert node.validate_node(relative_binary) is Err(_)
+  let space_binary = node.NodeConfig(device: "alpha", interface: "wg0", private_key: good.private_key, listen_port: 51820, addresses: good.addresses, routes: good.routes, peers: good.peers, adapter_binary: "/bin/xnet adapter", state_dir: good.state_dir)
+  assert node.validate_node(space_binary) is Err(_)
+  let loopback_bind = node.AdapterConfig(wg_bind: "127.0.0.1:51831", underlay_bind: "127.0.0.2:51822", underlay_peer: "10.99.1.2:51822")
+  assert node.validate_adapter(loopback_bind) is Err(_)
+  let multicast_bind = node.AdapterConfig(wg_bind: "127.0.0.1:51831", underlay_bind: "224.0.0.1:51822", underlay_peer: "10.99.1.2:51822")
+  assert node.validate_adapter(multicast_bind) is Err(_)
+  let same_port_bind = node.AdapterConfig(wg_bind: "127.0.0.1:51831", underlay_bind: "0.0.0.0:51820", underlay_peer: "10.99.1.2:51822")
+  assert node.validate_adapter(same_port_bind) is Ok(_)
+  let conflict = node.NodeConfig(device: "alpha", interface: "wg0", private_key: good.private_key, listen_port: 51820, addresses: good.addresses, routes: good.routes, peers: [node.NodePeer(device: "beta", public_key: "uk5+U2zh+zO1KE8u5vep2q+SXtudmO+3OiAFyfDpffE=", allowed_ips: ["100.64.0.2/32", "fd00::2/128"], adapter: node.AdapterConfig(wg_bind: "127.0.0.1:51831", underlay_bind: "0.0.0.0:51820", underlay_peer: "10.99.1.2:51822")), good.peers[1]], adapter_binary: good.adapter_binary, state_dir: good.state_dir)
+  assert node.validate_node(conflict) is Err(_)
 }

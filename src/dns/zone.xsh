@@ -3,9 +3,11 @@
 ##!
 ##! Device records are derived from active, unrevoked devices whose leases are
 ##! live at `now_ms`; static records configured in the stored zone remain.
-##! Split-DNS suffixes are validated against the mesh zone and each other with
-##! `contracts/dns`, and subnet routes with `contracts/routes`: overlap and any
-##! route shadowing a registered mesh address are refused.
+##! Names are canonicalized and scoped by `contracts/dns`; malformed or
+##! overlapping configuration fails closed and is never sent to the system
+##! resolver. Subnet routes are validated by `contracts/routes`, which refuses
+##! overlaps, default routes, unknown owners and any route shadowing a mesh
+##! device address.
 
 use contracts.dns as dnsx
 use contracts.error as xerr
@@ -17,7 +19,7 @@ use store.registry as reg
 ## are active and leased at `now_ms`. Device names become `A` and `AAAA` records
 ## under the mesh zone with `ttl_s`.
 export proc build_mesh_zone(db: SqliteDb, now_ms: Int, ttl_s: Int) -> Result[dnsx.Zone, Error] {
-  if now_ms < 0 { return Err(xerr.XnetError.Invalid("snapshot time is not negative")) }
+  guard now_ms >= 0 else { return Err(xerr.XnetError.Invalid("snapshot time is not negative")) }
   let stored = reg.get_zone(db)?
   guard let base = stored else {
     return Err(xerr.XnetError.Invalid("mesh DNS zone is not configured"))
@@ -32,7 +34,8 @@ export proc build_mesh_zone(db: SqliteDb, now_ms: Int, ttl_s: Int) -> Result[dns
   Ok(dnsx.validate_zone(dnsx.Zone(name: base.name, records: records))?)
 }
 
-## Looks up one mesh name in the built zone.
+## Looks up one mesh name in the built zone. The name is canonicalized by the
+## contract; malformed names fail closed.
 export proc lookup_mesh(
   db: SqliteDb,
   name: Str,
@@ -45,15 +48,14 @@ export proc lookup_mesh(
 }
 
 ## Stores split-DNS rules after refusing overlaps with the mesh zone and
-## between suffixes.
+## between suffixes, and refusing servers that are not unicast hosts.
 export proc set_split_rules(db: SqliteDb, rules: List[dnsx.SplitRule]) -> Result[Unit, Error] {
   let stored = reg.get_zone(db)?
   guard let zone = stored else {
     return Err(xerr.XnetError.Invalid("mesh DNS zone is not configured"))
   }
   let _ = dnsx.validate_split(rules, zone)?
-  reg.replace_split_rules(db, rules)?
-  Ok(())
+  reg.replace_split_rules(db, rules)
 }
 
 ## Reads and revalidates the stored split-DNS configuration.
@@ -67,8 +69,8 @@ export proc split_config(db: SqliteDb) -> Result[List[dnsx.SplitRule], Error] {
   Ok(rules)
 }
 
-## Resolves where a canonical name is sent: the mesh zone, the matching split
-## server list, or the system resolver.
+## Resolves where a canonicalized name is sent: the mesh zone, the matching
+## split server list, or the system resolver. Errors mean deny.
 export proc scope_for(db: SqliteDb, name: Str) -> Result[dnsx.Scope, Error] {
   let stored = reg.get_zone(db)?
   guard let zone = stored else {
@@ -78,24 +80,14 @@ export proc scope_for(db: SqliteDb, name: Str) -> Result[dnsx.Scope, Error] {
   dnsx.scope(zone, rules, name)
 }
 
-## Stores subnet routes after refusing overlaps and any route that contains a
-## registered mesh device address.
+## Stores subnet routes after refusing overlaps, default routes, unknown or
+## revoked owners and any route that contains a registered mesh address.
 export proc set_routes(db: SqliteDb, routes: List[rtx.Route]) -> Result[Unit, Error] {
-  let devices = reg.list_devices(db)?
-  var addresses: List[Str] = []
-  for device in devices { addresses = [@addresses, device.v4, device.v6] }
-  let _ = rtx.validate_routes(routes, addresses)?
-  reg.replace_routes(db, routes)?
-  Ok(())
+  reg.replace_routes(db, routes)
 }
 
 ## Reads and revalidates the stored subnet routes against current mesh
-## addresses.
+## addresses and active devices.
 export proc route_config(db: SqliteDb) -> Result[List[rtx.Route], Error] {
-  let devices = reg.list_devices(db)?
-  var addresses: List[Str] = []
-  for device in devices { addresses = [@addresses, device.v4, device.v6] }
-  let routes = reg.list_routes(db)?
-  let _ = rtx.validate_routes(routes, addresses)?
-  Ok(routes)
+  reg.route_config(db)
 }

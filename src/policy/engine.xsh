@@ -1,10 +1,10 @@
 ##! ACL evaluation against the durable registry's devices and live leases.
 ##!
-##! Every request is evaluated by `contracts/policy`: a source or destination
-##! address not bound to its named active, unrevoked, unexpired device is
-##! refused as a spoof or expired lease, unmatched traffic is denied by default,
-##! and the stored rule order is preserved so first-match evaluation is
-##! deterministic.
+##! Every request is evaluated by `contracts/policy`: the authenticated `peer`
+##! must own the claimed source address, the destination must resolve to one
+##! active device, revoked or lease-expired devices are inactive and refused,
+##! unmatched traffic is denied by default, and the stored rule order is
+##! preserved so first-match evaluation is deterministic. Any error means deny.
 
 use contracts.error as xerr
 use contracts.policy as pol
@@ -14,7 +14,7 @@ use store.registry as reg
 ## Builds the policy device list from the registry. Revoked devices and devices
 ## whose lease has expired at `now_ms` are inactive.
 export proc device_addresses(db: SqliteDb, now_ms: Int) -> Result[List[pol.DeviceAddress], Error] {
-  if now_ms < 0 { return Err(xerr.XnetError.Invalid("evaluation time is not negative")) }
+  guard now_ms >= 0 else { return Err(xerr.XnetError.Invalid("evaluation time is not negative")) }
   let entries = reg.device_leases(db)?
   var addresses: List[pol.DeviceAddress] = []
   for entry in entries {
@@ -26,7 +26,8 @@ export proc device_addresses(db: SqliteDb, now_ms: Int) -> Result[List[pol.Devic
   Ok(addresses)
 }
 
-## Evaluates a supplied policy against the registry's devices at `now_ms`.
+## Evaluates a supplied policy against the registry's devices at `now_ms`,
+## validating the policy first.
 export proc evaluate_policy(
   db: SqliteDb,
   policy: pol.Policy,
@@ -44,5 +45,18 @@ export proc evaluate(
   now_ms: Int,
 ) -> Result[pol.Action, Error] {
   let policy = reg.get_policy(db)?
-  evaluate_policy(db, policy, request, now_ms)
+  let devices = device_addresses(db, now_ms)?
+  pol.evaluate(policy, request, devices)
+}
+
+## Decides a request using a policy the caller validated once with
+## `pol.validate_policy`, without revalidating the policy per packet.
+export proc decide(
+  db: SqliteDb,
+  policy: pol.Policy,
+  request: pol.Request,
+  now_ms: Int,
+) -> Result[pol.Action, Error] {
+  let devices = device_addresses(db, now_ms)?
+  pol.decide(policy, request, devices)
 }

@@ -258,6 +258,13 @@ export pure validate_agent(config: AgentConfig) -> Result[AgentConfig, Error] {
   guard safe_absolute_path(config.state_dir, true) else { return Err(xerr.XnetError.Invalid("state_dir must be an absolute safe path")) }
   guard port_base_ok(config.wg_bind_base) else { return Err(xerr.XnetError.Invalid(f"wg_bind_base {config.wg_bind_base} is out of range")) }
   guard port_base_ok(config.underlay_bind_base) else { return Err(xerr.XnetError.Invalid(f"underlay_bind_base {config.underlay_bind_base} is out of range")) }
+  if config.wg_bind_base <= config.underlay_bind_base + 63 and config.underlay_bind_base <= config.wg_bind_base + 63 {
+    return Err(xerr.XnetError.Invalid("wg_bind_base and underlay_bind_base port ranges overlap"))
+  }
+  if (config.listen_port >= config.wg_bind_base and config.listen_port <= config.wg_bind_base + 63)
+    or (config.listen_port >= config.underlay_bind_base and config.listen_port <= config.underlay_bind_base + 63) {
+    return Err(xerr.XnetError.Invalid("listen_port falls inside an adapter bind range"))
+  }
   if config.lease_ms < 1000 or config.lease_ms > ctl.MAX_LEASE_MS {
     return Err(xerr.XnetError.Invalid(f"lease_ms {config.lease_ms} is out of range"))
   }

@@ -31,6 +31,7 @@ NET_BENCH="$NETNS_DIR/net_bench"
 STUN_CLIENT="$NETNS_DIR/stun_client"
 UDP_IMPAIR="$NETNS_DIR/udp_impair"
 AGENT_SET_UNDERLAY="$NETNS_DIR/agent_set_underlay"
+AGENT_PATH_FIELDS="$NETNS_DIR/agent_path_fields"
 VALIDATE_AGENT="$NETNS_DIR/validate_agent"
 export XSH_MODULE_PATH="$ROOT/src"
 
@@ -149,8 +150,11 @@ require_n3_relay() {
 require_n3_path() {
   require_n3_relay
   require_file "$ROOT/src/discovery/stun.xsh"
+  require_file "$ROOT/src/discovery/stun_service.xsh"
   require_file "$ROOT/src/path/agent.xsh"
   require_file "$ROOT/src/discovery/probe.xsh"
+  require_file "$AGENT_PATH_FIELDS"
+  require_file "$STUN_CLIENT"
 }
 
 require_n3_bench() {
@@ -1338,6 +1342,17 @@ start_path_agent() {
   spa_listen=$8
   spa_direct_peer=$9
   spa_conf="$WORK/path-$spa_dev-$spa_peer.json"
+  set +e
+  spa_self_fields=$(env XNET_AGENT_PATH="$WORK/config/$spa_dev.json" "$XSH" "$AGENT_PATH_FIELDS" 2>"$WORK/path-fields.err")
+  spa_self_status=$?
+  set -e
+  [ "$spa_self_status" -eq 0 ] || { cat "$WORK/path-fields.err" >&2 2>/dev/null || true; fail "agent_path_fields failed for $spa_dev"; }
+  spa_peer_fields=$(env XNET_AGENT_PATH="$WORK/config/$spa_peer.json" "$XSH" "$AGENT_PATH_FIELDS" 2>"$WORK/path-fields.err")
+  [ $? -eq 0 ] || { cat "$WORK/path-fields.err" >&2 2>/dev/null || true; fail "agent_path_fields failed for $spa_peer"; }
+  spa_control_seed=$(printf '%s\n' "$spa_self_fields" | sed -n 's/^control_seed=//p' | head -1)
+  spa_peer_control_key=$(printf '%s\n' "$spa_peer_fields" | sed -n 's/^control_public=//p' | head -1)
+  [ -n "$spa_control_seed" ] || fail "missing control seed for $spa_dev"
+  [ -n "$spa_peer_control_key" ] || fail "missing control public key for $spa_peer"
   cat > "$spa_conf" <<EOF
 {
   "device": "$spa_dev",
@@ -1347,9 +1362,14 @@ start_path_agent() {
   "candidates": $spa_candidates,
   "relay_ready": true,
   "probe_interval_ms": $spa_probe_ms,
+  "control_seed": "$spa_control_seed",
+  "peer_control_key": "$spa_peer_control_key",
+  "keytool_binary": "$KEYTOOL_BIN",
+  "fallback_mode": "relay",
   "direct_peer": "$spa_direct_peer"
 }
 EOF
+  chmod 600 "$spa_conf"
   chmod 600 "$spa_conf"
   log "\$ ip netns exec $spa_ns $XSH $ROOT/src/path/agent.xsh --config $spa_conf --listen $spa_listen &"
   ip netns exec "$spa_ns" "$XSH" "$ROOT/src/path/agent.xsh" --config "$spa_conf" \

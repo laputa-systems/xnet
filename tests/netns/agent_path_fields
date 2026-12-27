@@ -1,0 +1,22 @@
+##! Prints the control seed and control public key of an enrolled AgentConfig
+##! for constructing an authenticated probe-v2 path-agent config.
+##!
+##! Usage: `XNET_AGENT_PATH=<agent.json> xsh tests/netns/agent_path_fields`
+##! Output lines: `control_seed=<base64>` and `control_public=<base64>`.
+##! Callers must keep the seed in a 0600 config file and out of receipts.
+
+use contracts.node as node
+use control.keys as keys
+use json
+
+let path = e"XNET_AGENT_PATH" ?? ""
+if path == "" {
+  eprint "usage: XNET_AGENT_PATH=<agent.json> xsh tests/netns/agent_path_fields"
+  exit 2
+}
+let raw = json.read(fp"{path}")?
+let config = raw.require(node.AgentConfig)?
+let checked = node.validate_agent_keys(config)?
+let public = keys.ed_public(fp"{checked.keytool_binary}", checked.control_seed)?
+print f"control_seed={checked.control_seed}"
+print f"control_public={public}"

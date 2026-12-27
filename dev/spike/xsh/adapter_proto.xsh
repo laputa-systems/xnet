@@ -13,6 +13,8 @@ let mode = e"SPIKE_ADAPTER_MODE" ?? "direct"
 let peer_host = if side == "a" { "10.99.1.2" } else { "10.99.1.1" }
 let relay_host = if side == "a" { "10.99.2.3" } else { "10.99.3.3" }
 
+let out_dir = e"OUT" ?? "/spike/out"
+let ready_path = fp"{out_dir}/xsh-adapter-{side}.ready"
 let wg_sock = net.udp_bind("127.0.0.1", 51901)?
 let net_sock = net.udp_bind("0.0.0.0", 51900)?
 
@@ -41,6 +43,7 @@ if mode == "relay" {
       }
     }
   }
+  let _ = try { ready_path.write("relay\n") }
   print f"READY xsh-adapter side={side} mode=relay"
   var tls_rx = bytes.zero(0)?
   while true {
@@ -72,6 +75,7 @@ if mode == "relay" {
     }
   }
 } else {
+  let _ = try { ready_path.write("direct\n") }
   print f"READY xsh-adapter side={side} mode=direct"
   while true {
     if let Ok(msg) = wg_sock.recv_from(timeout: 1ms) {

@@ -66,6 +66,19 @@ wait_alive() {
     return 0
 }
 
+wait_file() {
+    file=$1
+    ticks=${2:-100}
+    i=0
+    while [ "$i" -lt "$ticks" ]; do
+        [ -s "$file" ] && return 0
+        i=$((i + 1))
+        sleep 0.1
+    done
+    echo "wait_file: timeout waiting for $file" >&2
+    return 1
+}
+
 cleanup_all() {
     for p in $PIDS; do
         kill "$p" 2>/dev/null || true

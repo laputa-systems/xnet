@@ -19,7 +19,7 @@ setup_kernel_wg_adapter
 
 start_bg xsh-relay sh -c "exec taskset -c '$RELAY_CPUS' env SPIKE_MARKER='$MARKER' OUT='$OUT' XSH_MODULE_PATH='$SPIKE/src' '$SPIKE/bin/xsh' '$SPIKE/xsh/relay.xsh'"
 RELAY_PID=$LAST_PID
-wait_log "$OUT/xsh-relay.log" "READY xsh-relay" 100
+wait_file "$OUT/xsh-relay.ready" 100
 
 start_bg adapter-a ip netns exec a taskset -c "$ADAPTER_A_CPUS" adapter \
     --bind 127.0.0.1:51901 --net 0.0.0.0:51900 --wg 127.0.0.1:51820 --peer 10.99.1.2:51900 \
@@ -33,7 +33,8 @@ start_bg adapter-b ip netns exec b taskset -c "$ADAPTER_B_CPUS" adapter \
 ADAPTER_B_PID=$LAST_PID
 wait_log "$OUT/adapter-a.log" READY 150
 wait_log "$OUT/adapter-b.log" READY 150
-wait_log "$OUT/xsh-relay.log" "relay ready clients=2" 150
+wait_file "$OUT/xsh-relay.ready" 100
+grep -q "bound" "$OUT/xsh-relay.ready"
 
 start_echo_servers
 warm_kernel_tunnel wg0

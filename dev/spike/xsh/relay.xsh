@@ -112,6 +112,7 @@ let stats_path = fp"{out_dir}/xsh-relay.stats"
 let started = time.monotonic()?
 
 let listener = net.listen("0.0.0.0", 443)?
+fp"{out_dir}/xsh-relay.ready".write("listening 443\n")
 print "READY xsh-relay port=443"
 let conn_a = listener.accept(timeout: 90s)?
 conn_a.tls_accept(cert_chain: cert_path, key: key_path, timeout: 20s)
@@ -137,6 +138,7 @@ if bind_b.kind != .Bind {
 let name_b = bind_b.payload as Str
 print f"relay bind slot=1 device={name_b}"
 conn_b.send(wire.encode_relay(.BindAck, bytes.zero(0)?)?)
+fp"{out_dir}/xsh-relay.ready".write("bound a b\n")
 print "relay ready clients=2"
 
 var rx_a = frame_a.rx

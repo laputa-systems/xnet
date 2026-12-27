@@ -1,0 +1,143 @@
+{
+  "schema_version": 1,
+  "inputs": [
+    {
+      "name": "xsh-aarch64-apple-darwin",
+      "version": "release-52c07face589edfd1638557c3671e714f11185bc",
+      "sha256": "96d5cc12e4db6d87c6d81e7683a19e53215a35dcd365e66763394d00cf259141",
+      "url": "https://github.com/laputa-systems/xsh/releases/download/release-52c07face589edfd1638557c3671e714f11185bc/xsh-release-52c07face589edfd1638557c3671e714f11185bc-aarch64-apple-darwin",
+      "size": 23550208,
+      "role": "tool",
+      "target": "aarch64-apple-darwin"
+    },
+    {
+      "name": "xsht-aarch64-apple-darwin",
+      "version": "release-52c07face589edfd1638557c3671e714f11185bc",
+      "sha256": "ac0dcc49dacb57b30204b7b3e577ce894204b69ffe7d9e228890d2f089030641",
+      "url": "https://github.com/laputa-systems/xsh/releases/download/release-52c07face589edfd1638557c3671e714f11185bc/xsht-release-52c07face589edfd1638557c3671e714f11185bc-aarch64-apple-darwin",
+      "size": 34815120,
+      "role": "tool",
+      "target": "aarch64-apple-darwin"
+    },
+    {
+      "name": "xsh-aarch64-linux-musl",
+      "version": "release-52c07face589edfd1638557c3671e714f11185bc",
+      "sha256": "f7e933e228237c5c8c472cb55653560a4ee592ac7de20c128001cd17c18005f6",
+      "url": "https://github.com/laputa-systems/xsh/releases/download/release-52c07face589edfd1638557c3671e714f11185bc/xsh-release-52c07face589edfd1638557c3671e714f11185bc-aarch64-linux-musl",
+      "size": 26087368,
+      "role": "tool",
+      "target": "aarch64-unknown-linux-musl"
+    },
+    {
+      "name": "xsht-aarch64-linux-musl",
+      "version": "release-52c07face589edfd1638557c3671e714f11185bc",
+      "sha256": "ef0addd2c130124db28dd3a39dc9abc23ad0aec9e3afafe91814a4a7eee96375",
+      "url": "https://github.com/laputa-systems/xsh/releases/download/release-52c07face589edfd1638557c3671e714f11185bc/xsht-release-52c07face589edfd1638557c3671e714f11185bc-aarch64-linux-musl",
+      "size": 37803080,
+      "role": "tool",
+      "target": "aarch64-unknown-linux-musl"
+    },
+    {
+      "name": "xsh-x86_64-linux-musl",
+      "version": "release-52c07face589edfd1638557c3671e714f11185bc",
+      "sha256": "405b53f1065022436fc780f93b8eabfd57e85c0abc35fd7c0ad4f6c7e47f9d13",
+      "url": "https://github.com/laputa-systems/xsh/releases/download/release-52c07face589edfd1638557c3671e714f11185bc/xsh-release-52c07face589edfd1638557c3671e714f11185bc-x86_64-linux-musl",
+      "size": 32867432,
+      "role": "tool",
+      "target": "x86_64-unknown-linux-musl"
+    },
+    {
+      "name": "xsht-x86_64-linux-musl",
+      "version": "release-52c07face589edfd1638557c3671e714f11185bc",
+      "sha256": "ca000ac747a1457e2b6cc7d046644324bad0f29429100c516b2992b23a5c40e8",
+      "url": "https://github.com/laputa-systems/xsh/releases/download/release-52c07face589edfd1638557c3671e714f11185bc/xsht-release-52c07face589edfd1638557c3671e714f11185bc-x86_64-linux-musl",
+      "size": 46448872,
+      "role": "tool",
+      "target": "x86_64-unknown-linux-musl"
+    },
+    {
+      "name": "buildlib-xsh",
+      "version": "release-d2cf4d149c76bf0046e13189de9f01abce1b78b3",
+      "sha256": "a33943d14397ad8fa8264a9181f3480fa891e170479dedc528b75acef5a86fe9",
+      "url": "https://github.com/laputa-systems/buildlib/releases/download/release-d2cf4d149c76bf0046e13189de9f01abce1b78b3/buildlib-xsh.zip",
+      "size": 336351,
+      "role": "library",
+      "purpose": "buildlib XSH modules pinned for build and test orchestration"
+    }
+  ],
+  "references": [
+    {
+      "name": "wireguard-linux",
+      "repo": "WireGuard/wireguard-linux",
+      "commit": "709286ab7896f0a0bd9b8b79fb9d9163ca27c5b1",
+      "role": "protocol-reference",
+      "note": "Linux kernel WireGuard module source; packet format and crypto oracle"
+    },
+    {
+      "name": "wireguard-tools",
+      "repo": "WireGuard/wireguard-tools",
+      "commit": "ba8556ce45c230906041a1a04450b7b638057917",
+      "role": "interop-tool",
+      "note": "wg userspace configuration tool for stock WireGuard interop checks"
+    },
+    {
+      "name": "tailscale",
+      "repo": "tailscale/tailscale",
+      "commit": "b3c6c81757947c70eb17104a2c5403dfbf3580a5",
+      "role": "behavioral-oracle",
+      "note": "Behavioral and performance oracle; not a runtime dependency"
+    },
+    {
+      "name": "headscale",
+      "repo": "juanfont/headscale",
+      "commit": "69349bdcd3f301592a8c364491109876859ac257",
+      "role": "control-plane-reference",
+      "note": "Self-hosted control-plane reference; not a runtime dependency"
+    },
+    {
+      "name": "iroh",
+      "repo": "n0-computer/iroh",
+      "commit": "8c8b4be4f95fda1309dbd78e74f050322cac2b6f",
+      "role": "application-transport-reference",
+      "note": "Rootless application transport reference; no runtime dependency"
+    },
+    {
+      "name": "hydra",
+      "repo": "rcarmo/pi-roam-plugins",
+      "commit": "350c517a30e46ae2b5d32e2ea994e17448d4b925",
+      "role": "ux-reference",
+      "note": "plugins/hydra remote-execution UX reference; not adopted"
+    },
+    {
+      "name": "boringtun",
+      "repo": "cloudflare/boringtun",
+      "commit": "6dcc889a95ad82400932f785d874421d70308195",
+      "role": "userspace-wireguard-candidate",
+      "note": "Vetted Rust userspace WireGuard backend evaluated in the N0 backend spike"
+    },
+    {
+      "name": "wireguard-go",
+      "repo": "WireGuard/wireguard-go",
+      "commit": "b3bc704ef0ee21a36298601a9e1e5ff90377ac52",
+      "role": "dev-interop",
+      "note": "Userspace WireGuard interop peer for tests; Go runtime stays out of the shipped Linux closure"
+    },
+    {
+      "name": "linux",
+      "repo": "torvalds/linux",
+      "commit": "a79543c10b2022bbe6bc557a4c2f945f3b959e9e",
+      "role": "kernel-reference",
+      "note": "rtnetlink, TUN, generic netlink and namespace reference"
+    }
+  ],
+  "devtools": [
+    {
+      "name": "alpine-oci",
+      "kind": "container-image",
+      "image": "alpine:3.25",
+      "digest": "sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e",
+      "targets": ["linux/arm64", "linux/amd64"],
+      "purpose": "Linux namespace, NAT and kernel WireGuard spike harness"
+    }
+  ]
+}

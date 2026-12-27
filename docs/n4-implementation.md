@@ -35,6 +35,19 @@ Hydra-inspired one-use, expiring pairing ticket. Binary layout (big-endian, boun
 - Revocation: controller `revoke` (registry `revoke_device`, or `control.enroll.revoke`) makes every later authorization check fail for that device; lease expiry (`now_ms >= lease.expires_ms`) likewise. The host re-checks device + lease on every op, not only at pairing.
 - Session token: on successful redemption the host issues `SessionToken = {session_id, device, ops, expires_ms = min(ticket.expires_ms, lease.expires_ms), issued_ms}` (deterministic id `sess-<random 16 hex>`), persisted in host state.
 
+### Implementation notes folded from lane F (N4-A as built)
+
+- Ed25519 verification uses `control.keys.verify_ed25519` (which enforces `contracts.identity.ed25519_public_ok`).
+- `PairRequest` payload: `[u8 kind][u16 blob_len][blob][u64 now_ms][64 signature]`; `PairResponse`: `[u16 token_len][token][u64 expires_ms]`. The auth message is ASCII `xnet-n4-auth-v1` + `0x00` + kind + `0x00` + blob + `0x00` + u64 BE now_ms + `0x00` + 16-byte nonce (the single auth format for ticket and token).
+- Ticket edition: `ops_len` is a u16 op count. SessionToken edition: `[u8 version][u8 session_id_len][session_id][u8 device_len][device][u16 ops_count][u16 ops...][u64 issued_ms][u64 expires_ms][16 nonce]`.
+- `SessionResume` pending frames: `[u32 seq][u32 payload_len][payload]`.
+- PairRequest carries no command field; sessions use the fixed scripted command `"script"`; `SessionAttach` executes the continuation task.
+- Session metadata lives at `<state_dir>/sessions/<id>.json` (0600) beside the workdir `<state_dir>/sessions/<id>` (0700).
+- Continuation effect status carries `input_sha256` for Once/Keyed conflict checks; task effect descriptors are `{key, replay, input_sha256}`. `XNET_N4_CRASH_AFTER_MARKER=1` makes the host exit 70 after writing the marker and before `settle`.
+- Admission `Committed` carries totals, leases, `now_ms`, `session_device`, `session_expires_ms`.
+- `integrations/n4/framing.xsh` is a symlink to `stream.xsh` because `stream` is an XSH keyword; imports use `integrations.n4.framing`. `tests/integrations/xsht-config.ini` adds module roots for the tests.
+- `revoke` client scenario: if the ticket/device is already revoked it accepts the refusal; otherwise it pairs, revokes the device in the supplied registry DB, then expects `Error` code 4. `continuation-resume` requires the shared host/client `--state` dir and the client-state token saved by the crash run.
+
 ### Session stream framing (`stream.xsh`)
 
 Every message on a session channel is one frame:

@@ -53,7 +53,7 @@
     "pending_lane_b": [
       "none; N0-B-UNIT-001 recorded at a77d816"
     ],
-    "note": "N0 complete at a3b7b80; N1 in progress at 1c955de: N1-B-NETNS-001/002/003 and N1-C-NEG-001 passing from committed receipts; N1-E-NETNS-004 and N1-E-NEG-001 pending lane E receipt run; N1-F-* planned."
+    "note": "N0 complete at a3b7b80 (32/32 N0 cases). N1 complete at d6308f9: all six N1 cases passing from committed receipts (N1-B-NETNS-001/002/003, N1-C-NEG-001, N1-E-NETNS-004, N1-E-NEG-001); N2/N3 and later remain planned."
   },
   "cases": [
     {
@@ -607,10 +607,12 @@
       "requirement": "docs/roadmap.md N1 exit evidence: clean teardown/restart",
       "method": "netns real-kernel",
       "evidence": [
-        "tests/netns/receipts/pending-lane-e/n1-teardown-restart.txt (placeholder)"
+        "tests/netns/receipts/n1-teardown-restart.txt",
+        "tests/netns/n1.sh",
+        "tests/netns/run-n1.sh"
       ],
-      "status": "planned",
-      "notes": "Uses the reusable N0 namespace harness."
+      "status": "passing",
+      "notes": "Receipt recorded at 95e142f on Alpine 3.25.1 kernel 7.3.9: two node-CLI up/down cycles with status convergence, firewall apply/clear, mesh UDP/TCP echo, interface/address/route/adapter/state-file removal, stale-packet failure, idempotent/missing/misdirected down safety, no leftover processes; 6 PASS, 0 FAIL."
     },
     {
       "id": "N1-E-NEG-001",
@@ -620,11 +622,12 @@
       "requirement": "docs/roadmap.md N1 exit evidence: zero plaintext on physical links",
       "method": "negative/security",
       "evidence": [
-        "tests/netns/receipts/pending-lane-e/n1-zero-plaintext.txt (placeholder)",
-        "tests/netns/lib.sh"
+        "tests/netns/receipts/n1-zero-plaintext.txt",
+        "tests/netns/n1.sh",
+        "tests/netns/run-n1.sh"
       ],
-      "status": "planned",
-      "notes": "N0 capture hook passing in N0-E-NETNS-004; N1 must capture real mesh application traffic and fail on plaintext marker."
+      "status": "passing",
+      "notes": "Receipt recorded at 95e142f: alpha/beta via node CLI plus stock gamma, underlay eth0 captures in all three namespaces and inner wg0 captures as positive control; unique markers through UDP echo, TCP echo, HTTP GET, SSH command output and stock gamma flows; inner markers present, raw-pcap and decode scans show zero marker hits on every underlay capture; 3 PASS, 0 FAIL."
     },
     {
       "id": "N2-C-UNIT-001",

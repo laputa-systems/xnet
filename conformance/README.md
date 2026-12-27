@@ -96,9 +96,12 @@ are named in notes with their owner decision.
   receipts at `a3557a0`/`934a0a9`.
 - `N1-C-NEG-001` (`tests/policy/receipts/n1-default-deny.txt`, 37 PASS) is
   `passing` from lane C's receipt at `a5d9779`.
-- `N1-E-NETNS-004` and `N1-E-NEG-001` remain `planned` pending the independent
-  lane E receipt run (`tests/netns/run-n1.sh`).
-- `xsht check .` clean (79 files); `xsht test` 168 passed at `1c955de`.
+- `N1-E-NETNS-004` (`tests/netns/receipts/n1-teardown-restart.txt`, 6 PASS) and
+  `N1-E-NEG-001` (`tests/netns/receipts/n1-zero-plaintext.txt`, 3 PASS) are
+  `passing` from lane E's independent run at `95e142f` (`tests/netns/run-n1.sh`),
+  which also produced `n1-selfcheck.txt`.
+- All six N1 cases are `passing` at the N1 freeze commit; `xsht check .` clean
+  (79 files); `xsht test` 168 passed.
 
 ## Baseline facts at the N0 freeze
 

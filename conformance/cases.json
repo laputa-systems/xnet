@@ -890,10 +890,14 @@
       "evidence": [
         "dev/bench/receipts/n3-bench.md",
         "dev/bench/receipts/n3-bench.json",
-        "tests/netns/receipts/n3-bench.txt"
+        "tests/netns/receipts/n3-bench.txt",
+        "dev/bench/receipts/n3-derp-tailscale.md",
+        "dev/bench/receipts/n3-derp-tailscale.json",
+        "tests/netns/tailscale_bench.sh",
+        "tests/netns/tailscale_bench_host.sh"
       ],
       "status": "implemented",
-      "notes": "xnet relay measured under matched namespace conditions (RTT 500 samples p50 435.6us, UDP blast offered 168.3 Mbps) and N0 baseline comparison caveat recorded; DERP/Tailscale comparison UNVERIFIED (blocker: no pinned offline DERP/Tailscale binary or environment in the --network none container). Not a pass until the comparison is run."
+      "notes": "Bounded local self-hosted comparison ran on threadripper in the pinned Alpine container with pinned Headscale 69349bdc and Tailscale/DERP b3c6c817 (Go 1.27.5): local Headscale + local derper TLS, DERP-only enforced by nftables direct-UDP drops, tailscaled userspace-networking CLI nodes show Relay=xnetderp CurAddr=\"\", tsnet embedded userspace nodes for UDP workload. Measured same-session: Tailscale DERP 64B echo RTT p50 100.4us (p95 164.8), 1200B x2000 blast offered 168.49 Mbps / sink received 1997 at 171.84 Mbps; xnet relay RTT p50 545.2us (p95 1163.7), blast offered 168.44 Mbps / sink received 275 at 73.69 Mbps. Recorded caveats: userspace netstack MTU 1280 vs xnet kernel WireGuard 1420, userspace WG-go vs kernel WG, single-host loopback (not WAN), host loads 14.7-16.8, qualification_claim=false (not a parity claim). Pending gate owner decision on whether this bounded comparison closes the case or an uncontended identical-MTU rerun is required."
     },
     {
       "id": "N3-E-MODEL-001",

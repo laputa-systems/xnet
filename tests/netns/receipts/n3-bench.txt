@@ -1,11 +1,11 @@
 == environment ==
-xnet-commit: f5566a9a5b661c6dfa1fcd4aa22010db3818427f
-xnet-image-id: sha256:e2d882a74bc9adc245eb46bd824dc8e97acbd2a553922bc2f329271a55d9868a
+xnet-commit: e4ca551c07928c971e6be20a5d8eef331c294a0e
+xnet-image-id: sha256:3424d88d5cc9ea14104fff7c5001f630fcd9dfb0fb51a02483a4985696b78b43
 xnet-root: /xnet
 base-image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 kernel: Linux 7.3.9-0-stable x86_64
 alpine-release: 3.25.1
-host-netns: net:[4026532778]
+host-netns: net:[4026533062]
 host-links: lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> ;
 apk-iproute2: iproute2
 apk-iproute2-tc: iproute2-tc
@@ -30,70 +30,70 @@ $ ip -n hub link set p-a master br0
 $ ip -n hub link set p-b master br0
 $ ip -n hub link set p-s master br0
 topology: hub bridge; a=10.99.1.1/24 b=10.99.1.2/24 svc=10.99.1.3/24
-staging repository copy for native builds: /xnet -> /tmp/xnet-n3-n3-bench.NABoMm/build-repo
-keytool-binary: /tmp/xnet-n3-n3-bench.NABoMm/build-repo/native/keytool/xnet-keytool bytes=16121712
-adapter-binary: /tmp/xnet-n3-n3-bench.NABoMm/build-repo/native/adapter/xnet-adapter bytes=20398096
-ca: /tmp/xnet-n3-n3-bench.NABoMm/certs/ca.pem ca-sha256=yz7R3hmnX7YNUK8MwVQW0vhRgemba6TzyVnrwzgMtBY=
-certificate: name=ctrl san=DNS:ctrl chain=/tmp/xnet-n3-n3-bench.NABoMm/certs/chain.pem
-certificate: name=relay-a san=DNS:relay-a chain=/tmp/xnet-n3-n3-bench.NABoMm/certs/chain-relay-a.pem
-relay-config: /tmp/xnet-n3-n3-bench.NABoMm/relay/relay.json relay=relay-a
-$ ip netns exec svc /xsh /xnet/src/relay/relay.xsh --config /tmp/xnet-n3-n3-bench.NABoMm/relay/relay.json --stop-file /tmp/xnet-n3-n3-bench.NABoMm/relay.stop &
+staging repository copy for native builds: /xnet -> /tmp/xnet-n3-n3-bench.OdnoBa/build-repo
+keytool-binary: /tmp/xnet-n3-n3-bench.OdnoBa/build-repo/native/keytool/xnet-keytool bytes=16125880
+adapter-binary: /tmp/xnet-n3-n3-bench.OdnoBa/build-repo/native/adapter/xnet-adapter bytes=20398240
+ca: /tmp/xnet-n3-n3-bench.OdnoBa/certs/ca.pem ca-sha256=Zush+0pRlJAppqiDf481zkIQKojz+yr46Ge1/GiLAZ0=
+certificate: name=ctrl san=DNS:ctrl chain=/tmp/xnet-n3-n3-bench.OdnoBa/certs/chain.pem
+certificate: name=relay-a san=DNS:relay-a chain=/tmp/xnet-n3-n3-bench.OdnoBa/certs/chain-relay-a.pem
+relay-config: /tmp/xnet-n3-n3-bench.OdnoBa/relay/relay.json relay=relay-a
+$ ip netns exec svc /xsh /xnet/src/relay/relay.xsh --config /tmp/xnet-n3-n3-bench.OdnoBa/relay/relay.json --stop-file /tmp/xnet-n3-n3-bench.OdnoBa/relay.stop &
 relay-ready: relay listening=0.0.0.0:443 relay=relay-a
-relay-started: pid=8868 entry=/xnet/src/relay/relay.xsh
-controller-config: /tmp/xnet-n3-n3-bench.NABoMm/ctrl/controller.json lease_ms=120000 db=/tmp/xnet-n3-n3-bench.NABoMm/ctrl/registry.sqlite relay=relay-a
-$ ip netns exec svc /xsh /xnet/src/control/controller.xsh serve --config /tmp/xnet-n3-n3-bench.NABoMm/ctrl/controller.json --stop-file /tmp/xnet-n3-n3-bench.NABoMm/ctrl/stop --ready-file /tmp/xnet-n3-n3-bench.NABoMm/ctrl/ready &
-controller-started: pid=8880 ready=/tmp/xnet-n3-n3-bench.NABoMm/ctrl/ready log=
-$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-bench.NABoMm/ctrl/controller.json --device alpha --ttl-ms 120000 --name inv-alpha-1 --out /tmp/xnet-n3-n3-bench.NABoMm/invite-alpha.bin
-invitation id=inv-alpha-1 expires_ms=1798369388676
-invitation: device=alpha out=/tmp/xnet-n3-n3-bench.NABoMm/invite-alpha.bin mode=600 bytes=90
-$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-bench.NABoMm/ctrl/controller.json --device beta --ttl-ms 120000 --name inv-beta-2 --out /tmp/xnet-n3-n3-bench.NABoMm/invite-beta.bin
-invitation id=inv-beta-2 expires_ms=1798369388695
-invitation: device=beta out=/tmp/xnet-n3-n3-bench.NABoMm/invite-beta.bin mode=600 bytes=89
-agent-perms: config=/tmp/xnet-n3-n3-bench.NABoMm/config/alpha.json mode=600 state_dir=/tmp/xnet-n3-n3-bench.NABoMm/state/alpha mode=700
-$ env XNET_AGENT_PATH=/tmp/xnet-n3-n3-bench.NABoMm/config/alpha.json /xsh /xnet/tests/netns/validate_agent
+relay-started: pid=6235 entry=/xnet/src/relay/relay.xsh
+controller-config: /tmp/xnet-n3-n3-bench.OdnoBa/ctrl/controller.json lease_ms=120000 db=/tmp/xnet-n3-n3-bench.OdnoBa/ctrl/registry.sqlite relay=relay-a
+$ ip netns exec svc /xsh /xnet/src/control/controller.xsh serve --config /tmp/xnet-n3-n3-bench.OdnoBa/ctrl/controller.json --stop-file /tmp/xnet-n3-n3-bench.OdnoBa/ctrl/stop --ready-file /tmp/xnet-n3-n3-bench.OdnoBa/ctrl/ready &
+controller-started: pid=6247 ready=/tmp/xnet-n3-n3-bench.OdnoBa/ctrl/ready log=
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-bench.OdnoBa/ctrl/controller.json --device alpha --ttl-ms 120000 --name inv-alpha-1 --out /tmp/xnet-n3-n3-bench.OdnoBa/invite-alpha.bin
+invitation id=inv-alpha-1 expires_ms=1798370572026
+invitation: device=alpha out=/tmp/xnet-n3-n3-bench.OdnoBa/invite-alpha.bin mode=600 bytes=90
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-bench.OdnoBa/ctrl/controller.json --device beta --ttl-ms 120000 --name inv-beta-2 --out /tmp/xnet-n3-n3-bench.OdnoBa/invite-beta.bin
+invitation id=inv-beta-2 expires_ms=1798370572045
+invitation: device=beta out=/tmp/xnet-n3-n3-bench.OdnoBa/invite-beta.bin mode=600 bytes=89
+agent-perms: config=/tmp/xnet-n3-n3-bench.OdnoBa/config/alpha.json mode=600 state_dir=/tmp/xnet-n3-n3-bench.OdnoBa/state/alpha mode=700
+$ env XNET_AGENT_PATH=/tmp/xnet-n3-n3-bench.OdnoBa/config/alpha.json /xsh /xnet/tests/netns/validate_agent
 agent-ok device=alpha interface=wg0 controller=ctrl
-agent-config: device=alpha path=/tmp/xnet-n3-n3-bench.NABoMm/config/alpha.json
-agent-perms: config=/tmp/xnet-n3-n3-bench.NABoMm/config/beta.json mode=600 state_dir=/tmp/xnet-n3-n3-bench.NABoMm/state/beta mode=700
-$ env XNET_AGENT_PATH=/tmp/xnet-n3-n3-bench.NABoMm/config/beta.json /xsh /xnet/tests/netns/validate_agent
+agent-config: device=alpha path=/tmp/xnet-n3-n3-bench.OdnoBa/config/alpha.json
+agent-perms: config=/tmp/xnet-n3-n3-bench.OdnoBa/config/beta.json mode=600 state_dir=/tmp/xnet-n3-n3-bench.OdnoBa/state/beta mode=700
+$ env XNET_AGENT_PATH=/tmp/xnet-n3-n3-bench.OdnoBa/config/beta.json /xsh /xnet/tests/netns/validate_agent
 agent-ok device=beta interface=wg0 controller=ctrl
-agent-config: device=beta path=/tmp/xnet-n3-n3-bench.NABoMm/config/beta.json
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-bench.NABoMm/config/alpha.json --invitation /tmp/xnet-n3-n3-bench.NABoMm/invite-alpha.bin
+agent-config: device=beta path=/tmp/xnet-n3-n3-bench.OdnoBa/config/beta.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-bench.OdnoBa/config/alpha.json --invitation /tmp/xnet-n3-n3-bench.OdnoBa/invite-alpha.bin
 enrolled device=alpha v4=100.64.0.1 v6=fd00::1
 enrolled-addresses: device=alpha v4=100.64.0.1 v6=fd00::1
 enroll: device=alpha ns=a
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-bench.NABoMm/config/beta.json --invitation /tmp/xnet-n3-n3-bench.NABoMm/invite-beta.bin
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-bench.OdnoBa/config/beta.json --invitation /tmp/xnet-n3-n3-bench.OdnoBa/invite-beta.bin
 enrolled device=beta v4=100.64.0.2 v6=fd00::2
 enrolled-addresses: device=beta v4=100.64.0.2 v6=fd00::2
 enroll: device=beta ns=b
-$ /xsh /xnet/src/control/controller.xsh policy-set --config /tmp/xnet-n3-n3-bench.NABoMm/ctrl/controller.json --policy /tmp/xnet-n3-n3-bench.NABoMm/policy-all.json
+$ /xsh /xnet/src/control/controller.xsh policy-set --config /tmp/xnet-n3-n3-bench.OdnoBa/ctrl/controller.json --policy /tmp/xnet-n3-n3-bench.OdnoBa/policy-all.json
 policy rules=1 stored=true
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-bench.NABoMm/config/alpha.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-bench.OdnoBa/config/alpha.json
 sync device=alpha generation=2 peers=1 active=1
 sync: device=alpha generation=2
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-bench.NABoMm/config/beta.json
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-bench.OdnoBa/config/beta.json
 sync device=beta generation=2 peers=1 active=1
 sync: device=beta generation=2
-adapter-mode: alpha mode=relay state=/tmp/xnet-n3-n3-bench.NABoMm/state/alpha/adapter-beta.state
-adapter-mode: beta mode=relay state=/tmp/xnet-n3-n3-bench.NABoMm/state/beta/adapter-alpha.state
+adapter-mode: alpha mode=relay state=/tmp/xnet-n3-n3-bench.OdnoBa/state/alpha/adapter-beta.state
+adapter-mode: beta mode=relay state=/tmp/xnet-n3-n3-bench.OdnoBa/state/beta/adapter-alpha.state
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9881 6000 &
 probe-server-ready: ready 100.64.0.2 9881;
 $ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9881 XNET-N3-BENCH-WARMUP 6000
-ready 100.64.0.1 49458
+ready 100.64.0.1 44655
 reply 20 match=yes
 udp-echo: a -> b delivered payload bytes=20
 probe-server-done: ready 100.64.0.2 9881;echoed 20;
 -- N3-E-BENCH-001: dev/bench driver self-test receipt --
-$ env PATH=/tmp/xnet-n3-n3-bench.NABoMm/bench-bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin /xsh /xnet/dev/bench/run.xsh --scenario loopback-udp --payload-bytes 64 --mtu 1280 --concurrency 1 --samples 16 --format json --out /out/n3-loopback-selftest.json
+$ env PATH=/tmp/xnet-n3-n3-bench.OdnoBa/bench-bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin /xsh /xnet/dev/bench/run.xsh --scenario loopback-udp --payload-bytes 64 --mtu 1280 --concurrency 1 --samples 16 --format json --out /out/n3-loopback-selftest.json
 bench-selftest: /out/n3-loopback-selftest.json
 -- N3-E-BENCH-001: xnet relay RTT over mesh --
-bench-rtt-client: client sent=500 received=500 failed=0 bytes_tx=32000 rtt_us_min=230.1 rtt_us_p50=289.8 rtt_us_p95=434.6 rtt_us_max=2700.9 rtt_us_mean=329.173896
+bench-rtt-client: client sent=500 received=500 failed=0 bytes_tx=32000 rtt_us_min=281.7 rtt_us_p50=456.7 rtt_us_p95=2053.2 rtt_us_max=4022.9 rtt_us_mean=687.7298519999999
 bench-rtt-server: ready 100.64.0.2 9900;server received=500;
 -- N3-E-BENCH-001: xnet relay UDP goodput over mesh --
 $ ip netns exec a /xsh /xnet/tests/netns/net_bench blast 100.64.0.1 100.64.0.2 9901 1200 2000
-ready 100.64.0.1 50280
-blast sent=2000 bytes=2400000 elapsed_ms=113 offered_mbps=169.67821639773464
-bench-blast-client: blast sent=2000 bytes=2400000 elapsed_ms=113 offered_mbps=169.67821639773464
-bench-sink-server: sink received=274 requested=2000 bytes=328800 elapsed_ms=32 mbps=79.86976709782799
+ready 100.64.0.1 37183
+blast sent=2000 bytes=2400000 elapsed_ms=114 offered_mbps=167.17372983946856
+bench-blast-client: blast sent=2000 bytes=2400000 elapsed_ms=114 offered_mbps=167.17372983946856
+bench-sink-server: sink received=274 requested=2000 bytes=328800 elapsed_ms=45 mbps=57.81170816322682
 bench-baseline-rtt: rtt proto=udp samples=500 received=500 failed=0 timeout=0 payload=64 interval_us=1000 min_us=191.35 p50_us=660.06 p95_us=2952.53 p99_us=4967.79 max_us=7484.17 mean_us=1056.22;rtt proto=udp samples=500 received=500 failed=0 timeout=0 payload=64 interval_us=1000 min_us=155.34 p50_us=743.41 p95_us=3128.34 p99_us=4551.41 max_us=11602.26 mean_us=1136.84;rtt proto=udp samples=500 received=500 failed=0 timeout=0 payload=64 interval_us=1000 min_us=150.03 p50_us=413.21 p95_us=3916.49 p99_us=7848.55 max_us=11520.38 mean_us=1022.69;rtt proto=tcp samples=500 received=500 failed=0 timeout=0 payload=64 interval_us=1000 min_us=187.24 p50_us=554.67 p95_us=3493.30 p99_us=8774.16 max_us=18470.65 mean_us=1151.71;
 bench-baseline-tcp: "bits_per_second":217895575.07532269,;
 bench-conditions: isolated namespaces a/b/svc over veth bridge; kernel WireGuard MTU 1420; inner 64B UDP echo with 500 samples 1ms spacing; UDP 1200B blast 2000 datagrams one way; relay TLS 443; container host 7.3.9-0-stable

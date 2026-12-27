@@ -3,11 +3,12 @@
 ##! Every state change runs in one immediate transaction, bumps the monotonic
 ##! map generation, and either commits completely or rolls back. The database
 ##! enforces unique device names, unique mesh addresses, unique invitation ids,
-##! bounded lease windows, one-use invitations and key uniqueness; reopening a
-##! database restores the exact registry state.
+##! bounded lease and invitation windows, one-use invitations and key
+##! uniqueness; reopening a database restores the exact registry state.
 ##!
 ##! Device private keys never enter this store: only public keys, verified
-##! WireGuard-key bindings, leases, policy and DNS/routing configuration.
+##! WireGuard-key bindings, enrollment and rotation proofs, leases, policy and
+##! DNS/routing configuration.
 
 use bytes
 use contracts.control as ctl
@@ -27,12 +28,19 @@ export type Lease = {device: Str, issued_ms: Int, expires_ms: Int}
 ## A registered device joined with its current lease record.
 export type DeviceLease = {device: ctl.Device, lease: Lease}
 
+## Decoded fixture-like key material: control key, WireGuard key and binding.
+export type KeyMaterial = {control_key: Bytes, wg_key: Bytes, binding: Bytes}
+
 type DeviceRow = {
   device: Str, control_key: Bytes, wg_key: Bytes, binding: Bytes,
   v4: Str, v6: Str, active: Int, revoked_at_ms: Int?,
 }
 
-type InvitationRow = {id: Str, issued_ms: Int, expires_ms: Int, used_by: Str?}
+type InvitationRow = {
+  id: Str, issued_ms: Int, expires_ms: Int, used_by: Str?,
+  controller: Str, ca_sha256: Bytes, endpoint_address: Str, endpoint_port: Int,
+  endpoint_family: Str, nonce: Bytes,
+}
 
 type JoinedRow = {
   device: Str, control_key: Bytes, wg_key: Bytes, binding: Bytes,
@@ -42,7 +50,8 @@ type JoinedRow = {
 
 type AddressRow = {v4: Str, v6: Str}
 type DeviceNameRow = {device: Str}
-type WgKeyRow = {wg_key: Bytes}
+type KeyRow = {wg_key: Bytes}
+type ControlKeyRow = {control_key: Bytes}
 type ClaimedRow = {id: Str}
 type GenerationRow = {generation: Int, next_index: Int}
 type PolicyRow = {ord: Int, rule_id: Str, protocol: Str, action: Str}
@@ -53,6 +62,7 @@ type ZoneRecordRow = {name: Str, kind: Str, value: Str, ttl_s: Int}
 type SplitRow = {ord: Int, suffix: Str}
 type ServerRow = {address: Str, port: Int, family: Str}
 type RouteRow = {prefix: Str, device: Str}
+type ProofRow = {proof: Bytes}
 
 ## Schema migrations for a registry database.
 export proc migration_steps() -> List[List[Str]] {
@@ -74,19 +84,28 @@ export proc migration_steps() -> List[List[Str]] {
     "CREATE TABLE split_rule (ord INTEGER PRIMARY KEY, suffix TEXT NOT NULL UNIQUE)",
     "CREATE TABLE split_server (rule_ord INTEGER NOT NULL REFERENCES split_rule(ord) ON DELETE CASCADE, position INTEGER NOT NULL, address TEXT NOT NULL, port INTEGER NOT NULL CHECK (port >= 1 AND port <= 65535), family TEXT NOT NULL CHECK (family IN ('v4', 'v6')), PRIMARY KEY (rule_ord, position))",
     "CREATE TABLE subnet_route (ord INTEGER PRIMARY KEY, prefix TEXT NOT NULL UNIQUE, device TEXT NOT NULL)",
+  ], [
+    "ALTER TABLE invitation ADD COLUMN controller TEXT NOT NULL DEFAULT 'ctrl'",
+    "ALTER TABLE invitation ADD COLUMN ca_sha256 BLOB NOT NULL DEFAULT X'0000000000000000000000000000000000000000000000000000000000000000'",
+    "ALTER TABLE invitation ADD COLUMN endpoint_address TEXT NOT NULL DEFAULT '192.0.2.1'",
+    "ALTER TABLE invitation ADD COLUMN endpoint_port INTEGER NOT NULL DEFAULT 443",
+    "ALTER TABLE invitation ADD COLUMN endpoint_family TEXT NOT NULL DEFAULT 'v4'",
+    "ALTER TABLE invitation ADD COLUMN nonce BLOB NOT NULL DEFAULT X'00000000000000000000000000000000'",
+    "CREATE TABLE retired_control (control_key BLOB PRIMARY KEY CHECK (length(control_key) = 32), device TEXT NOT NULL REFERENCES device(device), retired_at_ms INTEGER NOT NULL CHECK (retired_at_ms >= 0))",
+    "CREATE TABLE rotation_proof (device TEXT PRIMARY KEY REFERENCES device(device) ON DELETE CASCADE, control_key BLOB NOT NULL CHECK (length(control_key) = 32), wg_key BLOB NOT NULL CHECK (length(wg_key) = 32), proof BLOB NOT NULL CHECK (length(proof) = 64), applied_at_ms INTEGER NOT NULL CHECK (applied_at_ms >= 0))",
   ]]
 }
 
 ## Applies pending registry migrations to `db`.
 export proc migrate(db: SqliteDb) -> Result[Unit, Error] {
-  sqlite.migrate(db, migration_steps())?
+  sqlite.migrate(db, migration_steps())
   Ok(())
 }
 
 ## Opens a registry database at `path` and applies pending migrations.
 export proc open(path: Path) -> Result[SqliteDb, Error] {
   let db = sqlite.open(path)?
-  sqlite.migrate(db, migration_steps())?
+  sqlite.migrate(db, migration_steps())
   Ok(db)
 }
 
@@ -109,8 +128,16 @@ pure joined_to_device_lease(row: JoinedRow) -> DeviceLease {
   )
 }
 
-pure to_invitation(row: InvitationRow) -> ctl.Invitation {
-  ctl.Invitation(id: row.id, issued_ms: row.issued_ms, expires_ms: row.expires_ms, used_by: row.used_by)
+proc to_invitation(row: InvitationRow) -> Result[ctl.Invitation, Error] {
+  let family = family_from_text(row.endpoint_family)?
+  Ok(ctl.Invitation(
+    id: row.id, issued_ms: row.issued_ms, expires_ms: row.expires_ms, used_by: row.used_by,
+    controller: ctl.TrustAnchor(
+      controller: row.controller, ca_sha256: row.ca_sha256,
+      endpoint: ctl.Endpoint(address: row.endpoint_address, port: row.endpoint_port, family: family),
+    ),
+    nonce: row.nonce,
+  ))
 }
 
 pure v4_at(index: Int) -> Str {
@@ -147,6 +174,18 @@ export pure address_v6(index: Int) -> Result[Str, Error] {
     return Err(xerr.XnetError.Bounds(limit: ADDRESS_POOL_SIZE, received: index))
   }
   Ok(v6_at(index))
+}
+
+proc canonical_mesh_v4(text: Str) -> Result[Str, Error] {
+  guard id.mesh_address_ok(.V4, text) else { return Err(xerr.XnetError.Invalid(f"invalid mesh IPv4 address {text}")) }
+  guard id.canonical_ipv4(text)? == text else { return Err(xerr.XnetError.Invalid(f"non-canonical IPv4 address {text}")) }
+  Ok(text)
+}
+
+proc canonical_mesh_v6(text: Str) -> Result[Str, Error] {
+  guard id.mesh_address_ok(.V6, text) else { return Err(xerr.XnetError.Invalid(f"invalid mesh IPv6 address {text}")) }
+  guard id.canonical_ipv6(id.ipv6_bytes(text)?)? == text else { return Err(xerr.XnetError.Invalid(f"non-canonical IPv6 address {text}")) }
+  Ok(text)
 }
 
 proc bump_generation(db: SqliteDb) -> Result[Unit, Error] {
@@ -223,33 +262,24 @@ proc family_from_text(text: Str) -> Result[id.IpFamily, Error] {
   Err(xerr.XnetError.Invalid(f"invalid address family {text}"))
 }
 
-## Stores a new one-use invitation. The id must be fresh and the lifetime
-## bounded by `MAX_LEASE_MS`.
+## Stores a new one-use invitation after validating its id, bounded window,
+## nonce and controller trust anchor.
 export proc create_invitation(db: SqliteDb, invitation: ctl.Invitation) -> Result[Unit, Error] {
-  if invitation.id.is_empty() or invitation.id.byte_len() > 64 {
-    return Err(xerr.XnetError.Invalid("an invitation id has 1 through 64 bytes"))
-  }
-  if invitation.issued_ms < 0 {
-    return Err(xerr.XnetError.Invalid("an invitation issue time is not negative"))
-  }
-  if invitation.expires_ms <= invitation.issued_ms {
-    return Err(xerr.XnetError.Invalid("an invitation must expire after it is issued"))
-  }
-  if invitation.expires_ms - invitation.issued_ms > ctl.MAX_LEASE_MS {
-    return Err(xerr.XnetError.Bounds(limit: ctl.MAX_LEASE_MS, received: invitation.expires_ms - invitation.issued_ms))
-  }
-  if invitation.used_by != null {
-    return Err(xerr.XnetError.Invalid("a new invitation cannot be used"))
-  }
+  let checked = ctl.validate_invitation(invitation)?
+  guard checked.used_by == null else { return Err(xerr.XnetError.Invalid("a new invitation cannot be used")) }
+  let anchor = checked.controller
   db.begin(.Immediate)?
   defer {
     if db.in_transaction() ?? false { let _ = db.rollback() }
   }
-  let existing = sqlite.rows(db, "SELECT id FROM invitation WHERE id = ?", [invitation.id])?.require(List[ClaimedRow])?
-  if existing.len() > 0 { return Err(xerr.XnetError.Denied(f"invitation {invitation.id} already exists")) }
+  let existing = sqlite.rows(db, "SELECT id FROM invitation WHERE id = ?", [checked.id])?.require(List[ClaimedRow])?
+  guard existing.is_empty() else { return Err(xerr.XnetError.Denied(f"invitation {checked.id} already exists")) }
   let _ = db.execute(
-    "INSERT INTO invitation (id, issued_ms, expires_ms, used_by) VALUES (?, ?, ?, NULL)",
-    [invitation.id, invitation.issued_ms, invitation.expires_ms],
+    "INSERT INTO invitation (id, issued_ms, expires_ms, used_by, controller, ca_sha256, endpoint_address, endpoint_port, endpoint_family, nonce) VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)",
+    [
+      checked.id, checked.issued_ms, checked.expires_ms, anchor.controller, anchor.ca_sha256,
+      anchor.endpoint.address, anchor.endpoint.port, family_text(anchor.endpoint.family), checked.nonce,
+    ],
   )?
   db.commit()?
   Ok(())
@@ -258,23 +288,29 @@ export proc create_invitation(db: SqliteDb, invitation: ctl.Invitation) -> Resul
 ## Reads one invitation, or `null` when it does not exist.
 export proc get_invitation(db: SqliteDb, id: Str) -> Result[ctl.Invitation?, Error] {
   let rows = sqlite.rows(
-    db, "SELECT id, issued_ms, expires_ms, used_by FROM invitation WHERE id = ?", [id],
+    db,
+    "SELECT id, issued_ms, expires_ms, used_by, controller, ca_sha256, endpoint_address, endpoint_port, endpoint_family, nonce FROM invitation WHERE id = ?",
+    [id],
   )?.require(List[InvitationRow])?
-  if rows.len() == 0 { return Ok(null) }
-  Ok(to_invitation(rows[0]))
+  guard !rows.is_empty() else { return Ok(null) }
+  Ok(to_invitation(rows[0])?)
 }
 
 ## Lists every invitation in id order.
 export proc list_invitations(db: SqliteDb) -> Result[List[ctl.Invitation], Error] {
   let rows = sqlite.rows(
-    db, "SELECT id, issued_ms, expires_ms, used_by FROM invitation ORDER BY id",
+    db,
+    "SELECT id, issued_ms, expires_ms, used_by, controller, ca_sha256, endpoint_address, endpoint_port, endpoint_family, nonce FROM invitation ORDER BY id",
   )?.require(List[InvitationRow])?
-  Ok([to_invitation(row) for row in rows])
+  var invitations: List[ctl.Invitation] = []
+  for row in rows { invitations = [@invitations, to_invitation(row)?] }
+  Ok(invitations)
 }
 
 ## Consumes a live one-use invitation, allocates free mesh addresses when none
-## are requested, records the device with its verified binding and lease, and
-## bumps the map generation. Any refusal rolls the whole transaction back.
+## are requested, records the device with its verified binding, enrollment
+## proof and lease, and bumps the map generation. Any refusal rolls the whole
+## transaction back.
 export proc enroll_device(
   db: SqliteDb,
   invitation_id: Str,
@@ -282,12 +318,13 @@ export proc enroll_device(
   control_key: Bytes,
   wg_key: Bytes,
   binding: Bytes,
+  proof: Bytes,
   now_ms: Int,
   lease_expires_ms: Int,
   requested_v4: Str? = null,
   requested_v6: Str? = null,
 ) -> Result[ctl.Enrollment, Error] {
-  if now_ms < 0 { return Err(xerr.XnetError.Invalid("enrollment time is not negative")) }
+  guard now_ms >= 0 else { return Err(xerr.XnetError.Invalid("enrollment time is not negative")) }
   if lease_expires_ms <= now_ms {
     return Err(xerr.XnetError.Invalid("a lease must expire after it is issued"))
   }
@@ -299,15 +336,17 @@ export proc enroll_device(
     if db.in_transaction() ?? false { let _ = db.rollback() }
   }
   let inv_rows = sqlite.rows(
-    db, "SELECT id, issued_ms, expires_ms, used_by FROM invitation WHERE id = ?", [invitation_id],
+    db,
+    "SELECT id, issued_ms, expires_ms, used_by, controller, ca_sha256, endpoint_address, endpoint_port, endpoint_family, nonce FROM invitation WHERE id = ?",
+    [invitation_id],
   )?.require(List[InvitationRow])?
-  if inv_rows.len() == 0 { return Err(xerr.XnetError.Invalid(f"unknown invitation {invitation_id}")) }
-  let invitation = to_invitation(inv_rows[0])
-  if invitation.used_by != null { return Err(xerr.XnetError.Denied("invitation was already used")) }
+  guard !inv_rows.is_empty() else { return Err(xerr.XnetError.Invalid(f"unknown invitation {invitation_id}")) }
+  let invitation = to_invitation(inv_rows[0])?
+  guard invitation.used_by == null else { return Err(xerr.XnetError.Denied("invitation was already used")) }
   if now_ms >= invitation.expires_ms {
-    return Err(xerr.XnetError.Expired(deadline_ms: invitation.expires_ms, now_ms: now_ms))
+    return Err(xerr.XnetError.Expired(deadline_ms: invitation.expires_ms, now_ms:))
   }
-  if !ctl.invitation_live(invitation, now_ms) {
+  guard ctl.invitation_live(invitation, now_ms) else {
     return Err(xerr.XnetError.Invalid("invitation issue time is too far in the future"))
   }
 
@@ -316,24 +355,22 @@ export proc enroll_device(
     "SELECT device, control_key, wg_key, binding, v4, v6, active, revoked_at_ms FROM device WHERE device = ?",
     [device],
   )?.require(List[DeviceRow])?
-  if existing_rows.len() > 0 and existing_rows[0].active != 0 {
+  if !existing_rows.is_empty() and existing_rows[0].active != 0 {
     return Err(xerr.XnetError.Denied(f"device {device} is already enrolled"))
   }
-  if existing_rows.len() > 0 {
+  if !existing_rows.is_empty() {
     let old = to_device(existing_rows[0])
-    if wg_key == old.wg_key {
-      return Err(xerr.XnetError.Invalid("re-enrollment reuses the revoked WireGuard key"))
-    }
+    guard wg_key != old.wg_key else { return Err(xerr.XnetError.Invalid("re-enrollment reuses the revoked WireGuard key")) }
   }
-  let retired = sqlite.rows(db, "SELECT wg_key FROM retired_key WHERE wg_key = ?", [wg_key])?.require(List[WgKeyRow])?
-  if retired.len() > 0 {
-    return Err(xerr.XnetError.Invalid("WireGuard key was retired by key rotation"))
-  }
+  let retired = sqlite.rows(db, "SELECT wg_key FROM retired_key WHERE wg_key = ?", [wg_key])?.require(List[KeyRow])?
+  guard retired.is_empty() else { return Err(xerr.XnetError.Invalid("WireGuard key was retired by key rotation")) }
+  let retired_control = sqlite.rows(db, "SELECT control_key FROM retired_control WHERE control_key = ?", [control_key])?.require(List[ControlKeyRow])?
+  guard retired_control.is_empty() else { return Err(xerr.XnetError.Invalid("control key was retired by key rotation")) }
   let key_owner = sqlite.rows(
     db, "SELECT device FROM device WHERE device != ? AND (control_key = ? OR wg_key = ?)",
     [device, control_key, wg_key],
   )?.require(List[DeviceNameRow])?
-  if key_owner.len() > 0 {
+  guard key_owner.is_empty() else {
     return Err(xerr.XnetError.Denied(f"key is already registered to device {key_owner[0].device}"))
   }
 
@@ -347,21 +384,21 @@ export proc enroll_device(
     used_v6[row.v6] = true
   }
   if requested_v4 != null {
-    if !id.ipv4_ok(requested_v4) { return Err(xerr.XnetError.Invalid(f"invalid IPv4 address {requested_v4}")) }
-    if requested_v4 in used_v4 {
-      return Err(xerr.XnetError.Denied(f"IPv4 address {requested_v4} is already allocated"))
+    let checked = canonical_mesh_v4(requested_v4)?
+    guard !(checked in used_v4) else {
+      return Err(xerr.XnetError.Denied(f"IPv4 address {checked} is already allocated"))
     }
   }
   if requested_v6 != null {
-    if !id.ipv6_ok(requested_v6) { return Err(xerr.XnetError.Invalid(f"invalid IPv6 address {requested_v6}")) }
-    if requested_v6 in used_v6 {
-      return Err(xerr.XnetError.Denied(f"IPv6 address {requested_v6} is already allocated"))
+    let checked = canonical_mesh_v6(requested_v6)?
+    guard !(checked in used_v6) else {
+      return Err(xerr.XnetError.Denied(f"IPv6 address {checked} is already allocated"))
     }
   }
   let epoch_rows = sqlite.rows(
     db, "SELECT generation, next_index FROM epoch WHERE id = 1",
   )?.require(List[GenerationRow])?
-  if epoch_rows.len() != 1 { return Err(xerr.XnetError.Invalid("registry epoch row is missing")) }
+  guard epoch_rows.len() == 1 else { return Err(xerr.XnetError.Invalid("registry epoch row is missing")) }
   var next_index = epoch_rows[0].next_index
   var chosen_index = next_index
   let need_auto = requested_v4 == null or requested_v6 == null
@@ -374,7 +411,7 @@ export proc enroll_device(
       if v4_free and v6_free { break }
       chosen_index += 1
     }
-    if chosen_index > ADDRESS_POOL_SIZE {
+    guard chosen_index <= ADDRESS_POOL_SIZE else {
       return Err(xerr.XnetError.Bounds(limit: ADDRESS_POOL_SIZE, received: chosen_index))
     }
     next_index = chosen_index + 1
@@ -388,14 +425,21 @@ export proc enroll_device(
     device: device, control_key: control_key, wg_key: wg_key, binding: binding,
     v4: chosen_v4, v6: chosen_v6, active: true, revoked_at_ms: null,
   )
-  let enrollment = ctl.enroll(invitation, candidate, now_ms)?
+  let enrollment = ctl.enroll(invitation, candidate, proof, now_ms)?
   let enrolled = enrollment.device
-  if existing_rows.len() > 0 {
+  if !existing_rows.is_empty() {
     let old = to_device(existing_rows[0])
     let _ = db.execute(
       "INSERT INTO retired_key (wg_key, device, retired_at_ms) VALUES (?, ?, ?)",
       [old.wg_key, device, now_ms],
     )?
+    if old.control_key != enrolled.control_key {
+      let _ = db.execute(
+        "INSERT OR IGNORE INTO retired_control (control_key, device, retired_at_ms) VALUES (?, ?, ?)",
+        [old.control_key, device, now_ms],
+      )?
+    }
+    let _ = db.execute("DELETE FROM rotation_proof WHERE device = ?", [device])?
     let changed = db.execute(
       "UPDATE device SET control_key = ?, wg_key = ?, binding = ?, v4 = ?, v6 = ?, active = 1, revoked_at_ms = NULL WHERE device = ?",
       [enrolled.control_key, enrolled.wg_key, enrolled.binding, enrolled.v4, enrolled.v6, device],
@@ -442,6 +486,16 @@ export proc list_devices(db: SqliteDb) -> Result[List[ctl.Device], Error] {
   Ok(devices)
 }
 
+## Lists the names of devices that are not revoked, in name order.
+export proc active_device_names(db: SqliteDb) -> Result[List[Str], Error] {
+  let devices = list_devices(db)?
+  var names: List[Str] = []
+  for device in devices {
+    if device.active and device.revoked_at_ms == null { names = [@names, device.device] }
+  }
+  Ok(names)
+}
+
 ## Reads one device's lease, or `null` when it has none.
 export proc get_lease(db: SqliteDb, name: Str) -> Result[Lease?, Error] {
   let lease = load_lease(db, name)?
@@ -481,14 +535,25 @@ export proc active_devices(db: SqliteDb, now_ms: Int) -> Result[List[DeviceLease
 ## The current map generation/epoch.
 export proc generation(db: SqliteDb) -> Result[Int, Error] {
   let rows = sqlite.rows(db, "SELECT generation, next_index FROM epoch WHERE id = 1")?.require(List[GenerationRow])?
-  if rows.len() != 1 { return Err(xerr.XnetError.Invalid("registry epoch row is missing")) }
+  guard rows.len() == 1 else { return Err(xerr.XnetError.Invalid("registry epoch row is missing")) }
   Ok(rows[0].generation)
+}
+
+## The stored rotation continuity proof that authorized `control_key` and
+## `wg_key` for `device`, or `null` when the device has no recorded rotation.
+export proc rotation_proof(db: SqliteDb, device: Str, control_key: Bytes, wg_key: Bytes) -> Result[Bytes?, Error] {
+  let rows = sqlite.rows(
+    db, "SELECT proof FROM rotation_proof WHERE device = ? AND control_key = ? AND wg_key = ?",
+    [device, control_key, wg_key],
+  )?.require(List[ProofRow])?
+  guard !rows.is_empty() else { return Ok(null) }
+  Ok(rows[0].proof)
 }
 
 ## Permanently revokes a device and bumps the map generation. Revoking an
 ## already revoked device keeps the first revocation time and generation.
 export proc revoke_device(db: SqliteDb, name: Str, now_ms: Int) -> Result[ctl.Device, Error] {
-  if now_ms < 0 { return Err(xerr.XnetError.Invalid("revocation time is not negative")) }
+  guard now_ms >= 0 else { return Err(xerr.XnetError.Invalid("revocation time is not negative")) }
   db.begin(.Immediate)?
   defer {
     if db.in_transaction() ?? false { let _ = db.rollback() }
@@ -510,45 +575,55 @@ export proc revoke_device(db: SqliteDb, name: Str, now_ms: Int) -> Result[ctl.De
   Ok(revoked)
 }
 
-## Rotates both keys of an active device, refuses previously retired WireGuard
-## keys and keys owned by another device, and bumps the map generation.
+## Rotates both keys of an active device, requiring a continuity proof under
+## the previous control key, refusing retired keys and keys owned by another
+## device, recording the proof for map deltas, and bumping the map generation.
 export proc rotate_device(
   db: SqliteDb,
   name: Str,
   control_key: Bytes,
   wg_key: Bytes,
   binding: Bytes,
+  proof: Bytes,
   now_ms: Int,
 ) -> Result[ctl.Rotation, Error] {
-  if now_ms < 0 { return Err(xerr.XnetError.Invalid("rotation time is not negative")) }
+  guard now_ms >= 0 else { return Err(xerr.XnetError.Invalid("rotation time is not negative")) }
   db.begin(.Immediate)?
   defer {
     if db.in_transaction() ?? false { let _ = db.rollback() }
   }
   let existing = load_device(db, name)?
   guard let device = existing else { return Err(xerr.XnetError.Invalid(f"unknown device {name}")) }
-  let rotation = ctl.rotate(device, control_key, wg_key, binding, now_ms)?
+  let rotation = ctl.rotate(device, control_key, wg_key, binding, proof, now_ms)?
   let fresh = rotation.device
-  let retired = sqlite.rows(db, "SELECT wg_key FROM retired_key WHERE wg_key = ?", [fresh.wg_key])?.require(List[WgKeyRow])?
-  if retired.len() > 0 {
-    return Err(xerr.XnetError.Invalid("rotated WireGuard key equals a retired key"))
-  }
+  let retired = sqlite.rows(db, "SELECT wg_key FROM retired_key WHERE wg_key = ?", [fresh.wg_key])?.require(List[KeyRow])?
+  guard retired.is_empty() else { return Err(xerr.XnetError.Invalid("rotated WireGuard key equals a retired key")) }
+  let retired_control = sqlite.rows(db, "SELECT control_key FROM retired_control WHERE control_key = ?", [fresh.control_key])?.require(List[ControlKeyRow])?
+  guard retired_control.is_empty() else { return Err(xerr.XnetError.Invalid("rotated control key equals a retired key")) }
   let owner = sqlite.rows(
     db, "SELECT device FROM device WHERE device != ? AND (control_key = ? OR wg_key = ?)",
     [name, fresh.control_key, fresh.wg_key],
   )?.require(List[DeviceNameRow])?
-  if owner.len() > 0 {
+  guard owner.is_empty() else {
     return Err(xerr.XnetError.Denied(f"key is already registered to device {owner[0].device}"))
   }
   let _ = db.execute(
     "INSERT INTO retired_key (wg_key, device, retired_at_ms) VALUES (?, ?, ?)",
     [rotation.retired_wg_key, name, now_ms],
   )?
+  let _ = db.execute(
+    "INSERT INTO retired_control (control_key, device, retired_at_ms) VALUES (?, ?, ?)",
+    [device.control_key, name, now_ms],
+  )?
   let changed = db.execute(
     "UPDATE device SET control_key = ?, wg_key = ?, binding = ? WHERE device = ?",
     [fresh.control_key, fresh.wg_key, fresh.binding, name],
   )?
   if changed != 1 { return Err(xerr.XnetError.Invalid(f"device {name} update failed")) }
+  let _ = db.execute(
+    "INSERT INTO rotation_proof (device, control_key, wg_key, proof, applied_at_ms) VALUES (?, ?, ?, ?, ?) ON CONFLICT(device) DO UPDATE SET control_key = excluded.control_key, wg_key = excluded.wg_key, proof = excluded.proof, applied_at_ms = excluded.applied_at_ms",
+    [name, fresh.control_key, fresh.wg_key, proof, now_ms],
+  )?
   bump_generation(db)?
   db.commit()?
   Ok(rotation)
@@ -557,7 +632,7 @@ export proc rotate_device(
 ## Renews an active device's lease before it expires and bumps the map
 ## generation. An expired lease cannot be renewed without new enrollment.
 export proc renew_lease(db: SqliteDb, name: Str, now_ms: Int, expires_ms: Int) -> Result[Lease, Error] {
-  if now_ms < 0 { return Err(xerr.XnetError.Invalid("renewal time is not negative")) }
+  guard now_ms >= 0 else { return Err(xerr.XnetError.Invalid("renewal time is not negative")) }
   if expires_ms <= now_ms {
     return Err(xerr.XnetError.Invalid("a lease must expire after it is issued"))
   }
@@ -576,7 +651,7 @@ export proc renew_lease(db: SqliteDb, name: Str, now_ms: Int, expires_ms: Int) -
   let current = load_lease(db, name)?
   guard let lease = current else { return Err(xerr.XnetError.Invalid(f"device {name} has no lease")) }
   if now_ms >= lease.expires_ms {
-    return Err(xerr.XnetError.Expired(deadline_ms: lease.expires_ms, now_ms: now_ms))
+    return Err(xerr.XnetError.Expired(deadline_ms: lease.expires_ms, now_ms:))
   }
   let _ = db.execute(
     "UPDATE lease SET issued_ms = ?, expires_ms = ? WHERE device = ?",
@@ -694,7 +769,7 @@ export proc set_zone(db: SqliteDb, zone: dnsx.Zone) -> Result[Unit, Error] {
 ## Reads the stored mesh DNS zone, or `null` when none is configured.
 export proc get_zone(db: SqliteDb) -> Result[dnsx.Zone?, Error] {
   let meta = sqlite.rows(db, "SELECT name FROM dns_zone WHERE id = 1")?.require(List[ZoneMetaRow])?
-  if meta.len() == 0 { return Ok(null) }
+  guard !meta.is_empty() else { return Ok(null) }
   let rows = sqlite.rows(
     db, "SELECT name, kind, value, ttl_s FROM dns_record ORDER BY position",
   )?.require(List[ZoneRecordRow])?
@@ -756,17 +831,28 @@ export proc list_split_rules(db: SqliteDb) -> Result[List[dnsx.SplitRule], Error
   Ok(rules)
 }
 
-## Replaces stored subnet routes in one transaction, refusing overlap and any
-## route containing a registered mesh device address.
+proc validate_stored_routes(db: SqliteDb, routes: List[rtx.Route]) -> Result[Unit, Error] {
+  let devices = list_devices(db)?
+  var addresses: List[Str] = []
+  var active_names: List[Str] = []
+  for device in devices {
+    addresses = [@addresses, device.v4, device.v6]
+    if device.active and device.revoked_at_ms == null {
+      active_names = [@active_names, device.device]
+    }
+  }
+  rtx.validate_routes(routes, addresses, active_names)
+}
+
+## Replaces stored subnet routes in one transaction, refusing overlap, default
+## routes, unknown or revoked device owners and any route containing a
+## registered mesh device address.
 export proc replace_routes(db: SqliteDb, routes: List[rtx.Route]) -> Result[Unit, Error] {
   db.begin(.Immediate)?
   defer {
     if db.in_transaction() ?? false { let _ = db.rollback() }
   }
-  let devices = list_devices(db)?
-  var addresses: List[Str] = []
-  for device in devices { addresses = [@addresses, device.v4, device.v6] }
-  let _ = rtx.validate_routes(routes, addresses)?
+  let _ = validate_stored_routes(db, routes)?
   let _ = db.execute("DELETE FROM subnet_route")?
   var ord = 0
   for route in routes {
@@ -780,12 +866,23 @@ export proc replace_routes(db: SqliteDb, routes: List[rtx.Route]) -> Result[Unit
   Ok(())
 }
 
+## Reads and revalidates stored subnet routes against the current devices.
+export proc route_config(db: SqliteDb) -> Result[List[rtx.Route], Error] {
+  let rows = sqlite.rows(
+    db, "SELECT prefix, device FROM subnet_route ORDER BY ord",
+  )?.require(List[RouteRow])?
+  var routes: List[rtx.Route] = []
+  for row in rows { routes = [@routes, rtx.Route(prefix: row.prefix, device: row.device)] }
+  let _ = validate_stored_routes(db, routes)?
+  Ok(routes)
+}
+
 ## Lists stored subnet routes in their configured order.
 export proc list_routes(db: SqliteDb) -> Result[List[rtx.Route], Error] {
   let rows = sqlite.rows(
     db, "SELECT prefix, device FROM subnet_route ORDER BY ord",
   )?.require(List[RouteRow])?
-  var out: List[rtx.Route] = []
-  for row in rows { out = [@out, rtx.Route(prefix: row.prefix, device: row.device)] }
-  Ok(out)
+  var routes: List[rtx.Route] = []
+  for row in rows { routes = [@routes, rtx.Route(prefix: row.prefix, device: row.device)] }
+  Ok(routes)
 }

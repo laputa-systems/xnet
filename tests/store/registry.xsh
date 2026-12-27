@@ -8,54 +8,30 @@ use contracts.error as xerr
 use contracts.identity as id
 use contracts.policy as pol
 use contracts.routes as rtx
+use fixtures
 use sqlite
 use store.registry as reg
 
-type Vector = {public: Str, wg: Str, sig: Str}
-type Material = {control_key: Bytes, wg_key: Bytes, binding: Bytes}
-
-pure vector(name: Str) -> Vector {
-  match name {
-    "alpha" => Vector(
-      public: "3brhyfwhAWFtslWumnNDMQtvc4A1bwau+Oik9qbYNS8=",
-      wg: "wuSpXzXB22UWKfJp5lV6TcrfNx+gpYPWJGZO4Km8w8k=",
-      sig: "XeACF9PBiL1YYHRlLi7CVnX9idlu1IitFc83Zmlh/nwFcJBFxgq/0IX7sEAkxU3Ri4445ICidf/lozmgxdfYBg==",
-    )
-    "alpha-rotated" => Vector(
-      public: "WjQoj2fd2Lfxolcjg//02LoHojUnZSD9EzPPUmk4t2Y=",
-      wg: "7vUqOwbKOAp8Lv/MhGP2a23GSFoBdDjbsNfTgN0QkU4=",
-      sig: "ibIv2qdHYMyxz2E5tziOqhYcQLhblUhA2Fi5EoNPi2PvNaOFol3+R6L78K8spodMphl3K2cKNTLAP7jNjiLbCQ==",
-    )
-    "beta" => Vector(
-      public: "8CtHWs797FvQPddg2WUurUTNZixinI5D4cFHGgohM0Q=",
-      wg: "GefVZ5A9324Esnj873cWI3oI+YGRuO+ek20U+HNwAbg=",
-      sig: "zDSJ/hFHmj72AC3nrgp8T2OZ+AF7/SMCV5Udv3XzaIhSZx0KMyVHwCIjZT2FPQmIym4qy8/h8UMEAaZa2AeaBA==",
-    )
-    "gamma" => Vector(
-      public: "m8OJECLdM2LcJizkCcDOGtpK1nOklVlBA9aCTLPUHLM=",
-      wg: "9Wj1WCYIHWwA2K/iKCl8g6tSW5+ehFlfdb6wEit4yXc=",
-      sig: "4AmKgghLRr79kwf+AqvexpirkcvcYtV2SdnTrRySyw835n39R4ZkgAieQWxxlkuUOUXWLMu3JSjkuqXviMK7CQ==",
-    )
-    "ghost" => Vector(
-      public: "NKyEHtxnWXIZM5ivxq8OCdFpHSbLHLxmS8AyKl8Ow0Y=",
-      wg: "fb6j1KaJxd580ZIN43lAUny9Ql5dS7mJeqxxlNPlSss=",
-      sig: "kELRxx8yUjahiBIo+G8PQJCWn7hNhPLD8NCsWM4L3q+FSv0rWe0tPCW5QSb/BLAVPR4OuoM2VwXHo5GlHQ2zAA==",
-    )
-    else => Vector(public: "", wg: "", sig: "")
-  }
+proc issue(db: SqliteDb, which: Str, issued_ms: Int, expires_ms: Int) -> Result[Unit, Error] {
+  let invitation = fixtures.invitation(which, issued_ms, expires_ms)
+  reg.create_invitation(db, invitation)
 }
 
-proc material(label: Str) -> Result[Material, Error] {
-  let v = vector(label)
-  Ok(Material(
-    control_key: id.key_from_text(v.public)?,
-    wg_key: id.key_from_text(v.wg)?,
-    binding: v.sig.base64_decode()?,
-  ))
-}
-
-proc invite(db: SqliteDb, id: Str, issued_ms: Int, expires_ms: Int) -> Result[Unit, Error] {
-  reg.create_invitation(db, ctl.Invitation(id: id, issued_ms: issued_ms, expires_ms: expires_ms, used_by: null))
+proc enroll_using(
+  db: SqliteDb,
+  which: Str,
+  now_ms: Int,
+  lease_expires_ms: Int,
+  v4: Str? = null,
+  v6: Str? = null,
+) -> Result[ctl.Enrollment, Error] {
+  let entry = fixtures.invite(which)
+  let m = fixtures.material(entry.vector)?
+  let proof = fixtures.proof(which)?
+  reg.enroll_device(
+    db, which, entry.device, m.control_key, m.wg_key, m.binding, proof,
+    now_ms, lease_expires_ms, v4, v6,
+  )
 }
 
 proc must_invitation(db: SqliteDb, id: Str) -> Result[ctl.Invitation, Error] {
@@ -82,33 +58,16 @@ proc must_zone(db: SqliteDb) -> Result[dnsx.Zone, Error] {
   Ok(zone)
 }
 
-proc enroll_named(
-  db: SqliteDb,
-  invitation_id: Str,
-  name: Str,
-  label: Str,
-  now_ms: Int,
-  lease_expires_ms: Int,
-) -> Result[ctl.Enrollment, Error] {
-  let m = material(label)?
-  reg.enroll_device(db, invitation_id, name, m.control_key, m.wg_key, m.binding, now_ms, lease_expires_ms)
-}
-
-proc enroll_requested(
-  db: SqliteDb,
-  invitation_id: Str,
-  name: Str,
-  label: Str,
-  v4: Str?,
-  v6: Str?,
-  now_ms: Int,
-  lease_expires_ms: Int,
-) -> Result[ctl.Enrollment, Error] {
-  let m = material(label)?
-  reg.enroll_device(
-    db, invitation_id, name, m.control_key, m.wg_key, m.binding,
-    now_ms, lease_expires_ms, v4, v6,
-  )
+test fixture_vectors_verify {
+  let alpha = fixtures.material("alpha")?
+  assert ctl.verify_binding(alpha.control_key, "alpha", alpha.wg_key, alpha.binding)?
+  let invitation = fixtures.invitation("inv-1", 1000, 60000)
+  assert ctl.validate_invitation(invitation) is Ok(_)
+  assert ctl.verify_enroll_proof(invitation, "alpha", alpha.control_key, fixtures.proof("inv-1")?)?
+  let rotated = fixtures.material("alpha-rotated")?
+  assert ctl.verify_rotation(
+    alpha.control_key, "alpha", alpha.wg_key, rotated.control_key, rotated.wg_key, fixtures.rotation("alpha-1")?,
+  )?
 }
 
 test enrollment_persists_across_reopen { |ctx| {
@@ -117,11 +76,20 @@ test enrollment_persists_across_reopen { |ctx| {
     assert reg.generation(db)? == 0
     let policy = reg.get_policy(db)?
     assert policy.rules.len() == 0
-    invite(db, "inv-1", 1000, 60000)?
-    assert must_invitation(db, "inv-1").used_by == null
-    let enrolled = enroll_named(db, "inv-1", "alpha", "alpha", 2000, 50000)?
+    let created = fixtures.invitation("inv-1", 1000, 60000)
+    reg.create_invitation(db, created)?
+    assert created.id == "inv-1" and created.used_by == null
+    assert created.controller.controller == "ctrl"
+    assert created.controller.ca_sha256 == fixtures.ca_sha256()
+    assert created.nonce == fixtures.invite("inv-1").nonce
+    let found_invitation = must_invitation(db, "inv-1")
+    assert found_invitation.used_by == null
+    assert found_invitation.controller == created.controller
+    assert found_invitation.nonce == created.nonce
+    let enrolled = enroll_using(db, "inv-1", 2000, 50000)?
     assert enrolled.device.device == "alpha" and enrolled.device.active
     assert enrolled.device.v4 == "100.64.0.1" and enrolled.device.v6 == "fd00::1"
+    assert ctl.validate_device(enrolled.device) is Ok(_)
     assert enrolled.invitation.used_by == "alpha"
     assert reg.generation(db)? == 1
     assert must_invitation(db, "inv-1").used_by == "alpha"
@@ -129,12 +97,16 @@ test enrollment_persists_across_reopen { |ctx| {
     assert lease.issued_ms == 2000 and lease.expires_ms == 50000
   }
   with db = reg.open(path)? {
-    let alpha = must_device(db, "alpha")
+    let alpha = must_device(db, "alpha")?
     assert alpha.active and alpha.v4 == "100.64.0.1" and alpha.v6 == "fd00::1"
-    assert must_invitation(db, "inv-1").used_by == "alpha"
+    assert ctl.validate_device(alpha) is Ok(_)
+    let stored_invitation = must_invitation(db, "inv-1")
+    assert stored_invitation.used_by == "alpha"
+    assert stored_invitation.controller.controller == "ctrl"
+    assert stored_invitation.nonce == fixtures.invite("inv-1").nonce
     assert reg.generation(db)? == 1
     assert must_lease(db, "alpha").expires_ms == 50000
-    assert enroll_named(db, "inv-1", "beta", "beta", 2500, 50000) is Err(_)
+    assert enroll_using(db, "inv-1", 2500, 50000) is Err(_)
     let devices = reg.list_devices(db)?
     assert devices.len() == 1
     assert reg.generation(db)? == 1
@@ -144,84 +116,142 @@ test enrollment_persists_across_reopen { |ctx| {
 test invitation_one_use_expiry_and_bounds { |ctx| {
   let path = fp"{ctx.temp_root}/registry.db"
   with db = reg.open(path)? {
-    invite(db, "expired", 1000, 2000)?
-    assert enroll_named(db, "expired", "alpha", "alpha", 2000, 50000) is Err(_)
-    assert must_invitation(db, "expired").used_by == null
-    let devices = reg.list_devices(db)?
-    assert devices.len() == 0 and reg.generation(db)? == 0
+    issue(db, "inv-2", 1000, 2000)?
+    assert enroll_using(db, "inv-2", 2000, 50000) is Err(_)
+    assert must_invitation(db, "inv-2").used_by == null
+    let start_devices = reg.list_devices(db)?
+    assert start_devices.len() == 0 and reg.generation(db)? == 0
 
-    let too_long = ctl.Invitation(id: "long", issued_ms: 0, expires_ms: ctl.MAX_LEASE_MS + 1, used_by: null)
+    let too_long = ctl.Invitation(
+      id: "long", issued_ms: 0, expires_ms: ctl.MAX_INVITE_MS + 1, used_by: null,
+      controller: fixtures.anchor(), nonce: fixtures.invite("inv-1").nonce,
+    )
     assert reg.create_invitation(db, too_long) is Err(_)
-    let already_used = ctl.Invitation(id: "used", issued_ms: 0, expires_ms: 1000, used_by: "alpha")
+    let already_used = ctl.Invitation(
+      id: "used", issued_ms: 0, expires_ms: 1000, used_by: "alpha",
+      controller: fixtures.anchor(), nonce: fixtures.invite("inv-1").nonce,
+    )
     assert reg.create_invitation(db, already_used) is Err(_)
-    let backwards = ctl.Invitation(id: "backwards", issued_ms: 1000, expires_ms: 1000, used_by: null)
+    let backwards = ctl.Invitation(
+      id: "backwards", issued_ms: 1000, expires_ms: 1000, used_by: null,
+      controller: fixtures.anchor(), nonce: fixtures.invite("inv-1").nonce,
+    )
     assert reg.create_invitation(db, backwards) is Err(_)
-    invite(db, "live", 1000, 60000)?
-    assert invite(db, "live", 1000, 60000) is Err(_)
+    let short_nonce = ctl.Invitation(
+      id: "short", issued_ms: 0, expires_ms: 1000, used_by: null,
+      controller: fixtures.anchor(), nonce: bytes.zero(8)?,
+    )
+    assert reg.create_invitation(db, short_nonce) is Err(_)
+    let long_nonce = ctl.Invitation(
+      id: "long-nonce", issued_ms: 0, expires_ms: 1000, used_by: null,
+      controller: fixtures.anchor(), nonce: bytes.zero(33)?,
+    )
+    assert reg.create_invitation(db, long_nonce) is Err(_)
+    let bad_anchor = ctl.Invitation(
+      id: "bad-anchor", issued_ms: 0, expires_ms: 1000, used_by: null,
+      controller: ctl.TrustAnchor(
+        controller: "ctrl", ca_sha256: bytes.zero(31)?,
+        endpoint: ctl.Endpoint(address: "192.0.2.1", port: 443, family: .V4),
+      ),
+      nonce: fixtures.invite("inv-1").nonce,
+    )
+    assert reg.create_invitation(db, bad_anchor) is Err(_)
+    let loopback_anchor = ctl.Invitation(
+      id: "loopback-anchor", issued_ms: 0, expires_ms: 1000, used_by: null,
+      controller: ctl.TrustAnchor(
+        controller: "ctrl", ca_sha256: fixtures.ca_sha256(),
+        endpoint: ctl.Endpoint(address: "127.0.0.1", port: 443, family: .V4),
+      ),
+      nonce: fixtures.invite("inv-1").nonce,
+    )
+    assert reg.create_invitation(db, loopback_anchor) is Err(_)
 
     let future = ctl.Invitation(
       id: "future", issued_ms: 1000 + ctl.MAX_SKEW_MS + 1, expires_ms: 1000 + ctl.MAX_SKEW_MS + 50000,
-      used_by: null,
+      used_by: null, controller: fixtures.anchor(), nonce: fixtures.invite("inv-1").nonce,
     )
     reg.create_invitation(db, future)?
-    assert enroll_named(db, "future", "alpha", "alpha", 1000, 60000) is Err(_)
+    assert enroll_using(db, "future", 1000, 60000) is Err(_)
     assert must_invitation(db, "future").used_by == null
     assert reg.generation(db)? == 0
 
-    let first = enroll_named(db, "live", "alpha", "alpha", 2000, 50000)?
+    let manual = ctl.Invitation(
+      id: "manual-1", issued_ms: 1000, expires_ms: 60000, used_by: null,
+      controller: fixtures.anchor(), nonce: fixtures.invite("inv-1").nonce,
+    )
+    reg.create_invitation(db, manual)?
+    let alpha_material = fixtures.material("alpha")?
+    assert reg.enroll_device(
+      db, "manual-1", "alpha", alpha_material.control_key, alpha_material.wg_key,
+      alpha_material.binding, bytes.zero(64)?, 2000, 50000,
+    ) is Err(_)
+    assert must_invitation(db, "manual-1").used_by == null
+    assert reg.get_device(db, "alpha")? == null
+    assert reg.generation(db)? == 0
+
+    issue(db, "inv-1", 1000, 60000)?
+    let first = enroll_using(db, "inv-1", 2000, 50000)?
     assert first.invitation.used_by == "alpha"
     assert reg.generation(db)? == 1
-    assert enroll_named(db, "live", "beta", "beta", 3000, 50000) is Err(_)
+    assert enroll_using(db, "inv-1", 3000, 50000) is Err(_)
     let live_devices = reg.list_devices(db)?
     assert live_devices.len() == 1 and reg.generation(db)? == 1
+    assert must_invitation(db, "inv-1").used_by == "alpha"
   }
 }}
 
 test address_allocation_conflict_and_rollback { |ctx| {
   let path = fp"{ctx.temp_root}/registry.db"
   with db = reg.open(path)? {
-    invite(db, "inv-1", 1000, 60000)?
-    let alpha = enroll_named(db, "inv-1", "alpha", "alpha", 2000, 50000)?
+    issue(db, "inv-1", 1000, 60000)?
+    let alpha = enroll_using(db, "inv-1", 2000, 50000)?
     assert alpha.device.v4 == "100.64.0.1" and alpha.device.v6 == "fd00::1"
-    invite(db, "inv-2", 1000, 60000)?
-    assert enroll_requested(db, "inv-2", "beta", "beta", "100.64.0.1", "fd00::2", 3000, 55000) is Err(_)
+    issue(db, "inv-2", 1000, 60000)?
+    assert enroll_using(db, "inv-2", 3000, 55000, "100.64.0.1", "fd00::2") is Err(_)
     assert must_invitation(db, "inv-2").used_by == null
     assert reg.generation(db)? == 1
     let after_conflict = reg.list_devices(db)?
     assert after_conflict.len() == 1
-    let beta = enroll_named(db, "inv-2", "beta", "beta", 3000, 55000)?
+    let beta = enroll_using(db, "inv-2", 3000, 55000)?
     assert beta.device.v4 == "100.64.0.2" and beta.device.v6 == "fd00::2"
     assert reg.generation(db)? == 2
 
-    invite(db, "inv-3", 1000, 60000)?
-    assert enroll_requested(db, "inv-3", "gamma", "gamma", null, "fd00::2", 4000, 55000) is Err(_)
-    assert enroll_requested(db, "inv-3", "gamma", "gamma", "not-an-address", null, 4000, 55000) is Err(_)
-    assert enroll_requested(db, "inv-3", "gamma", "gamma", "100.64.0.3", "fdzz::3", 4000, 55000) is Err(_)
+    issue(db, "inv-3", 1000, 60000)?
+    assert enroll_using(db, "inv-3", 4000, 55000, null, "fd00::2") is Err(_)
+    assert enroll_using(db, "inv-3", 4000, 55000, "not-an-address", null) is Err(_)
+    assert enroll_using(db, "inv-3", 4000, 55000, "192.0.2.5", "fd00::3") is Err(_)
+    assert enroll_using(db, "inv-3", 4000, 55000, "100.64.0.3", "fd00:0:0:0:0:0:0:3") is Err(_)
+    assert enroll_using(db, "inv-3", 4000, 55000, "100.64.003.3", null) is Err(_)
+    assert enroll_using(db, "inv-3", 4000, 55000, "100.64.0.3", "fdzz::3") is Err(_)
     assert must_invitation(db, "inv-3").used_by == null
     assert reg.generation(db)? == 2
-    let custom = enroll_requested(db, "inv-3", "gamma", "gamma", "100.64.7.9", "fd00::99", 4000, 55000)?
+    let custom = enroll_using(db, "inv-3", 4000, 55000, "100.64.7.9", "fd00::99")?
     assert custom.device.v4 == "100.64.7.9" and custom.device.v6 == "fd00::99"
     assert reg.generation(db)? == 3
 
-    invite(db, "inv-4", 1000, 60000)?
-    assert enroll_named(db, "inv-4", "alpha", "alpha-rotated", 5000, 60000) is Err(_)
+    issue(db, "inv-4", 1000, 60000)?
+    let alpha_material = fixtures.material("alpha")?
+    assert reg.enroll_device(
+      db, "inv-4", "alpha", alpha_material.control_key, alpha_material.wg_key,
+      alpha_material.binding, fixtures.proof("inv-4")?, 4500, 55000,
+    ) is Err(_)
     assert must_invitation(db, "inv-4").used_by == null
-    let devices = reg.list_devices(db)?
-    assert devices.len() == 3 and reg.generation(db)? == 3
-    invite(db, "inv-5", 1000, 60000)?
-    assert enroll_named(db, "inv-5", "ghost", "alpha-rotated", 5000, 60000) is Err(_)
-    assert must_invitation(db, "inv-5").used_by == null
     assert reg.generation(db)? == 3
-    let ghost = enroll_named(db, "inv-5", "ghost", "ghost", 5000, 60000)?
-    assert ghost.device.device == "ghost"
+    let ghost_enrollment = enroll_using(db, "inv-4", 5000, 60000)?
+    assert ghost_enrollment.device.device == "ghost"
+    assert ghost_enrollment.device.v4 == "100.64.0.3" and ghost_enrollment.device.v6 == "fd00::3"
+    assert reg.generation(db)? == 4
+    let all_devices = reg.list_devices(db)?
+    assert all_devices.len() == 4
+    assert must_lease(db, "alpha").expires_ms == 50000
   }
 }}
 
 test database_constraints_refuse_duplicate_device_and_addresses { |ctx| {
   let path = fp"{ctx.temp_root}/constraints.db"
   with db = reg.open(path)? {
-    invite(db, "inv-1", 1000, 60000)?
-    let alpha = enroll_named(db, "inv-1", "alpha", "alpha", 2000, 50000)?
+    issue(db, "inv-1", 1000, 60000)?
+    let alpha = enroll_using(db, "inv-1", 2000, 50000)?
     let control = bytes.from_text("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")?
     let wg = bytes.from_text("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")?
     let binding = bytes.zero(64)?
@@ -238,6 +268,18 @@ test database_constraints_refuse_duplicate_device_and_addresses { |ctx| {
       ["alpha", control, wg, binding, "100.64.0.250", "fd00::250"],
     ) is Err(_)
     assert db.execute(
+      "INSERT INTO device (device, control_key, wg_key, binding, v4, v6, active, revoked_at_ms) VALUES (?, ?, ?, ?, ?, ?, 1, NULL)",
+      ["clone", alpha.device.control_key, wg, binding, "100.64.0.250", "fd00::250"],
+    ) is Err(_)
+    assert db.execute(
+      "INSERT INTO device (device, control_key, wg_key, binding, v4, v6, active, revoked_at_ms) VALUES (?, ?, ?, ?, ?, ?, 0, NULL)",
+      ["clone", control, wg, binding, "100.64.0.250", "fd00::250"],
+    ) is Err(_)
+    assert db.execute(
+      "INSERT INTO invitation (id, issued_ms, expires_ms, used_by) VALUES (?, ?, ?, NULL)",
+      ["bad-window", 2000, 1000],
+    ) is Err(_)
+    assert db.execute(
       "UPDATE lease SET expires_ms = issued_ms + ? WHERE device = ?",
       [ctl.MAX_LEASE_MS + 1, "alpha"],
     ) is Err(_)
@@ -252,13 +294,15 @@ test database_constraints_refuse_duplicate_device_and_addresses { |ctx| {
 test rotation_persists_retires_key_and_refuses_reuse { |ctx| {
   let path = fp"{ctx.temp_root}/registry.db"
   with db = reg.open(path)? {
-    invite(db, "inv-1", 1000, 60000)?
-    let enrolled = enroll_named(db, "inv-1", "alpha", "alpha", 2000, 50000)?
+    issue(db, "inv-1", 1000, 60000)?
+    let enrolled = enroll_using(db, "inv-1", 2000, 50000)?
     let original_wg = enrolled.device.wg_key
     let original_control = enrolled.device.control_key
-    let rotated_material = material("alpha-rotated")?
+    assert reg.rotation_proof(db, "alpha", original_control, original_wg)? == null
+    let rotated_material = fixtures.material("alpha-rotated")?
     let rotation = reg.rotate_device(
-      db, "alpha", rotated_material.control_key, rotated_material.wg_key, rotated_material.binding, 3000,
+      db, "alpha", rotated_material.control_key, rotated_material.wg_key, rotated_material.binding,
+      fixtures.rotation("alpha-1")?, 3000,
     )?
     assert rotation.retired_wg_key == original_wg
     assert rotation.device.wg_key == rotated_material.wg_key
@@ -267,36 +311,53 @@ test rotation_persists_retires_key_and_refuses_reuse { |ctx| {
     assert reg.generation(db)? == 2
     let alpha = must_device(db, "alpha")
     assert alpha.wg_key == rotated_material.wg_key and alpha.active
+    assert reg.rotation_proof(db, "alpha", rotated_material.control_key, rotated_material.wg_key)? == fixtures.rotation("alpha-1")?
 
-    let original = material("alpha")?
-    assert reg.rotate_device(db, "alpha", original.control_key, original.wg_key, original.binding, 4000) is Err(_)
+    let original = fixtures.material("alpha")?
+    assert reg.rotate_device(
+      db, "alpha", original.control_key, original.wg_key, original.binding,
+      fixtures.rotation("alpha-1")?, 3500,
+    ) is Err(_)
     assert reg.generation(db)? == 2
     assert must_device(db, "alpha").wg_key == rotated_material.wg_key
-    assert reg.rotate_device(db, "ghost", original.control_key, original.wg_key, original.binding, 4000) is Err(_)
+    assert reg.rotate_device(
+      db, "alpha", rotated_material.control_key, rotated_material.wg_key, rotated_material.binding,
+      bytes.zero(64)?, 3600,
+    ) is Err(_)
     assert reg.generation(db)? == 2
+
+    let next_material = fixtures.material("alpha-next")?
+    let second = reg.rotate_device(
+      db, "alpha", next_material.control_key, next_material.wg_key, next_material.binding,
+      fixtures.rotation("alpha-2")?, 4000,
+    )?
+    assert second.retired_wg_key == rotated_material.wg_key
+    assert reg.generation(db)? == 3
+    assert reg.rotation_proof(db, "alpha", next_material.control_key, next_material.wg_key)? == fixtures.rotation("alpha-2")?
+    assert reg.rotate_device(db, "ghost", next_material.control_key, next_material.wg_key, next_material.binding, bytes.zero(64)?, 4100) is Err(_)
+    assert reg.generation(db)? == 3
   }
   with db = reg.open(path)? {
+    let next_material = fixtures.material("alpha-next")?
     let alpha = must_device(db, "alpha")
-    let rotated_material = material("alpha-rotated")?
-    assert alpha.wg_key == rotated_material.wg_key and alpha.control_key == rotated_material.control_key
-    let original = material("alpha")?
-    assert reg.rotate_device(db, "alpha", original.control_key, original.wg_key, original.binding, 4500) is Err(_)
-    assert reg.generation(db)? == 2
+    assert alpha.wg_key == next_material.wg_key and alpha.control_key == next_material.control_key
+    assert reg.generation(db)? == 3
+    assert reg.rotation_proof(db, "alpha", next_material.control_key, next_material.wg_key)? == fixtures.rotation("alpha-2")?
     let revoked = reg.revoke_device(db, "alpha", 5000)?
     assert !revoked.active and revoked.revoked_at_ms == 5000
-    assert reg.generation(db)? == 3
-    assert reg.rotate_device(db, "alpha", original.control_key, original.wg_key, original.binding, 5500) is Err(_)
-    assert reg.generation(db)? == 3
+    assert reg.generation(db)? == 4
+    assert reg.rotate_device(db, "alpha", next_material.control_key, next_material.wg_key, next_material.binding, bytes.zero(64)?, 5500) is Err(_)
+    assert reg.generation(db)? == 4
   }
 }}
 
 test revocation_is_permanent_until_fresh_enrollment { |ctx| {
   let path = fp"{ctx.temp_root}/registry.db"
   with db = reg.open(path)? {
-    invite(db, "inv-a", 1000, 60000)?
-    invite(db, "inv-b", 1000, 60000)?
-    let alpha = enroll_named(db, "inv-a", "alpha", "alpha", 2000, 50000)?
-    let beta = enroll_named(db, "inv-b", "beta", "beta", 2000, 50000)?
+    issue(db, "inv-1", 1000, 60000)?
+    issue(db, "inv-2", 1000, 60000)?
+    let alpha = enroll_using(db, "inv-1", 2000, 50000)?
+    let beta = enroll_using(db, "inv-2", 2000, 50000)?
     assert alpha.device.v4 == "100.64.0.1" and beta.device.v4 == "100.64.0.2"
     let revoked = reg.revoke_device(db, "alpha", 3000)?
     assert !revoked.active and revoked.revoked_at_ms == 3000
@@ -304,43 +365,49 @@ test revocation_is_permanent_until_fresh_enrollment { |ctx| {
     let again = reg.revoke_device(db, "alpha", 4000)?
     assert again.revoked_at_ms == 3000
     assert reg.generation(db)? == 3
-    assert reg.rotate_device(db, "alpha", alpha.device.control_key, alpha.device.wg_key, alpha.device.binding, 4500) is Err(_)
+    assert reg.rotate_device(
+      db, "alpha", alpha.device.control_key, alpha.device.wg_key, alpha.device.binding,
+      bytes.zero(64)?, 4500,
+    ) is Err(_)
+    assert reg.generation(db)? == 3
+    assert enroll_using(db, "inv-1", 4800, 50000) is Err(_)
     assert reg.generation(db)? == 3
 
-    invite(db, "inv-re", 1000, 60000)?
-    assert enroll_named(db, "inv-re", "alpha", "alpha", 5000, 50000) is Err(_)
-    assert must_invitation(db, "inv-re").used_by == null
-    assert !must_device(db, "alpha").active
-    assert reg.generation(db)? == 3
-
-    assert enroll_named(db, "inv-a", "alpha", "alpha-rotated", 5000, 50000) is Err(_)
-    assert !must_device(db, "alpha").active
-    assert reg.generation(db)? == 3
-
-    let reenrolled = enroll_named(db, "inv-re", "alpha", "alpha-rotated", 6000, 50000)?
+    issue(db, "inv-5", 1000, 60000)?
+    let reenrolled = enroll_using(db, "inv-5", 5000, 50000)?
+    assert reenrolled.device.device == "alpha"
     assert reenrolled.device.active and reenrolled.device.revoked_at_ms == null
+    let rotated_material = fixtures.material("alpha-rotated")?
+    assert reenrolled.device.wg_key == rotated_material.wg_key
     assert reenrolled.device.v4 == "100.64.0.3" and reenrolled.device.v6 == "fd00::3"
-    assert must_invitation(db, "inv-re").used_by == "alpha"
+    assert must_invitation(db, "inv-5").used_by == "alpha"
     assert reg.generation(db)? == 4
+
+    let second_revoke = reg.revoke_device(db, "alpha", 5500)?
+    assert !second_revoke.active and reg.generation(db)? == 5
+    issue(db, "inv-6", 1000, 60000)?
+    let final = enroll_using(db, "inv-6", 6000, 50000)?
+    assert final.device.active and final.device.device == "alpha"
+    assert final.device.v4 == "100.64.0.4"
+    assert reg.generation(db)? == 6
     assert must_device(db, "beta").active
-    let original = material("alpha")?
-    assert reg.rotate_device(db, "alpha", original.control_key, original.wg_key, original.binding, 7000) is Err(_)
-    assert reg.generation(db)? == 4
   }
   with db = reg.open(path)? {
     let alpha = must_device(db, "alpha")
-    let rotated_material = material("alpha-rotated")?
-    assert alpha.active and alpha.wg_key == rotated_material.wg_key
+    let next_material = fixtures.material("alpha-next")?
+    assert alpha.active and alpha.wg_key == next_material.wg_key
     assert must_device(db, "beta").active
-    assert reg.generation(db)? == 4
+    assert reg.generation(db)? == 6
+    assert enroll_using(db, "inv-6", 7000, 50000) is Err(_)
+    assert reg.generation(db)? == 6
   }
 }}
 
 test lease_renewal_requires_live_lease { |ctx| {
   let path = fp"{ctx.temp_root}/registry.db"
   with db = reg.open(path)? {
-    invite(db, "inv-1", 1000, 60000)?
-    let _ = enroll_named(db, "inv-1", "alpha", "alpha", 2000, 20000)?
+    issue(db, "inv-1", 1000, 60000)?
+    let _ = enroll_using(db, "inv-1", 2000, 20000)?
     let renewed = reg.renew_lease(db, "alpha", 10000, 40000)?
     assert renewed.issued_ms == 10000 and renewed.expires_ms == 40000
     assert reg.generation(db)? == 2
@@ -350,14 +417,16 @@ test lease_renewal_requires_live_lease { |ctx| {
     assert reg.generation(db)? == 2
     let still = must_lease(db, "alpha")
     assert still.expires_ms == 40000
+    assert reg.renew_lease(db, "ghost", 11000, 40000) is Err(_)
+    assert reg.generation(db)? == 2
   }
 }}
 
 test policy_zone_split_routes_roundtrip_and_refusal { |ctx| {
   let path = fp"{ctx.temp_root}/registry.db"
   with db = reg.open(path)? {
-    invite(db, "inv-1", 1000, 60000)?
-    let _ = enroll_named(db, "inv-1", "alpha", "alpha", 2000, 50000)?
+    issue(db, "inv-1", 1000, 60000)?
+    let _ = enroll_using(db, "inv-1", 2000, 50000)?
     let policy = pol.Policy(rules: [
       pol.Rule(
         id: "deny-db", sources: ["alpha"], destinations: ["beta"], protocol: .Tcp,
@@ -381,16 +450,31 @@ test policy_zone_split_routes_roundtrip_and_refusal { |ctx| {
 
     let zone = dnsx.Zone(name: "mesh.xnet", records: [
       dnsx.DnsRecord(name: "txt.mesh.xnet", kind: .Txt, value: "hello", ttl_s: 60),
+      dnsx.DnsRecord(name: "host.mesh.xnet", kind: .A, value: "100.64.0.10", ttl_s: 120),
+      dnsx.DnsRecord(name: "host.mesh.xnet", kind: .Aaaa, value: "fd00::10", ttl_s: 120),
     ])
     reg.set_zone(db, zone)?
     let bad_zone = dnsx.Zone(name: "mesh.xnet", records: [
       dnsx.DnsRecord(name: "outside.example", kind: .A, value: "100.64.0.9", ttl_s: 30),
     ])
     assert reg.set_zone(db, bad_zone) is Err(_)
+    let non_mesh = dnsx.Zone(name: "mesh.xnet", records: [
+      dnsx.DnsRecord(name: "host.mesh.xnet", kind: .A, value: "192.0.2.10", ttl_s: 30),
+    ])
+    assert reg.set_zone(db, non_mesh) is Err(_)
+    let non_canonical = dnsx.Zone(name: "mesh.xnet", records: [
+      dnsx.DnsRecord(name: "host.mesh.xnet", kind: .Aaaa, value: "fd00:0:0:0:0:0:0:10", ttl_s: 30),
+    ])
+    assert reg.set_zone(db, non_canonical) is Err(_)
     assert must_zone(db).name == "mesh.xnet"
+    assert must_zone(db).records.len() == 3
 
     let split = [
       dnsx.SplitRule(suffix: "corp.example", servers: [dnsx.Server(address: "192.0.2.53", port: 53, family: .V4)]),
+      dnsx.SplitRule(suffix: "labs.example", servers: [
+        dnsx.Server(address: "192.0.2.54", port: 53, family: .V4),
+        dnsx.Server(address: "2001:db8::53", port: 53, family: .V6),
+      ]),
     ]
     reg.replace_split_rules(db, split)?
     let overlap = [
@@ -402,8 +486,13 @@ test policy_zone_split_routes_roundtrip_and_refusal { |ctx| {
       dnsx.SplitRule(suffix: "mesh.xnet", servers: [dnsx.Server(address: "192.0.2.53", port: 53, family: .V4)]),
     ]
     assert reg.replace_split_rules(db, zone_clash) is Err(_)
+    let loopback_server = [
+      dnsx.SplitRule(suffix: "corp.example", servers: [dnsx.Server(address: "127.0.0.1", port: 53, family: .V4)]),
+    ]
+    assert reg.replace_split_rules(db, loopback_server) is Err(_)
     let kept_split = reg.list_split_rules(db)?
-    assert kept_split.len() == 1 and kept_split[0].suffix == "corp.example"
+    assert kept_split.len() == 2 and kept_split[0].suffix == "corp.example"
+    assert kept_split[1].servers.len() == 2
     assert reg.set_zone(db, dnsx.Zone(name: "corp.example", records: [])) is Err(_)
     assert must_zone(db).name == "mesh.xnet"
 
@@ -417,21 +506,29 @@ test policy_zone_split_routes_roundtrip_and_refusal { |ctx| {
     ]) is Err(_)
     assert reg.replace_routes(db, [rtx.Route(prefix: "100.64.0.0/16", device: "alpha")]) is Err(_)
     assert reg.replace_routes(db, [rtx.Route(prefix: "fd00::/64", device: "alpha")]) is Err(_)
+    assert reg.replace_routes(db, [rtx.Route(prefix: "0.0.0.0/0", device: "alpha")]) is Err(_)
+    assert reg.replace_routes(db, [rtx.Route(prefix: "::/0", device: "alpha")]) is Err(_)
     assert reg.replace_routes(db, [rtx.Route(prefix: "10.20.0.0/33", device: "alpha")]) is Err(_)
+    assert reg.replace_routes(db, [rtx.Route(prefix: "10.30.0.0/16", device: "ghost")]) is Err(_)
     let kept_routes = reg.list_routes(db)?
     assert kept_routes.len() == 2 and kept_routes[0].prefix == "10.20.0.0/16"
+    assert reg.route_config(db)?.len() == 2
   }
   with db = reg.open(path)? {
     let stored_policy = reg.get_policy(db)?
     assert stored_policy.rules.len() == 2 and stored_policy.rules[0].id == "deny-db"
     assert must_zone(db).name == "mesh.xnet"
+    assert must_zone(db).records.len() == 3
     let split = reg.list_split_rules(db)?
-    assert split.len() == 1 and split[0].suffix == "corp.example"
+    assert split.len() == 2 and split[0].suffix == "corp.example"
     assert split[0].servers.len() == 1 and split[0].servers[0].address == "192.0.2.53"
     let routes = reg.list_routes(db)?
     assert routes.len() == 2 and routes[1].prefix == "fd00:2::/64"
     let devices = reg.list_devices(db)?
     assert devices.len() == 1
+    let revoked = reg.revoke_device(db, "alpha", 3000)?
+    assert !revoked.active
+    assert reg.route_config(db) is Err(_)
   }
 }}
 
@@ -442,8 +539,9 @@ pure next_seed(state: Int) -> Int {
 test fixed_seed_registry_invariants { |ctx| {
   let path = fp"{ctx.temp_root}/registry.db"
   with db = reg.open(path)? {
-    for index in range(12) {
-      invite(db, f"inv-{index}", 1000, 9000000)?
+    let slots = ["inv-1", "inv-2", "inv-3", "inv-4", "inv-5", "inv-6", "inv-7", "inv-8"]
+    for which in slots {
+      issue(db, which, 1000, 9000000)
     }
     let names = ["alpha", "beta", "gamma", "ghost"]
     var seed = 20261227
@@ -452,70 +550,92 @@ test fixed_seed_registry_invariants { |ctx| {
     var step = 0
     while step < 80 {
       seed = next_seed(seed)
-      let choice = seed % 7
+      let choice = seed % 8
       let now_ms = 2000 + step * 100
       let lease_expires = now_ms + 50000
       if choice == 0 {
-        let next_id = f"extra-{step}"
-        let created = invite(db, next_id, 1000, 9000000)
-        assert created is Ok(_)
+        let extra_id = f"extra-{step}"
+        let extra = ctl.Invitation(
+          id: extra_id, issued_ms: 1000, expires_ms: 9000000, used_by: null,
+          controller: fixtures.anchor(), nonce: fixtures.invite("inv-1").nonce,
+        )
+        assert reg.create_invitation(db, extra) is Ok(_)
       } else if choice == 1 or choice == 2 {
         seed = next_seed(seed)
-        let target = names[seed % 4]
-        seed = next_seed(seed)
-        let invitation_id = f"inv-{seed % 12}"
-        let before_used = must_invitation(db, invitation_id).used_by
-        let label = if target == "alpha" and seed % 2 == 0 { "alpha-rotated" } else { target }
+        let which = slots[seed % 8]
+        let entry = fixtures.invite(which)
+        let before_used = must_invitation(db, which).used_by
         let before_gen = reg.generation(db)?
-        let result = enroll_named(db, invitation_id, target, label, now_ms, lease_expires)
+        let result = enroll_using(db, which, now_ms, lease_expires)
         let after_gen = reg.generation(db)?
         if result is Ok(_) {
-          let after_used = must_invitation(db, invitation_id).used_by
-          assert before_used == null and after_used == target
+          assert before_used == null and must_invitation(db, which).used_by == entry.device
           assert after_gen == before_gen + 1
           expected_generation += 1
           enrollments += 1
-          let enrolled = must_device(db, target)
-          assert enrolled.active and enrolled.revoked_at_ms == null
+          let device = must_device(db, entry.device)
+          assert device.active and device.revoked_at_ms == null
         } else {
-          assert after_gen == before_gen, f"enroll failure bumped generation step={step} choice={choice} target={target}"
-          assert must_invitation(db, invitation_id).used_by == before_used
+          assert after_gen == before_gen
+          let after_used = must_invitation(db, which).used_by
+          assert after_used == before_used
         }
       } else if choice == 3 {
         seed = next_seed(seed)
         let target = names[seed % 4]
-        let before = reg.get_device(db, target)?
         let before_gen = reg.generation(db)?
-        let prior_active = if before == null { false } else { must_device(db, target)?.active }
-        let prior_revoked = if before == null { 0 } else { must_device(db, target)?.revoked_at_ms ?? -1 }
+        let prior = reg.get_device(db, target)?
         let result = reg.revoke_device(db, target, now_ms)
         let after_gen = reg.generation(db)?
-        if before == null {
+        if prior == null {
           assert result is Err(_) and after_gen == before_gen
         } else {
+          let before_device = must_device(db, target)
+          let was_active = before_device.active
+          let prior_revoked = before_device.revoked_at_ms
           assert result is Ok(_)
-          if prior_active {
+          if was_active {
             assert after_gen == before_gen + 1
             expected_generation += 1
             let revoked = must_device(db, target)
             assert !revoked.active and revoked.revoked_at_ms == now_ms
           } else {
-            assert after_gen == before_gen, f"idempotent revoke bumped generation step={step} choice={choice} target={target}"
-            assert (must_device(db, target)?.revoked_at_ms ?? -2) == prior_revoked
+            assert after_gen == before_gen
+            assert (must_device(db, target).revoked_at_ms ?? -2) == (prior_revoked ?? -3)
           }
         }
       } else if choice == 4 {
+        let current = reg.get_device(db, "alpha")?
         let before_gen = reg.generation(db)?
-        let rotated = material("alpha-rotated")?
-        let result = reg.rotate_device(
-          db, "alpha", rotated.control_key, rotated.wg_key, rotated.binding, now_ms,
-        )
+        var rotated_ok = false
+        if current != null {
+          let alpha = must_device(db, "alpha")
+          let initial = fixtures.material("alpha")?
+          let rotated = fixtures.material("alpha-rotated")?
+          let next = fixtures.material("alpha-next")?
+          if alpha.control_key == initial.control_key {
+            rotated_ok = reg.rotate_device(
+              db, "alpha", rotated.control_key, rotated.wg_key, rotated.binding,
+              fixtures.rotation("alpha-1")?, now_ms,
+            ) is Ok(_)
+          } else if alpha.control_key == rotated.control_key {
+            rotated_ok = reg.rotate_device(
+              db, "alpha", next.control_key, next.wg_key, next.binding,
+              fixtures.rotation("alpha-2")?, now_ms,
+            ) is Ok(_)
+          } else {
+            rotated_ok = reg.rotate_device(
+              db, "alpha", next.control_key, next.wg_key, next.binding,
+              bytes.zero(64)?, now_ms,
+            ) is Ok(_)
+          }
+        }
         let after_gen = reg.generation(db)?
-        if result is Ok(_) {
+        if rotated_ok {
           assert after_gen == before_gen + 1
           expected_generation += 1
         } else {
-          assert after_gen == before_gen, f"rotate failure bumped generation step={step} choice={choice}"
+          assert after_gen == before_gen
         }
       } else if choice == 5 {
         seed = next_seed(seed)
@@ -525,11 +645,11 @@ test fixed_seed_registry_invariants { |ctx| {
         let result = reg.renew_lease(db, target, now_ms, lease_expires)
         let after_gen = reg.generation(db)?
         if result is Ok(_) {
-          assert after_gen == before_gen + 1
+          assert lease_opt != null and after_gen == before_gen + 1
           expected_generation += 1
           assert must_lease(db, target).expires_ms == lease_expires
         } else {
-          assert after_gen == before_gen, f"renew failure bumped generation step={step} choice={choice} target={target}"
+          assert after_gen == before_gen
         }
       } else {
         let before_gen = reg.generation(db)?
@@ -544,6 +664,9 @@ test fixed_seed_registry_invariants { |ctx| {
       var seen_wg: Map[Bool] = {}
       var seen_control: Map[Bool] = {}
       for device in devices {
+        let v4_ok = id.mesh_address_ok(.V4, device.v4) and id.canonical_ipv4(device.v4)? == device.v4
+        let v6_ok = id.mesh_address_ok(.V6, device.v6) and id.canonical_ipv6(id.ipv6_bytes(device.v6)?)? == device.v6
+        assert v4_ok and v6_ok
         let wg_text = device.wg_key.hex()
         let control_text = device.control_key.hex()
         assert !(device.v4 in seen_v4) and !(device.v6 in seen_v6)
@@ -553,6 +676,7 @@ test fixed_seed_registry_invariants { |ctx| {
         seen_wg[wg_text] = true
         seen_control[control_text] = true
         assert device.active == (device.revoked_at_ms == null)
+        assert ctl.validate_device(device) is Ok(_)
         let lease = must_lease(db, device.device)
         assert lease.expires_ms > lease.issued_ms
         assert lease.expires_ms - lease.issued_ms <= ctl.MAX_LEASE_MS

@@ -2,10 +2,11 @@
 ##!
 ##! Map snapshots and deltas are derived from the durable registry and always
 ##! validated through `contracts/control` (`validate_snapshot`, `apply`) so a
-##! node accepts them only with a strictly newer generation, inside the
-##! `MAX_LEASE_MS` window and the `MAX_SKEW_MS` clock-skew bound. Map expiry is
-##! bounded by the device's own lease, so a controller outage can never extend
-##! authority beyond the lease.
+##! node accepts them only with a strictly newer generation and issue time,
+##! inside the `MAX_LEASE_MS` window and the `MAX_SKEW_MS` clock-skew bound.
+##! Key changes in a delta carry the continuity proof recorded at rotation, and
+##! map expiry is bounded by the device's own lease, so a controller outage can
+##! never extend authority beyond the lease.
 
 use contracts.control as ctl
 use contracts.error as xerr
@@ -15,20 +16,33 @@ use store.registry as reg
 ## A successful enrollment with the enrolling device's initial map snapshot.
 export type Enrolled = {enrollment: ctl.Enrollment, map: ctl.Snapshot}
 
-## Creates and stores a one-use invitation valid for `ttl_ms` from `now_ms`.
-export proc issue_invitation(db: SqliteDb, id: Str, now_ms: Int, ttl_ms: Int) -> Result[ctl.Invitation, Error] {
-  if now_ms < 0 { return Err(xerr.XnetError.Invalid("invitation time is not negative")) }
+## Creates and stores a validated one-use invitation valid for `ttl_ms` from
+## `now_ms`.
+export proc issue_invitation(
+  db: SqliteDb,
+  id: Str,
+  now_ms: Int,
+  ttl_ms: Int,
+  nonce: Bytes,
+  controller: ctl.TrustAnchor,
+) -> Result[ctl.Invitation, Error] {
+  guard now_ms >= 0 else { return Err(xerr.XnetError.Invalid("invitation time is not negative")) }
   if ttl_ms <= 0 { return Err(xerr.XnetError.Invalid("invitation lifetime must be positive")) }
-  if ttl_ms > ctl.MAX_LEASE_MS {
-    return Err(xerr.XnetError.Bounds(limit: ctl.MAX_LEASE_MS, received: ttl_ms))
+  if ttl_ms > ctl.MAX_INVITE_MS {
+    return Err(xerr.XnetError.Bounds(limit: ctl.MAX_INVITE_MS, received: ttl_ms))
   }
-  let invitation = ctl.Invitation(id: id, issued_ms: now_ms, expires_ms: now_ms + ttl_ms, used_by: null)
-  reg.create_invitation(db, invitation)?
-  Ok(invitation)
+  let invitation = ctl.Invitation(
+    id:, issued_ms: now_ms, expires_ms: now_ms + ttl_ms, used_by: null,
+    controller:, nonce:,
+  )
+  let checked = ctl.validate_invitation(invitation)?
+  reg.create_invitation(db, checked)?
+  Ok(checked)
 }
 
-## Enrolls a device through a live one-use invitation and returns its initial
-## map snapshot. Refusals leave the stored invitation unused.
+## Enrolls a device through a live one-use invitation and its nonce-bound
+## enrollment proof, returning its initial map snapshot. Refusals leave the
+## stored invitation unused.
 export proc enroll(
   db: SqliteDb,
   invitation_id: Str,
@@ -36,28 +50,18 @@ export proc enroll(
   control_key: Bytes,
   wg_key: Bytes,
   binding: Bytes,
+  proof: Bytes,
   now_ms: Int,
   lease_expires_ms: Int,
   requested_v4: Str? = null,
   requested_v6: Str? = null,
 ) -> Result[Enrolled, Error] {
-  let found = reg.get_invitation(db, invitation_id)?
-  guard let invitation = found else {
-    return Err(xerr.XnetError.Invalid(f"unknown invitation {invitation_id}"))
-  }
-  if invitation.used_by != null { return Err(xerr.XnetError.Denied("invitation was already used")) }
-  if now_ms >= invitation.expires_ms {
-    return Err(xerr.XnetError.Expired(deadline_ms: invitation.expires_ms, now_ms: now_ms))
-  }
-  if !ctl.invitation_live(invitation, now_ms) {
-    return Err(xerr.XnetError.Invalid("invitation issue time is too far in the future"))
-  }
   let enrollment = reg.enroll_device(
-    db, invitation_id, device, control_key, wg_key, binding,
+    db, invitation_id, device, control_key, wg_key, binding, proof,
     now_ms, lease_expires_ms, requested_v4, requested_v6,
   )?
   let map = snapshot_for(db, device, now_ms, lease_expires_ms, now_ms)?
-  Ok(Enrolled(enrollment: enrollment, map: map))
+  Ok(Enrolled(enrollment:, map:))
 }
 
 ## Revokes a device permanently and bumps the map generation.
@@ -65,16 +69,18 @@ export proc revoke(db: SqliteDb, device: Str, now_ms: Int) -> Result[ctl.Device,
   reg.revoke_device(db, device, now_ms)
 }
 
-## Rotates both keys of an active device and bumps the map generation.
+## Rotates both keys of an active device with its continuity proof and bumps the
+## map generation.
 export proc rotate(
   db: SqliteDb,
   device: Str,
   control_key: Bytes,
   wg_key: Bytes,
   binding: Bytes,
+  proof: Bytes,
   now_ms: Int,
 ) -> Result[ctl.Rotation, Error] {
-  reg.rotate_device(db, device, control_key, wg_key, binding, now_ms)
+  reg.rotate_device(db, device, control_key, wg_key, binding, proof, now_ms)
 }
 
 ## Renews a device's lease before it expires and bumps the map generation.
@@ -83,8 +89,8 @@ export proc renew(db: SqliteDb, device: Str, now_ms: Int, expires_ms: Int) -> Re
 }
 
 proc check_window(issued_ms: Int, expires_ms: Int, now_ms: Int) -> Result[Unit, Error] {
-  if now_ms < 0 { return Err(xerr.XnetError.Invalid("current time is not negative")) }
-  if issued_ms < 0 { return Err(xerr.XnetError.Invalid("issue time is not negative")) }
+  guard now_ms >= 0 else { return Err(xerr.XnetError.Invalid("current time is not negative")) }
+  guard issued_ms >= 0 else { return Err(xerr.XnetError.Invalid("issue time is not negative")) }
   if expires_ms <= issued_ms {
     return Err(xerr.XnetError.Invalid("a map must expire after it is issued"))
   }
@@ -95,22 +101,27 @@ proc check_window(issued_ms: Int, expires_ms: Int, now_ms: Int) -> Result[Unit, 
     return Err(xerr.XnetError.Invalid(f"issue time {issued_ms} is more than {ctl.MAX_SKEW_MS} ms ahead of {now_ms}"))
   }
   if now_ms >= expires_ms {
-    return Err(xerr.XnetError.Expired(deadline_ms: expires_ms, now_ms: now_ms))
+    return Err(xerr.XnetError.Expired(deadline_ms: expires_ms, now_ms:))
   }
   Ok(())
 }
 
-pure peer_from(device: ctl.Device, lease: reg.Lease) -> ctl.Peer {
+pure min_int(left: Int, right: Int) -> Int {
+  if left < right { left } else { right }
+}
+
+pure peer_from(device: ctl.Device, expires_ms: Int) -> ctl.Peer {
   ctl.Peer(
     device: device.device, control_key: device.control_key, wg_key: device.wg_key,
     binding: device.binding, v4: device.v4, v6: device.v6, endpoints: [],
-    expires_ms: lease.expires_ms,
+    expires_ms:,
   )
 }
 
 ## Builds the complete map snapshot for one active, leased device at the
-## registry's current generation. The map expiry may not exceed the device's
-## lease expiry and the issue time must stay within the accepted skew.
+## registry's current generation. The self lease matches the snapshot lease,
+## every peer lease is capped at the snapshot lease, and the map expiry may not
+## exceed the self lease.
 export proc snapshot_for(
   db: SqliteDb,
   self_name: Str,
@@ -131,7 +142,7 @@ export proc snapshot_for(
     return Err(xerr.XnetError.Invalid(f"device {self_name} has no lease"))
   }
   if now_ms >= lease.expires_ms {
-    return Err(xerr.XnetError.Expired(deadline_ms: lease.expires_ms, now_ms: now_ms))
+    return Err(xerr.XnetError.Expired(deadline_ms: lease.expires_ms, now_ms:))
   }
   if expires_ms > lease.expires_ms {
     return Err(xerr.XnetError.Bounds(limit: lease.expires_ms, received: expires_ms))
@@ -140,12 +151,15 @@ export proc snapshot_for(
   var peers: List[ctl.Peer] = []
   for entry in entries {
     if entry.device.device != self_name {
-      peers = [@peers, peer_from(entry.device, entry.lease)]
+      let peer_expires = min_int(entry.lease.expires_ms, expires_ms)
+      if peer_expires > issued_ms {
+        peers = [@peers, peer_from(entry.device, peer_expires)]
+      }
     }
   }
   let snap = ctl.Snapshot(
-    generation: reg.generation(db)?, issued_ms: issued_ms, expires_ms: expires_ms,
-    self: peer_from(device, lease), peers: peers,
+    generation: reg.generation(db)?, issued_ms:, expires_ms:,
+    self: peer_from(device, expires_ms), peers:,
   )
   Ok(ctl.validate_snapshot(snap)?)
 }
@@ -165,15 +179,16 @@ pure same_peer(left: ctl.Peer, right: ctl.Peer) -> Bool {
     return false
   }
   for index in range(left.endpoints.len()) {
-    if !same_endpoint(left.endpoints[index], right.endpoints[index]) { return false }
+    guard same_endpoint(left.endpoints[index], right.endpoints[index]) else { return false }
   }
   true
 }
 
 ## Issues the next map update for a device relative to `current`, or `null`
 ## when the node already holds the registry's current generation. A delta is
-## emitted only when the base is exactly the previous generation and the
-## device's own record is unchanged; otherwise a full snapshot replaces state.
+## emitted only when the base is exactly the previous generation, the device's
+## own record is unchanged and every key change carries a stored continuity
+## proof; otherwise a full snapshot replaces state.
 export proc update_for(
   db: SqliteDb,
   self_name: Str,
@@ -201,7 +216,7 @@ export proc update_for(
   }
   let snap = snapshot_for(db, self_name, issued_ms, expires_ms, now_ms)?
   let full: ctl.Update = .Full(snap)
-  if !same_peer(base.self, snap.self) or snap.generation != base.generation + 1 {
+  if !same_peer(base.self, snap.self) or snap.generation != base.generation + 1 or issued_ms < base.issued_ms {
     let _ = ctl.apply(base, full, now_ms)?
     let update: ctl.Update? = full
     return Ok(update)
@@ -215,22 +230,40 @@ export proc update_for(
     if !(key in desired) { removed = [@removed, key] }
   }
   var added: List[ctl.Peer] = []
-  var changed: List[ctl.Peer] = []
+  var changed: List[ctl.PeerUpdate] = []
   for peer in snap.peers {
     if !(peer.device in old_peers) {
       added = [@added, peer]
     } else {
       let existing = old_peers.get(peer.device)?
       if !same_peer(existing, peer) {
-        changed = [@changed, peer]
+        var continuity: Bytes? = null
+        if existing.control_key != peer.control_key or existing.wg_key != peer.wg_key {
+          let stored = reg.rotation_proof(db, peer.device, peer.control_key, peer.wg_key)?
+          guard let proof = stored else {
+            let _ = ctl.apply(base, full, now_ms)?
+            let update: ctl.Update? = full
+            return Ok(update)
+          }
+          continuity = proof
+        }
+        changed = [@changed, ctl.PeerUpdate(peer: peer, continuity: continuity)]
       }
     }
   }
   let delta = ctl.Delta(
-    generation: snap.generation, base: base.generation, issued_ms: issued_ms,
-    expires_ms: expires_ms, added: added, removed: removed, changed: changed,
+    generation: snap.generation, base: base.generation, issued_ms:, expires_ms:,
+    added:, removed:, changed:,
   )
-  let _ = ctl.apply(base, .Incremental(delta), now_ms)?
-  let update: ctl.Update? = .Incremental(delta)
-  Ok(update)
+  match ctl.apply(base, .Incremental(delta), now_ms) {
+    Ok(_) => {
+      let update: ctl.Update? = .Incremental(delta)
+      Ok(update)
+    }
+    Err(_) => {
+      let _ = ctl.apply(base, full, now_ms)?
+      let update: ctl.Update? = full
+      Ok(update)
+    }
+  }
 }

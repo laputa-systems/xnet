@@ -24,10 +24,10 @@ Probe sources live under `dev/probe/` and are runnable with the pinned pair on `
 | `linux.netlink_open`, `linux.netlink_request`, `linux.netlink_route_request`, `linux.genl_family_id` | present | Linux x86_64 (`netlink-dump links=7 addresses=11 routes=47`, `wireguard-genl-id=34`) |
 | `linux.network_dump` (links, addresses, routes, rules) | present | Linux x86_64 |
 | `linux.run_in_namespaces` | present in API catalogue | API query |
-| `net.listen`, `net.connect`, `TcpConnection.tls_accept`, `TcpConnection.tls_connect` | present; TLS 1.2/1.3, CA pin via `ca_certificate`, ALPN | API query; loopback TLS exercised by lane D (merged separately) |
-| `crypto.hmac_sha256`, `hmac_sha256_verify`, `ed25519_verify`, `pbkdf2_hmac_sha256` | present | contract tests |
+| `net.listen`, `net.connect`, `TcpConnection.tls_accept`, `TcpConnection.tls_connect` | present; TLS 1.2/1.3, CA pin via `ca_certificate`, ALPN | API query; loopback TLS relay tests in lane D and merged tests/relay |
+| `crypto.hmac_sha256`, `hmac_sha256_verify`, `ed25519_verify`, `pbkdf2_hmac_sha256` | present in API catalogue; HMAC and Ed25519 verification are exercised by contract tests (`pbkdf2_hmac_sha256` only queried) | API query, contract tests |
 | `random.secure_bytes` | present | API query |
-| `sqlite.open`, `sqlite.migrate`, `sqlite.rows`, `sqlite.memory` | present | API query, lane C store |
+| `sqlite.open`, `sqlite.migrate`, `sqlite.rows`, `sqlite.memory` | present | API query; store spike tests in lane C and merged tests/store |
 | UDP echo over loopback | passes | macOS arm64 (`udp-ok sent=14 …`) |
 
 Exact probe receipts:
@@ -43,10 +43,10 @@ Exact probe receipts:
 Each is recorded with the failing call so XSH can supply it rather than xnet papering over it.
 
 1. **TUN creation.** `linux.ioctl` admits only `SIOCGIF*`/`SIOCSIF*`/`SIOC*ARP`/`SIOCETHTOOL`/`SIOCGIWNAME` requests; `TUNSETIFF` (`0x400454ca`) returns `invalid-argument` even with `/dev/net/tun` open. Reproducer: `dev/probe/tun_real.xsh` in a privileged Linux context. N0 consequence: TUN creation needs a minimal reviewed native adapter (Linux `TUNSETIFF` with `IFF_TUN|IFF_NO_PI`, macOS utun via `ControlSocket`) or an XSH producer primitive. N1 depends on this adapter or on the kernel WireGuard backend selection.
-2. **Ed25519 signing and key generation.** `crypto` exposes verification and HMAC only; there is no `ed25519_sign`, `ed25519_keypair` or equivalent. Reproducer: `xsht api api:crypto.ed25519_sign` → `status: missing`. N0 consequence: controller/device authentication envelopes and the WireGuard-key binding require device-side signing. Options: a minimal reviewed native adapter over a vetted library, or an XSH producer primitive; challenge-response inside TLS does not need mTLS if this exists.
+2. **Ed25519 signing and key generation.** `crypto` exposes verification and HMAC only; there is no `ed25519_sign`, `ed25519_keypair` or equivalent. Reproducer: `xsht api api:crypto.ed25519_sign` → `status: missing`. The verifier accepts small-order public keys, so xnet checks canonicality and the torsion list in `identity.ed25519_public_ok`; this is also recorded for XSH. N0 consequence: controller/device authentication envelopes, invitation proofs and WireGuard-key bindings require device-side signing. Options: a minimal reviewed native adapter over a vetted library, or an XSH producer primitive; challenge-response inside TLS does not need mTLS if this exists.
 3. **WireGuard/X25519 primitives.** No X25519, ChaCha20-Poly1305 or BLAKE2s in the API catalogue (`xsht api search:x25519`, `search:chacha`, `search:aead` return no matches). xnet must not implement WireGuard cryptography in XSH; kernel WireGuard or a vetted userspace backend (boringtun) supplies it behind a narrow adapter, and key generation needs primitive 2 or the backend.
 4. **TLS client authentication.** `tls_accept` does not request client certificates and `tls_connect` accepts only a CA pin and server name. Reproducer: `xsht api method:TcpConnection.tls_accept`. N0 consequence: device authentication on the control channel is an application-level signed challenge inside the TLS session (needs primitive 2), not mTLS.
-5. **IPv6 address/route configuration through XSH.** `linux.set_ipv4_address` exists; the catalogue has no corresponding IPv6 address/route setter. `linux.netlink_route_request` can express raw rtnetlink messages; xnet will use typed rtnetlink payloads from `src/contracts` rather than shelling out, and this is verified in N1.
+5. **IPv6 address/route configuration through XSH.** `linux.set_ipv4_address` exists; the catalogue has no corresponding IPv6 address/route setter. `linux.netlink_route_request` can express raw rtnetlink messages; xnet will build typed rtnetlink payloads in `src/platform/linux` (lane B) rather than shelling out, verified in N1.
 6. **Guarded ioctl breadth.** `linux.ioctl` refuses requests outside its allowlist; firewall primitives (nftables netlink) are reachable through `linux.netlink_request` on `NETLINK_NETFILTER` and need no ioctl.
 
 ## Follow-ups to report to XSH

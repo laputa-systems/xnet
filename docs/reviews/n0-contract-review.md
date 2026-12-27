@@ -1,0 +1,47 @@
+# N0 contract and threat-model review
+
+- Reviewer: independent read-only review thread (2ba5b2c8-4fa7-493d-8ad8-ec913abd4ed6), dispatched from the xnet captain after commit 872d077.
+- Scope: docs/threat-model.md, docs/xsh-capabilities.md, src/contracts/*.xsh, tests/contracts/*.xsh, sources.lock.json, buildlib.toml, dev/acquire, dev/check-runtime.xsh.
+- Outcome: must-fix findings resolved in the contract revision; remaining N0 evidence items (backend measurements, simulator, frozen case IDs) are lane deliverables tracked separately.
+
+## Must-fix findings and resolutions
+
+| Finding | Resolution |
+| --- | --- |
+| Controller could swap a device's control/WireGuard keys in a delta or rotation without proof from the previous key | `apply` requires a continuity signature by the previous control key over `xnet-rotation-v1` (`rotation_message`, `verify_rotation`) for any key change; `rotate` requires the same proof; retired keys are tracked in `PeerMap` and refused if reintroduced. Snapshots must have strictly newer generation and issue time. Tests: `key_changes_require_continuity_proof_and_retired_keys_stay_retired`, `revocation_is_permanent_and_key_rotation_changes_both`. |
+| Small-order and non-canonical Ed25519 control keys were accepted | `identity.ed25519_public_ok` rejects the ten small-order encodings and unreduced `y`; `verify_binding`, `verify_rotation`, `verify_enroll_proof`, `validate_peer` and `validate_device` require it. Recorded as an XSH need (runtime verifier accepts small-order keys). Tests: `small_order_and_non_canonical_ed25519_keys_are_rejected`, `small_order_control_keys_are_refused`. |
+| `enroll` accepted revoked/non-live invitations; unsafe invitation window and static binding proof | `validate_invitation`, `invitation_live` enforce bounded window, non-future issue and 16–32 byte nonce; `enroll` requires a proof signed over invitation id + nonce + device name + control key (`enroll_proof_message`, `verify_enroll_proof`); `validate_device` refuses active records with a revocation time and vice versa. Tests: `trust_anchor_and_enrollment_proof`, `enrollment_consumes_one_use_invitation`. |
+| Peer/self leases were unbounded | `validate_snapshot` requires `self.expires_ms == snapshot.expires_ms` and every peer `issued_ms < expires_ms <= snapshot.expires_ms`; `MAX_LEASE_MS` bounds the snapshot window; `self_live` and `map_live` bound self authority; `MAX_TOKEN_MS` duplicate removed in favour of `relay.GRANT_MAX_MS`. Tests: `snapshot_refuses_expired_future_and_bad_records`, `active_peers_honours_peer_and_map_expiry_and_clock_rollback`. |
+| IPv6 uniqueness and key uniqueness were not enforced | Addresses must be canonical (`canonical_ipv4`/`canonical_ipv6`) and mesh-scoped (`100.64.0.0/10`, `fd00::/8`); uniqueness compares canonical keys; control and WireGuard keys must be distinct across peers; policy address matching canonicalizes. Tests: `non_canonical_ipv6_and_duplicate_keys_are_refused`, `ipv6_addresses_bind_canonically`. |
+| ACL spoof check depended on an unstated authenticated identity | `policy.Request.peer` is the authenticated transport identity; `evaluate`/`decide` require source address bound to that peer, destination resolving to one active device, and document that any error means deny. `decide` allows validation to be done once per policy. Tests: `source_spoofing_is_refused_not_evaluated`, `decide_checks_the_same_rules_without_revalidating`, `addresses_owned_by_two_devices_are_refused`. |
+| Relay bindings were not linked to admission; grants were replayable and not relay-bound; route trusted a caller string | `issue_grant`/`admit_grant` bind a relay identity, issued/expiry window and 16-byte nonce (HMAC); `bind` consumes the nonce once, assigns timestamps itself within `MAX_BINDING_MS`, and rejects reused grants; `route` uses the relay's authenticated binding identity. Tests: `grants_verify_and_expire`, `bind_requires_a_fresh_grant_and_bounds_lifetime`, `routing_is_opaque_and_requires_both_bindings`. |
+| `validate_binding` allowed future `bound_ms` and unbounded lifetime | `validate_binding` requires `0 <= bound_ms <= now_ms`, `expires_ms > bound_ms`, lifetime ≤ `MAX_BINDING_MS`, and `expires_ms > now_ms`; `bind` constructs timestamps from `now_ms`. Test: `bind_requires_a_fresh_grant_and_bounds_lifetime`. |
+| Relay/control payload schemas and fields were missing from the frozen framing | `wire.RelayFrame` now carries `device`, `peer` and opaque `payload` with kind-specific shape rules and bounds; `contracts/codec.xsh` defines bounded binary codecs for invitation, trust anchor, peer, snapshot, peer update and delta from untrusted bytes; `contracts/payloads.xsh` defines bounded JSON codecs for policy, DNS zone, split-DNS and subnet routes. Tests: `tests/contracts/codec.xsh`, `tests/contracts/payloads.xsh`, `relay_shapes_are_enforced`. |
+| `Rebind` adopted an endpoint without an answered probe | The `Rebind` event was removed from `contracts/path.xsh`; endpoints change only on an answered probe (`ProbeAnswered`); events carry their timestamp and older events are ignored; relay loss stops relay traffic and leaves direct traffic unaffected; `authorized` states when a path may carry traffic. Tests: `only_answered_probes_rebind_direct_paths`, `relay_loss_stops_relay_traffic_and_leaves_direct_alone`, `timestamps_must_move_forward`. |
+| DNS scoping failed with an error on non-canonical names instead of classifying | `canonical_name` lowercases and drops one trailing dot before scoping; malformed names return errors that callers must treat as deny; mesh records must be canonical mesh addresses and split-DNS servers unicast hosts. Tests: `scope_separates_mesh_split_and_system`, `zone_validation_refuses_bad_records`. |
+| Framing byte limits contradicted the claimed wire bounds | `wire.RELAY_BYTES = 65568` (65535-byte datagram rounded to 16-byte block + 16 header + 16 tag); `packet.PACKET_MAX_BYTES = 65568` and transport ciphertext must be a multiple of 16 bytes; `packet.counter` refuses high-bit counters. Test: `transport_data_bounds_and_block_alignment`, `indices_and_counter_offsets`. |
+| Controller trust anchor and enrollment fields were absent | `TrustAnchor` (name, CA-bundle SHA-256, endpoint) is part of `Invitation` and validated; `require_anchor` refuses a mismatched controller; enrollment proofs are nonce-bound. Tests: `trust_anchor_and_enrollment_proof`. |
+
+## Should-fix findings and resolutions
+
+- Quota backwards time and unbounded configuration: `charge` refuses `now_ms < updated_ms`, caps refill so multiplication cannot overflow; `quota` bounds capacity and rate by `MAX_QUOTA`. Test: `quota_refills_and_refuses_overspend`.
+- Wall-clock rollback: `observe` records the greatest observed time; expiry uses the greater of supplied time and high-water mark; nodes persist it with the map (documented in threat model).
+- Address/endpoint policy: mesh addresses restricted to RFC 6598 and ULA; endpoints and DNS servers restrict to unicast host addresses. Tests: `mesh_and_host_addresses`, `ports_and_endpoints`.
+- Route validation: default routes (`0.0.0.0/0`, `::/0`) refused; route devices must be active; malformed `Prefix` values fail `prefix_ok` and never overlap or contain. Tests: `overlaps_and_contains_with_malformed_prefixes`, `route_validation_refuses_overlap_defaults_unknown_devices_and_shadowing`.
+- Policy/DNS bounds and validation cost: `MAX_NAMES`, `MAX_SPLIT` added; `decide` and `lookup`/`scope` remain callable on validated inputs; config revalidation is bounded by those limits.
+- Snapshot/delta bounds and time monotonicity: per-delta list sizes bounded and duplicate/conflicting entries refused; issued times must not move backwards; `CONTROL_BYTES` raised to 4 MiB so a full `MAX_PEERS` snapshot fits in one envelope.
+- Path state-machine gaps: direct only after answered probes; fallback chooses relay only when relay-ready, else no path; silence and failures handled; `changed_ms` updates; event timestamps validated.
+- Crypto/evidence honesty: `docs/xsh-capabilities.md` no longer cites lane D TLS or lane C SQLite as existing evidence; pbkdf2 listed only as an API catalogue entry; rtnetlink plan described without claiming contract modules that do not exist.
+- Lock/script consistency: `dev/check-lock.xsh` checks xsh and xsht release uniformity; `buildlib-xsh` remains pinned for the upcoming build orchestration and is validated by lock tests; duplicate lock logic reduced to one checker plus a test assertion over the same schema.
+
+## Notes carried as accepted limits
+
+- The relay still sees metadata and can drop traffic; WireGuard AEAD/anti-replay is end-to-end.
+- `packet.classify` validates structure, not WireGuard cryptography; relays treat payloads as opaque bytes and do not call `classify` (a relayed payload is one WireGuard packet by contract; the relay cannot verify it without violating opacity).
+- Device key generation and signing remain XSH producer gaps; xnet's reviewed native adapter boundary is recorded in docs/xsh-capabilities.md and the threat model.
+
+## N0 exit-evidence items still pending after this review
+
+- Stock WireGuard packet exchange, comparative path measurements, backend decision (lane B).
+- Simulator, namespace harness, bench skeleton, frozen case IDs/baseline (lane E).
+- Controller store/policy/DNS spike (lane C) and relay/path/discovery spike (lane D) — delivered on their lanes and integrated after this contract revision.

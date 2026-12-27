@@ -1,9 +1,13 @@
 ##! Mesh-scoped private DNS records and split-DNS scoping.
 ##!
-##! Names are canonical lowercase without a trailing dot. Mesh names resolve only
-##! from the mesh zone; split-DNS suffixes route to explicit servers; every other
-##! name is left to the system resolver. Overlapping or conflicting suffixes are
-##! refused at configuration time so a query can never match two scopes.
+##! Names are compared case-insensitively and canonicalized before scoping, so a
+##! mixed-case or trailing-dot query for a mesh name still resolves in the mesh
+##! zone. Mesh names resolve only from the mesh zone; split-DNS suffixes route
+##! to explicit servers; every other well-formed name is left to the system
+##! resolver. Malformed queries and overlapping suffixes are refused with an
+##! error, which callers must treat as deny, never as "use the system resolver".
+##! Mesh records point only at mesh addresses; overlapping or conflicting
+##! suffixes are refused at configuration time.
 
 use contracts.error as xerr
 use contracts.identity as id
@@ -17,10 +21,13 @@ export const MAX_TTL_S = 86400
 ## Most split-DNS servers one suffix may list.
 export const MAX_SERVERS = 8
 
+## Most split-DNS rules one node may configure.
+export const MAX_SPLIT = 64
+
 ## Record kinds served by the mesh zone.
 export enum RecordKind: Str { A = "A", Aaaa = "AAAA", Txt = "TXT" }
 
-## One resource record in the mesh zone.
+## One resource record in the mesh zone. A and AAAA values are mesh addresses.
 export type DnsRecord = {name: Str, kind: RecordKind, value: Str, ttl_s: Int}
 
 ## The private mesh zone.
@@ -40,18 +47,28 @@ export pure label_ok(label: Str) -> Bool {
   label.byte_len() >= 1 and label.byte_len() <= 63 and rx"^[a-z0-9]([a-z0-9-]*[a-z0-9])?$".matches(label)
 }
 
-## Whether `name` is a canonical DNS name of at most 253 bytes.
+## Whether `name` is a canonical lowercase DNS name of at most 253 bytes.
 export pure name_ok(name: Str) -> Bool {
   if name.is_empty() or name.byte_len() > 253 { return false }
   name.split(".") |> all(label_ok)
 }
 
-## Whether `name` equals `zone` or lies beneath it.
+## Canonicalizes a query name: drops one trailing dot and lowercases, then
+## requires canonical labels. A malformed name fails closed with an error.
+export pure canonical_name(text: Str) -> Result[Str, Error] {
+  var trimmed = text
+  if text.ends_with(".") { trimmed = text[0..text.byte_len() - 1] }
+  let lowered = trimmed.lower()
+  guard name_ok(lowered) else { return Err(xerr.XnetError.Denied(f"invalid DNS name {text}")) }
+  Ok(lowered)
+}
+
+## Whether canonical `name` equals canonical `zone` or lies beneath it.
 export pure under(name: Str, zone: Str) -> Bool {
   name == zone or name.ends_with("." + zone)
 }
 
-## Checks one zone for canonical names, record values and bounded size.
+## Checks one zone for canonical names, mesh record values and bounded size.
 export pure validate_zone(zone: Zone) -> Result[Zone, Error] {
   guard name_ok(zone.name) else { return Err(xerr.XnetError.Invalid(f"invalid zone name {zone.name}")) }
   if zone.records.len() > MAX_RECORDS { return Err(xerr.XnetError.Bounds(limit: MAX_RECORDS, received: zone.records.len())) }
@@ -65,8 +82,16 @@ export pure validate_zone(zone: Zone) -> Result[Zone, Error] {
       return Err(xerr.XnetError.Bounds(limit: MAX_TTL_S, received: record.ttl_s))
     }
     match record.kind {
-      A => { guard id.ipv4_ok(record.value) else { return Err(xerr.XnetError.Invalid(f"invalid A value {record.value}")) } }
-      Aaaa => { guard id.ipv6_ok(record.value) else { return Err(xerr.XnetError.Invalid(f"invalid AAAA value {record.value}")) } }
+      A => {
+        guard id.mesh_address_ok(.V4, record.value) and id.canonical_ipv4(record.value)? == record.value else {
+          return Err(xerr.XnetError.Invalid(f"A value {record.value} is not a canonical mesh IPv4 address"))
+        }
+      }
+      Aaaa => {
+        guard id.mesh_address_ok(.V6, record.value) and id.canonical_ipv6(id.ipv6_bytes(record.value)?)? == record.value else {
+          return Err(xerr.XnetError.Invalid(f"AAAA value {record.value} is not a canonical mesh IPv6 address"))
+        }
+      }
       Txt => { if record.value.byte_len() > 255 { return Err(xerr.XnetError.Bounds(limit: 255, received: record.value.byte_len())) } }
     }
     let key = f"{record.name}|{record_kind_text(record.kind)}|{record.value}"
@@ -84,11 +109,11 @@ pure record_kind_text(kind: RecordKind) -> Str {
   }
 }
 
-## Looks up one name and kind in the mesh zone.
+## Looks up one canonicalized name and kind in the mesh zone.
 export pure lookup(zone: Zone, name: Str, kind: RecordKind) -> Result[List[DnsRecord], Error] {
   let _ = validate_zone(zone)?
-  guard name_ok(name) else { return Err(xerr.XnetError.Invalid(f"invalid lookup name {name}")) }
-  Ok([record for record in zone.records if record.name == name and record.kind == kind])
+  let wanted = canonical_name(name)?
+  Ok([record for record in zone.records if record.name == wanted and record.kind == kind])
 }
 
 ## Checks one split-DNS rule.
@@ -105,10 +130,11 @@ export pure validate_split_rule(rule: SplitRule) -> Result[SplitRule, Error] {
   Ok(rule)
 }
 
-## Checks split-DNS rules: no suffix overlaps the mesh zone and no two suffixes
-## contain one another.
+## Checks split-DNS rules: bounded count, no suffix overlaps the mesh zone and
+## no two suffixes contain one another.
 export pure validate_split(rules: List[SplitRule], zone: Zone) -> Result[Unit, Error] {
   let _ = validate_zone(zone)?
+  if rules.len() > MAX_SPLIT { return Err(xerr.XnetError.Bounds(limit: MAX_SPLIT, received: rules.len())) }
   var seen: List[Str] = []
   for rule in rules {
     let _ = validate_split_rule(rule)?
@@ -126,14 +152,16 @@ export pure validate_split(rules: List[SplitRule], zone: Zone) -> Result[Unit, E
 }
 
 ## Decides where a lookup for `name` goes: the mesh zone, a split server list,
-## or the system resolver. Nothing in the mesh zone or a split suffix is ever
-## sent to the system resolver.
+## or the system resolver. The query is canonicalized first (case-insensitive,
+## optional trailing dot). Configuration errors, malformed names and overlapping
+## rules are returned as errors and must be treated as deny: nothing in the mesh
+## zone or a split suffix is ever sent to the system resolver.
 export pure scope(zone: Zone, rules: List[SplitRule], name: Str) -> Result[Scope, Error] {
   let _ = validate_split(rules, zone)?
-  guard name_ok(name) else { return Err(xerr.XnetError.Invalid(f"invalid lookup name {name}")) }
-  if under(name, zone.name) { return Ok(.MeshZone) }
+  let wanted = canonical_name(name)?
+  if under(wanted, zone.name) { return Ok(.MeshZone) }
   for rule in rules {
-    if under(name, rule.suffix) { return Ok(.SplitServers(rule.servers)) }
+    if under(wanted, rule.suffix) { return Ok(.SplitServers(rule.servers)) }
   }
   Ok(.System)
 }

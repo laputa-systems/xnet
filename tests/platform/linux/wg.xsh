@@ -90,6 +90,21 @@ test add_peer_payload_encoding {
   assert wg.encode_add_peer_payload("wg0", peer_key, "127.0.0.1:51831", ["100.64.0.2"]) is Err(_)
 }
 
+test remove_peer_payload_encoding {
+  let peer_key = sample_key()
+  let payload = wg.encode_remove_peer_payload("wg0", peer_key)?
+  assert payload.slice(0, 4).hex() == "01010000"
+  let attrs = rt.parse_attrs(payload.slice(4, payload.len() - 4))?
+  assert attrs.len() == 2 and attrs[0].kind == 2 and attrs[1].kind == 8
+  let containers = rt.parse_attrs(attrs[1].data)?
+  assert containers.len() == 1
+  let peer_attrs = rt.parse_attrs(containers[0].data)?
+  assert peer_attrs.len() == 2
+  assert peer_attrs[0].kind == 1 and peer_attrs[0].data == peer_key
+  assert peer_attrs[1].kind == 3 and peer_attrs[1].data.hex() == "01000000"
+  assert wg.encode_remove_peer_payload("wg0", bytes.zero(31)?) is Err(_)
+}
+
 test decode_device_from_kernel_reply {
   let fixture = hex_bytes("0001000008000100050000000800020077673000240003001111111111111111111111111111111111111111111111111111111111111111240004002222222222222222222222222222222222222222222222222222222222222222060006006cca0000b4000880b0000080240001003333333333333333333333333333333333333333333333333333333333333333140004000200ca777f0000010000000000000000480009801c00008006000100020000000800020064400002050003002000000028000080060001000a00000014000200fd00000000000000000000000000000205000300800000001400060000f153650000000000000000000000000c00070039300000000000000c000800851a000000000000")?
   let device = wg.decode_device([fixture], "wg0")?
@@ -106,6 +121,8 @@ test decode_device_from_kernel_reply {
   assert peer.rx_bytes == 12345 and peer.tx_bytes == 6789
   assert wg.decode_device([fixture], "wg1") is Err(_)
   assert wg.decode_device([], "wg0") is Err(_)
+  assert wg.decode_device([fixture, fixture], "wg0") is Err(_)
+  assert wg.decode_device([fixture, bytes.from_ints([0, 1])?], "wg0") is Err(_)
   assert wg.decode_device([bytes.from_ints([0, 1])?], "wg0") is Err(_)
   let truncated = hex_bytes("0001000008000100")?
   assert wg.decode_device([truncated], "wg0") is Err(_)

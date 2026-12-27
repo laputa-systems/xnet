@@ -134,6 +134,16 @@ refresh_adapter_state() {
   sleep 0.2
 }
 
+adapter_pids_for_state() {
+  target=$1
+  for d in /proc/[0-9]*; do
+    [ -d "$d" ] || continue
+    if tr '\0' ' ' < "$d/cmdline" 2>/dev/null | grep -F -q -- "$target"; then
+      printf '%s\n' "${d#/proc/}"
+    fi
+  done
+}
+
 assert_no_adapter() {
   if grep -l '[x]net-adapter' /proc/[0-9]*/cmdline >/dev/null 2>&1; then
     fail "an xnet-adapter process is still running"
@@ -263,6 +273,7 @@ EOF
   "state_dir": "/run/xnet/b"
 }
 EOF
+  chmod 600 "$WORK/a/config.json" "$WORK/b/config.json"
   write_config_redacted "$WORK/a/config.json"
   write_config_redacted "$WORK/b/config.json"
 }
@@ -417,6 +428,155 @@ section_two_peers() {
       [ "$rc" -ne 0 ] || fail "status exit code was zero after down"
     fi
     pass "N1-B-NETNS-001 down removed interface, adapters and state files; status fails after down"
+    echo "--- config, binary and state path safety checks ---"
+    printf '+ ls -ld /run/xnet/a /run/xnet/b (mode tightened to 0700 by up)\n'
+    ls -ld /run/xnet/a /run/xnet/b
+    cp "$WORK/a/config.json" "$WORK/a/config-group-readable.json"
+    chmod 644 "$WORK/a/config-group-readable.json"
+    printf '+ ip netns exec a %s %s up --config %s (mode 0644 config must be refused)\n' "$XSH" "$N1/src/node/node.xsh" "$WORK/a/config-group-readable.json"
+    set +e
+    ip netns exec a "$XSH" "$N1/src/node/node.xsh" up --config "$WORK/a/config-group-readable.json" >"$WORK/unsafe-config.log" 2>&1
+    unsafe_rc=$?
+    set -e
+    cat "$WORK/unsafe-config.log"
+    [ "$unsafe_rc" -ne 0 ] || fail "group-readable config file was accepted"
+    pass "N1-B-NETNS-001 group-accessible config file is refused (exit $unsafe_rc)"
+    rm -f /run/xnet/a-link
+    ln -s /run/xnet/a /run/xnet/a-link
+    sed 's#/run/xnet/a#/run/xnet/a-link#' "$WORK/a/config.json" > "$WORK/a/config-symlink.json"
+    chmod 600 "$WORK/a/config-symlink.json"
+    printf '+ ip netns exec a %s %s up --config %s (symlinked state_dir must be refused)\n' "$XSH" "$N1/src/node/node.xsh" "$WORK/a/config-symlink.json"
+    set +e
+    ip netns exec a "$XSH" "$N1/src/node/node.xsh" up --config "$WORK/a/config-symlink.json" >"$WORK/unsafe-dir.log" 2>&1
+    symlink_rc=$?
+    set -e
+    cat "$WORK/unsafe-dir.log"
+    [ "$symlink_rc" -ne 0 ] || fail "symlinked state_dir was accepted"
+    pass "N1-B-NETNS-001 symlinked state_dir is refused (exit $symlink_rc)"
+    cp /n1/bin/xnet-adapter "$WORK/adapter-group-writable"
+    chmod 775 "$WORK/adapter-group-writable"
+    sed "s#/n1/bin/xnet-adapter#$WORK/adapter-group-writable#" "$WORK/a/config.json" > "$WORK/a/config-binary.json"
+    chmod 600 "$WORK/a/config-binary.json"
+    printf '+ ip netns exec a %s %s up --config %s (group-writable adapter_binary must be refused)\n' "$XSH" "$N1/src/node/node.xsh" "$WORK/a/config-binary.json"
+    set +e
+    ip netns exec a "$XSH" "$N1/src/node/node.xsh" up --config "$WORK/a/config-binary.json" >"$WORK/unsafe-binary.log" 2>&1
+    binary_rc=$?
+    set -e
+    cat "$WORK/unsafe-binary.log"
+    [ "$binary_rc" -ne 0 ] || fail "group-writable adapter_binary was accepted"
+    pass "N1-B-NETNS-001 group-writable adapter_binary is refused (exit $binary_rc)"
+    printf 'decoy\n' > /run/xnet/a/decoy.txt
+    ln -s /run/xnet/a/decoy.txt /run/xnet/a/adapter-beta.state
+    printf '+ ip netns exec a %s %s status --config %s (symlinked state file must be reported)\n' "$XSH" "$N1/src/node/node.xsh" "$WORK/a/config.json"
+    set +e
+    ip netns exec a "$XSH" "$N1/src/node/node.xsh" status --config "$WORK/a/config.json" >"$WORK/symlink-state-status.log" 2>&1
+    status_rc=$?
+    set -e
+    cat "$WORK/symlink-state-status.log"
+    [ "$status_rc" -ne 0 ] || fail "status accepted a symlinked adapter state file"
+    grep -q 'not a regular file' "$WORK/symlink-state-status.log" || fail "status did not name the symlinked state file"
+    printf '+ ip netns exec a %s %s down --config %s (must refuse to delete a symlinked state file)\n' "$XSH" "$N1/src/node/node.xsh" "$WORK/a/config.json"
+    set +e
+    ip netns exec a "$XSH" "$N1/src/node/node.xsh" down --config "$WORK/a/config.json" >"$WORK/symlink-state-down.log" 2>&1
+    down_rc=$?
+    set -e
+    cat "$WORK/symlink-state-down.log"
+    [ "$down_rc" -ne 0 ] || fail "down deleted a symlinked adapter state file"
+    [ -L /run/xnet/a/adapter-beta.state ] || fail "down removed the symlinked state entry"
+    [ -f /run/xnet/a/decoy.txt ] || fail "down removed the symlink target"
+    pass "N1-B-NETNS-001 down refuses to delete a symlinked state file and leaves its target (exit $down_rc)"
+    rm -f /run/xnet/a/adapter-beta.state /run/xnet/a-link
+    echo "--- adapter lifecycle reconciliation ---"
+    printf '+ ip netns exec a %s %s up --config %s\n' "$XSH" "$N1/src/node/node.xsh" "$WORK/a/config.json"
+    ip netns exec a "$XSH" "$N1/src/node/node.xsh" up --config "$WORK/a/config.json"
+    adapter_pid_one=$(adapter_pids_for_state "/run/xnet/a/adapter-beta.state" | head -1)
+    echo "adapter_pid_initial=$adapter_pid_one"
+    [ -n "$adapter_pid_one" ] || fail "initial adapter missing"
+    sed -e 's#"wg_bind": "127.0.0.1:51831"#"wg_bind": "127.0.0.1:51832"#' \
+      -e 's#"underlay_bind": "0.0.0.0:51822"#"underlay_bind": "0.0.0.0:51823"#' \
+      "$WORK/a/config.json" > "$WORK/a/config-changed.json"
+    chmod 600 "$WORK/a/config-changed.json"
+    printf '+ ip netns exec a %s %s up --config %s (endpoint changed)\n' "$XSH" "$N1/src/node/node.xsh" "$WORK/a/config-changed.json"
+    ip netns exec a "$XSH" "$N1/src/node/node.xsh" up --config "$WORK/a/config-changed.json"
+    adapter_pid_two=$(adapter_pids_for_state "/run/xnet/a/adapter-beta.state" | head -1)
+    echo "adapter_pid_after_endpoint_change=$adapter_pid_two"
+    [ -n "$adapter_pid_two" ] || fail "changed adapter missing"
+    [ "$adapter_pid_one" != "$adapter_pid_two" ] || fail "adapter was reused after its endpoints changed"
+    ip netns exec a "$XSH" "$N1/src/node/node.xsh" status --config "$WORK/a/config-changed.json"
+    pass "N1-B-NETNS-001 endpoint change stops the old adapter and converges with the new one"
+    gen_keypair c
+    cat > "$WORK/a/config-two-peers.json" <<EOF
+{
+  "device": "alpha",
+  "interface": "wg0",
+  "private_key": "$(cat "$WORK/keys/a.key")",
+  "listen_port": 51820,
+  "addresses": ["100.64.0.1/32", "fd00::1/128"],
+  "routes": ["100.64.0.2/32", "fd00::2/128", "100.64.0.3/32", "fd00::3/128"],
+  "peers": [
+    {
+      "device": "beta",
+      "public_key": "$(cat "$WORK/keys/b.pub")",
+      "allowed_ips": ["100.64.0.2/32", "fd00::2/128"],
+      "adapter": {
+        "wg_bind": "127.0.0.1:51831",
+        "underlay_bind": "0.0.0.0:51822",
+        "underlay_peer": "10.99.1.2:51822"
+      }
+    },
+    {
+      "device": "gamma",
+      "public_key": "$(cat "$WORK/keys/c.pub")",
+      "allowed_ips": ["100.64.0.3/32", "fd00::3/128"],
+      "adapter": {
+        "wg_bind": "127.0.0.1:51833",
+        "underlay_bind": "0.0.0.0:51824",
+        "underlay_peer": "10.99.1.3:51824"
+      }
+    }
+  ],
+  "adapter_binary": "/n1/bin/xnet-adapter",
+  "state_dir": "/run/xnet/a"
+}
+EOF
+    chmod 600 "$WORK/a/config-two-peers.json"
+    printf '+ ip netns exec a %s %s up --config %s (two peers)\n' "$XSH" "$N1/src/node/node.xsh" "$WORK/a/config-two-peers.json"
+    ip netns exec a "$XSH" "$N1/src/node/node.xsh" up --config "$WORK/a/config-two-peers.json"
+    ip netns exec a "$XSH" "$N1/src/node/node.xsh" status --config "$WORK/a/config-two-peers.json"
+    gamma_pid=$(adapter_pids_for_state "/run/xnet/a/adapter-gamma.state" | head -1)
+    echo "gamma_adapter_pid=$gamma_pid"
+    [ -n "$gamma_pid" ] || fail "gamma adapter missing after two-peer up"
+    printf '+ ip netns exec a %s %s up --config %s (gamma peer removed)\n' "$XSH" "$N1/src/node/node.xsh" "$WORK/a/config-changed.json"
+    ip netns exec a "$XSH" "$N1/src/node/node.xsh" up --config "$WORK/a/config-changed.json"
+    ip netns exec a "$XSH" "$N1/src/node/node.xsh" status --config "$WORK/a/config-changed.json"
+    [ -z "$(adapter_pids_for_state "/run/xnet/a/adapter-gamma.state")" ] || fail "removed peer adapter still running"
+    [ ! -e /run/xnet/a/adapter-gamma.state ] || fail "removed peer adapter state file remains"
+    pass "N1-B-NETNS-001 removed peer adapter is stopped and its derived state file removed"
+    cat > "$WORK/fail-adapter" <<'EOF'
+#!/bin/sh
+case "$*" in
+  *51833*) exit 3 ;;
+esac
+exec /n1/bin/xnet-adapter "$@"
+EOF
+    chmod 755 "$WORK/fail-adapter"
+    cp "$WORK/a/config-two-peers.json" "$WORK/a/config-fail.json"
+    sed -i -e "s#\"/n1/bin/xnet-adapter\"#\"$WORK/fail-adapter\"#" -e 's#/run/xnet/a#/run/xnet/fail#' "$WORK/a/config-fail.json"
+    chmod 600 "$WORK/a/config-fail.json"
+    printf '+ ip netns exec a %s %s up --config %s (second adapter fails)\n' "$XSH" "$N1/src/node/node.xsh" "$WORK/a/config-fail.json"
+    set +e
+    ip netns exec a "$XSH" "$N1/src/node/node.xsh" up --config "$WORK/a/config-fail.json" >"$WORK/partial-fail.log" 2>&1
+    partial_rc=$?
+    set -e
+    cat "$WORK/partial-fail.log"
+    [ "$partial_rc" -ne 0 ] || fail "up with a failing adapter unexpectedly succeeded"
+    [ -z "$(adapter_pids_for_state "/run/xnet/fail")" ] || fail "adapter spawned by the failed up remains running"
+    [ -z "$(find /run/xnet/fail -name 'adapter-*.state' 2>/dev/null)" ] || fail "state file left by the failed up"
+    pass "N1-B-NETNS-001 partial up failure stops adapters spawned in this invocation (exit $partial_rc)"
+    printf '+ ip netns exec a %s %s down --config %s\n' "$XSH" "$N1/src/node/node.xsh" "$WORK/a/config-changed.json"
+    ip netns exec a "$XSH" "$N1/src/node/node.xsh" down --config "$WORK/a/config-changed.json"
+    assert_no_adapter
+    rm -rf /run/xnet/fail
     pass "N1-B-NETNS-001 COMPLETE"
     cleanup_all
   } > "$receipt" 2>&1
@@ -631,6 +791,7 @@ section_stock_wireguard() {
   "state_dir": "/run/xnet/a"
 }
 EOF
+    chmod 600 "$WORK/a/config.json"
     write_config_redacted "$WORK/a/config.json"
     echo "gamma stock endpoint 10.99.2.1:51824 is alpha adapter underlay_bind 0.0.0.0:51824 on the a<->c link"
     echo "--- alpha node up (xnet node + adapter) ---"

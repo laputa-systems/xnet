@@ -33,6 +33,8 @@ test nested_attribute_encoding {
   assert info.len() == 1 and info[0].kind == 1 and info[0].data.hex() == "77697265677561726400"
   assert rt.encode_newlink_kind("abcdefghijklmnopq", "wireguard") is Err(_)
   assert rt.encode_newlink_kind("wg0", "") is Err(_)
+  assert rt.encode_newlink_kind("wg0\0x", "wireguard") is Err(_)
+  assert rt.encode_newlink_kind("wg0", "wire\0guard") is Err(_)
 }
 
 test netlink_struct_encoders {

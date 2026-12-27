@@ -2,7 +2,9 @@
 
 ## Pin decision
 
-N4-0 (2026-12-27) moved the single xnet pin to the current fleet release `release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd` (commit `7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd`) for all six published `xsh`/`xsht` targets in `sources.lock.json`, as a controlled bump after the compatibility probe in `dev/n4/receipts/xsh-pin-probe.txt`:
+N4-B (2026-12-27) moved the single xnet pin to the fleet release `release-12ec751eb459b63b7dc98f3336f4f07507a530ba` once all six `xsh`/`xsht` targets published (probe `dev/n4/receipts/xsh-pin-probe-12ec.txt`: darwin arm64 `xsht check .` clean 146 files and `xsht test` 325 passed under 12ec751eb; linux x86_64 threadripper container clean 137 files and 312 tests at commit 0d178ab; xd modules `xd.runtime`/`xd.model` import ok under 12ec751eb; digests from the published `.sha256` sidecars). This release fixes the XD dense all-null `List[T?]` load failure that breaks xd under `7ba9a9736`, so N4-B runs xd only under `12ec751eb`.
+
+History: N4-0 (2026-12-27) had moved the pin to `release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd` (commit `7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd`) for all six published `xsh`/`xsht` targets in `sources.lock.json`, as a controlled bump after the compatibility probe in `dev/n4/receipts/xsh-pin-probe.txt`:
 - darwin arm64: `xsht check .` clean (123 files), `xsht test` 264 passed, 0 failed, 0 skipped; digests match the fleet lock.
 - linux x86_64 (threadripper, pinned Alpine container, kernel 7.3.9): `xsht check .` clean (123 files), `xsht test` 264 passed, 0 failed, 0 skipped; digests match the fleet lock.
 - linux aarch64: not probed (no native host in this session); digests match `~/usr/bootstrap/xsh-*.lock`.

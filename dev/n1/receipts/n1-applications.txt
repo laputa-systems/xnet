@@ -1,0 +1,191 @@
+date=2026-12-27T08:52:47Z
+source_commit=934a0a9533b45cd9e689c86054aad718772cd0df
+image=alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+kernel=Linux 7.3.9-0-stable x86_64
+nproc=32
+xsh_sha256=405b53f1065022436fc780f93b8eabfd57e85c0abc35fd7c0ad4f6c7e47f9d13
+xsht_sha256=ca000ac747a1457e2b6cc7d046644324bad0f29429100c516b2992b23a5c40e8
+xsh_version=xsh 0.0.1 (52c07face589edfd1638557c3671e714f11185bc)
+xsh_module_path=/n1/src
+adapter_build_flags=cc -O2 -Wall -Wextra -static
+adapter_sha256_build1=548bfb06abbef5ed6a43b75e91bc44c253a503eab21a42d1b001b5d0a9803f8c
+adapter_sha256_build2=548bfb06abbef5ed6a43b75e91bc44c253a503eab21a42d1b001b5d0a9803f8c
+adapter_reproducible=true
+echo_helper_build_flags=cc -O2 -Wall -Wextra -static
+echo_helper_sha256=6e0f42f4be5967c2903e4df993940936615906d9867c72b60a7cbfb06a33d13a
+--- packages ---
+alpine-baselayout-3.8.0-r0
+alpine-baselayout-data-3.8.0-r0
+busybox-1.38.0-r13
+busybox-binsh-1.38.0-r13
+busybox-extras-1.38.0-r13
+curl-8.24.0-r0
+gcc-15.2.0-r9
+iproute2-7.3.0-r0
+iproute2-minimal-7.3.0-r0
+iproute2-ss-7.3.0-r0
+iproute2-tc-7.3.0-r0
+musl-dev-1.2.6-r7
+openssh-10.6_p2-r0
+openssh-client-common-10.6_p2-r0
+openssh-client-default-10.6_p2-r0
+openssh-keygen-10.6_p2-r0
+openssh-server-10.6_p2-r0
+openssh-server-common-10.6_p2-r0
+openssh-sftp-server-10.6_p2-r0
+tcpdump-4.99.7-r0
+wireguard-tools-1.0.20260223-r1
+wireguard-tools-wg-1.0.20260223-r1
+wireguard-tools-wg-quick-1.0.20260223-r1
+--- tool versions ---
+ip=ip utility, iproute2-7.3.0
+wg=wireguard-tools v1.0.20260223 - https://git.zx2c4.com/wireguard-tools/
+sshd=OpenSSH_10.6p2, OpenSSL 3.5.10 1 Dec 2026
+ssh=OpenSSH_10.6p2, OpenSSL 3.5.10 1 Dec 2026
+curl=curl 8.24.0 (x86_64-alpine-linux-musl) libcurl/8.24.0 OpenSSL/3.5.10 zlib/1.4 brotli/1.2.1 zstd/1.6.0 c-ares/1.34.9 libidn2/2.3.8 libpsl/0.21.5 nghttp2/1.71.0
+busybox=BusyBox v1.38.0 (2026-12-17 16:06:55 UTC) multi-call binary.
+httpd=BusyBox v1.38.0 (2026-12-17 16:06:55 UTC) multi-call binary.
+tcpdump=tcpdump version 4.99.7
+gcc=gcc (Alpine 15.2.0) 15.2.0
+ping6=/bin/ping6
+===== N1-B-NETNS-002: SSH, HTTP, TCP and UDP applications over the mesh =====
+--- underlay topology a <-> b ---
++ ip netns add a; ip -n a link set lo up
++ ip netns add b; ip -n b link set lo up
++ ip link add vla1 type veth peer name vlb1; ip link set vla1 netns a; ip link set vlb1 netns b; ip -n a link set vla1 name eth0; ip -n b link set vlb1 name eth0
++ ip -n a addr add 10.99.1.1/24 dev eth0
++ ip -n b addr add 10.99.1.2/24 dev eth0
++ ip -n a link set eth0 up
++ ip -n b link set eth0 up
+public_key_alpha=4mab5IbgTraVQ284Nn+O5v8RmGmEr2o0M8shyFtV8F0=
+public_key_beta=E8vm3/sKA6IKy1r0ysuoKGE9DkrQOBQ66Q293KvlEQs=
++ sed (private_key redacted) /run/n1/a/config.json
+{
+  "device": "alpha",
+  "interface": "wg0",
+  "private_key": "<redacted>",
+  "listen_port": 51820,
+  "addresses": ["100.64.0.1/32", "fd00::1/128"],
+  "routes": ["100.64.0.2/32", "fd00::2/128"],
+  "peers": [
+    {
+      "device": "beta",
+      "public_key": "E8vm3/sKA6IKy1r0ysuoKGE9DkrQOBQ66Q293KvlEQs=",
+      "allowed_ips": ["100.64.0.2/32", "fd00::2/128"],
+      "adapter": {
+        "wg_bind": "127.0.0.1:51831",
+        "underlay_bind": "0.0.0.0:51822",
+        "underlay_peer": "10.99.1.2:51822"
+      }
+    }
+  ],
+  "adapter_binary": "/n1/bin/xnet-adapter",
+  "state_dir": "/run/xnet/a"
+}
++ sed (private_key redacted) /run/n1/b/config.json
+{
+  "device": "beta",
+  "interface": "wg0",
+  "private_key": "<redacted>",
+  "listen_port": 51820,
+  "addresses": ["100.64.0.2/32", "fd00::2/128"],
+  "routes": ["100.64.0.1/32", "fd00::1/128"],
+  "peers": [
+    {
+      "device": "alpha",
+      "public_key": "4mab5IbgTraVQ284Nn+O5v8RmGmEr2o0M8shyFtV8F0=",
+      "allowed_ips": ["100.64.0.1/32", "fd00::1/128"],
+      "adapter": {
+        "wg_bind": "127.0.0.1:51831",
+        "underlay_bind": "0.0.0.0:51822",
+        "underlay_peer": "10.99.1.1:51822"
+      }
+    }
+  ],
+  "adapter_binary": "/n1/bin/xnet-adapter",
+  "state_dir": "/run/xnet/b"
+}
++ ip netns exec a /n1/bin/xsh /n1/src/node/node.xsh up --config /run/n1/a/config.json
+up device=alpha interface=wg0 peers=1
++ ip netns exec b /n1/bin/xsh /n1/src/node/node.xsh up --config /run/n1/b/config.json
+up device=beta interface=wg0 peers=1
++ ip netns exec a /n1/bin/xsh /n1/src/node/node.xsh status --config /run/n1/a/config.json
+converged device=alpha interface=wg0 addresses=2 routes=2 peers=1 adapters=1
++ ip netns exec b /n1/bin/xsh /n1/src/node/node.xsh status --config /run/n1/b/config.json
+converged device=beta interface=wg0 addresses=2 routes=2 peers=1 adapters=1
++ ip netns exec a ping -c 2 -W 2 100.64.0.2
+PING 100.64.0.2 (100.64.0.2): 56 data bytes
+64 bytes from 100.64.0.2: seq=0 ttl=64 time=0.716 ms
+64 bytes from 100.64.0.2: seq=1 ttl=64 time=0.258 ms
+
+--- 100.64.0.2 ping statistics ---
+2 packets transmitted, 2 packets received, 0% packet loss
+round-trip min/avg/max = 0.258/0.487/0.716 ms
+PASS: N1-B-NETNS-002 mesh IPv4 reachable before applications
++ ip netns exec a ping6 -c 2 -W 2 fd00::2
+PING fd00::2 (fd00::2): 56 data bytes
+64 bytes from fd00::2: seq=0 ttl=64 time=0.246 ms
+64 bytes from fd00::2: seq=1 ttl=64 time=0.270 ms
+
+--- fd00::2 ping statistics ---
+2 packets transmitted, 2 packets received, 0% packet loss
+round-trip min/avg/max = 0.246/0.258/0.270 ms
+PASS: N1-B-NETNS-002 mesh IPv6 reachable before applications
+--- SSH server in b over mesh v4/v6 ---
++ (background) ip netns exec b /usr/sbin/sshd -D -e -f /run/n1/b/ssh/sshd_config
+Server listening on fd00::2 port 2222.
+Server listening on 100.64.0.2 port 2222.
++ ip netns exec a ssh -i /run/n1/keys/client_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o LogLevel=ERROR -o ConnectTimeout=5 -p 2222 root@100.64.0.2 'printf "XNET-SSH-REMOTE-V4-7c3e\n"'
+XNET-SSH-REMOTE-V4-7c3e
+PASS: N1-B-NETNS-002 SSH v4 remote command from a to b
++ ip netns exec a ssh -i /run/n1/keys/client_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o LogLevel=ERROR -o ConnectTimeout=5 -p 2222 root@fd00::2 'printf "XNET-SSH-REMOTE-V6-7c3e\n"'
+XNET-SSH-REMOTE-V6-7c3e
+PASS: N1-B-NETNS-002 SSH v6 remote command from a to b
+local_marker_sha256=a8faa3b5cbc81d959a62b69a7ddbeb3e817039c19388fb70fce56d7ca963f757
++ ip netns exec a ssh ... -p 2222 root@100.64.0.2 'cat > /run/n1/b/received-v4.txt' < /run/n1/a/ssh-marker.txt
++ ip netns exec a ssh ... -p 2222 root@fd00::2 'cat > /run/n1/b/received-v6.txt' < /run/n1/a/ssh-marker.txt
+received_v4_sha256=a8faa3b5cbc81d959a62b69a7ddbeb3e817039c19388fb70fce56d7ca963f757 received_v6_sha256=a8faa3b5cbc81d959a62b69a7ddbeb3e817039c19388fb70fce56d7ca963f757
++ ip netns exec a ssh -i /run/n1/keys/client_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o LogLevel=ERROR -o ConnectTimeout=5 -p 2222 root@100.64.0.2 'cat /run/n1/b/received-v4.txt'
+XNET-SSH-FILE-MARKER-7c3e9a
+PASS: N1-B-NETNS-002 SSH v4 marker file transfer from a to b
++ ip netns exec a ssh -i /run/n1/keys/client_ed25519 -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o LogLevel=ERROR -o ConnectTimeout=5 -p 2222 root@fd00::2 'cat /run/n1/b/received-v6.txt'
+XNET-SSH-FILE-MARKER-7c3e9a
+PASS: N1-B-NETNS-002 SSH v6 marker file transfer from a to b
+--- busybox httpd in b over mesh v4/v6 ---
++ (background) ip netns exec b httpd -f -p 100.64.0.2:8080 -h /run/n1/b/www
++ (background) ip netns exec b httpd -f -p [fd00::2]:8080 -h /run/n1/b/www
++ ip netns exec b ss -ltn
+State  Recv-Q Send-Q Local Address:Port Peer Address:Port
+LISTEN 0      128       100.64.0.2:2222      0.0.0.0:*
+LISTEN 0      9         100.64.0.2:8080      0.0.0.0:*
+LISTEN 0      128        [fd00::2]:2222         [::]:*
+LISTEN 0      9          [fd00::2]:8080         [::]:*
++ ip netns exec a curl -fsS --max-time 5 http://100.64.0.2:8080/marker.txt
+XNET-HTTP-MARKER-7c3e9a
+PASS: N1-B-NETNS-002 HTTP GET over mesh IPv4
++ ip netns exec a curl -g -fsS --max-time 5 http://[fd00::2]:8080/marker.txt
+XNET-HTTP-MARKER-7c3e9a
+PASS: N1-B-NETNS-002 HTTP GET over mesh IPv6
+--- TCP and UDP echo in b over mesh v4/v6 ---
++ (background) ip netns exec b /n1/bin/echo-helper server 100.64.0.2 9000 9000
+READY tcp=100.64.0.2:9000 udp=100.64.0.2:9000
++ (background) ip netns exec b /n1/bin/echo-helper server fd00::2 9000 9000
+READY tcp=[fd00::2]:9000 udp=[fd00::2]:9000
++ ip netns exec a /n1/bin/echo-helper client tcp 100.64.0.2 9000 XNET-APP-TCP-ECHO-V4-7c3e9a
+reply=XNET-APP-TCP-ECHO-V4-7c3e9a proto=tcp dst=100.64.0.2:9000 bytes=27
+PASS: N1-B-NETNS-002 TCP echo over mesh IPv4
++ ip netns exec a /n1/bin/echo-helper client tcp fd00::2 9000 XNET-APP-TCP-ECHO-V6-7c3e9a
+reply=XNET-APP-TCP-ECHO-V6-7c3e9a proto=tcp dst=fd00::2:9000 bytes=27
+PASS: N1-B-NETNS-002 TCP echo over mesh IPv6
++ ip netns exec a /n1/bin/echo-helper client udp 100.64.0.2 9000 XNET-APP-UDP-ECHO-V4-7c3e9a
+reply=XNET-APP-UDP-ECHO-V4-7c3e9a proto=udp dst=100.64.0.2:9000 bytes=27
+PASS: N1-B-NETNS-002 UDP echo over mesh IPv4
++ ip netns exec a /n1/bin/echo-helper client udp fd00::2 9000 XNET-APP-UDP-ECHO-V6-7c3e9a
+reply=XNET-APP-UDP-ECHO-V6-7c3e9a proto=udp dst=fd00::2:9000 bytes=27
+PASS: N1-B-NETNS-002 UDP echo over mesh IPv6
+--- teardown ---
++ ip netns exec a /n1/bin/xsh /n1/src/node/node.xsh down --config /run/n1/a/config.json
+down device=alpha interface=wg0
++ ip netns exec b /n1/bin/xsh /n1/src/node/node.xsh down --config /run/n1/b/config.json
+down device=beta interface=wg0
+PASS: N1-B-NETNS-002 COMPLETE

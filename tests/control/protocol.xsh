@@ -429,3 +429,33 @@ test fixed_auth_signature_vectors_verify {
   )?
   assert ctl.verify_binding(beta_pub, "beta", id.key_from_text(beta.wg)?, beta.binding.base64_decode()?)?
 }
+
+test payload_budget_helper_accepts_small_and_refuses_oversized {
+  let sample_size = proto.payload_wire_size(
+    sample_policy(), sample_zone(), sample_split(), sample_routes(),
+    sample_addresses(), sample_active(),
+  )?
+  assert sample_size > 0 and sample_size < wire.CONTROL_BYTES - proto.PAYLOAD_HEADROOM_BYTES
+  assert proto.check_payload_budget(
+    sample_policy(), sample_zone(), sample_split(), sample_routes(),
+    sample_addresses(), sample_active(),
+  ) is Ok(_)
+  assert proto.check_payload_budget_with_limit(
+    sample_policy(), sample_zone(), sample_split(), sample_routes(),
+    sample_addresses(), sample_active(), sample_size,
+  ) is Ok(_)
+  assert proto.check_payload_budget_with_limit(
+    sample_policy(), sample_zone(), sample_split(), sample_routes(),
+    sample_addresses(), sample_active(), sample_size - 1,
+  ) is Err(_)
+  assert proto.check_payload_budget(
+    null, sample_zone(), sample_split(), null, sample_addresses(), sample_active(),
+  ) is Ok(_)
+  assert proto.check_payload_budget(
+    null, null, sample_split(), null, sample_addresses(), sample_active(),
+  ) is Err(_)
+  assert proto.check_payload_budget_with_limit(
+    null, null, null, null, sample_addresses(), sample_active(), -1,
+  ) is Err(_)
+  assert proto.PAYLOAD_HEADROOM_BYTES == 4096
+}

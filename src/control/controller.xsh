@@ -14,6 +14,7 @@ use contracts.policy as pol
 use contracts.routes as rtx
 use control.config as configx
 use control.enroll as ctrl
+use control.protocol as proto
 use control.server as server
 use fs
 use json
@@ -175,6 +176,12 @@ proc policy_set_command(config: configx.ControllerConfig, path_text: Str) -> Res
   let policy = document.require(pol.Policy)?
   let _ = pol.validate_policy(policy)?
   let db = open_registry(config)?
+  let at = time.now()
+  let context = server.payload_context(db, at)?
+  let base = server.stored_payloads(db, context)?
+  let _ = proto.check_payload_budget(
+    policy, base.zone, base.split, base.routes, context.addresses, context.active_devices,
+  )?
   reg.set_policy(db, policy)?
   print f"policy rules={policy.rules.len()} stored=true"
   Ok(())
@@ -192,25 +199,32 @@ proc dns_set_command(
   let split = split_doc.require(List[dnsx.SplitRule])?
   let _ = dnsx.validate_split(split, zone)?
   let db = open_registry(config)?
+  let at = time.now()
+  let context = server.payload_context(db, at)?
+  let base = server.stored_payloads(db, context)?
+  let _ = proto.check_payload_budget(
+    base.policy, zone, split, base.routes, context.addresses, context.active_devices,
+  )?
   reg.replace_dns(db, zone, split)?
   print f"dns zone={zone.name} records={zone.records.len()} split_rules={split.len()}"
   Ok(())
 }
 
-proc routes_set_command(config: configx.ControllerConfig, path_text: Str) -> Result[Unit, Error] {
+proc routes_set_command(
+  config: configx.ControllerConfig,
+  path_text: Str,
+  now_ms: Int?,
+) -> Result[Unit, Error] {
   let document = read_json(path_text, "routes")?
   let routes = document.require(List[rtx.Route])?
   let db = open_registry(config)?
-  let devices = reg.list_devices(db)?
-  var addresses: List[Str] = []
-  var active_devices: List[Str] = []
-  for entry in devices {
-    addresses = [@addresses, entry.v4, entry.v6]
-    if entry.active and entry.revoked_at_ms == null {
-      active_devices = [@active_devices, entry.device]
-    }
-  }
-  let _ = rtx.validate_routes(routes, addresses, active_devices)?
+  let at = if let given = now_ms { given } else { time.now() }
+  let context = server.payload_context(db, at)?
+  let _ = rtx.validate_routes(routes, context.addresses, context.active_devices)?
+  let base = server.stored_payloads(db, context)?
+  let _ = proto.check_payload_budget(
+    base.policy, base.zone, base.split, routes, context.addresses, context.active_devices,
+  )?
   reg.replace_routes(db, routes)?
   print f"routes count={routes.len()} stored=true"
   Ok(())
@@ -297,7 +311,7 @@ let result = match command {
   "status" => status_command(config)
   "policy-set" => policy_set_command(config, policy_path)
   "dns-set" => dns_set_command(config, zone_path, split_path)
-  "routes-set" => routes_set_command(config, routes_path)
+  "routes-set" => routes_set_command(config, routes_path, now_ms)
   else => {
     usage()
     Ok(())

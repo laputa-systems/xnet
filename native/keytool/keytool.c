@@ -1,6 +1,8 @@
 /* xnet-keytool CLI contract (docs/n2-n3-implementation.md):
- * wg-keygen | wg-public <private_b64> | ed-keygen |
- * ed-public <seed_b64> | ed-sign <seed_b64> <message_file>.
+ * wg-keygen | wg-public <private_key_file> | ed-keygen |
+ * ed-public <seed_file> | ed-sign <seed_file> <message_file>.
+ * Secret files are O_NOFOLLOW regular files of at most 128 bytes holding one
+ * base64 line with an optional trailing newline; secrets never appear in argv.
  * OpenSSL Ed25519/X25519 and libcrypto CSPRNG only.
  */
 #include <errno.h>
@@ -19,6 +21,7 @@
 #define SIG_BYTES 64
 #define B64_KEY_CHARS 44
 #define B64_SIG_CHARS 88
+#define SECRET_FILE_MAX_BYTES 128
 #define MESSAGE_MAX_BYTES (16u * 1024u * 1024u)
 
 static const char base64_alphabet[] =
@@ -146,23 +149,108 @@ static int decode_key(const char *text, unsigned char key[KEY_BYTES]) {
     if (strlen(text) != B64_KEY_CHARS) return -1;
     size_t length = 0;
     unsigned char decoded[B64_KEY_CHARS];
-    if (base64_decode(text, decoded, sizeof(decoded), &length) != 0
-        || length != KEY_BYTES) {
-        return -1;
-    }
-    memcpy(key, decoded, KEY_BYTES);
+    int ok = base64_decode(text, decoded, sizeof(decoded), &length) == 0
+          && length == KEY_BYTES;
+    if (ok) memcpy(key, decoded, KEY_BYTES);
     OPENSSL_cleanse(decoded, sizeof(decoded));
-    return 0;
+    return ok ? 0 : -1;
+}
+
+static int looks_like_key_text(const char *value) {
+    unsigned char probe[KEY_BYTES];
+    size_t length = 0;
+    int match = strlen(value) == B64_KEY_CHARS
+             && base64_decode(value, probe, sizeof(probe), &length) == 0
+             && length == KEY_BYTES;
+    OPENSSL_cleanse(probe, sizeof(probe));
+    return match;
 }
 
 static void print_key(const char *name, const unsigned char key[KEY_BYTES]) {
     char encoded[B64_KEY_CHARS + 1];
-    if (base64_encode(key, KEY_BYTES, encoded, sizeof(encoded)) < 0) return;
-    printf("%s=%s\n", name, encoded);
+    if (base64_encode(key, KEY_BYTES, encoded, sizeof(encoded)) >= 0) {
+        printf("%s=%s\n", name, encoded);
+    }
+    OPENSSL_cleanse(encoded, sizeof(encoded));
+}
+
+static int read_secret_file(const char *path, char text[SECRET_FILE_MAX_BYTES + 1],
+                            size_t *text_length) {
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (fd < 0) {
+        fprintf(stderr, "xnet-keytool: cannot open secret file\n");
+        return -1;
+    }
+    struct stat info;
+    if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size <= 0
+        || (unsigned long long)info.st_size > SECRET_FILE_MAX_BYTES) {
+        fprintf(stderr, "xnet-keytool: secret file must be a regular file of 1..%d bytes\n",
+                SECRET_FILE_MAX_BYTES);
+        close(fd);
+        return -1;
+    }
+    size_t received = 0;
+    for (;;) {
+        if (received >= SECRET_FILE_MAX_BYTES) {
+            unsigned char probe;
+            ssize_t extra = read(fd, &probe, 1);
+            if (extra < 0 && errno == EINTR) continue;
+            if (extra != 0) {
+                fprintf(stderr, "xnet-keytool: secret file is too large\n");
+                OPENSSL_cleanse(text, received);
+                close(fd);
+                return -1;
+            }
+            break;
+        }
+        ssize_t step = read(fd, text + received, SECRET_FILE_MAX_BYTES - received);
+        if (step < 0 && errno == EINTR) continue;
+        if (step < 0) {
+            fprintf(stderr, "xnet-keytool: cannot read secret file\n");
+            OPENSSL_cleanse(text, received);
+            close(fd);
+            return -1;
+        }
+        if (step == 0) break;
+        received += (size_t)step;
+    }
+    close(fd);
+    if (received == 0) {
+        fprintf(stderr, "xnet-keytool: secret file is empty\n");
+        return -1;
+    }
+    for (size_t index = 0; index < received; index++) {
+        if (text[index] == '\0') {
+            fprintf(stderr, "xnet-keytool: secret file contains NUL\n");
+            OPENSSL_cleanse(text, received);
+            return -1;
+        }
+    }
+    if (text[received - 1] == '\n') received--;
+    text[received] = '\0';
+    *text_length = received;
+    return 0;
+}
+
+static int load_key_file(const char *path, unsigned char key[KEY_BYTES],
+                         const char *label) {
+    char text[SECRET_FILE_MAX_BYTES + 1];
+    size_t length = 0;
+    if (read_secret_file(path, text, &length) != 0) {
+        OPENSSL_cleanse(text, sizeof(text));
+        return -1;
+    }
+    int ok = decode_key(text, key) == 0;
+    OPENSSL_cleanse(text, sizeof(text));
+    if (!ok) {
+        fprintf(stderr, "xnet-keytool: invalid 32-byte base64 %s\n", label);
+        return -1;
+    }
+    return 0;
 }
 
 static int read_message(const char *path, unsigned char **buffer, size_t *length) {
-    int fd = open(path, O_RDONLY | O_CLOEXEC);
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
     if (fd < 0) {
         fprintf(stderr, "xnet-keytool: cannot open message file: %s\n", strerror(errno));
         return -1;
@@ -192,6 +280,7 @@ static int read_message(const char *path, unsigned char **buffer, size_t *length
         if (step < 0 && errno == EINTR) continue;
         if (step <= 0) {
             fprintf(stderr, "xnet-keytool: short read on message file\n");
+            OPENSSL_cleanse(data, received);
             free(data);
             close(fd);
             return -1;
@@ -203,6 +292,7 @@ static int read_message(const char *path, unsigned char **buffer, size_t *length
     if (extra < 0 && errno == EINTR) extra = read(fd, &probe, 1);
     if (extra != 0) {
         fprintf(stderr, "xnet-keytool: message file changed while reading\n");
+        OPENSSL_cleanse(data, received);
         free(data);
         close(fd);
         return -1;
@@ -216,10 +306,10 @@ static int read_message(const char *path, unsigned char **buffer, size_t *length
 static void usage(void) {
     fprintf(stderr,
             "usage: xnet-keytool wg-keygen\n"
-            "       xnet-keytool wg-public <private_b64>\n"
+            "       xnet-keytool wg-public <private_key_file>\n"
             "       xnet-keytool ed-keygen\n"
-            "       xnet-keytool ed-public <seed_b64>\n"
-            "       xnet-keytool ed-sign <seed_b64> <message_file>\n");
+            "       xnet-keytool ed-public <seed_file>\n"
+            "       xnet-keytool ed-sign <seed_file> <message_file>\n");
 }
 
 int main(int argc, char **argv) {
@@ -231,105 +321,111 @@ int main(int argc, char **argv) {
     unsigned char private_key[KEY_BYTES];
     unsigned char public_key[KEY_BYTES];
     unsigned char signature[SIG_BYTES];
+    memset(private_key, 0, sizeof(private_key));
+    memset(public_key, 0, sizeof(public_key));
+    memset(signature, 0, sizeof(signature));
     int status = 0;
 
     if (strcmp(command, "wg-keygen") == 0) {
         if (argc != 2) {
             usage();
-            return 2;
-        }
-        if (random_bytes(private_key, KEY_BYTES) != 0) {
+            status = 2;
+        } else if (random_bytes(private_key, KEY_BYTES) != 0) {
             fprintf(stderr, "xnet-keytool: key generation failed\n");
-            return 1;
+            status = 1;
+        } else {
+            private_key[0] &= 248;
+            private_key[31] = (unsigned char)((private_key[31] & 127) | 64);
+            if (x25519_public(private_key, public_key) != 0) {
+                fprintf(stderr, "xnet-keytool: key derivation failed\n");
+                status = 1;
+            } else {
+                print_key("wg_private", private_key);
+                print_key("wg_public", public_key);
+            }
         }
-        private_key[0] &= 248;
-        private_key[31] = (unsigned char)((private_key[31] & 127) | 64);
-        if (x25519_public(private_key, public_key) != 0) {
-            fprintf(stderr, "xnet-keytool: key derivation failed\n");
-            OPENSSL_cleanse(private_key, sizeof(private_key));
-            return 1;
-        }
-        print_key("wg_private", private_key);
-        print_key("wg_public", public_key);
     } else if (strcmp(command, "wg-public") == 0) {
         if (argc != 3) {
             usage();
-            return 2;
-        }
-        if (decode_key(argv[2], private_key) != 0) {
-            fprintf(stderr, "xnet-keytool: invalid 32-byte base64 key\n");
-            return 1;
-        }
-        if (x25519_public(private_key, public_key) != 0) {
+            status = 2;
+        } else if (looks_like_key_text(argv[2])) {
+            fprintf(stderr, "xnet-keytool: secrets must be passed in a file, not an argument\n");
+            usage();
+            status = 2;
+        } else if (load_key_file(argv[2], private_key, "key") != 0) {
+            status = 1;
+        } else if (x25519_public(private_key, public_key) != 0) {
             fprintf(stderr, "xnet-keytool: public key derivation failed\n");
             status = 1;
         } else {
             print_key("wg_public", public_key);
         }
-        OPENSSL_cleanse(private_key, sizeof(private_key));
     } else if (strcmp(command, "ed-keygen") == 0) {
         if (argc != 2) {
             usage();
-            return 2;
-        }
-        if (random_bytes(private_key, KEY_BYTES) != 0
-            || ed25519_public(private_key, public_key) != 0) {
+            status = 2;
+        } else if (random_bytes(private_key, KEY_BYTES) != 0
+                   || ed25519_public(private_key, public_key) != 0) {
             fprintf(stderr, "xnet-keytool: key generation failed\n");
-            OPENSSL_cleanse(private_key, sizeof(private_key));
-            return 1;
+            status = 1;
+        } else {
+            print_key("ed_seed", private_key);
+            print_key("ed_public", public_key);
         }
-        print_key("ed_seed", private_key);
-        print_key("ed_public", public_key);
     } else if (strcmp(command, "ed-public") == 0) {
         if (argc != 3) {
             usage();
-            return 2;
-        }
-        if (decode_key(argv[2], private_key) != 0) {
-            fprintf(stderr, "xnet-keytool: invalid 32-byte base64 seed\n");
-            return 1;
-        }
-        if (ed25519_public(private_key, public_key) != 0) {
+            status = 2;
+        } else if (looks_like_key_text(argv[2])) {
+            fprintf(stderr, "xnet-keytool: secrets must be passed in a file, not an argument\n");
+            usage();
+            status = 2;
+        } else if (load_key_file(argv[2], private_key, "seed") != 0) {
+            status = 1;
+        } else if (ed25519_public(private_key, public_key) != 0) {
             fprintf(stderr, "xnet-keytool: public key derivation failed\n");
             status = 1;
         } else {
             print_key("ed_public", public_key);
         }
-        OPENSSL_cleanse(private_key, sizeof(private_key));
     } else if (strcmp(command, "ed-sign") == 0) {
         if (argc != 4) {
             usage();
-            return 2;
-        }
-        if (decode_key(argv[2], private_key) != 0) {
-            fprintf(stderr, "xnet-keytool: invalid 32-byte base64 seed\n");
-            return 1;
-        }
-        unsigned char *message = NULL;
-        size_t message_length = 0;
-        if (read_message(argv[3], &message, &message_length) != 0) {
-            OPENSSL_cleanse(private_key, sizeof(private_key));
-            return 1;
-        }
-        if (ed25519_sign(private_key, message, message_length, signature) != 0) {
-            fprintf(stderr, "xnet-keytool: signing failed\n");
+            status = 2;
+        } else if (looks_like_key_text(argv[2])) {
+            fprintf(stderr, "xnet-keytool: secrets must be passed in a file, not an argument\n");
+            usage();
+            status = 2;
+        } else if (load_key_file(argv[2], private_key, "seed") != 0) {
             status = 1;
         } else {
-            char encoded[B64_SIG_CHARS + 1];
-            if (base64_encode(signature, SIG_BYTES, encoded, sizeof(encoded)) < 0) {
-                fprintf(stderr, "xnet-keytool: signature encoding failed\n");
+            unsigned char *message = NULL;
+            size_t message_length = 0;
+            if (read_message(argv[3], &message, &message_length) != 0) {
                 status = 1;
             } else {
-                printf("signature=%s\n", encoded);
+                if (ed25519_sign(private_key, message, message_length, signature) != 0) {
+                    fprintf(stderr, "xnet-keytool: signing failed\n");
+                    status = 1;
+                } else {
+                    char encoded[B64_SIG_CHARS + 1];
+                    if (base64_encode(signature, SIG_BYTES, encoded, sizeof(encoded)) < 0) {
+                        fprintf(stderr, "xnet-keytool: signature encoding failed\n");
+                        status = 1;
+                    } else {
+                        printf("signature=%s\n", encoded);
+                    }
+                    OPENSSL_cleanse(encoded, sizeof(encoded));
+                }
+                OPENSSL_cleanse(message, message_length);
+                free(message);
             }
         }
-        OPENSSL_cleanse(message, message_length);
-        free(message);
-        OPENSSL_cleanse(private_key, sizeof(private_key));
     } else {
         usage();
-        return 2;
+        status = 2;
     }
+    OPENSSL_cleanse(private_key, sizeof(private_key));
     OPENSSL_cleanse(public_key, sizeof(public_key));
     OPENSSL_cleanse(signature, sizeof(signature));
     return status;

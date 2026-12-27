@@ -1,9 +1,10 @@
 ##! Thin wrappers around the external `xnet-keytool` helper.
 ##!
-##! xnet performs no cryptography in XSH: Ed25519 signing and key generation
-##! run through the reviewed native keytool with a `key=value` stdout contract.
-##! Seed and message bytes stay local; signing uses an exclusively created
-##! mode-0600 temporary file that is removed on every return path.
+##! xnet performs no cryptography in XSH: Ed25519/X25519 key derivation and
+##! signing run through the reviewed native keytool with a `key=value` stdout
+##! contract. Secrets are written to exclusively created mode-0600 regular
+##! files under a private temporary directory and removed on every return path;
+##! secrets are never passed in process argv.
 
 use bytes
 use contracts.error as xerr
@@ -66,6 +67,23 @@ export pure verify_ed25519(public: Bytes, message: Bytes, signature: Bytes) -> R
   crypto.ed25519_verify(message, public, signature)
 }
 
+
+proc create_private_file(dir: Path, label: Str, data: Bytes) -> Result[Path, Error] {
+  let kind = dir.kind()?
+  if kind != "dir" { return Err(xerr.XnetError.Invalid(f"{dir.display()} is not a directory")) }
+  let token = random.secure_bytes(12)?.hex()
+  let path = dir / f"xnet-{label}-{token}.tmp"
+  var keep = false
+  defer { if !keep { let _ = path.remove() } }
+  let file = fs.open_file(path, writable: true, create: true, exclusive: true)?
+  defer { let _ = file.close() }
+  path.chmod(0o600)?
+  file.write_at(0, data)?
+  file.sync()?
+  keep = true
+  Ok(path)
+}
+
 proc run_keytool(binary: Path, arguments: List[Str]) -> Result[Str, Error] {
   let command = process.command_argv(binary, arguments)
   let captured = match process.capture(command, max_output: MAX_OUTPUT_BYTES) {
@@ -125,10 +143,17 @@ export proc wg_keygen(binary: Path) -> Result[WgKeypair, Error] {
   ))
 }
 
-## Derives the WireGuard public key for one base64 private key.
+## Derives the WireGuard public key for one base64 private key. The key is
+## written to a private 0600 temporary file under a private temporary directory
+## and passed to keytool by path.
 export proc wg_public(binary: Path, private_b64: Str) -> Result[Str, Error] {
   let raw = id.key_from_text(private_b64)?
-  let fields = parse_fields(run_keytool(binary, ["xnet-keytool", "wg-public", raw.base64()])?)?
+  let root = fs.tempdir()?
+  defer { let _ = root.close() }
+  let dir = root.host_path()?
+  let secret = create_private_file(dir, "wg", bytes.from_text(f"{raw.base64()}\n"))?
+  defer { let _ = secret.remove() }
+  let fields = parse_fields(run_keytool(binary, ["xnet-keytool", "wg-public", secret.display()])?)?
   require_key(fields, "wg_public")
 }
 
@@ -141,16 +166,24 @@ export proc ed_keygen(binary: Path) -> Result[EdKeypair, Error] {
   ))
 }
 
-## Derives the Ed25519 public key for one base64 seed.
+## Derives the Ed25519 public key for one base64 seed. The seed is written to a
+## private 0600 temporary file under a private temporary directory and passed
+## to keytool by path.
 export proc ed_public(binary: Path, seed_b64: Str) -> Result[Str, Error] {
   let raw = id.key_from_text(seed_b64)?
-  let fields = parse_fields(run_keytool(binary, ["xnet-keytool", "ed-public", raw.base64()])?)?
+  let root = fs.tempdir()?
+  defer { let _ = root.close() }
+  let dir = root.host_path()?
+  let secret = create_private_file(dir, "seed", bytes.from_text(f"{raw.base64()}\n"))?
+  defer { let _ = secret.remove() }
+  let fields = parse_fields(run_keytool(binary, ["xnet-keytool", "ed-public", secret.display()])?)?
   require_ed_public(fields, "ed_public")
 }
 
-## Signs `message` with the Ed25519 seed `seed_b64`. The message is written to
-## a mode-0600 exclusively created temporary file under `tmp_dir`, keytool
-## signs the exact bytes, and the temporary file is removed on every path.
+## Signs `message` with the Ed25519 seed `seed_b64`. The seed and message are
+## written to exclusively created mode-0600 regular files under `tmp_dir`,
+## keytool signs the exact message bytes by path, and both files are removed
+## on every return path.
 export proc sign(
   binary: Path,
   seed_b64: Str,
@@ -158,21 +191,15 @@ export proc sign(
   tmp_dir: Path,
 ) -> Result[Bytes, Error] {
   let seed = id.key_from_text(seed_b64)?
-  let kind = tmp_dir.kind()?
-  if kind != "dir" { return Err(xerr.XnetError.Invalid(f"{tmp_dir.display()} is not a directory")) }
   if message.len() > MAX_MESSAGE_BYTES {
     return Err(xerr.XnetError.Bounds(limit: MAX_MESSAGE_BYTES, received: message.len()))
   }
-  let token = random.secure_bytes(12)?.hex()
-  let path = tmp_dir / f"xnet-sign-{token}.tmp"
-  fs.mknod(path, "file", 0o600)?
-  defer { let _ = path.remove() }
-  let file = fs.open_file(path, writable: true, create: false)?
-  defer { let _ = file.close() }
-  file.write_at(0, message)?
-  file.sync()?
+  let seed_path = create_private_file(tmp_dir, "seed", bytes.from_text(f"{seed.base64()}\n"))?
+  defer { let _ = seed_path.remove() }
+  let message_path = create_private_file(tmp_dir, "msg", message)?
+  defer { let _ = message_path.remove() }
   let fields = parse_fields(run_keytool(binary, [
-    "xnet-keytool", "ed-sign", seed.base64(), path.display(),
+    "xnet-keytool", "ed-sign", seed_path.display(), message_path.display(),
   ])?)?
   require_signature(fields, "signature")
 }

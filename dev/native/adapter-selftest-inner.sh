@@ -128,6 +128,43 @@ check_grep_count() {
     fi
 }
 
+check_grep_count_ge() {
+    label=$1
+    file=$2
+    pattern=$3
+    minimum=$4
+    actual=$(grep -c -- "$pattern" "$file" 2>/dev/null || true)
+    case "$actual" in
+    ''|*[!0-9]*)
+        echo "  $label actual=[$actual]"
+        fail "$label"
+        ;;
+    *)
+        if [ "$actual" -ge "$minimum" ]; then
+            pass "$label"
+        else
+            echo "  $label minimum=$minimum actual=$actual"
+            fail "$label"
+        fi
+        ;;
+    esac
+}
+
+wait_file_pattern_fast() {
+    file=$1
+    pattern=$2
+    ticks=${3:-250}
+    i=0
+    while [ "$i" -lt "$ticks" ]; do
+        if grep -q -- "$pattern" "$file" 2>/dev/null; then
+            return 0
+        fi
+        i=$((i + 1))
+        sleep 0.02
+    done
+    return 1
+}
+
 refresh_state() {
     pid=$1
     file=$2
@@ -223,10 +260,14 @@ stop_all() {
 write_path_file() {
     file=$1
     shift
-    : >"$file.tmp"
-    for line in "$@"; do
-        printf '%s\n' "$line" >>"$file.tmp"
-    done
+    (
+        umask 077
+        : >"$file.tmp"
+        for line in "$@"; do
+            printf '%s\n' "$line" >>"$file.tmp"
+        done
+    )
+    chmod 600 "$file.tmp"
     mv "$file.tmp" "$file"
 }
 
@@ -330,6 +371,7 @@ printf 'XNET-OPAQUE-MARKER-D-7c2e11' >"$w/marker_d.bin"
 printf 'XNET-OPAQUE-MARKER-D2-5f8a03' >"$w/marker_d2.bin"
 printf 'XNET-OPAQUE-MARKER-E-2b6d44' >"$w/marker_e.bin"
 printf 'XNET-OPAQUE-MARKER-F-3e9a71' >"$w/marker_f.bin"
+printf 'XNET-OPAQUE-MARKER-N-6d4b2a' >"$w/marker_n.bin"
 dd if=/dev/zero of="$w/large.bin" bs=65507 count=1 2>/dev/null
 marker_a_len=$(file_size "$w/marker_a.bin")
 marker_b_len=$(file_size "$w/marker_b.bin")
@@ -564,6 +606,59 @@ else
     fail "path_switch_back_direct"
 fi
 check_grep_count "path_back_no_extra_relay_send" "$w/stub2.log" '^frame rx kind=send device=a' 1
+refresh_state "$adapter_a2" "$w/a2.state"
+wg_pkts_before_none=$(state_get "$w/a2.state" from_wg_pkts)
+
+echo "-- path file mode=none drops datagrams --"
+write_path_file "$path_a" "mode=none" "peer=127.0.0.1:$SINK"
+check_state_eventually "path_a2_none_mode" "$adapter_a2" "$w/a2.state" mode none
+"$w/udp_probe" expect --bind "127.0.0.1:$SINK" --file "$w/marker_n.bin"     --timeout-ms 800 >"$w/recv_none_wg.log" 2>&1 &
+none_pid=$!
+PIDS="$PIDS $none_pid"
+sleep 0.1
+"$w/udp_probe" send --bind "127.0.0.1:$UP_A" --to "127.0.0.1:$BIND_A" \
+    --file "$w/marker_n.bin" >"$w/send_none_wg.log" 2>&1
+sleep 0.2
+if wait "$none_pid"; then
+    fail "none_drops_wg_datagram"
+else
+    pass "none_drops_wg_datagram"
+fi
+"$w/udp_probe" expect --bind "127.0.0.1:$UP_A" --file "$w/marker_n.bin" \
+    --timeout-ms 800 >"$w/recv_none_underlay.log" 2>&1 &
+none_pid=$!
+PIDS="$PIDS $none_pid"
+sleep 0.1
+"$w/udp_probe" send --bind "127.0.0.1:$SINK" --to "127.0.0.1:$UB_A" \
+    --file "$w/marker_n.bin" >"$w/send_none_underlay.log" 2>&1
+sleep 0.2
+if wait "$none_pid"; then
+    fail "none_drops_underlay_datagram"
+else
+    pass "none_drops_underlay_datagram"
+fi
+sleep 0.1
+refresh_state "$adapter_a2" "$w/a2.state"
+check_state_ge "path_a2_none_drops" "$w/a2.state" drops 2
+check_state_eq "path_a2_none_from_wg_pkts_unchanged" "$w/a2.state" from_wg_pkts "$wg_pkts_before_none"
+check_state_eq "path_a2_none_from_underlay_pkts_zero" "$w/a2.state" from_underlay_pkts 0
+check_grep_count "path_none_no_relay_send" "$w/stub2.log" '^frame rx kind=send device=a' 1
+write_path_file "$path_a" "mode=direct" "peer=127.0.0.1:$SINK"
+check_state_eventually "path_a2_resume_direct_mode" "$adapter_a2" "$w/a2.state" mode direct
+"$w/udp_probe" expect --bind "127.0.0.1:$SINK" --file "$w/marker_n.bin" \
+    --timeout-ms 4000 >"$w/recv_none_resume.log" 2>&1 &
+recv_pid=$!
+PIDS="$PIDS $recv_pid"
+sleep 0.2
+"$w/udp_probe" send --bind "127.0.0.1:$UP_A" --to "127.0.0.1:$BIND_A" \
+    --file "$w/marker_n.bin" >"$w/send_none_resume.log" 2>&1
+if wait "$recv_pid"; then
+    pass "none_resume_direct_forwarding"
+else
+    cat "$w/recv_none_resume.log" >&2 || true
+    fail "none_resume_direct_forwarding"
+fi
+check_grep_count "path_none_resume_not_relay" "$w/stub2.log" '^frame rx kind=send device=a' 1
 stop_all
 sleep 0.2
 
@@ -611,7 +706,8 @@ sleep 0.2
 
 echo "== phase 4: malformed relay frame drop and reconnect =="
 start_stub "$w/stub4.log" --listen 127.0.0.1:0 --cert "$w/certs/relay.pem" \
-    --key "$w/certs/relay.key" --grant-file "$grant_file" --inject-bad-frame
+    --key "$w/certs/relay.key" --grant-file "$grant_file" --inject-bad-frame \
+    --inject-forged-deliver
 relay_port4=$stub_port
 start_adapter "$w/a4.log" "$w/a4.state" \
     --wg-bind "127.0.0.1:$BIND_A" --wg-upstream "127.0.0.1:$UP_A" \
@@ -628,7 +724,12 @@ else
 fi
 sleep 0.2
 refresh_state "$adapter_a4" "$w/a4.state"
-check_state_ge "malformed_drop_counted" "$w/a4.state" drops 1
+check_grep "forged_deliver_injected" "$w/stub4.log" '^inject forged-deliver$'
+check_grep "forged_deliver_tx_device_mismatch" "$w/stub4.log" \
+    '^frame tx kind=deliver device=ghost peer=a payload_len=6$'
+check_grep "forged_deliver_tx_peer_mismatch" "$w/stub4.log" \
+    '^frame tx kind=deliver device=peer-a peer=ghost payload_len=6$'
+check_state_ge "malformed_drop_counted" "$w/a4.state" drops 3
 check_state_ge "malformed_error_counted" "$w/a4.state" relay_errors 1
 stop_all
 sleep 0.2
@@ -694,6 +795,7 @@ echo "== phase 7: bounds and argument errors =="
 printf 'oversized-grant' >"$w/big-grant.bin"
 dd if=/dev/zero of="$w/zeros.bin" bs=2048 count=1 2>/dev/null
 tr '\0' 'g' <"$w/zeros.bin" >>"$w/big-grant.bin"
+chmod 600 "$w/big-grant.bin"
 if "$w/xnet-adapter-1" --wg-bind "127.0.0.1:$BIND_A" --wg-upstream "127.0.0.1:$UP_A" \
     --underlay-bind "127.0.0.1:$UB_A" --underlay-peer "127.0.0.1:$UNUSED_PEER" \
     --mode relay --peer-device b --relay "127.0.0.1:$relay_port6" \
@@ -723,6 +825,184 @@ if "$w/xnet-adapter-1" --help >"$w/help.out" 2>&1; then
 else
     fail "help_exits_zero"
 fi
+
+printf 'group-readable-grant' >"$w/perm-grant.bin"
+chmod 644 "$w/perm-grant.bin"
+if "$w/xnet-adapter-1" --wg-bind "127.0.0.1:$BIND_A" --wg-upstream "127.0.0.1:$UP_A" \
+    --underlay-bind "127.0.0.1:$UB_A" --underlay-peer "127.0.0.1:$UNUSED_PEER" \
+    --mode relay --peer-device b --relay "127.0.0.1:$relay_port6" \
+    --relay-ca "$w/certs/ca.pem" --relay-name relay.xnet.test --relay-device a \
+    --grant-file "$w/perm-grant.bin" --state "$w/a7c.state" >"$w/a7c.out" 2>"$w/a7c.err"; then
+    fail "grant_file_group_readable_rejected"
+else
+    if [ -s "$w/a7c.err" ]; then
+        pass "grant_file_group_readable_rejected"
+    else
+        fail "grant_file_group_readable_missing_stderr"
+    fi
+fi
+ln -s "$grant_file" "$w/link-grant.bin"
+if "$w/xnet-adapter-1" --wg-bind "127.0.0.1:$BIND_A" --wg-upstream "127.0.0.1:$UP_A" \
+    --underlay-bind "127.0.0.1:$UB_A" --underlay-peer "127.0.0.1:$UNUSED_PEER" \
+    --mode relay --peer-device b --relay "127.0.0.1:$relay_port6" \
+    --relay-ca "$w/certs/ca.pem" --relay-name relay.xnet.test --relay-device a \
+    --grant-file "$w/link-grant.bin" --state "$w/a7d.state" >"$w/a7d.out" 2>"$w/a7d.err"; then
+    fail "grant_file_symlink_rejected"
+else
+    if [ -s "$w/a7d.err" ]; then
+        pass "grant_file_symlink_rejected"
+    else
+        fail "grant_file_symlink_missing_stderr"
+    fi
+fi
+write_path_file "$w/path_perm" "mode=relay" "peer=127.0.0.1:$SINK"
+chmod 644 "$w/path_perm"
+start_adapter "$w/a7e.log" "$w/a7e.state" \
+    --wg-bind "127.0.0.1:$BIND_A" --wg-upstream "127.0.0.1:$UP_A" \
+    --underlay-bind "127.0.0.1:$UB_A" --underlay-peer "127.0.0.1:$UNUSED_PEER" \
+    --mode direct --peer-device b --relay "127.0.0.1:$relay_port6" \
+    --relay-ca "$w/certs/ca.pem" --relay-name relay.xnet.test --relay-device a \
+    --grant-file "$grant_file" --path-file "$w/path_perm"
+adapter_a7e=$LAST_PID
+check_state_eventually "path_file_group_readable_ignored" "$adapter_a7e" "$w/a7e.state" mode direct
+check_state_eq "path_file_group_readable_no_connects" "$w/a7e.state" relay_connects 0
+stop_all
+sleep 0.2
+write_path_file "$w/path_real" "mode=relay" "peer=127.0.0.1:$SINK"
+ln -s "$w/path_real" "$w/path_link"
+start_adapter "$w/a7f.log" "$w/a7f.state" \
+    --wg-bind "127.0.0.1:$BIND_A" --wg-upstream "127.0.0.1:$UP_A" \
+    --underlay-bind "127.0.0.1:$UB_A" --underlay-peer "127.0.0.1:$UNUSED_PEER" \
+    --mode direct --peer-device b --relay "127.0.0.1:$relay_port6" \
+    --relay-ca "$w/certs/ca.pem" --relay-name relay.xnet.test --relay-device a \
+    --grant-file "$grant_file" --path-file "$w/path_link"
+adapter_a7f=$LAST_PID
+check_state_eventually "path_file_symlink_ignored" "$adapter_a7f" "$w/a7f.state" mode direct
+check_state_eq "path_file_symlink_no_connects" "$w/a7f.state" relay_connects 0
+stop_all
+sleep 0.2
+
+echo "== phase 8: grant refresh and reconnect after Rejected =="
+rot_grant="$w/rotating_grant.bin"
+printf 'relay-grant-old-v1' >"$rot_grant"
+chmod 600 "$rot_grant"
+start_stub "$w/stub8.log" --listen 127.0.0.1:0 --cert "$w/certs/relay.pem" \
+    --key "$w/certs/relay.key" --grant-file "$rot_grant" --reject-binds 1 --close-binds 1
+relay_port8=$stub_port
+start_adapter "$w/a8.log" "$w/a8.state" \
+    --wg-bind "127.0.0.1:$BIND_A" --wg-upstream "127.0.0.1:$UP_A" \
+    --underlay-bind "127.0.0.1:$UB_A" --underlay-peer "127.0.0.1:$UNUSED_PEER" \
+    --mode relay --peer-device b --relay "127.0.0.1:$relay_port8" \
+    --relay-ca "$w/certs/ca.pem" --relay-name relay.xnet.test --relay-device a \
+    --grant-file "$rot_grant"
+adapter_a8=$LAST_PID
+if wait_file_pattern_fast "$w/stub8.log" 'reject reason=forced_reject' 250; then
+    pass "grant_refresh_first_bind_rejected"
+else
+    fail "grant_refresh_first_bind_rejected"
+fi
+printf 'relay-grant-rotated-v2-longer' >"$rot_grant.tmp"
+chmod 600 "$rot_grant.tmp"
+mv "$rot_grant.tmp" "$rot_grant"
+new_grant_len=$(file_size "$rot_grant")
+if wait_file_pattern "$w/stub8.log" \
+    "frame rx kind=bind device=a peer=- payload_len=$new_grant_len" 200; then
+    pass "grant_refresh_second_bind_uses_new_grant"
+else
+    fail "grant_refresh_second_bind_uses_new_grant"
+fi
+if wait_file_pattern "$w/stub8.log" 'close after bind device=a' 200; then
+    pass "grant_refresh_close_after_bind"
+else
+    fail "grant_refresh_close_after_bind"
+fi
+if wait_state_ge "$adapter_a8" "$w/a8.state" relay_connects 2 200; then
+    pass "grant_refresh_reconnected_twice"
+else
+    fail "grant_refresh_reconnected_twice"
+fi
+start_adapter "$w/b8.log" "$w/b8.state" \
+    --wg-bind "127.0.0.1:$BIND_B" --wg-upstream "127.0.0.1:$UP_B" \
+    --underlay-bind "127.0.0.1:$UB_B" --underlay-peer "127.0.0.1:$UNUSED_PEER" \
+    --mode relay --peer-device a --relay "127.0.0.1:$relay_port8" \
+    --relay-ca "$w/certs/ca.pem" --relay-name relay.xnet.test --relay-device b \
+    --grant-file "$rot_grant"
+adapter_b8=$LAST_PID
+if wait_state_ge "$adapter_b8" "$w/b8.state" relay_connects 1 150; then
+    pass "grant_refresh_b_joined"
+else
+    fail "grant_refresh_b_joined"
+fi
+sleep 0.2
+refresh_state "$adapter_a8" "$w/a8.state"
+refresh_state "$adapter_b8" "$w/b8.state"
+check_state_ge "grant_refresh_a_connects" "$w/a8.state" relay_connects 2
+check_state_ge "grant_refresh_a_errors" "$w/a8.state" relay_errors 1
+check_state_ge "grant_refresh_a_frames_tx" "$w/a8.state" relay_frames_tx 2
+check_grep_count "grant_refresh_single_forced_reject" "$w/stub8.log" \
+    'reject reason=forced_reject' 1
+"$w/udp_probe" expect --bind "127.0.0.1:$UP_B" --file "$w/marker_a.bin" \
+    --timeout-ms 4000 >"$w/recv_grant_resume.log" 2>&1 &
+recv_pid=$!
+PIDS="$PIDS $recv_pid"
+sleep 0.2
+"$w/udp_probe" send --bind "127.0.0.1:$UP_A" --to "127.0.0.1:$BIND_A" \
+    --file "$w/marker_a.bin" >"$w/send_grant_resume.log" 2>&1
+if wait "$recv_pid"; then
+    pass "grant_refresh_packets_resume"
+else
+    cat "$w/recv_grant_resume.log" >&2 || true
+    fail "grant_refresh_packets_resume"
+fi
+stop_all
+sleep 0.2
+
+echo "== phase 9: SIGPIPE safety and reconnect after reset on send =="
+start_stub "$w/stub9.log" --listen 127.0.0.1:0 --cert "$w/certs/relay.pem" \
+    --key "$w/certs/relay.key" --grant-file "$grant_file" --reset-on-send 1
+relay_port9=$stub_port
+start_adapter "$w/a9.log" "$w/a9.state" \
+    --wg-bind "127.0.0.1:$BIND_A" --wg-upstream "127.0.0.1:$UP_A" \
+    --underlay-bind "127.0.0.1:$UB_A" --underlay-peer "127.0.0.1:$UNUSED_PEER" \
+    --mode relay --peer-device b --relay "127.0.0.1:$relay_port9" \
+    --relay-ca "$w/certs/ca.pem" --relay-name relay.xnet.test --relay-device a \
+    --grant-file "$grant_file"
+adapter_a9=$LAST_PID
+if wait_state_ge "$adapter_a9" "$w/a9.state" relay_connects 1 100; then
+    pass "sigpipe_adapter_bound"
+else
+    fail "sigpipe_adapter_bound"
+fi
+"$w/udp_probe" flood --bind "127.0.0.1:$UP_A" --to "127.0.0.1:$BIND_A" \
+    --file "$w/marker_f.bin" --count 200 --timeout-ms 0 >"$w/flood.log" 2>&1 || true
+if wait_file_pattern "$w/stub9.log" 'reset reason=on_send device=a' 100; then
+    pass "sigpipe_stub_reset_on_send"
+else
+    fail "sigpipe_stub_reset_on_send"
+fi
+sleep 0.6
+if kill -0 "$adapter_a9" 2>/dev/null; then
+    pass "sigpipe_adapter_survives"
+else
+    fail "sigpipe_adapter_survives"
+fi
+refresh_state "$adapter_a9" "$w/a9.state"
+check_state_eq "sigpipe_mode_relay" "$w/a9.state" mode relay
+check_state_ge "sigpipe_errors_recorded" "$w/a9.state" relay_errors 1
+if wait_state_ge "$adapter_a9" "$w/a9.state" relay_connects 2 150; then
+    pass "sigpipe_reconnected"
+else
+    fail "sigpipe_reconnected"
+fi
+"$w/udp_probe" send --bind "127.0.0.1:$UP_A" --to "127.0.0.1:$BIND_A" \
+    --file "$w/marker_a.bin" >"$w/send_sigpipe_resume.log" 2>&1
+sleep 0.3
+check_grep_count_ge "sigpipe_send_resumes" "$w/stub9.log" \
+    '^frame rx kind=send device=a' 2
+refresh_state "$adapter_a9" "$w/a9.state"
+check_state_ge "sigpipe_frames_tx" "$w/a9.state" relay_frames_tx 2
+stop_all
+sleep 0.2
 
 echo "PASS_COUNT=$passes FAIL_COUNT=$failures"
 if [ "$failures" -eq 0 ]; then

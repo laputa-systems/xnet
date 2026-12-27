@@ -726,3 +726,20 @@ test replace_dns_is_atomic_and_refuses_overlap { |ctx| {
     assert reg.list_split_rules(db)?.len() == 0
   }
 }}
+
+test enrollment_refuses_at_active_device_cap { |ctx| {
+  let path = fp"{ctx.temp_root}/cap.db"
+  with db = reg.open(path)? {
+    issue(db, "inv-2", 1000, 9000000)?
+    db.begin(.Immediate)?
+    let _ = db.execute(
+      "WITH RECURSIVE n(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM n WHERE x < 4096) INSERT INTO device (device, control_key, wg_key, binding, v4, v6, active, revoked_at_ms) SELECT 'fake' || x, substr(printf('%032d', x), 1, 32), substr(printf('w%031d', x), 1, 32), substr(printf('%064d', x), 1, 64), '100.64.' || (x / 256) || '.' || (x % 256), 'fd00::' || printf('%x', x), 1, NULL FROM n",
+      [],
+    )?
+    db.commit()?
+    let before = reg.generation(db)?
+    assert enroll_using(db, "inv-2", 2000, 50000) is Err(_)
+    assert reg.generation(db)? == before
+    assert must_invitation(db, "inv-2").used_by == null
+  }
+}}

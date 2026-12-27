@@ -63,6 +63,7 @@ type SplitRow = {ord: Int, suffix: Str}
 type ServerRow = {address: Str, port: Int, family: Str}
 type RouteRow = {prefix: Str, device: Str}
 type ProofRow = {proof: Bytes}
+type ActiveCountRow = {active_count: Int}
 
 ## Schema migrations for a registry database.
 export proc migration_steps() -> List[List[Str]] {
@@ -357,6 +358,13 @@ export proc enroll_device(
   )?.require(List[DeviceRow])?
   if !existing_rows.is_empty() and existing_rows[0].active != 0 {
     return Err(xerr.XnetError.Denied(f"device {device} is already enrolled"))
+  }
+  let active_rows = sqlite.rows(
+    db, "SELECT COUNT(*) AS active_count FROM device WHERE active = 1",
+  )?.require(List[ActiveCountRow])?
+  if active_rows.len() != 1 { return Err(xerr.XnetError.Invalid("active device count failed")) }
+  if active_rows[0].active_count >= ctl.MAX_PEERS {
+    return Err(xerr.XnetError.Bounds(limit: ctl.MAX_PEERS, received: active_rows[0].active_count + 1))
   }
   if !existing_rows.is_empty() {
     let old = to_device(existing_rows[0])

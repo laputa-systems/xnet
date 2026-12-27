@@ -1,8 +1,9 @@
 ##! Read-only receipt probes for the N4-B qualification harness.
 ##!
-##! Reads a saved `xd.xsh show` JSON document, a host session record or a
-##! client state file and prints compact `key=value` facts for the harness
-##! assertions. It never writes to a store and never prints secret values.
+##! Reads a saved `xd.xsh show` JSON document, a host session record, an owner
+##! report or a client state file and prints compact `key=value` facts for the
+##! harness assertions. It never writes to a store and never prints secret
+##! values.
 
 use bytes
 use hash
@@ -11,6 +12,7 @@ use json
 proc usage() {
   eprint "usage: xsh probe.xsh checkpoint SHOW_JSON_FILE"
   eprint "       xsh probe.xsh session SESSION_RECORD_FILE"
+  eprint "       xsh probe.xsh report REPORT_FILE"
   eprint "       xsh probe.xsh token CLIENT_STATE_FILE"
   exit 2
 }
@@ -70,7 +72,7 @@ proc session_command(file_text: Str) -> Result[Unit, Error] {
   let record = decoded.require(Map[Any])?
   let expected = [
     "id", "device", "ops", "issued_ms", "expires_ms", "phase", "xd_store", "marker_dir",
-    "marker_name", "expected_digest", "admitted",
+    "marker_name", "expected_digest", "operation", "admitted",
   ]
   let keys = [f"{k}" for k in record.keys()]
   var unknown: List[Str] = []
@@ -101,9 +103,28 @@ proc session_command(file_text: Str) -> Result[Unit, Error] {
   let expected_digest_text = json.get(record, ["expected_digest"], "").require(Str)?
   let store_text = json.get(record, ["xd_store"], "").require(Str)?
   let marker_dir_text = json.get(record, ["marker_dir"], "").require(Str)?
+  let operation_text = json.get(record, ["operation"], "").require(Str)?
   let admitted_text = json.encode(json.get(record, ["admitted"], null)) ?? "null"
-  print f"session_id={id_text} session_phase={phase_text} session_marker_name={marker_text} session_admitted={admitted_text}"
+  print f"session_id={id_text} session_phase={phase_text} session_marker_name={marker_text} session_operation={operation_text} session_admitted={admitted_text}"
   print f"session_expected_digest_len={expected_digest_text.byte_len()} session_xd_store={store_text} session_marker_dir={marker_dir_text}"
+  Ok(())
+}
+
+proc report_command(file_text: Str) -> Result[Unit, Error] {
+  let path = fp"{file_text}"
+  let decoded = json.decode(path.read_text()?)?
+  let report = decoded.require(Map[Any])?
+  let generation = json.get(report, ["generation"], 0).require(Int)?
+  let submitted_raw = json.get(report, ["submitted"], false)
+  let submitted = if submitted_raw is Bool { f"{submitted_raw.require(Bool)?}" } else { "unknown" }
+  let status_text = json.get(report, ["status"], "").require(Str)?
+  let verdict_raw = json.get(report, ["verdict"], null)
+  let verdict = if verdict_raw is Str { verdict_raw.require(Str)? } else { "null" }
+  let markers = json.get(report, ["marker_count"], -1).require(Int)?
+  let outcome_present = if json.get(report, ["outcome"], null) == null { 0 } else { 1 }
+  let keys = [f"{k}" for k in report.keys()]
+  let keys_joined = keys.join(",")
+  print f"report_generation={generation} report_submitted={submitted} report_status={status_text} report_verdict={verdict} report_marker_count={markers} report_outcome_present={outcome_present} report_keys={keys_joined}"
   Ok(())
 }
 
@@ -140,6 +161,7 @@ if command.is_empty() or target.is_empty() { usage() }
 let outcome = match command {
   "checkpoint" => checkpoint_command(target)
   "session" => session_command(target)
+  "report" => report_command(target)
   "token" => token_command(target)
   else => {
     usage()

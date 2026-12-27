@@ -213,22 +213,6 @@ require_match() {
   fi
 }
 
-expect_ok() {
-  eo_label=$1
-  eo_pattern=$2
-  shift 2
-  if [ "$#" -gt 0 ]; then
-    run_logged "$@"
-  fi
-  if [ "$CMD_STATUS" -ne 0 ]; then
-    fail "$eo_label failed with status $CMD_STATUS"
-  fi
-  if ! printf '%s\n' "$CMD_OUTPUT" | grep -Eqi -- "$eo_pattern"; then
-    fail "$eo_label missing expected output /$eo_pattern/"
-  fi
-  pass "$eo_label"
-}
-
 log_evidence() {
   le_pattern=$1
   le_label=$2
@@ -435,36 +419,49 @@ host_stop() {
   fi
 }
 
-client_call() {
-  cprefix=$1
-  cscenario=$2
-  cdevice=$3
-  cticket=$4
-  cwork=$5
-  shift 5
-  mkdir -p "$cwork"
-  chmod 700 "$cwork"
-  run_logged "$XSH" "$CLIENT" --state "$cprefix/state" --registry "$cprefix/registry.sqlite" \
-    --device "$cdevice" --seed-file "$cprefix/state/keys/$cdevice.ed_seed" --keytool "$KEYTOOL" \
-    --host-addr "$HOST_ADDR" --ticket "$cticket" --scenario "$cscenario" --workdir "$cwork" "$@"
+client_wire() {
+  cw_cmd=$1
+  cw_prefix=$2
+  cw_device=$3
+  cw_ticket=$4
+  shift 4
+  mkdir -p "$cw_prefix/state/tmp"
+  chmod 700 "$cw_prefix/state"
+  run_logged "$XSH" "$CLIENT" "$cw_cmd" --state "$cw_prefix/state" \
+    --registry "$cw_prefix/registry.sqlite" --device "$cw_device" \
+    --seed-file "$cw_prefix/state/keys/$cw_device.ed_seed" --keytool "$KEYTOOL" \
+    --host-addr "$HOST_ADDR" --ticket "$cw_ticket" "$@"
 }
 
-latest_session_file() {
-  lsf_prefix=$1
-  if [ ! -d "$lsf_prefix/host-state/n4b/sessions" ]; then
-    return 0
+client_xd() {
+  cx_cmd=$1
+  cx_store=$2
+  shift 2
+  run_logged "$XSH" "$CLIENT" "$cx_cmd" --xd-root "$XD" --xsh-runtime "$XSH" \
+    --store "$cx_store" "$@"
+}
+
+parse_attach_session() {
+  pas_out=$1
+  pa_session=$(printf '%s\n' "$pas_out" | sed -n 's/^attach session=\(sess-[0-9a-f]*\) .*/\1/p' | head -1)
+  if [ -z "$pa_session" ]; then
+    fail "could not parse session id from attach output: $pas_out"
   fi
-  find "$lsf_prefix/host-state/n4b/sessions" -maxdepth 1 -type f -name '*.json' 2>/dev/null | LC_ALL=C sort | head -1
+  SESSION_ID=$pa_session
+}
+
+session_file() {
+  printf '%s/host-state/n4b/sessions/%s.json\n' "$1" "$2"
 }
 
 session_inspect() {
   si_label=$1
   si_prefix=$2
-  si_file=$(latest_session_file "$si_prefix")
-  [ -n "$si_file" ] || fail "$si_label: no session record under $si_prefix/host-state/n4b/sessions"
+  si_id=$3
+  si_file=$(session_file "$si_prefix" "$si_id")
+  [ -f "$si_file" ] || fail "$si_label: session record missing at $si_file"
   [ "$(mode_of "$si_file")" = 600 ] || fail "$si_label: session record mode $(mode_of "$si_file"), expected 600"
-  si_dir=$(dirname "$si_file")
-  [ "$(mode_of "$si_dir")" = 700 ] || fail "$si_label: sessions dir mode $(mode_of "$si_dir"), expected 700"
+  [ "$(mode_of "$(dirname "$si_file")")" = 700 ] || fail "$si_label: sessions dir mode $(mode_of "$(dirname "$si_file")"), expected 700"
   run_logged "$XSH" "$PROBE" session "$si_file"
   if [ "$CMD_STATUS" -ne 0 ]; then
     fail "$si_label: session record probe failed with status $CMD_STATUS"
@@ -473,13 +470,33 @@ session_inspect() {
   require_match "$si_label session record" "$SESSION_PROBE" 'session_keys_exact=1'
   require_match "$si_label session record" "$SESSION_PROBE" 'session_ledger_absent=1'
   require_match "$si_label session record" "$SESSION_PROBE" 'session_expected_digest_len=64'
-  SESSION_ID=$(printf '%s\n' "$SESSION_PROBE" | sed -n 's/^session_id=\([^ ]*\) .*/\1/p' | head -1)
+  require_match "$si_label session record" "$SESSION_PROBE" 'session_operation=session\.script'
   SESSION_PHASE=$(printf '%s\n' "$SESSION_PROBE" | sed -n 's/.* session_phase=\([^ ]*\).*/\1/p' | head -1)
   SESSION_MARKER_NAME=$(printf '%s\n' "$SESSION_PROBE" | sed -n 's/.* session_marker_name=\([^ ]*\).*/\1/p' | head -1)
-  [ -n "$SESSION_ID" ] || fail "$si_label: could not parse session id"
   [ -n "$SESSION_PHASE" ] || fail "$si_label: could not parse session phase"
   [ -n "$SESSION_MARKER_NAME" ] || fail "$si_label: could not parse session marker name"
   pass "$si_label: session record 0600/dir 0700 exact contract keys, phase=$SESSION_PHASE, no ledger"
+}
+
+report_check() {
+  rc_label=$1
+  rc_prefix=$2
+  rc_id=$3
+  rc_status=$4
+  rc_verdict=$5
+  rc_markers=$6
+  rc_submitted=$7
+  rc_file="$rc_prefix/host-state/n4b/host/$rc_id/report.json"
+  [ -f "$rc_file" ] || fail "$rc_label: owner report missing at $rc_file"
+  [ "$(mode_of "$rc_file")" = 600 ] || fail "$rc_label: owner report mode $(mode_of "$rc_file"), expected 600"
+  run_logged "$XSH" "$PROBE" report "$rc_file"
+  if [ "$CMD_STATUS" -ne 0 ]; then
+    fail "$rc_label: owner report probe failed with status $CMD_STATUS"
+  fi
+  require_match "$rc_label owner report" "$CMD_OUTPUT" "report_generation=[1-9][0-9]*"
+  require_match "$rc_label owner report" "$CMD_OUTPUT" "report_submitted=$rc_submitted report_status=$rc_status report_verdict=$rc_verdict report_marker_count=$rc_markers"
+  log_evidence '^report_generation=' "$rc_label owner report"
+  pass "$rc_label: owner report generation/submitted=$rc_submitted/status=$rc_status/verdict=$rc_verdict/marker_count=$rc_markers"
 }
 
 marker_count() {
@@ -557,34 +574,6 @@ xd_show_file() {
   return "$xs_status"
 }
 
-xd_observe_log() {
-  xo_label=$1
-  xo_prefix=$2
-  xo_store=$(store_path "$xo_prefix")
-  run_logged timeout 60 env XSH_MODULE_PATH="$XD" XDG_STATE_HOME="$WORK/xdg" \
-    "$XSH" "$XD/xd.xsh" observe "$xo_store" --jsonl
-  if [ "$CMD_STATUS" -ne 0 ]; then
-    fail "$xo_label: xd.xsh observe failed with status $CMD_STATUS"
-  fi
-  XO_OUTPUT=$CMD_OUTPUT
-  xo_lines=$(printf '%s\n' "$XO_OUTPUT" | grep -c . || true)
-  if [ "$xo_lines" -le 0 ]; then
-    fail "$xo_label: xd.xsh observe returned no lines"
-  fi
-  return 0
-}
-
-observe_assert_done() {
-  oad_label=$1
-  oad_text=$2
-  require_match "$oad_label observe" "$oad_text" '"task_id"[[:space:]]*:[[:space:]]*"session-task"'
-  require_match "$oad_label observe" "$oad_text" '"kind"[[:space:]]*:[[:space:]]*"xnet\.session"'
-  require_match "$oad_label observe" "$oad_text" '"phase"[[:space:]]*:[[:space:]]*"done"'
-  require_match "$oad_label observe" "$oad_text" '"verdict"[[:space:]]*:[[:space:]]*"completed"'
-  require_match "$oad_label observe" "$oad_text" '"operation"[[:space:]]*:[[:space:]]*"session\.script"'
-  require_match "$oad_label observe" "$oad_text" '"state"[[:space:]]*:[[:space:]]*"applied"'
-}
-
 checkpoint_check() {
   ccp_label=$1
   ccp_file=$2
@@ -593,6 +582,7 @@ checkpoint_check() {
     fail "$ccp_label: checkpoint probe failed with status $CMD_STATUS"
   fi
   ccp_out=$CMD_OUTPUT
+  require_match "$ccp_label checkpoint" "$ccp_out" 'task_phase=performing'
   require_match "$ccp_label checkpoint" "$ccp_out" 'checkpoint_present=1'
   ccp_bytes=$(printf '%s\n' "$ccp_out" | sed -n 's/.*checkpoint_bytes=\([0-9]*\).*/\1/p' | head -1)
   [ -n "$ccp_bytes" ] || fail "$ccp_label: checkpoint size missing"
@@ -614,9 +604,51 @@ checkpoint_check() {
       *) fail "$ccp_label: checkpoint missing key $ccp_req (keys=$ccp_keys)" ;;
     esac
   done
-  require_match "$ccp_label checkpoint" "$ccp_out" 'checkpoint_fields_lengths=session_id:[1-9][0-9]*,marker_name:[1-9][0-9]*,expected_digest:64,stage:7,operation:14'
+  require_match "$ccp_label checkpoint" "$ccp_out" 'checkpoint_fields_lengths=session_id:21,marker_name:43,expected_digest:64,stage:7,operation:14'
   require_match "$ccp_label checkpoint" "$ccp_out" 'checkpoint_stage=perform checkpoint_operation=session\.script'
   pass "$ccp_label: checkpoint plain JSON ${ccp_bytes}B < 65536B with keys $ccp_keys (ids/digests/state-machine only)"
+}
+
+final_show_check() {
+  fsc_label=$1
+  fsc_prefix=$2
+  fsc_task=$3
+  fsc_file="$WORK/evidence/show-final-$fsc_label.json"
+  if ! xd_show_file "$fsc_prefix" "$fsc_task" "$fsc_file"; then
+    cat "$fsc_file" >> "$RECEIPT"
+    fail "$fsc_label: xd.xsh show $fsc_task failed"
+  fi
+  run_logged "$XSH" "$PROBE" checkpoint "$fsc_file"
+  if [ "$CMD_STATUS" -ne 0 ]; then
+    fail "$fsc_label: final show probe failed with status $CMD_STATUS"
+  fi
+  require_match "$fsc_label final show" "$CMD_OUTPUT" 'task_phase=done task_verdict=completed'
+  require_match "$fsc_label final show" "$CMD_OUTPUT" 'checkpoint_present=0'
+  require_match "$fsc_label final show" "$CMD_OUTPUT" 'effect_states=applied'
+  pass "$fsc_label: xd show shows session-task done/completed with session.script applied and no checkpoint left"
+}
+
+observe_done_check() {
+  odc_label=$1
+  odc_prefix=$2
+  odc_store=$(store_path "$odc_prefix")
+  client_xd observe "$odc_store"
+  if [ "$CMD_STATUS" -ne 0 ]; then
+    fail "$odc_label: client observe failed with status $CMD_STATUS"
+  fi
+  require_match "$odc_label observe" "$CMD_OUTPUT" 'observe lines=[1-9][0-9]*'
+  require_match "$odc_label observe" "$CMD_OUTPUT" 'observe task=session-task kind=xnet\.session phase=done verdict=completed'
+  log_evidence '^observe lines=' "$odc_label observe"
+  pass "$odc_label: client observe shows session-task kind xnet.session phase done verdict completed"
+}
+
+host_log_check() {
+  hlc_label=$1
+  hlc_prefix=$2
+  if ! grep -q 'host listening=127\.0\.0\.1 port=[0-9][0-9]*' "$hlc_prefix/host.log" 2>/dev/null; then
+    fail "$hlc_label: host log has no host listening=127.0.0.1 port=<n> line"
+  fi
+  pass "$hlc_label: host log records host listening=127.0.0.1 port=<n>"
 }
 
 section_xd_session() {
@@ -631,73 +663,87 @@ section_xd_session() {
   setup_registry "$PREFIX"
   host_start "$PREFIX" 0
   create_ticket "$PREFIX" "ticket-create alpha for normal attach" alpha "$PREFIX/t-alpha.bin"
-  client_call "$PREFIX" attach alpha "$PREFIX/t-alpha.bin" "$PREFIX/work/attach"
+  client_wire attach "$PREFIX" alpha "$PREFIX/t-alpha.bin"
   if [ "$CMD_STATUS" -ne 0 ]; then
     fail "client attach (normal) failed with status $CMD_STATUS"
   fi
-  pass "client attach (pair+attach) exited 0"
-  require_match "normal attach report facts" "$CMD_OUTPUT" 'marker_count["=: ]+1'
-  require_match "normal attach report facts" "$CMD_OUTPUT" 'status["=: ]+(done|idle)'
-  require_match "normal attach report facts" "$CMD_OUTPUT" '(generation|submitted)'
-  pass "client attach printed owner report facts (generation/submitted/status/marker_count=1)"
-  session_inspect "normal attach session" "$PREFIX"
+  pas_attach=$CMD_OUTPUT
+  require_match "normal attach" "$pas_attach" 'attach session=sess-[0-9a-f]{16} phase=4 result=ok'
+  parse_attach_session "$pas_attach"
+  pass "client attach (pair kind 1 + SessionAttach) returned result=ok phase=4 (done) for session $SESSION_ID"
+  session_inspect "normal attach session" "$PREFIX" "$SESSION_ID"
   case "$SESSION_PHASE" in
-    [Dd]one) ;;
-    *) fail "normal attach session phase $SESSION_PHASE, expected Done" ;;
+    done) ;;
+    *) fail "normal attach session phase $SESSION_PHASE, expected done" ;;
   esac
-  pass "normal attach session record phase is Done"
+  pass "normal attach session record phase is done"
+  report_check "normal attach" "$PREFIX" "$SESSION_ID" done completed 1 true
   marker_check "normal attach marker" "$PREFIX" "$SESSION_ID" "$SESSION_MARKER_NAME"
   store_perms_check "normal attach store" "$PREFIX"
-  xd_observe_log "normal attach" "$PREFIX"
-  observe_assert_done "normal attach" "$XO_OUTPUT"
-  pass "xd.xsh observe --jsonl shows session-task done/completed with session.script applied"
+  observe_done_check "normal attach" "$PREFIX"
+  final_show_check "normal attach" "$PREFIX" session-task
 
-  client_call "$PREFIX" list alpha "$PREFIX/t-alpha.bin" "$PREFIX/work/list"
+  create_ticket "$PREFIX" "ticket-create alpha for SessionList" alpha "$PREFIX/t-list.bin"
+  client_wire list "$PREFIX" alpha "$PREFIX/t-list.bin"
   if [ "$CMD_STATUS" -ne 0 ]; then
     fail "client list (SessionList) failed with status $CMD_STATUS"
   fi
-  pass "client list (SessionList) exited 0"
-  client_call "$PREFIX" ping alpha "$PREFIX/t-alpha.bin" "$PREFIX/work/ping"
+  require_match "client list" "$CMD_OUTPUT" 'list count=[1-9][0-9]*'
+  require_match "client list" "$CMD_OUTPUT" "session id=$SESSION_ID phase=4 command=session\.script"
+  pass "client list (SessionList) exited 0 and lists session $SESSION_ID phase=4 command=session.script"
+  create_ticket "$PREFIX" "ticket-create alpha for Ping" alpha "$PREFIX/t-ping.bin"
+  client_wire ping "$PREFIX" alpha "$PREFIX/t-ping.bin"
   if [ "$CMD_STATUS" -ne 0 ]; then
     fail "client ping failed with status $CMD_STATUS"
   fi
-  pass "client ping exited 0"
+  require_match "client ping" "$CMD_OUTPUT" 'ping session=sess-[0-9a-f]{16} result=ok'
+  pass "client ping (PairRequest + Ping) echoed the nonce (result=ok)"
   host_stop "$PREFIX"
+  host_log_check "normal" "$PREFIX"
 
   PREFIX="$SDIR/crash"
   setup_registry "$PREFIX"
   host_start "$PREFIX" 1
   create_ticket "$PREFIX" "ticket-create alpha for crash-once" alpha "$PREFIX/t-alpha.bin"
-  client_call "$PREFIX" attach alpha "$PREFIX/t-alpha.bin" "$PREFIX/work/crash-attach"
-  if [ "$CMD_STATUS" -eq 0 ]; then
-    fail "crash-once attach unexpectedly succeeded"
+  client_wire attach "$PREFIX" alpha "$PREFIX/t-alpha.bin" --expect 'error11:owner crashed'
+  if [ "$CMD_STATUS" -ne 0 ]; then
+    fail "crash-once attach failed with status $CMD_STATUS"
   fi
-  require_match "crash-once attach" "$CMD_OUTPUT" 'owner crashed \(70\)'
-  require_match "crash-once attach" "$CMD_OUTPUT" '(Error 11|error 11|code 11|code=11|code: 11)'
-  pass "crash-once attach failed with Error 11 and owner crashed (70)"
-  session_inspect "crash-once session" "$PREFIX"
+  pas_crash=$CMD_OUTPUT
+  require_match "crash-once attach" "$pas_crash" 'attach session=sess-[0-9a-f]{16} phase=1 result=error:11:owner crashed \(70\); reconcile required'
+  parse_attach_session "$pas_crash"
+  pass "crash-once attach returned Error 11 owner crashed (70); reconcile required for session $SESSION_ID"
+  session_inspect "crash-once session" "$PREFIX" "$SESSION_ID"
+  case "$SESSION_PHASE" in
+    ready) ;;
+    *) fail "crash-once session phase $SESSION_PHASE, expected ready" ;;
+  esac
+  pass "crash-once session record stays ready (reconcile required)"
   marker_check "crash-once marker" "$PREFIX" "$SESSION_ID" "$SESSION_MARKER_NAME"
   CRASH_MARKER_SHA=$MARKER_SHA
-  CRASH_MARKER_PATH=$MARKER_PATH
   CRASH_MARKER_CONTENT=$MARKER_CONTENT
   if ! xd_show_file "$PREFIX" session-task "$WORK/evidence/show-crash.json"; then
     cat "$WORK/evidence/show-crash.json" >> "$RECEIPT"
     fail "crash-once xd.xsh show session-task failed"
   fi
   checkpoint_check "crash-once" "$WORK/evidence/show-crash.json"
-  pass "crash-once store holds the perform checkpoint before reconcile"
+  CRASH_SHOW=$(cat "$WORK/evidence/show-crash.json")
+  require_match "crash-once show" "$CRASH_SHOW" '"state":"(started|doubt|pending)"'
+  pass "crash-once store holds the perform checkpoint with the effect in flight before reconcile"
 
-  client_call "$PREFIX" attach alpha "$PREFIX/t-alpha.bin" "$PREFIX/work/reattach"
+  client_wire attach "$PREFIX" alpha "$PREFIX/t-alpha.bin" --resume
   if [ "$CMD_STATUS" -ne 0 ]; then
     fail "re-attach after crash failed with status $CMD_STATUS"
   fi
-  pass "re-attach (new owner) completed reconciliation"
-  session_inspect "reconcile session" "$PREFIX"
+  require_match "re-attach after crash" "$CMD_OUTPUT" "attach session=$SESSION_ID phase=4 result=ok"
+  pass "re-attach (--resume, new owner) reconciled through XD and returned result=ok phase=4"
+  session_inspect "reconcile session" "$PREFIX" "$SESSION_ID"
   case "$SESSION_PHASE" in
-    [Dd]one) ;;
-    *) fail "reconcile session phase $SESSION_PHASE, expected Done" ;;
+    done) ;;
+    *) fail "reconcile session phase $SESSION_PHASE, expected done" ;;
   esac
-  pass "reconciled session record phase is Done"
+  pass "reconciled session record phase is done"
+  report_check "reconcile" "$PREFIX" "$SESSION_ID" done completed 1 false
   marker_check "reconcile marker" "$PREFIX" "$SESSION_ID" "$SESSION_MARKER_NAME"
   if [ "$MARKER_SHA" != "$CRASH_MARKER_SHA" ]; then
     fail "reconcile rewrote the marker (sha $CRASH_MARKER_SHA -> $MARKER_SHA)"
@@ -706,22 +752,23 @@ section_xd_session() {
     fail "reconcile changed marker content"
   fi
   pass "reconcile kept marker count exactly 1 and marker content unchanged (no blind replay)"
-  xd_observe_log "reconcile" "$PREFIX"
-  observe_assert_done "reconcile" "$XO_OUTPUT"
-  pass "reconcile observe shows session-task done/completed and session.script applied"
+  observe_done_check "reconcile" "$PREFIX"
+  final_show_check "reconcile" "$PREFIX" session-task
   host_stop "$PREFIX"
 
   PREFIX="$SDIR/doubt"
   setup_registry "$PREFIX"
   host_start "$PREFIX" 1
   create_ticket "$PREFIX" "ticket-create alpha for doubt tamper" alpha "$PREFIX/t-alpha.bin"
-  client_call "$PREFIX" attach alpha "$PREFIX/t-alpha.bin" "$PREFIX/work/doubt-crash"
-  if [ "$CMD_STATUS" -eq 0 ]; then
-    fail "doubt crash-once attach unexpectedly succeeded"
+  client_wire attach "$PREFIX" alpha "$PREFIX/t-alpha.bin" --expect 'error11:owner crashed'
+  if [ "$CMD_STATUS" -ne 0 ]; then
+    fail "doubt crash-once attach failed with status $CMD_STATUS"
   fi
-  require_match "doubt crash-once attach" "$CMD_OUTPUT" 'owner crashed \(70\)'
-  pass "doubt scenario crash-once first attach failed with owner crashed (70)"
-  session_inspect "doubt crash session" "$PREFIX"
+  pas_doubt_crash=$CMD_OUTPUT
+  require_match "doubt crash-once attach" "$pas_doubt_crash" 'result=error:11:owner crashed \(70\)'
+  parse_attach_session "$pas_doubt_crash"
+  pass "doubt scenario: crash-once first attach returned Error 11 owner crashed (70) for session $SESSION_ID"
+  session_inspect "doubt crash session" "$PREFIX" "$SESSION_ID"
   marker_check "doubt crash marker" "$PREFIX" "$SESSION_ID" "$SESSION_MARKER_NAME"
   DOUBT_MARKER_PATH=$MARKER_PATH
   printf 'tampered-marker|wrong|content\n' > "$DOUBT_MARKER_PATH"
@@ -731,61 +778,81 @@ section_xd_session() {
   log "evidence: tampered_marker path=$DOUBT_MARKER_PATH sha256=$TAMPER_SHA content=$TAMPER_CONTENT"
   pass "operator tampered the host-only marker content before re-attach (sha256=$TAMPER_SHA)"
 
-  client_call "$PREFIX" attach alpha "$PREFIX/t-alpha.bin" "$PREFIX/work/doubt-attach"
-  log "evidence: doubt_attach_exit=$CMD_STATUS"
+  client_wire attach "$PREFIX" alpha "$PREFIX/t-alpha.bin" --resume --expect 'error11:owner did not complete'
+  if [ "$CMD_STATUS" -ne 0 ]; then
+    fail "doubt re-attach did not produce the expected Error 11 idle report (status $CMD_STATUS)"
+  fi
+  pas_doubt=$CMD_OUTPUT
+  require_match "doubt re-attach" "$pas_doubt" "attach session=$SESSION_ID phase=2 result=error:11:owner did not complete: status=idle verdict=null"
+  pass "doubt re-attach settled Doubt: owner stopped idle and host returned Error 11 owner did not complete"
+  session_inspect "doubt session" "$PREFIX" "$SESSION_ID"
+  case "$SESSION_PHASE" in
+    running) ;;
+    *) fail "doubt session phase $SESSION_PHASE, expected running" ;;
+  esac
+  pass "doubt session record phase is running (task not done)"
+  report_check "doubt idle" "$PREFIX" "$SESSION_ID" idle null 1 false
+  marker_check "doubt marker" "$PREFIX" "$SESSION_ID" "$SESSION_MARKER_NAME"
+  if [ "$MARKER_SHA" != "$TAMPER_SHA" ] || [ "$MARKER_CONTENT" != "$TAMPER_CONTENT" ]; then
+    fail "doubt owner rewrote the tampered marker"
+  fi
+  pass "doubt owner did not rewrite the tampered marker (count 1, content unchanged)"
   if ! xd_show_file "$PREFIX" session-task "$WORK/evidence/show-doubt.json"; then
     cat "$WORK/evidence/show-doubt.json" >> "$RECEIPT"
     fail "doubt xd.xsh show session-task failed"
   fi
   checkpoint_check "doubt" "$WORK/evidence/show-doubt.json"
-  run_logged "$XSH" "$PROBE" checkpoint "$WORK/evidence/show-doubt.json"
-  require_match "doubt checkpoint state" "$CMD_OUTPUT" 'effect_states=unknown'
-  pass "doubt re-attach left the effect unknown and the task not done"
-  xd_observe_log "doubt" "$PREFIX"
-  if printf '%s\n' "$XO_OUTPUT" | grep -Eqi '"phase"[[:space:]]*:[[:space:]]*"done"'; then
-    fail "doubt observe shows task done before resolve"
-  fi
-  require_match "doubt observe" "$XO_OUTPUT" '"phase"[[:space:]]*:[[:space:]]*"performing"'
-  require_match "doubt observe" "$XO_OUTPUT" '"state"[[:space:]]*:[[:space:]]*"unknown"'
-  pass "doubt observe shows task performing (not done) with effect state unknown"
+  DOUBT_SHOW=$(cat "$WORK/evidence/show-doubt.json")
+  require_match "doubt show" "$DOUBT_SHOW" '"state":"unknown"'
+  pass "doubt store leaves the effect unknown and the task not done"
 
-  run_logged timeout 60 env XSH_MODULE_PATH="$XD" XDG_STATE_HOME="$WORK/xdg" \
-    "$XSH" "$XD/xd.xsh" unresolved "$(store_path "$PREFIX")"
+  DOUBT_STORE=$(store_path "$PREFIX")
+  client_xd observe "$DOUBT_STORE"
   if [ "$CMD_STATUS" -ne 0 ]; then
-    fail "xd.xsh unresolved failed with status $CMD_STATUS"
+    fail "doubt client observe failed with status $CMD_STATUS"
   fi
-  require_match "xd.xsh unresolved" "$CMD_OUTPUT" '"task"[[:space:]]*:[[:space:]]*"session-task"'
-  require_match "xd.xsh unresolved" "$CMD_OUTPUT" '"number"[[:space:]]*:[[:space:]]*1'
-  require_match "xd.xsh unresolved" "$CMD_OUTPUT" '"state"[[:space:]]*:[[:space:]]*"unknown"'
-  pass "xd.xsh unresolved lists effect session-task#1 while the task is not done"
+  require_match "doubt observe" "$CMD_OUTPUT" 'observe task=session-task kind=xnet\.session phase=performing verdict=null'
+  if printf '%s\n' "$CMD_OUTPUT" | grep -Eq 'phase=done'; then
+    fail "doubt observe shows the task done before resolve"
+  fi
+  pass "doubt observe shows session-task performing verdict null (not done)"
 
-  run_logged timeout 60 env XSH_MODULE_PATH="$XD" XDG_STATE_HOME="$WORK/xdg" \
-    "$XSH" "$XD/xd.xsh" resolve "$(store_path "$PREFIX")" session-task 1 applied '{"resolved":"by-operator"}'
+  client_xd unresolved "$DOUBT_STORE"
   if [ "$CMD_STATUS" -ne 0 ]; then
-    fail "xd.xsh resolve failed with status $CMD_STATUS"
+    fail "client unresolved failed with status $CMD_STATUS"
   fi
-  pass "xd.xsh resolve settled session-task#1 applied with operator note"
-  run_logged timeout 60 env XSH_MODULE_PATH="$XD" XDG_STATE_HOME="$WORK/xdg" \
-    "$XSH" "$XD/xd.xsh" unresolved "$(store_path "$PREFIX")"
-  if [ "$CMD_STATUS" -ne 0 ]; then
-    fail "xd.xsh unresolved after resolve failed with status $CMD_STATUS"
-  fi
-  if [ -n "$(printf '%s' "$CMD_OUTPUT" | tr -d '[:space:]')" ]; then
-    fail "xd.xsh unresolved is not empty after resolve"
-  fi
-  pass "xd.xsh unresolved is empty after resolve"
+  require_match "doubt unresolved" "$CMD_OUTPUT" 'unresolved lines=[1-9][0-9]*'
+  require_match "doubt unresolved" "$CMD_OUTPUT" '"task":"session-task"'
+  require_match "doubt unresolved" "$CMD_OUTPUT" '"number":1'
+  require_match "doubt unresolved" "$CMD_OUTPUT" '"state":"unknown"'
+  pass "client unresolved lists effect session-task#1 in state unknown"
 
-  client_call "$PREFIX" attach alpha "$PREFIX/t-alpha.bin" "$PREFIX/work/doubt-resolved"
+  client_xd resolve "$DOUBT_STORE" --task session-task --number 1 --finding applied --json '{"resolved":"by-operator"}'
+  if [ "$CMD_STATUS" -ne 0 ]; then
+    fail "client resolve failed with status $CMD_STATUS"
+  fi
+  require_match "doubt resolve" "$CMD_OUTPUT" 'resolve task=session-task number=1 finding=applied result=ok'
+  pass "xd.xsh resolve settled session-task#1 applied with operator note (via client resolve)"
+  client_xd unresolved "$DOUBT_STORE"
+  if [ "$CMD_STATUS" -ne 0 ]; then
+    fail "client unresolved after resolve failed with status $CMD_STATUS"
+  fi
+  require_match "doubt unresolved after resolve" "$CMD_OUTPUT" 'unresolved lines=0'
+  pass "client unresolved lines=0 after resolve"
+
+  client_wire attach "$PREFIX" alpha "$PREFIX/t-alpha.bin" --resume
   if [ "$CMD_STATUS" -ne 0 ]; then
     fail "post-resolve attach failed with status $CMD_STATUS"
   fi
-  pass "new owner attach after resolve completed the task"
-  session_inspect "resolved session" "$PREFIX"
+  require_match "post-resolve attach" "$CMD_OUTPUT" "attach session=$SESSION_ID phase=4 result=ok"
+  pass "new owner attach after resolve completed the task (result=ok phase=4)"
+  session_inspect "resolved session" "$PREFIX" "$SESSION_ID"
   case "$SESSION_PHASE" in
-    [Dd]one) ;;
-    *) fail "resolved session phase $SESSION_PHASE, expected Done" ;;
+    done) ;;
+    *) fail "resolved session phase $SESSION_PHASE, expected done" ;;
   esac
-  pass "resolved session record phase is Done"
+  pass "resolved session record phase is done"
+  report_check "resolved" "$PREFIX" "$SESSION_ID" done completed 1 false
   marker_check "resolved marker" "$PREFIX" "$SESSION_ID" "$SESSION_MARKER_NAME"
   if [ "$MARKER_SHA" != "$TAMPER_SHA" ]; then
     fail "resolved owner rewrote the tampered marker (sha $TAMPER_SHA -> $MARKER_SHA)"
@@ -794,9 +861,8 @@ section_xd_session() {
     fail "resolved owner changed the tampered marker content"
   fi
   pass "marker content stayed the tampered bytes after resolve and completion (no rewrite, no blind repeat)"
-  xd_observe_log "resolved" "$PREFIX"
-  observe_assert_done "resolved" "$XO_OUTPUT"
-  pass "resolved observe shows session-task done/completed and effect applied"
+  observe_done_check "resolved" "$PREFIX"
+  final_show_check "resolved" "$PREFIX" session-task
   host_stop "$PREFIX"
 
   finalize_receipt
@@ -904,24 +970,28 @@ section_invariants() {
   host_start "$PREFIX" 0
   N4B_HOST_ADMIT_REGISTRY=""
   create_ticket "$PREFIX" "ticket-create alpha for admission-78 host" alpha "$PREFIX/t-alpha.bin"
-  client_call "$PREFIX" attach alpha "$PREFIX/t-alpha.bin" "$PREFIX/work/adm78"
-  if [ "$CMD_STATUS" -eq 0 ]; then
-    fail "attach succeeded despite admission refusal 78"
+  client_wire attach "$PREFIX" alpha "$PREFIX/t-alpha.bin" --expect 'error9:admission refused'
+  if [ "$CMD_STATUS" -ne 0 ]; then
+    fail "admission-78 attach did not produce the expected Error 9 refusal (status $CMD_STATUS)"
   fi
-  require_match "host admission 78" "$CMD_OUTPUT" 'admission refused: 78'
-  require_match "host admission 78" "$CMD_OUTPUT" '(Error 9|error 9|code 9|code=9|code: 9)'
-  pass "host SessionAttach returns Error 9 admission refused: 78"
-  session_inspect "admission-78 session" "$PREFIX"
+  pas_adm=$CMD_OUTPUT
+  require_match "host admission 78" "$pas_adm" 'attach session=sess-[0-9a-f]{16} phase=1 result=error:9:admission refused: 78 '
+  parse_attach_session "$pas_adm"
+  pass "host SessionAttach returned Error 9 admission refused: 78 for session $SESSION_ID"
+  session_inspect "admission-78 session" "$PREFIX" "$SESSION_ID"
   case "$SESSION_PHASE" in
-    [Rr]eady) ;;
-    *) fail "session phase $SESSION_PHASE after admission refusal, expected Ready" ;;
+    ready) ;;
+    *) fail "session phase $SESSION_PHASE after admission refusal, expected ready" ;;
   esac
-  pass "session stays Ready after admission refusal 78 (phase=$SESSION_PHASE)"
+  pass "session stays ready after admission refusal 78"
   adm_markers=$(marker_count "$PREFIX")
   if [ "$adm_markers" != 0 ]; then
     fail "admission refusal 78 created $adm_markers marker file(s)"
   fi
-  pass "admission refusal 78 created no marker"
+  if [ -e "$PREFIX/host-state/n4b/host/$SESSION_ID/report.json" ]; then
+    fail "admission refusal 78 produced an owner report"
+  fi
+  pass "admission refusal 78 created no marker and no owner report"
   host_stop "$PREFIX"
 
   # (d) usr admission is the only path (wrapper around real agent-admit)
@@ -942,11 +1012,14 @@ WRAPPER
   host_start "$PREFIX" 0
   N4B_ADMIT_SCRIPT=""
   create_ticket "$PREFIX" "ticket-create alpha for admit-wrapper host" alpha "$PREFIX/t-alpha.bin"
-  client_call "$PREFIX" attach alpha "$PREFIX/t-alpha.bin" "$PREFIX/work/admit-wrapper"
+  client_wire attach "$PREFIX" alpha "$PREFIX/t-alpha.bin"
   if [ "$CMD_STATUS" -ne 0 ]; then
     fail "attach through admit wrapper failed with status $CMD_STATUS"
   fi
-  pass "attach through the admit-script wrapper exited 0"
+  pas_wrap=$CMD_OUTPUT
+  require_match "admit-wrapper attach" "$pas_wrap" 'attach session=sess-[0-9a-f]{16} phase=4 result=ok'
+  parse_attach_session "$pas_wrap"
+  pass "attach through the admit-script wrapper returned result=ok phase=4"
   wrapper_calls=$(wc -l < "$admit_log" | tr -d ' ')
   if [ "$wrapper_calls" -lt 1 ]; then
     fail "admit wrapper log has no ADMIT-CALLED line"
@@ -966,15 +1039,20 @@ WRAPPER
     *) fail "admit wrapper argv missing --memory-max" ;;
   esac
   case "$match_line" in
-    *" -- "*) ;;
+    *" -- /"*) ;;
     *) fail "admit wrapper argv missing -- command separator" ;;
   esac
-  pass "host invoked the real usr agent-admit through the admit-script wrapper (logged args=$match_line)"
-  session_inspect "admit-wrapper session" "$PREFIX"
-  case "$SESSION_PHASE" in
-    [Dd]one) ;;
-    *) fail "admit-wrapper session phase $SESSION_PHASE, expected Done" ;;
+  case "$match_line" in
+    *"/integrations/n4b/owner.xsh drive"*) ;;
+    *) fail "admit wrapper argv does not run owner.xsh drive" ;;
   esac
+  pass "host invoked the real usr agent-admit through the admit-script wrapper (logged args=$match_line)"
+  session_inspect "admit-wrapper session" "$PREFIX" "$SESSION_ID"
+  case "$SESSION_PHASE" in
+    done) ;;
+    *) fail "admit-wrapper session phase $SESSION_PHASE, expected done" ;;
+  esac
+  report_check "admit-wrapper" "$PREFIX" "$SESSION_ID" done completed 1 true
   marker_check "admit-wrapper marker" "$PREFIX" "$SESSION_ID" "$SESSION_MARKER_NAME"
   pass "wrapper exec'd real agent-admit and the admitted owner completed with one marker"
   if [ -f "$PREFIX/xdg-state/agent-admit/jobs.tsv" ]; then
@@ -991,12 +1069,15 @@ WRAPPER
   setup_registry "$PREFIX"
   host_start "$PREFIX" 0
   create_ticket "$PREFIX" "ticket-create alpha for rollback host" alpha "$PREFIX/t-alpha.bin"
-  client_call "$PREFIX" attach alpha "$PREFIX/t-alpha.bin" "$PREFIX/work/rollback"
+  client_wire attach "$PREFIX" alpha "$PREFIX/t-alpha.bin"
   if [ "$CMD_STATUS" -ne 0 ]; then
     fail "rollback attach failed with status $CMD_STATUS"
   fi
+  pas_rb=$CMD_OUTPUT
+  require_match "rollback attach" "$pas_rb" 'attach session=sess-[0-9a-f]{16} phase=4 result=ok'
+  parse_attach_session "$pas_rb"
   store_perms_check "rollback store" "$PREFIX"
-  session_inspect "rollback session" "$PREFIX"
+  session_inspect "rollback session" "$PREFIX" "$SESSION_ID"
   marker_check "rollback marker" "$PREFIX" "$SESSION_ID" "$SESSION_MARKER_NAME"
   host_stop "$PREFIX"
   rb_store=$(store_path "$PREFIX")

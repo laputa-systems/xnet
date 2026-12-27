@@ -6,6 +6,7 @@
 ##! WireGuard peer endpoint to that peer's underlay UDP endpoint. The config is
 ##! validated as a whole before any host state changes.
 
+use contracts.control as ctl
 use contracts.error as xerr
 use contracts.identity as id
 use contracts.routes as routes
@@ -206,4 +207,76 @@ export pure validate_node(config: NodeConfig) -> Result[NodeConfig, Error] {
     return Err(xerr.XnetError.Invalid(f"state_dir {config.state_dir} is not an absolute safe path"))
   }
   Ok(config)
+}
+
+## Controller connection settings for the node agent. `ca_sha256` is the
+## base64 SHA-256 of the exact CA PEM bytes at `ca_file`, which must match the
+## trust anchor the controller publishes.
+export type ControllerConfig = {address: Str, port: Int, server_name: Str, ca_file: Str, ca_sha256: Str}
+
+## Node agent configuration: identity material (filled by `enroll`), the
+## controller it syncs with, deterministic adapter port bases, optional relay
+## CA file and the direct underlay endpoint per peer device.
+export type AgentConfig = {
+  device: Str,
+  interface: Str,
+  listen_port: Int,
+  wg_private_key: Str,
+  control_seed: Str,
+  controller: ControllerConfig,
+  adapter_binary: Str,
+  keytool_binary: Str,
+  state_dir: Str,
+  wg_bind_base: Int,
+  underlay_bind_base: Int,
+  lease_ms: Int,
+  underlay_peers: Map[Str],
+  relay_ca_file: Str?,
+}
+
+pure port_base_ok(base: Int) -> Bool { base >= 1024 and base + 63 <= 65535 }
+
+pure check_controller(controller: ControllerConfig) -> Result[Unit, Error] {
+  guard id.ipv4_ok(controller.address) else { return Err(xerr.XnetError.Invalid(f"controller address {controller.address} is not IPv4")) }
+  guard id.port_ok(controller.port) else { return Err(xerr.XnetError.Invalid(f"controller port {controller.port} is invalid")) }
+  guard id.name_ok(controller.server_name) else { return Err(xerr.XnetError.Invalid(f"controller server name {controller.server_name} is invalid")) }
+  guard safe_absolute_path(controller.ca_file, false) else { return Err(xerr.XnetError.Invalid(f"controller ca_file {controller.ca_file} is not an absolute safe path")) }
+  let digest = id.key_from_text(controller.ca_sha256)?
+  let _ = digest
+  Ok(())
+}
+
+## Checks an agent configuration's structure, paths, ports, controller and
+## underlay peers. Key material may still be empty before enrollment.
+export pure validate_agent(config: AgentConfig) -> Result[AgentConfig, Error] {
+  guard id.name_ok(config.device) else { return Err(xerr.XnetError.Invalid(f"invalid device name {config.device}")) }
+  guard interface_ok(config.interface) else { return Err(xerr.XnetError.Invalid(f"invalid interface name {config.interface}")) }
+  guard id.port_ok(config.listen_port) else { return Err(xerr.XnetError.Invalid(f"invalid listen port {config.listen_port}")) }
+  let _ = check_controller(config.controller)?
+  guard safe_absolute_path(config.adapter_binary, false) else { return Err(xerr.XnetError.Invalid("adapter_binary must be an absolute safe path")) }
+  guard safe_absolute_path(config.keytool_binary, false) else { return Err(xerr.XnetError.Invalid("keytool_binary must be an absolute safe path")) }
+  guard safe_absolute_path(config.state_dir, true) else { return Err(xerr.XnetError.Invalid("state_dir must be an absolute safe path")) }
+  guard port_base_ok(config.wg_bind_base) else { return Err(xerr.XnetError.Invalid(f"wg_bind_base {config.wg_bind_base} is out of range")) }
+  guard port_base_ok(config.underlay_bind_base) else { return Err(xerr.XnetError.Invalid(f"underlay_bind_base {config.underlay_bind_base} is out of range")) }
+  if config.lease_ms < 1000 or config.lease_ms > ctl.MAX_LEASE_MS {
+    return Err(xerr.XnetError.Invalid(f"lease_ms {config.lease_ms} is out of range"))
+  }
+  if config.underlay_peers.len() > 64 { return Err(xerr.XnetError.Bounds(limit: 64, received: config.underlay_peers.len())) }
+  for {key: peer, value: endpoint} in config.underlay_peers {
+    guard id.name_ok(peer) else { return Err(xerr.XnetError.Invalid(f"invalid underlay peer name {peer}")) }
+    if peer == config.device { return Err(xerr.XnetError.Invalid("an agent cannot list itself as an underlay peer")) }
+    let _ = parse_host_port(endpoint)?
+  }
+  if let file = config.relay_ca_file {
+    guard safe_absolute_path(file, false) else { return Err(xerr.XnetError.Invalid("relay_ca_file must be an absolute safe path")) }
+  }
+  Ok(config)
+}
+
+## Checks that an agent configuration carries usable identity material.
+export pure validate_agent_keys(config: AgentConfig) -> Result[AgentConfig, Error] {
+  let checked = validate_agent(config)?
+  let _ = id.key_from_text(checked.wg_private_key)?
+  let _ = id.key_from_text(checked.control_seed)?
+  Ok(checked)
 }

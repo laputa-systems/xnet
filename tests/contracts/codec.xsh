@@ -12,6 +12,8 @@ pure vector(name: Str) -> Vector {
   match name {
     "self" => Vector(public: "6oinNyyTLZi1D/MJEXdmBl6dB1gU5Nb4ykxCb4JM8Pk=", wg: "Sx1BYbv6MI0R+zkqt24gNv7WDBlYmXlc4XWrgRDZj5s=", sig: "xeZTeo6EbIrBmtB+q3bl8vnt+y+l4yQiRM3CTJEubPd9/mdUZuxeqqLGRP0xE5dZjH8GC65IcglY/ouw/ZE6AQ==")
     "alpha" => Vector(public: "hbT+cmJlRpdtoTen4G3XK8ZNGGNN/LNPNRNjr1tfg0k=", wg: "iAHZAWp01R3LtS3f9kDbtGMKWjC4xSc5EtgTkjqaKo8=", sig: "0wl8oGur0xsq4xiQa0dPBY8UuUfyIaddHtv0wsZ0EhogV1ahHdS8MVfoDmcD7YlVYUupJTzWfiVIY+NBKfWHAQ==")
+    "beta" => Vector(public: "6BMdfl0nl3b6FQ/sCjkIWHuxongDn8cDIEwPn9f6gqQ=", wg: "rfULcX5iV6y3ktUaFJUg99vh4tocOc2Wjp1LV3hrozc=", sig: "T0wRfqJyyq8A4DB9MysmMjWkQwXT8aBw3D+JNanTzhyHNEXhCG4QXyy4NwXeFVgNZRb5ZxOeoppRr9HOm32QBg==")
+    "gamma" => Vector(public: "HB0ilRgSrHDE6QlpIMUvKyWV02S7learemmD5XemNok=", wg: "Nn9/gYCdAsueSmspcrxXZocWmy1TDuyeO3705b4oNME=", sig: "6/Q82h0l+KbR49H2ac+Qi79RyDAEB9t+JNumZrT5N3E5z+eA+ZBr1pRp5gbYtG1AZMZOcTilkK2tJyALa+4MDQ==")
     else => Vector(public: "", wg: "", sig: "")
   }
 }
@@ -77,4 +79,46 @@ test anchor_round_trip {
   let decoded = codecx.decode_invitation(codecx.encode_invitation(ctl.Invitation(id: "inv-9", issued_ms: 1000, expires_ms: 5000, used_by: null, controller: anchor(), nonce: nonce()))?)?
   assert ctl.anchor_equal(anchor(), decoded.controller)
   assert codecx.decode_invitation(bytes.concat([bytes.from_ints([5])?, bytes.from_text("inv-9"), bytes.pack_be(1000, 8)?, bytes.pack_be(5000, 8)?, bytes.from_ints([0])?, encoded, bytes.from_ints([16])?, nonce()]))?.controller.controller == "ctrl"
+}
+
+proc sample_map() -> Result[ctl.PeerMap] {
+  let a = vector("alpha")
+  let b = vector("beta")
+  let g = vector("gamma")
+  let self = ctl.Peer(device: "alpha", control_key: id.key_from_text(a.public)?, wg_key: id.key_from_text(a.wg)?, binding: a.sig.base64_decode()?, v4: "100.64.0.1", v6: "fd00::1", endpoints: [ctl.Endpoint(address: "192.0.2.1", port: 51820, family: .V4)], expires_ms: 60000)
+  let beta = ctl.Peer(device: "beta", control_key: id.key_from_text(b.public)?, wg_key: id.key_from_text(b.wg)?, binding: b.sig.base64_decode()?, v4: "100.64.0.2", v6: "fd00::2", endpoints: [], expires_ms: 50000)
+  let gamma = ctl.Peer(device: "gamma", control_key: id.key_from_text(g.public)?, wg_key: id.key_from_text(g.wg)?, binding: g.sig.base64_decode()?, v4: "100.64.0.3", v6: "fd00::3", endpoints: [], expires_ms: 55000)
+  Ok(ctl.PeerMap(
+    generation: 7, issued_ms: 1000, expires_ms: 60000, high_water_ms: 40000, self: self,
+    peers: {["beta"]: beta, ["gamma"]: gamma},
+    retired_control: {[self.control_key.hex()]: true}, retired_wg: {[self.wg_key.hex()]: true},
+  ))
+}
+
+test peer_map_and_update_round_trip {
+  let map = sample_map()?
+  let encoded = codecx.encode_map(map)?
+  let decoded = codecx.decode_map(encoded)?
+  assert decoded.generation == 7 and decoded.high_water_ms == 50000 - 10000
+  assert decoded.peers.len() == 2 and decoded.peers.get("beta")?.v4 == "100.64.0.2"
+  assert decoded.self.endpoints.len() == 1
+  assert decoded.retired_control.len() == 1 and decoded.retired_wg.len() == 1
+  assert codecx.decode_map(bytes.concat([encoded, bytes.from_ints([0])?])) is Err(_)
+  assert codecx.decode_map(encoded.slice(0, encoded.len() - 1)) is Err(_)
+  assert codecx.decode_map(bytes.zero(wire.CONTROL_BYTES + 1)?) is Err(_)
+  let snap = ctl.Snapshot(generation: 7, issued_ms: 1000, expires_ms: 60000, self: map.self, peers: [map.peers.get("beta")?])
+  let full = codecx.encode_map_update(.Full(snap))?
+  let back_full = codecx.decode_map_update(full)?
+  match back_full {
+    ctl.Full(decoded_snap) => assert decoded_snap.peers.len() == 1
+    ctl.Incremental(_) => fail "expected a snapshot"
+  }
+  let delta = ctl.Delta(generation: 8, base: 7, issued_ms: 2000, expires_ms: 60000, added: [], removed: ["gamma"], changed: [])
+  let inc = codecx.encode_map_update(.Incremental(delta))?
+  match codecx.decode_map_update(inc)? {
+    ctl.Incremental(decoded_delta) => assert decoded_delta.removed == ["gamma"]
+    ctl.Full(_) => fail "expected a delta"
+  }
+  assert codecx.decode_map_update(bytes.from_ints([9, 0])?) is Err(_)
+  assert codecx.decode_map_update(bytes.from_ints([0])?) is Err(_)
 }

@@ -139,3 +139,34 @@ test adapter_and_path_validation {
   let conflict = node.NodeConfig(device: "alpha", interface: "wg0", private_key: good.private_key, listen_port: 51820, addresses: good.addresses, routes: good.routes, peers: [node.NodePeer(device: "beta", public_key: "uk5+U2zh+zO1KE8u5vep2q+SXtudmO+3OiAFyfDpffE=", allowed_ips: ["100.64.0.2/32", "fd00::2/128"], adapter: node.AdapterConfig(wg_bind: "127.0.0.1:51831", underlay_bind: "0.0.0.0:51820", underlay_peer: "10.99.1.2:51822")), good.peers[1]], adapter_binary: good.adapter_binary, state_dir: good.state_dir)
   assert node.validate_node(conflict) is Err(_)
 }
+
+test agent_config_validation {
+  let controller = node.ControllerConfig(address: "10.99.9.1", port: 8443, server_name: "ctrl", ca_file: "/run/xnet/ca.pem", ca_sha256: "uk5+U2zh+zO1KE8u5vep2q+SXtudmO+3OiAFyfDpffE=")
+  let draft = node.AgentConfig(
+    device: "alpha", interface: "wg0", listen_port: 51820, wg_private_key: "", control_seed: "",
+    controller: controller, adapter_binary: "/n2/xnet-adapter", keytool_binary: "/n2/xnet-keytool",
+    state_dir: "/run/xnet", wg_bind_base: 52831, underlay_bind_base: 52822, lease_ms: 3600000,
+    underlay_peers: {["beta"]: "10.99.1.2:52822"}, relay_ca_file: null,
+  )
+  assert node.validate_agent(draft) is Ok(_)
+  assert node.validate_agent_keys(draft) is Err(_)
+  let enrolled = node.AgentConfig(
+    device: "alpha", interface: "wg0", listen_port: 51820,
+    wg_private_key: "qvJhAuLueoSZQof0zD5gfzovDfnrjZ5tT9Xsb16rGFY=",
+    control_seed: "uk5+U2zh+zO1KE8u5vep2q+SXtudmO+3OiAFyfDpffE=",
+    controller: controller, adapter_binary: "/n2/xnet-adapter", keytool_binary: "/n2/xnet-keytool",
+    state_dir: "/run/xnet", wg_bind_base: 52831, underlay_bind_base: 52822, lease_ms: 3600000,
+    underlay_peers: {["beta"]: "10.99.1.2:52822"}, relay_ca_file: "/run/xnet/relay-ca.pem",
+  )
+  assert node.validate_agent_keys(enrolled) is Ok(_)
+  let bad_controller = node.AgentConfig(device: "alpha", interface: "wg0", listen_port: 51820, wg_private_key: "", control_seed: "", controller: node.ControllerConfig(address: "127.0.0.1", port: 0, server_name: "ctrl", ca_file: "/run/xnet/ca.pem", ca_sha256: enrolled.controller.ca_sha256), adapter_binary: enrolled.adapter_binary, keytool_binary: enrolled.keytool_binary, state_dir: enrolled.state_dir, wg_bind_base: 52831, underlay_bind_base: 52822, lease_ms: 3600000, underlay_peers: {}, relay_ca_file: null)
+  assert node.validate_agent(bad_controller) is Err(_)
+  let bad_server = node.AgentConfig(device: "alpha", interface: "wg0", listen_port: 51820, wg_private_key: "", control_seed: "", controller: node.ControllerConfig(address: "10.99.9.1", port: 8443, server_name: "Bad.Name", ca_file: "/run/xnet/ca.pem", ca_sha256: enrolled.controller.ca_sha256), adapter_binary: enrolled.adapter_binary, keytool_binary: enrolled.keytool_binary, state_dir: enrolled.state_dir, wg_bind_base: 52831, underlay_bind_base: 52822, lease_ms: 3600000, underlay_peers: {}, relay_ca_file: null)
+  assert node.validate_agent(bad_server) is Err(_)
+  let bad_lease = node.AgentConfig(device: "alpha", interface: "wg0", listen_port: 51820, wg_private_key: "", control_seed: "", controller: controller, adapter_binary: enrolled.adapter_binary, keytool_binary: enrolled.keytool_binary, state_dir: enrolled.state_dir, wg_bind_base: 52831, underlay_bind_base: 52822, lease_ms: 0, underlay_peers: {}, relay_ca_file: null)
+  assert node.validate_agent(bad_lease) is Err(_)
+  let bad_peer = node.AgentConfig(device: "alpha", interface: "wg0", listen_port: 51820, wg_private_key: "", control_seed: "", controller: controller, adapter_binary: enrolled.adapter_binary, keytool_binary: enrolled.keytool_binary, state_dir: enrolled.state_dir, wg_bind_base: 52831, underlay_bind_base: 52822, lease_ms: 3600000, underlay_peers: {["alpha"]: "10.99.1.2:52822"}, relay_ca_file: null)
+  assert node.validate_agent(bad_peer) is Err(_)
+  let bad_ports = node.AgentConfig(device: "alpha", interface: "wg0", listen_port: 51820, wg_private_key: "", control_seed: "", controller: controller, adapter_binary: enrolled.adapter_binary, keytool_binary: enrolled.keytool_binary, state_dir: enrolled.state_dir, wg_bind_base: 65530, underlay_bind_base: 52822, lease_ms: 3600000, underlay_peers: {}, relay_ca_file: null)
+  assert node.validate_agent(bad_ports) is Err(_)
+}

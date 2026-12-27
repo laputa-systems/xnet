@@ -1,0 +1,122 @@
+# N2 controller and N3 traversal/relay — frozen interfaces
+
+This document freezes the module boundaries, wire messages and CLIs for N2 (controller, enrollment, identity, ACL, DNS, subnet routes) and N3 (STUN/rendezvous/probe, path migration, TLS relay) so lanes can work in parallel. Requirements and exit evidence are in [docs/roadmap.md](roadmap.md); the security boundary is [docs/threat-model.md](threat-model.md). N2 and N3 remain lab-only; no live host enrollment or route changes.
+
+## Native key tool (lane B1, `native/keytool/`)
+
+Ed25519 signing/key generation and X25519 key generation are XSH producer gaps (XSH-720/721 pending). Until a pinned XSH release provides them, `native/keytool/` is a minimal reviewed C helper over OpenSSL 3/4 (vetted crypto, no custom cryptography, no shell-outs in shipped code). Built with `native/keytool/build.sh` as static musl on Linux (`openssl-dev openssl-libs-static`) and dynamically linked with Homebrew OpenSSL on macOS for tests. CLI (stdout, one `key=value` per line):
+
+- `xnet-keytool wg-keygen` → `wg_private=<base64 32-byte X25519 private>` and `wg_public=<base64 32-byte public>` (WireGuard key encoding; clamping inside OpenSSL; dev receipt cross-checks with `wg pubkey`).
+- `xnet-keytool wg-public <private_b64>` → `wg_public=<base64>`.
+- `xnet-keytool ed-keygen` → `ed_seed=<base64 32-byte seed>` and `ed_public=<base64 32-byte Ed25519 public>`.
+- `xnet-keytool ed-public <seed_b64>` → `ed_public=<base64>`.
+- `xnet-keytool ed-sign <seed_b64> <message_file>` → `signature=<base64 64-byte Ed25519 signature>` over the exact file bytes.
+
+Self-tests must verify RFC 8032 test vector 1 (seed `9d61b19d…` → public `d75a9801…`, empty-message signature `e5564300…`) and RFC 7748 X25519 vector, plus a `wg pubkey` cross-check in the Linux container.
+
+## Control protocol (lane C, `src/control/protocol.xsh`)
+
+Transport: TCP with TLS (`TcpConnection.tls_accept(cert_chain, key)` / `net.connect` + `tls_connect(server_name, ca_certificate)`). The controller certificate must carry SAN DNS `<controller name>` where `<controller name>` is `TrustAnchor.controller` (a single lowercase label accepted by `identity.name_ok`). The client pins the controller CA by comparing `hash.sha256` of the exact CA PEM file bytes with `TrustAnchor.ca_sha256` before connecting, passes that file as `ca_certificate`, and passes `server_name: anchor.controller`.
+
+One operation per TLS connection, each connection starting with a fresh server challenge. Every message is one `contracts.wire.ControlFrame` (`encode_control`/`decode_control`, `CONTROL_BYTES` bound). Body layouts are big-endian:
+
+- Server `Hello` body: `[u8 version=1][32-byte challenge]` (random from `random.secure_bytes`).
+- Client `Acknowledge` body (authenticated sync request): `[u8 version=1][u8 name_len][device][u8 16][nonce][u8 64][signature][u64 has_generation]`. `signature` is Ed25519 by the device control key over `auth_message(challenge, nonce, device)` = ASCII `xnet-auth-v1`, `0x00`, challenge, `0x00`, nonce, `0x00`, device bytes. `has_generation` is the generation of the node's persisted `PeerMap` or 0.
+- Client `Enroll` body: `[u8 version=1][u8 id_len][invitation_id][u8 name_len][device][32 control_key][32 wg_key][64 binding][64 enroll_proof][16 auth_nonce][64 auth_signature]`. `binding` is the Ed25519 signature by the new control key over `contracts.control.binding_message(device, wg_key)`; `enroll_proof` is over `enroll_proof_message(invitation_id, invitation.nonce, device, control_key)`; `auth_signature` is over `auth_message(challenge, auth_nonce, device)` with the new control key. The client obtains the invitation's nonce and trust anchor by decoding the invitation file (`contracts.codec.decode_invitation`).
+- Server `EnrollResult` body: `contracts.codec.encode_snapshot(snapshot)`.
+- Client `Rotate` body: `[u8 version=1][u8 name_len][device][32 new_control_key][32 new_wg_key][64 new_binding][64 rotation_proof][16 nonce][64 auth_signature]`. `rotation_proof` is the previous control key's signature over `contracts.control.rotation_message(device, old_control, old_wg, new_control, new_wg)`; `auth_signature` is over `auth_message(challenge, nonce, device)` with the **old** control key; `new_binding` is the new control key's binding signature. The controller verifies the old key against the registry and calls `control.enroll.rotate`.
+- Server `MapSnapshot` / `MapDelta` / `Acknowledge` body (map response, common layout):
+  `[u8 status][u64 generation][u32 update_len][update bytes][u32 policy_len][policy][u32 zone_len][zone][u32 split_len][split][u32 routes_len][routes][u32 relay_len][relay]`
+  - `status` 0 = snapshot (`kind` must be `MapSnapshot`, update bytes from `contracts.codec.encode_snapshot`), 1 = delta (`MapDelta`, `encode_delta`), 2 = up to date (`Acknowledge`, update_len 0).
+  - Payload fields (length 0 = absent): `policy` from `contracts.payloads.encode_policy`, `zone` from `encode_zone`, `split` from `encode_split` (against the sent zone), `routes` from `encode_routes` (against mesh addresses / active devices), `relay` as below. Payloads are sent on every response, including up-to-date, so policy/DNS/route changes propagate without a map generation change.
+  - Relay offer binary layout: `[u8 name_len][name][u8 family=4][4-byte IPv4][u16 port][32 ca_sha256][u32 grant_len][grant]`; absent when the controller has no relay configured.
+- Server `Refused` body: `[u8 reason_code][u8 text_len][text]`; reason codes: 1 unauthenticated, 2 revoked, 3 expired, 4 stale, 5 malformed, 6 denied, 7 internal.
+- Client `Acknowledge` body may also carry a 4-byte big-endian unsigned payload selector? No: keep one layout; the server decides what to send.
+
+Lease behaviour: the controller serves each authenticated sync with `issued_ms = now`, `expires_ms = min(now + lease_ms, lease.expires_ms)` after renewing the device lease when it is expired or less than half its window remains (`control.enroll.renew`, which bumps generation). `control.enroll.update_for` receives the controller's last cached `PeerMap` for that device when `has_generation` equals the cached generation and produces a delta, otherwise a full snapshot; the server updates its cache after each response. A client whose `apply` fails with `Stale` retries once with `has_generation = 0`.
+
+Client module (`src/control/client.xsh`, lane C) exports:
+- `auth_message(challenge: Bytes, nonce: Bytes, device: Str) -> Result[Bytes, Error]`
+- `sign(keytool: Path, seed: Bytes, message: Bytes, tmp_dir: Path) -> Result[Bytes, Error]` (runs keytool `ed-sign` over a 0600 temporary file in `tmp_dir`, removes it)
+- `connect(anchor: ctl.TrustAnchor, ca_file: Path) -> Result[Session, Error]` with `Session = {conn: TcpConnection, challenge: Bytes}`; verifies the CA hash pin and completes the Hello exchange.
+- `enroll(anchor, ca_file, keytool, invitation: ctl.Invitation, device, control_key, wg_key, binding, proof, tmp_dir) -> Result[ctl.Snapshot, Error]`
+- `fetch(anchor, ca_file, keytool, seed, device, has_generation, tmp_dir) -> Result[MapResponse, Error]` with `MapResponse = {update: ctl.Update?, payloads: Payloads, relay: RelayOffer?}` and `Payloads = {policy: pol.Policy?, zone: dns.Zone?, split: List[dns.SplitRule]?, routes: List[routes.Route]?}`.
+- `rotate(anchor, ca_file, keytool, old_seed, device, new_control_key, new_wg_key, new_binding, proof, tmp_dir) -> Result[ctl.Snapshot, Error]`.
+All controller errors map to `contracts.error.XnetError` variants with useful messages.
+
+Controller service and admin CLI (lane C): `src/control/server.xsh` (`serve(config: ControllerConfig) -> Result[Unit, Error]` accepting connections until a stop file appears or a duration elapses) and `src/control/controller.xsh` CLI:
+- `xsh src/control/controller.xsh invite --config ctrl.json --device beta [--ttl-ms N] [--name inv-id] --out invite.bin` (writes raw `contracts.codec.encode_invitation` bytes, mode 0600; prints invitation id and expiry)
+- `xsh src/control/controller.xsh serve --config ctrl.json`
+- `xsh src/control/controller.xsh revoke --config ctrl.json --device beta [--now-ms N]`
+- `xsh src/control/controller.xsh status --config ctrl.json` (prints generation, devices, leases; no secrets)
+- `xsh src/control/controller.xsh policy-set --config ctrl.json --policy policy.json`
+- `xsh src/control/controller.xsh dns-set --config ctrl.json --zone zone.json --split split.json`
+- `xsh src/control/controller.xsh routes-set --config ctrl.json --routes routes.json`
+- `xsh src/control/controller.xsh rotate --config ctrl.json --device ...` is not needed; rotation is device-initiated online.
+
+Controller config JSON (`ContractConfig`, validated in `src/control/config.xsh`):
+```
+{
+  "name": "ctrl", "listen_host": "0.0.0.0", "listen_port": 8443,
+  "advertise_address": "10.99.9.1", "advertise_port": 8443,
+  "cert_chain": "/run/ctrl/chain.pem", "key": "/run/ctrl/srv.key",
+  "ca_file": "/run/ctrl/ca.pem",
+  "state_db": "/run/ctrl/registry.sqlite",
+  "lease_ms": 3600000,
+  "relay_name": "relay-a", "relay_address": "10.99.9.2", "relay_port": 443,
+  "relay_ca_file": "/run/ctrl/relay-ca.pem", "relay_key": "<base64 32-byte HMAC key>"
+}
+```
+`relay_*` fields may be null/absent; when present the controller issues a relay grant per sync (`contracts.relay.issue_grant(relay_key, relay_name, device, random 16-byte nonce, now, now + GRANT_MAX_MS)`) and sends the relay offer. `ca_sha256` in the trust anchor is `hash.sha256(ca_file bytes)`; the endpoint is `{address: advertise_address, port: advertise_port, family: v4}`. TLS certificates are provisioned out of band by the harness (dev-only `openssl`) for N2; no cert generation in shipped code.
+
+Registry additions (lane C, `src/store/registry.xsh`): store/read relay grants are not persisted (issued per sync); everything else (devices, leases, invitations, generation, rotation proofs, policy, DNS zone, split rules, subnet routes) already exists from N0. Add `set_endpoint` only if N3 needs controller-side endpoint distribution; otherwise N3 uses the STUN service directly plus `underlay_peers` in the agent config.
+
+## Node agent (lane B2, `src/node/`)
+
+`AgentConfig` and `ControllerConfig` are frozen in `contracts/node.xsh` (validated by `validate_agent` / `validate_agent_keys`). `src/node/agent.xsh` CLI:
+- `xsh src/node/agent.xsh enroll --agent agent.json --invitation invite.bin`: verifies the invitation anchor matches the agent controller config (CA PEM hash, server name, endpoint), generates a WireGuard keypair and control seed with `keytool_binary`, computes binding and enrollment proof, calls `control.client.enroll`, persists keys into `agent.json` (atomic, mode 0600) and the returned `PeerMap` into `<state_dir>/map.bin` via `contracts.codec.encode_map`, prints `enrolled device=<name> v4=<addr> v6=<addr>`.
+- `xsh src/node/agent.xsh sync --agent agent.json [--now-ms N]`: loads `map.bin` (absent = null), calls `control.client.fetch`, applies the update with `contracts.control.apply(current, update, now_ms)` (high-water via `observe` persisted with the map; retries once with `has_generation = 0` on `Stale`), writes payloads to `<state_dir>/zone.json`, `split.json`, `routes.json`, `policy.json`, `relay.json`, then reconciles the dataplane:
+  - WireGuard interface: ensure exists, private key, listen port, addresses `self.v4/32` and `self.v6/128`; peers = active peers from the map (`contracts.control.active_peers(map, now)`); each peer's endpoint `127.0.0.1:<wg_bind_base + index>`, allowed IPs = peer `v4/32`, `v6/128` plus any subnet routes owned by that peer; remove WireGuard peers not in the active set.
+  - Routes: main-table routes for active peer host addresses and validated subnet routes through the interface; remove stale mesh routes previously installed by this agent.
+  - Adapters: one `xnet-adapter` per active peer (deterministic ports; direct `underlay_peer` from `agent.underlay_peers[peer]` if present; relay mode when `relay.json` exists and either `--mode relay` is requested or no direct underlay peer is configured); stop adapters for removed peers.
+  - Firewall: apply `policy.json` with `src/policy/firewall.apply(interface, device, policy, devices)` where `devices` are the active device addresses (self + peers, canonical, active=true); if the map is expired/self lease dead, remove all peers, routes and adapters and skip firewall updates (existing default-deny remains).
+  - If `!contracts.control.self_live(map, now)` or `!map_live`: print `sync device=<name> lease-expired` and converge to no peers/routes/adapters.
+  - Otherwise print `sync device=<name> generation=<G> peers=<N> active=<M>`.
+- `xsh src/node/agent.xsh rotate --agent agent.json`: generates new control seed and WG key with keytool, computes new binding and rotation proof from old keys, calls `control.client.rotate`, updates `agent.json` keys atomically and `map.bin` to the returned snapshot, prints `rotated device=<name>`.
+- `xsh src/node/agent.xsh status --agent agent.json`: prints generation, lease expiry, active peers and dataplane convergence; exit 0 only when converged.
+
+State files under `state_dir` are mode 0600 in a 0700 directory; `agent.json` and invitation files are 0600 regular files; same path-safety rules as the N1 node CLI. Adapters are started detached like N1 and stopped by exact argv match. `node.xsh up/down/status` (N1 static CLI) remains unchanged.
+
+DNS daemon (lane C, `src/dns/resolver.xsh` + `src/dns/server.xsh`): pure DNS wire codec and resolver (`parse_query`, `answer(query, zone, split, upstream)` with scope from `contracts.dns.scope`: mesh zone answered from zone records A/AAAA/TXT with NXDOMAIN/NODATA, malformed → FORMERR, split/System → forward directive) and `xsh src/dns/server.xsh --zone zone.json --split split.json --listen 127.0.0.1:5353 --upstream <ip:port>` UDP loop that answers mesh queries locally and forwards split/system queries to their configured servers (system uses `--upstream`; if absent, REFUSED). Bounded to 512-byte UDP responses; no recursion loops (upstreams must not be the listener itself).
+
+## N3 relay, discovery and path (lane B1 adapter, lane D connectivity)
+
+Adapter relay mode (lane B1 `native/adapter/`): new flags `--peer-device <name>`, `--relay host:port`, `--relay-ca <pem>`, `--relay-name <server name>`, `--relay-device <self device>`, `--grant-file <path>` (raw grant token bytes), optional `--mode direct|relay`, optional `--path-file <path>`. With relay configured and mode relay, the adapter connects TLS to the relay (verifies server cert against `--relay-ca` and `--relay-name`), sends a contract `Bind` frame (`wire.encode_relay(.Bind, device, null, grant_bytes)`), and forwards WG datagrams: kernel→relay as `Send(device=self, peer=peer-device, payload)`, relay→kernel from `Deliver(device=from, peer=self, payload)` frames. Direct mode works as in N1. `--path-file` is read at most every 200 ms; lines `mode=direct|relay` and `peer=host:port` switch the active path without restarting (invalid lines ignored, unknown keys ignored). Relay TLS failure falls back to whatever path file says direct; if relay-only, packets are dropped and counted. State file adds `relay_connects`, `relay_errors`, `relay_frames_tx`, `relay_frames_rx`, `mode`, `peer`. No plaintext inspection; no custom crypto.
+
+Relay service (lane D `src/relay/relay.xsh` or `server.xsh` CLI): `xsh src/relay/relay.xsh --config relay.json` listening with TLS (`tls_accept`) and using `src/relay/session.xsh` + `engine.xsh` for grant admission (`relay.admit`/`relay.bind` with the shared `relay_key`), quotas, backpressure (`src/relay/queue.xsh`), binding expiry, `Rejected` responses; exits cleanly on stop file or signal. Relay config JSON: `{relay, listen_host, listen_port, cert_chain, key, grant_key (base64 32), quota_capacity, quota_per_second, binding_ms, endpoints: {device: "host:port"} (synthetic binding metadata; XSH TcpConnection exposes no peer address)}`. Controller and relay share `grant_key` and `relay` name.
+
+STUN/rendezvous and path (lane D `src/discovery/stun.xsh`, `src/path/agent.xsh`): UDP STUN-like service responding with the observer's IPv4/port for a 16-byte nonce (magic `XNET-STUN-1\0`), client `observe(server)`; `xnet-path` XSH process per peer that sends direct probe challenges (`src/discovery/probe.xsh`) to candidate endpoints, drives `contracts.path` via `src/path/machine.xsh`, writes the adapter path file (`mode=direct peer=<endpoint>` after `UPGRADE_ANSWERS` answered probes; `mode=relay` on failures/silence/relay ready), and tracks observed endpoint migration (rebind adopted only on answered probes). Path agent config JSON: `{device, peer, adapter_pid, path_file, candidates: ["host:port"], relay_ready: bool, probe_interval_ms}`; exits when adapter pid is gone or on stop file.
+
+## Frozen case to evidence map
+
+| Case | Evidence |
+| --- | --- |
+| N2-C-UNIT-001 | real enrollment/revoke/rotate tests + receipt (controller TLS server, keytool, node enroll/rotate/sync) |
+| N2-C-UNIT-002 | durable registry crash-safety test/receipt (SQLite integrity after kill, reopen, epoch monotonicity) |
+| N2-C-UNIT-003 | map snapshot/delta/up-to-date over protocol codecs plus expiry/rollback tests + receipt |
+| N2-C-NEG-001 | controller policy applied to real dataplane; source spoof/revoked/unbound-source negative receipt |
+| N2-C-UNIT-004 | controller DNS zone/split set + overlap refusal + real DNS resolver receipt |
+| N2-C-UNIT-005 | controller subnet routes + overlap/shadow refusal + node route install receipt |
+| N2-C-REVIEW-001 | docs/reviews/n2-review.md |
+| N2-E-MODEL-001 | tests/model (existing plus controller-backed expiry cases) |
+| N2-E-MODEL-002 | new ACL/DNS/route model tests under tests/model |
+| N3-D-NETNS-001 | direct and forced-relay netns receipt |
+| N3-D-NETNS-002 | STUN/rendezvous/probe and path migration receipt |
+| N3-E-NETNS-003 | impairment matrix receipt (loss, reorder, symmetric NAT, CGNAT, UDP-blocked v4/v6) |
+| N3-D-RELAY-001 | TLS relay opaque forwarding receipt (relay cannot decrypt) |
+| N3-E-RELAY-002 | relay admission/expiry/quota/backpressure over real TLS receipt |
+| N3-E-RELAY-003 | zero plaintext across relay and underlay captures receipt |
+| N3-E-NEG-001 | relay/controller outage and expiry end-to-end receipt |
+| N3-D-REVIEW-001 | docs/reviews/n3-relay-review.md |
+| N3-E-BENCH-001 | comparison receipt vs N0 TLS relay baseline and DERP/Tailscale (unavailable cases recorded as unverified with blocker) |
+| N3-E-MODEL-001/002 | existing model tests |

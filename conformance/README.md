@@ -8,11 +8,13 @@ This directory freezes the qualification case IDs and the N0 baseline before N1.
 | `frozen-ids.txt` | Every case ID frozen at the N0 checkpoint, one per line |
 | `tests/model/conformance_test.xsh` | Matrix schema and freeze validator run by `xsht test` |
 
-The base for the freeze is commit `0f53288` on `main`. The freeze commit is
-the lane-e commit that adds these files; its SHA is recorded in the lane-e
-handoff. After that commit, case IDs are fixed: additions are allowed, while
-removals and renames need coordinator approval. The validator fails if any ID
-in `frozen-ids.txt` is missing from `cases.json`.
+The freeze checkpoint was lane-e commit `2b0e720` based on `0f53288` on `main`.
+After that checkpoint, case IDs are fixed: additions are allowed, while
+removals and renames need coordinator approval. The matrix was revalidated
+after `main` advanced to `7474124` (contract revision `cb5b626`, N0 contract
+review and acceptance docs); `N0-A-UNIT-011`, `N0-A-UNIT-012` and
+`N0-E-MODEL-008` were added without changing existing IDs. The validator fails
+if any ID in `frozen-ids.txt` is missing from `cases.json`.
 
 ## Case fields
 
@@ -86,25 +88,35 @@ evidence; untested-in-progress cases are `implemented`; broken cases are
 `failing`; unimplemented or unverified cases are `planned`; unsupported cases
 are named in notes with their owner decision.
 
-## Baseline facts at the freeze
+## Baseline facts at commit `7474124`
 
-- Commit `0f53288`: `xsht test` reports `44 passed; 0 failed; 0 skipped` across
-  the contract tests: `control.xsh` 8, `dns.xsh` 4, `identity.xsh` 5,
-  `packet.xsh` 4, `path.xsh` 5, `policy.xsh` 5, `relay.xsh` 4, `routes.xsh` 4,
-  `wire.xsh` 5.
+- Contract and interface tests: `xsht test tests/contracts tests/bootstrap/lock.xsh`
+  reports `64 passed; 0 failed; 0 skipped` across 63 contract tests in
+  `tests/contracts/` (`codec.xsh` 4, `control.xsh` 12, `dns.xsh` 4,
+  `identity.xsh` 7, `packet.xsh` 4, `path.xsh` 7, `payloads.xsh` 3,
+  `policy.xsh` 8, `relay.xsh` 4, `routes.xsh` 4, `wire.xsh` 6) plus one
+  lock-check test in `tests/bootstrap/lock.xsh`.
+- `docs/reviews/n0-contract-review.md` records the independent contract review;
+  must-fix findings are resolved in contract revision `cb5b626`, so
+  `N0-A-REVIEW-001` is `passing`. `docs/acceptance.md` records the acceptance
+  and denominator rules. `N0-A-REVIEW-002` remains `planned` pending lane B
+  backend measurements and `docs/backend-decision.md`.
 - N0 backend measurements (kernel vs adapter vs userspace WireGuard,
-  comparison against references) are pending lane B. Their case evidence
-  entries name placeholder receipts under `dev/bench/receipts/pending-lane-b/`
-  and carry status `planned`. No performance number is recorded here until a
-  receipt exists.
-- Lane E N0 harness artifacts at the freeze: the deterministic virtual-clock
-  simulator under `tests/model`, the namespace/NAT harness and threadripper
-  receipt under `tests/netns`, and the benchmark driver self-test receipt under
-  `dev/bench`. The benchmark self-test is a driver sanity check only, not a
-  product performance claim.
-- The lane E model covers the frozen `src/contracts` behavior. It does not
-  establish any real-kernel or TLS integration result beyond the committed
-  namespace harness receipt.
+  comparison against references) are pending lane B. `N0-B-BENCH-001` and
+  `N0-B-UNIT-001` name placeholder receipts under
+  `dev/bench/receipts/pending-lane-b/` and carry status `planned`. No
+  performance number is recorded here until a receipt exists.
+- Lane E artifacts: the deterministic virtual-clock simulator under
+  `tests/model`, the namespace/NAT harness and threadripper receipt under
+  `tests/netns`, and the benchmark driver self-test receipt under `dev/bench`.
+  The benchmark self-test is a driver sanity check only, not a product
+  performance claim.
+- The lane E model covers the revised `src/contracts` behavior (`ctl.Endpoint`,
+  `relay_ok`, `RelayLost`, timestamped path events, grant-bound relay binds,
+  trust anchors, enrollment and continuity proofs, canonical mesh addresses,
+  and high-water clock-rollback protection). It does not establish any
+  real-kernel or TLS integration result beyond the committed namespace harness
+  receipt.
 
 ## Validation
 
@@ -119,8 +131,14 @@ IDs, allowed lanes/methods/statuses, the frozen ID set, that `passing` cases
 have existing evidence paths and no placeholder evidence, and N4-N7 skeleton
 statuses.
 
-At the freeze, `xsht check conformance tests/model tests/netns dev/bench` and
-`xsht test` are clean, while repository-wide commands report pre-existing
-out-of-scope debt: `xsht check .` fails on `dev/probe/tun_real.xsh:22`
-(`pipeline-stage`), and `xsht lint .` reports warnings in `src/contracts/*.xsh`.
-Both are outside lane E's write boundary and are reported to the coordinator.
+At commit `7474124`, `xsht check conformance tests/model tests/netns dev/bench`
+and `xsht test tests/contracts tests/bootstrap/lock.xsh tests/model` are clean
+(93 tests: 64 interface/lock tests, 28 model tests and 1 matrix validator).
+`xsht lint conformance tests/model dev/bench` reports no findings in lane E
+files; the command still exits 1 for pre-existing warnings in imported
+`src/contracts/*.xsh`. Repository-wide `xsht check .` and `xsht test` fail on
+files from other lanes that are mid-adaptation against the revised contracts
+on `main` (`src/path`, `src/relay`, `src/discovery`, `src/store`, `tests/path`,
+`tests/relay`, `tests/discovery`, `tests/store`, `tests/control`, `tests/dns`,
+`tests/policy`); those are outside lane E's write boundary and are reported to
+the coordinator. The earlier `dev/probe/tun_real.xsh` check error is gone.

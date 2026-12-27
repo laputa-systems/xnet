@@ -5,12 +5,13 @@ use contracts.control as ctl
 use contracts.identity as id
 use contracts.path as paths
 use contracts.relay
+use contracts.wire
 use control_vectors as vectors
 use properties as props
 use sim
 
 pure ctl_endpoint(port: Int) -> ctl.Endpoint {
-  ctl.Endpoint(address: "192.0.2.2", port:, family: .V4)
+  ctl.Endpoint(address: "192.0.2.2", port:, family: id.V4)
 }
 
 pure gated_scenario(seed: Int, map: ctl.PeerMap, names: List[Str]) -> sim.Scenario {
@@ -41,7 +42,7 @@ test map_and_peer_lease_expiry_under_virtual_clock {
   assert props.expiry_violations(at_expiry).is_empty()
   assert sim.stat(at_expiry, "unauthorized_skips") > 0
 
-  let alpha_long = vectors.peer("alpha", "100.64.0.2", "fd00::2", 10000)?
+  let alpha_long = vectors.peer("alpha", "100.64.0.2", "fd00::2", 5000)?
   let short_map = ctl.apply(null, .Full(vectors.snapshot(1, [alpha_long], 0, 5000)?), 0)?
   let short_cfg = gated_scenario(102, short_map, ["alpha"])
   assert sorted_authorized(sim.run_to(short_cfg, 4999)) == ["alpha"]
@@ -54,12 +55,12 @@ test map_and_peer_lease_expiry_under_virtual_clock {
   mutant_cfg.mutant = .ExpiryDisabled
   let mutant = sim.run_to(mutant_cfg, 5000)
   assert "alpha" in sorted_authorized(mutant)
-  assert !props.expiry_violations(mutant).is_empty()
+  assert ! props.expiry_violations(mutant).is_empty()
 }
 
 test controller_outage_drops_updates_and_bounds_revocation {
   let alpha = vectors.peer("alpha", "100.64.0.2", "fd00::2", 5000)?
-  let beta = vectors.peer("beta", "100.64.0.3", "fd00::3", 100000)?
+  let beta = vectors.peer("beta", "100.64.0.3", "fd00::3", 50000)?
   let base = ctl.apply(null, .Full(vectors.snapshot(1, [alpha, beta], 0, 60000)?), 0)?
   let delta = ctl.Delta(
     generation: 2, base: 1, issued_ms: 1000, expires_ms: 60000, added: [], removed: ["alpha"],
@@ -124,15 +125,17 @@ test clock_skew_and_expiry_boundaries_in_virtual_time {
   let now = clock.now_ms
   assert now == 1000000
   let lease = 60000
-  let alpha = vectors.peer("alpha", "100.64.0.2", "fd00::2", now + 100000)?
-  let edge = vectors.snapshot(1, [alpha], now + ctl.MAX_SKEW_MS, now + ctl.MAX_SKEW_MS + lease)?
+  let issue_ahead = now + ctl.MAX_SKEW_MS
+  let peer_ahead = vectors.peer("alpha", "100.64.0.2", "fd00::2", issue_ahead + 30000)?
+  let edge = vectors.snapshot(1, [peer_ahead], issue_ahead, issue_ahead + lease)?
   assert ctl.apply(null, .Full(edge), now) is Ok(_)
-  let beyond = vectors.snapshot(
-    1, [alpha], now + ctl.MAX_SKEW_MS + 1, now + ctl.MAX_SKEW_MS + 1 + lease,
-  )?
+  let issue_beyond = now + ctl.MAX_SKEW_MS + 1
+  let peer_beyond = vectors.peer("alpha", "100.64.0.2", "fd00::2", issue_beyond + 30000)?
+  let beyond = vectors.snapshot(1, [peer_beyond], issue_beyond, issue_beyond + lease)?
   assert ctl.apply(null, .Full(beyond), now) is Err(_)
 
-  let expiring = vectors.snapshot(1, [alpha], now - 1000, now)?
+  let peer_expiring = vectors.peer("alpha", "100.64.0.2", "fd00::2", now)?
+  let expiring = vectors.snapshot(1, [peer_expiring], now - 1000, now)?
   assert ctl.apply(null, .Full(expiring), now) is Err(_)
   let accepted = ctl.apply(null, .Full(expiring), now - 1)?
   assert ctl.active_peers(accepted, now - 1).len() == 1
@@ -148,7 +151,12 @@ test clock_skew_and_expiry_boundaries_in_virtual_time {
   let base_map = ctl.apply(
     null, .Full(vectors.snapshot(1, [], now - 1000, now + 60000)?), now,
   )?
-  let added = vectors.peer("alpha", "100.64.0.2", "fd00::2", now + 100000)?
+  assert base_map.high_water_ms == now
+  let observed = ctl.observe(base_map, now + 120000)
+  assert observed.high_water_ms == now + 120000
+  assert !ctl.map_live(observed, 0) and ctl.active_peers(observed, 0).is_empty()
+  assert observed == ctl.observe(observed, 0)
+  let added = vectors.peer("alpha", "100.64.0.2", "fd00::2", now + ctl.MAX_SKEW_MS + 10000)?
   let delta_edge = ctl.Delta(
     generation: 2, base: 1, issued_ms: now + ctl.MAX_SKEW_MS,
     expires_ms: now + ctl.MAX_SKEW_MS + 60000, added: [added], removed: [], changed: [],
@@ -160,18 +168,26 @@ test clock_skew_and_expiry_boundaries_in_virtual_time {
   )
   assert ctl.apply(base_map, .Incremental(delta_beyond), now) is Err(_)
 
-  let invitation = ctl.Invitation(id: "inv", issued_ms: now, expires_ms: now + 1000, used_by: null)
+  let invitation = vectors.invitation("inv", now, now + 1000)
+  assert ctl.validate_invitation(invitation) is Ok(_)
   assert ctl.invitation_live(invitation, now + 999)
   assert !ctl.invitation_live(invitation, now + 1000)
   assert ctl.invitation_live(invitation, now - ctl.MAX_SKEW_MS)
   assert !ctl.invitation_live(invitation, now - ctl.MAX_SKEW_MS - 1)
 
   let grant_key = bytes.from_ints([9 for _ in range(32)])?
-  let token = relay.issue_grant(grant_key, "alpha", now, now + relay.GRANT_MAX_MS)?
-  assert relay.admit_grant(grant_key, token, now) is Ok(_)
-  assert relay.admit_grant(grant_key, token, now + relay.GRANT_MAX_MS - 1) is Ok(_)
-  assert relay.admit_grant(grant_key, token, now + relay.GRANT_MAX_MS) is Err(_)
-  assert relay.issue_grant(grant_key, "alpha", now, now + relay.GRANT_MAX_MS + 1) is Err(_)
+  let grant_nonce = bytes.from_ints([1 for _ in range(relay.NONCE_BYTES)])?
+  let token = relay.issue_grant(grant_key, "relay-a", "alpha", grant_nonce, now, now + relay.GRANT_MAX_MS)?
+  assert relay.admit_grant(grant_key, "relay-a", token, now) is Ok(_)
+  assert relay.admit_grant(grant_key, "relay-a", token, now + relay.GRANT_MAX_MS - 1) is Ok(_)
+  assert relay.admit_grant(grant_key, "relay-a", token, now + relay.GRANT_MAX_MS) is Err(_)
+  assert relay.admit_grant(grant_key, "relay-b", token, now) is Err(_)
+  assert relay.issue_grant(grant_key, "relay-a", "alpha", grant_nonce, now, now + relay.GRANT_MAX_MS + 1) is Err(_)
+
+  let fresh = relay.quota(1000, 1000, now)?
+  let charged = relay.charge(fresh, 100, now + 10)?
+  assert relay.charge(charged, 1, now + 5) is Err(_)
+  assert relay.charge(charged, 1, now + 10) is Ok(_)
 }
 
 test relay_quota_refills_under_virtual_time {
@@ -256,6 +272,24 @@ test relay_binding_expiry_and_eviction_under_virtual_time {
   route_state = only.sim
   let missing = sim.relay_send(route_state, "self", "beta", 64)
   assert missing.outcome == .BindingDenied
-  let oversized = sim.relay_send(route_state, "self", "beta", 65537)
+  let oversized = sim.relay_send(route_state, "self", "beta", wire.RELAY_BYTES + 1)
   assert oversized.outcome == .Invalid
+  let largest = sim.relay_send(route_state, "self", "beta", wire.RELAY_BYTES)
+  assert largest.outcome == .BindingDenied
+}
+
+test relay_grants_are_single_use_and_relay_bound {
+  let key = bytes.from_ints([5 for _ in range(32)])?
+  let nonce = bytes.from_ints([3 for _ in range(relay.NONCE_BYTES)])?
+  let ep = ctl_endpoint(51850)
+  let token = relay.issue_grant(key, "relay-a", "alpha", nonce, 0, 60000)?
+  let table = relay.bind(relay.empty_table(), key, "relay-a", token, ep, 60000, 0)?
+  assert table.bindings.len() == 1
+  assert table.nonces.len() == 1
+  assert relay.bind(table, key, "relay-a", token, ep, 60000, 10) is Err(_)
+  assert relay.bind(relay.empty_table(), key, "relay-b", token, ep, 60000, 0) is Err(_)
+  assert relay.route(table, "alpha", "beta", bytes.zero(1)?, 0) is Err(_)
+  let unbound = relay.unbind(table, "alpha")
+  assert unbound.bindings.is_empty()
+  assert unbound.nonces.len() == 1
 }

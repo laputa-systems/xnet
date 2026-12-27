@@ -1,11 +1,17 @@
-##! Path upgrade, fallback, rebind and hysteresis properties with fixed seeds.
+##! Path upgrade, fallback, endpoint migration and hysteresis properties.
 
+use contracts.control as ctl
+use contracts.identity as id
 use contracts.path as paths
 use properties as props
 use sim
 
-pure beta_endpoint() -> paths.Endpoint {
+pure beta_endpoint() -> ctl.Endpoint {
   sim.endpoint_v4("192.0.2.2", 51820)
+}
+
+pure ctl_endpoint(address: Str, port: Int) -> ctl.Endpoint {
+  ctl.Endpoint(address:, port:, family: id.V4)
 }
 
 pure lossy_scenario(seed: Int) -> sim.Scenario {
@@ -52,6 +58,8 @@ test upgrade_needs_consecutive_answered_probes {
   assert upgrades.len() == 1
   assert upgrades[0].before.answers == paths.UPGRADE_ANSWERS - 1
   assert upgrades[0].rtt_ms == 20
+  assert upgrades[0].after.changed_ms == upgrades[0].at_ms
+  assert paths.authorized(sim.path_state(state, "beta"), 300)
   assert props.path_violations(state.transitions).is_empty()
 }
 
@@ -70,6 +78,7 @@ test probe_failures_fall_back_after_downgrade_threshold {
   assert fallbacks[0].before.failures == paths.DOWNGRADE_FAILURES - 1
   assert fallbacks[0].at_ms == 550
   assert sim.path_state(state, "beta").kind == .Relay
+  assert sim.path_state(state, "beta").relay_ok
   let early = state.transitions |> where {
     .trigger == "ProbeFailed" and .before.kind == paths.Direct and .after.kind == paths.Direct
   }
@@ -79,6 +88,26 @@ test probe_failures_fall_back_after_downgrade_threshold {
     .at_ms > fallbacks[0].at_ms and .after.kind == paths.Direct
   }
   assert after_fallback_upgrades.is_empty()
+  assert props.path_violations(state.transitions).is_empty()
+}
+
+test direct_without_relay_falls_back_to_none {
+  var cfg = sim.default_scenario(28)
+  cfg.peers = [sim.peer("beta", beta_endpoint(), .Open)]
+  cfg.links = [sim.pair(cfg.local, "beta", sim.link(latency_ms: 10))]
+  cfg.probe_interval_ms = 100
+  cfg.probe_timeout_ms = 50
+  cfg.blackhole_from_ms = 250
+  cfg.relay_available = false
+  let state = sim.run_to(cfg, 900)
+  let fallbacks = state.transitions |> where {
+    .trigger == "ProbeFailed" and .before.kind == paths.Direct and .after.kind == paths.None
+  }
+  assert fallbacks.len() == 1
+  assert fallbacks[0].at_ms == 550
+  assert sim.path_state(state, "beta").kind == .None
+  assert !sim.path_state(state, "beta").relay_ok
+  assert !paths.authorized(sim.path_state(state, "beta"), 900)
   assert props.path_violations(state.transitions).is_empty()
 }
 
@@ -101,53 +130,99 @@ test silence_falls_back_at_exact_virtual_boundary {
   assert silences[0].at_ms == 15221
   assert silences[0].before.last_rx_ms == 220
   assert silences[0].before.kind == .Direct and silences[0].after.kind == .Relay
+  assert silences[0].after.changed_ms == 15221
   assert props.path_violations(at_boundary.transitions).is_empty()
 }
 
-test rebind_requires_authenticated_answer_and_ignores_injection {
+test endpoint_migration_adopted_only_on_answered_probe_and_injection_ignored {
   var cfg = sim.default_scenario(24)
   cfg.peers = [sim.peer("beta", beta_endpoint(), .Open)]
   cfg.links = [sim.pair(cfg.local, "beta", sim.link(latency_ms: 10))]
   cfg.probe_interval_ms = 100
   cfg.probe_timeout_ms = 50
-  let rebound = sim.endpoint_v4("198.51.100.9", 40000)
-  let injected = sim.endpoint_v4("203.0.113.99", 12345)
-  cfg.rebinds = [sim.RebindPlan(at_ms: 200, peer: "beta", endpoint: rebound)]
+  let migrated = ctl_endpoint("198.51.100.9", 40000)
+  let injected = ctl_endpoint("203.0.113.99", 12345)
+  cfg.migrations = [sim.MigratePlan(at_ms: 200, peer: "beta", endpoint: migrated)]
   cfg.injections = [sim.InjectionPlan(at_ms: 150, endpoint: injected)]
   let state = sim.run_to(cfg, 500)
   assert sim.path_state(state, "beta").kind == .Direct
-  let after_rebind = sim.path_state(state, "beta").endpoint
-  assert after_rebind != null and after_rebind == rebound
-  let rebinds = state.transitions |> where { .trigger == "Rebind" }
-  assert rebinds.len() == 1 and rebinds[0].at_ms == 200
+  assert sim.path_state(state, "beta").endpoint == migrated
+  assert sim.stat(state, "injections_ignored") == 1
   let has_injection = state.trace |> any { .find("drop-unauthenticated") != null }
   assert has_injection
   let saw_injected = state.transitions |> any {
     .endpoint == injected or .after.endpoint == injected
   }
   assert !saw_injected
-  assert sim.stat(state, "injections_ignored") == 1
+  let changes = state.transitions |> where { .before.endpoint != .after.endpoint }
+  assert changes.len() >= 1
+  assert changes |> all { .trigger == "ProbeAnswered" }
+  assert changes[-1].endpoint == migrated
+  assert changes[-1].at_ms == 220
   assert props.path_violations(state.transitions).is_empty()
 }
 
-test rebind_on_relay_does_not_change_path {
+test migration_on_relay_does_not_change_path {
   var cfg = sim.default_scenario(25)
   cfg.peers = [sim.peer("beta", beta_endpoint(), .Symmetric)]
   cfg.links = [sim.pair(cfg.local, "beta", sim.link(latency_ms: 10))]
-  cfg.rebinds = [
-    sim.RebindPlan(at_ms: 100, peer: "beta", endpoint: sim.endpoint_v4("198.51.100.9", 40000)),
+  cfg.migrations = [
+    sim.MigratePlan(at_ms: 100, peer: "beta", endpoint: ctl_endpoint("198.51.100.9", 40000)),
   ]
   let state = sim.run_to(cfg, 200)
   assert sim.path_state(state, "beta").kind == .Relay
   assert sim.path_state(state, "beta").endpoint == null
-  let rebinds = state.transitions |> where { .trigger == "Rebind" }
-  assert rebinds.len() == 1
-  assert rebinds[0].before.kind == .Relay and rebinds[0].after.kind == .Relay
+  let answered = state.transitions |> where { .trigger == "ProbeAnswered" }
+  assert answered.is_empty()
+  assert state.trace |> any { .find("peer-endpoint peer=beta") != null }
   assert props.path_violations(state.transitions).is_empty()
 }
 
-test mutant_direct_on_first_answer_fails_property {
+test relay_loss_leaves_direct_path_authorized_until_fallback_needs_relay {
   var cfg = sim.default_scenario(26)
+  cfg.peers = [sim.peer("beta", beta_endpoint(), .Open)]
+  cfg.links = [sim.pair(cfg.local, "beta", sim.link(latency_ms: 10))]
+  cfg.probe_interval_ms = 100
+  cfg.probe_timeout_ms = 50
+  cfg.relay_outage = sim.window(150, 300)
+  let during = sim.run_to(cfg, 250)
+  assert sim.path_state(during, "beta").kind == .Direct
+  assert !sim.path_state(during, "beta").relay_ok
+  assert paths.authorized(sim.path_state(during, "beta"), 250)
+  assert props.path_violations(during.transitions).is_empty()
+  let restored = sim.run_to(cfg, 400)
+  assert sim.path_state(restored, "beta").kind == .Direct
+  assert sim.path_state(restored, "beta").relay_ok
+  assert props.path_violations(restored.transitions).is_empty()
+}
+
+test path_events_older_than_changed_ms_are_ignored {
+  let remote = ctl_endpoint("192.0.2.1", 51820)
+  let relay = paths.transition(.RelayReady(paths.initial(0), 10))
+  let one = paths.transition(.ProbeAnswered(relay, remote, 100, 10))
+  let direct = paths.transition(.ProbeAnswered(one, remote, 200, 10))
+  assert direct.kind == .Direct and direct.changed_ms == 200 and direct.relay_ok
+  let stale = paths.transition(.ProbeAnswered(direct, ctl_endpoint("192.0.2.9", 40000), 199, 10))
+  assert stale.endpoint == direct.endpoint and stale.answers == direct.answers
+  let backwards_nat = paths.transition(.NatObserved(direct, .Symmetric, 199))
+  assert backwards_nat.nat == .Unknown
+  let backwards_failure = paths.transition(.ProbeFailed(direct, 199))
+  assert backwards_failure.failures == 0 and backwards_failure.kind == .Direct
+  let backwards_loss = paths.transition(.RelayLost(direct, 199))
+  assert backwards_loss.relay_ok and backwards_loss.kind == .Direct
+  let negative_rtt = paths.transition(.ProbeAnswered(direct, ctl_endpoint("192.0.2.9", 40000), 300, -1))
+  assert negative_rtt.endpoint == direct.endpoint
+  let lost = paths.transition(.RelayLost(direct, 300))
+  assert lost.kind == .Direct and !lost.relay_ok and paths.authorized(lost, 300)
+  let recovered = paths.transition(.RelayReady(lost, 400))
+  assert recovered.kind == .Direct and recovered.relay_ok and recovered.changed_ms == 200
+  let relay_path = paths.transition(.RelayReady(paths.initial(0), 10))
+  let lost_relay = paths.transition(.RelayLost(relay_path, 20))
+  assert lost_relay.kind == .None and lost_relay.changed_ms == 20 and !paths.authorized(lost_relay, 20)
+}
+
+test mutant_direct_on_first_answer_fails_property {
+  var cfg = sim.default_scenario(27)
   cfg.peers = [sim.peer("beta", beta_endpoint(), .Open)]
   cfg.links = [sim.pair(cfg.local, "beta", sim.link(latency_ms: 10))]
   cfg.probe_interval_ms = 100
@@ -157,16 +232,16 @@ test mutant_direct_on_first_answer_fails_property {
   cfg.mutant = .DirectOnFirstAnswer
   let mutant = sim.run_to(cfg, 300)
   let violations = props.path_violations(mutant.transitions)
-  assert !violations.is_empty()
+  assert ! violations.is_empty()
   let premature = mutant.transitions |> any {
-    .before.kind != paths.Direct and .after.kind == paths.Direct
+    .trigger == "ProbeAnswered" and .before.kind != paths.Direct and .after.kind == paths.Direct
       and .before.answers + 1 < paths.UPGRADE_ANSWERS
   }
   assert premature
 }
 
 test mutant_silence_never_falls_back_fails_property {
-  var cfg = sim.default_scenario(27)
+  var cfg = sim.default_scenario(29)
   cfg.peers = [sim.peer("beta", beta_endpoint(), .Open)]
   cfg.links = [sim.pair(cfg.local, "beta", sim.link(latency_ms: 10))]
   cfg.probe_interval_ms = 100
@@ -179,5 +254,5 @@ test mutant_silence_never_falls_back_fails_property {
   let mutant = sim.run_to(cfg, 15221)
   assert sim.path_state(mutant, "beta").kind == .Direct
   let violations = props.path_violations(mutant.transitions)
-  assert !violations.is_empty()
+  assert ! violations.is_empty()
 }

@@ -2,7 +2,7 @@
 ##!
 ##! A pure discrete-event model measured in virtual milliseconds: no host
 ##! clocks, threads or sockets. It drives `contracts.path` transitions,
-##! `contracts.relay` admission, binding, expiry and quota accounting, and
+##! `contracts.relay` grant admission, binding, expiry and quota accounting, and
 ##! `contracts.control` map/lease expiry for fixed-seed scenarios.
 
 use bytes
@@ -45,16 +45,18 @@ export type Link = {
 export type LinkSpec = {a: Str, b: Str, link: Link}
 
 ## One remote peer, its NAT behavior and its advertised endpoint.
-export type PeerSpec = {name: Str, nat: NatKind, endpoint: paths.Endpoint}
+export type PeerSpec = {name: Str, nat: NatKind, endpoint: ctl.Endpoint}
 
 ## Half-open virtual time window `[start_ms, end_ms)`.
 export type Window = {start_ms: Int, end_ms: Int}
 
-## A peer endpoint migration scheduled at a virtual time.
-export type RebindPlan = {at_ms: Int, peer: Str, endpoint: paths.Endpoint}
+## A peer endpoint migration scheduled at a virtual time: the peer starts
+## answering probes from `endpoint`. The local path adopts it only through a
+## subsequently answered probe.
+export type MigratePlan = {at_ms: Int, peer: Str, endpoint: ctl.Endpoint}
 
 ## An unauthenticated packet injection scheduled at a virtual time.
-export type InjectionPlan = {at_ms: Int, endpoint: paths.Endpoint}
+export type InjectionPlan = {at_ms: Int, endpoint: ctl.Endpoint}
 
 ## A controller map update scheduled at a virtual time.
 export type ScheduledUpdate = {at_ms: Int, update: ctl.Update}
@@ -72,7 +74,7 @@ export type Scenario = {
   controller_outages: List[Window],
   initial_map: ctl.PeerMap?,
   updates: List[ScheduledUpdate],
-  rebinds: List[RebindPlan],
+  migrations: List[MigratePlan],
   injections: List[InjectionPlan],
   probe_interval_ms: Int,
   probe_timeout_ms: Int,
@@ -88,9 +90,9 @@ export type Scenario = {
 
 ## The payload carried by a simulated packet.
 export enum Body {
-  Probe(Int, paths.Endpoint, Int),
-  ProbeAnswer(Int, paths.Endpoint, Int),
-  Injection(paths.Endpoint),
+  Probe(Int, ctl.Endpoint, Int),
+  ProbeAnswer(Int, ctl.Endpoint, Int),
+  Injection(ctl.Endpoint),
 }
 
 ## One simulated packet.
@@ -102,9 +104,11 @@ export enum Action {
   Tick(Str),
   ProbeTimeout(Str, Int),
   SilenceCheck(Str),
-  Rebind(Str, paths.Endpoint),
-  Inject(paths.Endpoint),
+  Migrate(Str, ctl.Endpoint),
+  Inject(ctl.Endpoint),
   MapUpdate(ctl.Update),
+  RelayUp,
+  RelayDown,
 }
 
 ## One queued event, ordered by virtual time then sequence.
@@ -118,7 +122,8 @@ export type Transition = {
   before: paths.PathState,
   after: paths.PathState,
   rtt_ms: Int,
-  endpoint: paths.Endpoint?,
+  endpoint: ctl.Endpoint?,
+  nat: paths.NatType?,
 }
 
 ## One recorded link transmission attempt.
@@ -160,11 +165,12 @@ export type Sim = {
   rng: Int,
   next_id: Int,
   next_seq: Int,
+  next_nonce: Int,
   events: List[Event],
   link_busy: Map[Int],
   seen: Map[Bool],
   paths: Map[paths.PathState],
-  endpoints: Map[paths.Endpoint],
+  endpoints: Map[ctl.Endpoint],
   pending: Map[Bool],
   relay_table: relay.RelayTable,
   relay_quota: relay.Quota,
@@ -190,8 +196,8 @@ export pure link(
   bandwidth_bps = 0,
 ) -> Link {
   Link(
-    latency_ms:, jitter_ms:, loss_ppm:, dup_ppm:, reorder_ppm:, reorder_extra_ms:,
-    bandwidth_bps:,
+    latency_ms:, jitter_ms:, loss_ppm:, dup_ppm:,
+    reorder_ppm:, reorder_extra_ms:, bandwidth_bps:,
   )
 }
 
@@ -201,13 +207,13 @@ export pure pair(a: Str, b: Str, link_spec: Link) -> LinkSpec {
 }
 
 ## Build one peer specification.
-export pure peer(name: Str, endpoint: paths.Endpoint, nat: NatKind = .Open) -> PeerSpec {
+export pure peer(name: Str, endpoint: ctl.Endpoint, nat: NatKind = .Open) -> PeerSpec {
   PeerSpec(name:, nat:, endpoint:)
 }
 
 ## Build one IPv4 endpoint.
-export pure endpoint_v4(address: Str, port: Int) -> paths.Endpoint {
-  paths.Endpoint(address:, port:, family: .V4)
+export pure endpoint_v4(address: Str, port: Int) -> ctl.Endpoint {
+  ctl.Endpoint(address:, port:, family: id.V4)
 }
 
 ## Build one half-open outage window.
@@ -220,7 +226,7 @@ export pure default_scenario(seed: Int) -> Scenario {
   Scenario(
     seed:, local: "self", local_nat: .Open, udp_blocked: false, peers: [], links: [],
     relay_available: true, relay_outage: null, controller_outages: [], initial_map: null,
-    updates: [], rebinds: [], injections: [], probe_interval_ms: 100,
+    updates: [], migrations: [], injections: [], probe_interval_ms: 100,
     probe_timeout_ms: 50, probe_start_ms: 0, probe_stop_ms: null, probe_size_bytes: 64,
     blackhole_from_ms: null, relay_bytes: 128, relay_capacity: 1000000,
     relay_per_second: 1000000, mutant: .None,
@@ -283,7 +289,7 @@ pure direct_permitted(config: Scenario, peer_spec: PeerSpec) -> Bool {
 pure direct_block_reason(config: Scenario, peer_spec: PeerSpec) -> Str {
   return "udp-blocked" when config.udp_blocked
   if !nat_permits_direct(config.local_nat) { return f"local-nat-{nat_kind_name(config.local_nat)}" }
-  if !nat_permits_direct(peer_spec.nat) { return f"peer-nat-{nat_kind_name(peer_spec.nat)}" }
+  return f"peer-nat-{nat_kind_name(peer_spec.nat)}" unless nat_permits_direct(peer_spec.nat)
   "permitted"
 }
 
@@ -356,27 +362,44 @@ pure controller_up_at(sim: Sim, at_ms: Int) -> Bool {
   true
 }
 
-pure serialization_ms(bandwidth_bps: Int, bytes: Int) -> Int {
-  return 0 when bandwidth_bps <= 0 or bytes <= 0
-  let ns = bytes * 8 * 1000
+pure serialization_ms(bandwidth_bps: Int, bytes_count: Int) -> Int {
+  return 0 when bandwidth_bps <= 0 or bytes_count <= 0
+  let ns = bytes_count * 8 * 1000
   (ns + bandwidth_bps - 1) / bandwidth_bps
+}
+
+pure grant_key() -> Bytes {
+  bytes.from_ints([7 for _ in range(32)]) ?? bytes.zero(32)?
+}
+
+pure relay_name() -> Str {
+  "relay-a"
+}
+
+pure grant_nonce(serial: Int) -> Bytes {
+  let values = collect {
+    for index in range(relay.NONCE_BYTES) {
+      if index == 0 { yield serial % 256 } else if index == 1 { yield serial / 256 % 256 } else { yield index }
+    }
+  }
+  bytes.from_ints(values) ?? bytes.zero(relay.NONCE_BYTES)?
 }
 
 pure mutate_path(event: paths.PathEvent, mutant: Mutant) -> paths.PathState {
   match mutant {
     DirectOnFirstAnswer => {
       if let .ProbeAnswered(current, endpoint, at_ms, rtt_ms) = event {
-        return current when rtt_ms > paths.DIRECT_RTT_MS
+        return paths.transition(event) when current.kind == .Direct or rtt_ms > paths.DIRECT_RTT_MS or rtt_ms < 0
         paths.PathState(
           kind: .Direct, endpoint:, answers: 0, failures: 0, last_rx_ms: at_ms,
-          changed_ms: current.changed_ms, nat: current.nat,
+          changed_ms: at_ms, nat: current.nat, relay_ok: current.relay_ok,
         )
       } else {
         paths.transition(event)
       }
     }
     SilenceNeverFallsBack => {
-      if let .Silence(current) = event {
+      if let .Silence(current, _) = event {
         current
       } else {
         paths.transition(event)
@@ -392,7 +415,8 @@ pure apply_path_event(
   event: paths.PathEvent,
   trigger: Str,
   rtt_ms: Int,
-  endpoint: paths.Endpoint?,
+  endpoint: ctl.Endpoint?,
+  nat_seen: paths.NatType? = null,
 ) -> Sim {
   var next = sim
   let before = next.paths.get(peer_name) ?? paths.initial(next.now_ms)
@@ -400,17 +424,16 @@ pure apply_path_event(
   next.paths[peer_name] = after
   next.transitions += [
     Transition(
-      at_ms: next.now_ms, peer: peer_name, trigger:, before:, after:, rtt_ms:, endpoint:,
+      at_ms: next.now_ms, peer: peer_name, trigger:, before:, after:,
+      rtt_ms:, endpoint:, nat: nat_seen,
     ),
   ]
-  var changed = false
-  if before.kind != after.kind or before.endpoint != after.endpoint {
-    changed = true
-  }
-  if changed {
+  let moved = before.kind != after.kind or before.endpoint != after.endpoint
+    or before.relay_ok != after.relay_ok
+  if moved {
     next = trace_add(
       next,
-      f"path {peer_name} {kind_name(before.kind)}->{kind_name(after.kind)} trigger={trigger} answers={after.answers} failures={after.failures}",
+      f"path {peer_name} {kind_name(before.kind)}->{kind_name(after.kind)} relay={after.relay_ok} trigger={trigger} answers={after.answers} failures={after.failures}",
     )
   }
   if before.kind != .Direct and after.kind == .Direct {
@@ -437,8 +460,9 @@ pure transmit(
   if link_result == null {
     next.transmissions += [
       Transmission(
-        at_ms: next.now_ms, packet_id:, from:, to:, bytes: bytes_count, start_ms: next.now_ms,
-        serialization_ms: 0, arrival_ms: next.now_ms, dropped: false, reason: "no-link",
+        at_ms: next.now_ms, packet_id:, from:, to:, bytes: bytes_count,
+        start_ms: next.now_ms, serialization_ms: 0, arrival_ms: next.now_ms, dropped: false,
+        reason: "no-link",
       ),
     ]
     next = enqueue(next, next.now_ms, .Arrive(packet))
@@ -495,8 +519,9 @@ pure transmit(
   next.rng = mut_rng
   next.transmissions += [
     Transmission(
-      at_ms: next.now_ms, packet_id:, from:, to:, bytes: bytes_count, start_ms:,
-      serialization_ms: serial, arrival_ms: arrival, dropped:, reason:,
+      at_ms: next.now_ms, packet_id:, from:, to:, bytes: bytes_count,
+      start_ms:, serialization_ms: serial, arrival_ms: arrival, dropped:,
+      reason:,
     ),
   ]
   if dropped {
@@ -583,7 +608,7 @@ pure handle_probe_request(
   sim: Sim,
   peer_name: Str,
   probe_id: Int,
-  endpoint: paths.Endpoint,
+  endpoint: ctl.Endpoint,
   sent_ms: Int,
 ) -> Sim {
   var next = sim
@@ -595,14 +620,17 @@ pure handle_probe_request(
     }
   }
   let local = next.config.local
-  transmit(next, peer_name, local, .ProbeAnswer(probe_id, endpoint, sent_ms), next.config.probe_size_bytes)
+  transmit(
+    next, peer_name, local, .ProbeAnswer(probe_id, endpoint, sent_ms),
+    next.config.probe_size_bytes,
+  )
 }
 
 pure handle_probe_answer(
   sim: Sim,
   peer_name: Str,
   probe_id: Int,
-  endpoint: paths.Endpoint,
+  endpoint: ctl.Endpoint,
   sent_ms: Int,
 ) -> Sim {
   var next = sim
@@ -618,7 +646,8 @@ pure handle_probe_answer(
   let current = next.paths.get(peer_name) ?? paths.initial(next.now_ms)
   let rtt = next.now_ms - sent_ms
   next = apply_path_event(
-    next, peer_name, .ProbeAnswered(current, endpoint, next.now_ms, rtt), "ProbeAnswered", rtt, endpoint,
+    next, peer_name, .ProbeAnswered(current, endpoint, next.now_ms, rtt), "ProbeAnswered", rtt,
+    endpoint,
   )
   let after = next.paths.get(peer_name) ?? current
   if after.kind == .Direct {
@@ -709,7 +738,7 @@ pure handle_probe_timeout(sim: Sim, peer_name: Str, probe_id: Int) -> Sim {
   next.pending = next.pending.remove(key)
   next = add_stat(next, "probe_timeouts")
   let current = next.paths.get(peer_name) ?? paths.initial(next.now_ms)
-  next = apply_path_event(next, peer_name, .ProbeFailed(current), "ProbeFailed", -1, null)
+  next = apply_path_event(next, peer_name, .ProbeFailed(current, next.now_ms), "ProbeFailed", -1, null)
   next
 }
 
@@ -717,24 +746,18 @@ pure handle_silence(sim: Sim, peer_name: Str) -> Sim {
   var next = sim
   let current = next.paths.get(peer_name) ?? paths.initial(next.now_ms)
   return next unless paths.silent(current, next.now_ms)
-  next = apply_path_event(next, peer_name, .Silence(current), "Silence", -1, null)
+  next = apply_path_event(next, peer_name, .Silence(current, next.now_ms), "Silence", -1, null)
   next
 }
 
-pure handle_rebind(sim: Sim, peer_name: Str, endpoint: paths.Endpoint) -> Sim {
+pure handle_migrate(sim: Sim, peer_name: Str, endpoint: ctl.Endpoint) -> Sim {
   var next = sim
   next.endpoints[peer_name] = endpoint
-  let current = next.paths.get(peer_name) ?? paths.initial(next.now_ms)
-  next = apply_path_event(next, peer_name, .Rebind(current, endpoint, next.now_ms), "Rebind", -1, endpoint)
-  let after = next.paths.get(peer_name) ?? current
-  if after.kind == .Direct {
-    let silence_at = next.now_ms + paths.SILENCE_MS + 1
-    next = enqueue(next, silence_at, .SilenceCheck(peer_name))
-  }
+  next = trace_add(next, f"peer-endpoint peer={peer_name} now={endpoint.address}:{endpoint.port}")
   next
 }
 
-pure handle_inject(sim: Sim, endpoint: paths.Endpoint) -> Sim {
+pure handle_inject(sim: Sim, endpoint: ctl.Endpoint) -> Sim {
   var next = sim
   let local = next.config.local
   transmit(next, "attacker", local, .Injection(endpoint), 64)
@@ -750,51 +773,75 @@ pure handle_map_update(sim: Sim, update: ctl.Update) -> Sim {
   apply_map_update(next, update)
 }
 
+pure handle_relay_change(sim: Sim, up: Bool) -> Sim {
+  var next = sim
+  let trigger = if up { "RelayReady" } else { "RelayLost" }
+  for spec in next.config.peers {
+    let current = next.paths.get(spec.name) ?? paths.initial(next.now_ms)
+    let event: paths.PathEvent = if up {
+      .RelayReady(current, next.now_ms)
+    } else {
+      .RelayLost(current, next.now_ms)
+    }
+    next = apply_path_event(next, spec.name, event, trigger, -1, null)
+  }
+  next
+}
+
 pure dispatch(sim: Sim, action: Action) -> Sim {
   match action {
     Arrive(packet) => handle_arrive(sim, packet)
     Tick(peer_name) => handle_tick(sim, peer_name)
     ProbeTimeout(peer_name, probe_id) => handle_probe_timeout(sim, peer_name, probe_id)
     SilenceCheck(peer_name) => handle_silence(sim, peer_name)
-    Rebind(peer_name, endpoint) => handle_rebind(sim, peer_name, endpoint)
+    Migrate(peer_name, endpoint) => handle_migrate(sim, peer_name, endpoint)
     Inject(endpoint) => handle_inject(sim, endpoint)
     MapUpdate(update) => handle_map_update(sim, update)
+    RelayUp => handle_relay_change(sim, true)
+    RelayDown => handle_relay_change(sim, false)
+  }
+}
+
+pure initial_quota(config: Scenario) -> relay.Quota {
+  if let Ok(quota) = relay.quota(config.relay_capacity, config.relay_per_second, 0) {
+    quota
+  } else {
+    relay.Quota(capacity: 1, per_second: 1, available: 1, updated_ms: 0)
   }
 }
 
 pure init(config: Scenario) -> Sim {
   var state = Sim(
     config:, now_ms: 0, rng: seed_state(config.seed), next_id: 1, next_seq: 1,
-    events: [], link_busy: {}, seen: {}, paths: {}, endpoints: {}, pending: {},
-    relay_table: relay.empty_table(),
-    relay_quota: relay.Quota(
-      capacity: config.relay_capacity, per_second: config.relay_per_second,
-      available: config.relay_capacity, updated_ms: 0,
-    ),
-    map: config.initial_map, stats: {}, transitions: [], transmissions: [],
-    deliveries: [], trace: [],
+    next_nonce: 1, events: [], link_busy: {}, seen: {}, paths: {}, endpoints: {}, pending: {},
+    relay_table: relay.empty_table(), relay_quota: initial_quota(config), map: config.initial_map,
+    stats: {}, transitions: [], transmissions: [], deliveries: [], trace: [],
   )
   let peer_names = config.peers |> map .name |> join(",")
-  state = trace_add(
-    state,
-    f"init seed={config.seed} local={config.local} peers={peer_names}",
-  )
+  state = trace_add(state, f"init seed={config.seed} local={config.local} peers={peer_names}")
   for spec in config.peers {
     state.endpoints[spec.name] = spec.endpoint
-    var path = paths.initial(0)
-    path = paths.transition(.NatObserved(path, path_nat(spec.nat)))
+    let path = paths.initial(0)
     state.paths[spec.name] = path
-    state.transitions += [
-      Transition(
-        at_ms: 0, peer: spec.name, trigger: "NatObserved", before: paths.initial(0), after: path,
-        rtt_ms: -1, endpoint: null,
-      ),
-    ]
+    state = apply_path_event(
+      state, spec.name, .NatObserved(path, path_nat(spec.nat), 0), "NatObserved", -1, null,
+      path_nat(spec.nat),
+    )
   }
   if relay_up_at(state, 0) {
     for spec in config.peers {
       let current = state.paths.get(spec.name) ?? paths.initial(0)
-      state = apply_path_event(state, spec.name, .RelayReady(current), "RelayReady", -1, null)
+      state = apply_path_event(state, spec.name, .RelayReady(current, 0), "RelayReady", -1, null)
+    }
+  }
+  if config.relay_available {
+    if let outage = config.relay_outage {
+      if outage.start_ms > 0 {
+        state = enqueue(state, outage.start_ms, .RelayDown)
+      }
+      if outage.end_ms > outage.start_ms {
+        state = enqueue(state, outage.end_ms, .RelayUp)
+      }
     }
   }
   for spec in config.peers {
@@ -806,8 +853,8 @@ pure init(config: Scenario) -> Sim {
       state = enqueue(state, config.probe_start_ms, .Tick(spec.name))
     }
   }
-  for plan in config.rebinds {
-    state = enqueue(state, plan.at_ms, .Rebind(plan.peer, plan.endpoint))
+  for plan in config.migrations {
+    state = enqueue(state, plan.at_ms, .Migrate(plan.peer, plan.endpoint))
   }
   for plan in config.injections {
     state = enqueue(state, plan.at_ms, .Inject(plan.endpoint))
@@ -827,8 +874,7 @@ export pure run_to(config: Scenario, until_ms: Int) -> Sim {
 ## Advances an existing simulator state up to `until_ms` inclusive.
 export pure advance(sim: Sim, until_ms: Int) -> Sim {
   var next = sim
-  var running = true
-  while running {
+  while true {
     break when next.events.is_empty()
     let event = next.events[0]
     break when event.at_ms > until_ms
@@ -840,7 +886,8 @@ export pure advance(sim: Sim, until_ms: Int) -> Sim {
   next
 }
 
-## Binds one relay device endpoint at the current virtual time.
+## Binds one relay device endpoint at the current virtual time using a fresh
+## controller-issued grant, consuming its nonce through `relay.bind`.
 export pure bind_relay(
   sim: Sim,
   device: Str,
@@ -848,16 +895,24 @@ export pure bind_relay(
   lifetime_ms: Int,
 ) -> BindResult {
   var next = sim
-  let started = next.now_ms
-  let binding = relay.Binding(
-    device:, endpoint:, bound_ms: started, last_rx_ms: started,
-    expires_ms: started + lifetime_ms,
+  let key = grant_key()
+  let relay_id = relay_name()
+  let serial = next.next_nonce
+  next.next_nonce = serial + 1
+  let issued = next.now_ms
+  let issued_token = relay.issue_grant(
+    key, relay_id, device, grant_nonce(serial), issued, issued + relay.GRANT_MAX_MS,
   )
-  match relay.bind(next.relay_table, binding, started) {
+  let token = issued_token ?? {
+    next = add_stat(next, "relay_bind_denied")
+    next = trace_add(next, f"relay-grant-denied {device} {.message}")
+    return BindResult(sim: next, ok: false, reason: .message)
+  }
+  match relay.bind(next.relay_table, key, relay_id, token, endpoint, lifetime_ms, issued) {
     Ok(table) => {
       next.relay_table = table
       next = add_stat(next, "relay_bound")
-      next = trace_add(next, f"relay-bind {device} port={endpoint.port} expires={started + lifetime_ms}")
+      next = trace_add(next, f"relay-bind {device} port={endpoint.port} lifetime={lifetime_ms}")
       BindResult(sim: next, ok: true, reason: "bound")
     }
     Err(failure) => {
@@ -887,8 +942,8 @@ export pure stat(sim: Sim, name: Str) -> Int {
 }
 
 ## Reads one peer's current path state.
-export pure path_state(sim: Sim, peer: Str) -> paths.PathState {
-  sim.paths.get(peer) ?? paths.initial(sim.now_ms)
+export pure path_state(sim: Sim, peer_name: Str) -> paths.PathState {
+  sim.paths.get(peer_name) ?? paths.initial(sim.now_ms)
 }
 
 ## Counts accepted deliveries of one kind between two nodes.

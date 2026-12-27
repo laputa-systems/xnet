@@ -188,7 +188,9 @@ expect_ok() {
   label=$1
   pattern=$2
   shift 2
-  run_logged "$@"
+  if [ "$#" -gt 0 ]; then
+    run_logged "$@"
+  fi
   if [ "$CMD_STATUS" -ne 0 ]; then
     fail "$label failed with status $CMD_STATUS"
   fi
@@ -212,7 +214,9 @@ expect_fail() {
   label=$1
   pattern=$2
   shift 2
-  run_logged "$@"
+  if [ "$#" -gt 0 ]; then
+    run_logged "$@"
+  fi
   if [ "$CMD_STATUS" -eq 0 ]; then
     fail "$label unexpectedly succeeded"
   fi

@@ -262,13 +262,14 @@ run_arm64() {
     img_id=$(printf '%s\n' "$img_line" | awk '{print $1}')
     docker_server=$(docker version 2>/dev/null | awk '/^Server:/{name=$2} /^  OS\/Arch:/{arch=$2} END{if (name != "" || arch != "") print name " " arch; else print "unknown"}')
     driver_load=$(sysctl -n vm.loadavg 2>/dev/null || uptime)
+    arm_test_jobs=${XNET_ARM_TEST_JOBS:-4}
     body="$scratch/inside-arm64.txt"
     start=$(date +%s)
     set +e
     docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --platform linux/arm64 \
         -v "$scratch/repo:/xnet:ro" -v "$scratch/tools-arm64:/tools:ro" -v "$scratch/xd:/xd:ro" \
         -e XNET_TARGET=local-alpine-aarch64 -e XNET_IMAGE_NAME="$arm_image" -e XNET_IMAGE_ID="$img_id" \
-        -e XNET_SOURCE_COMMIT="$source_commit" -e XNET_XD_COMMIT="$xd_commit" \
+        -e XNET_SOURCE_COMMIT="$source_commit" -e XNET_XD_COMMIT="$xd_commit" -e XNET_TEST_JOBS="$arm_test_jobs" \
         "$arm_image" sh /xnet/dev/n5/native/inside.sh >"$body" 2>&1
     container_status=$?
     set -e
@@ -297,7 +298,8 @@ run_arm64() {
         echo "expected_xsht_sha256=$xsht_arm64"
         echo "xsh_version=reported in container output (arm64 binaries are not host-executable on Darwin)"
         echo "xd_commit=$xd_commit xd_files=$xd_tree_count"
-        echo "docker_command=docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --platform linux/arm64 -v $scratch/repo:/xnet:ro -v $scratch/tools-arm64:/tools:ro -v $scratch/xd:/xd:ro $arm_image sh /xnet/dev/n5/native/inside.sh"
+        echo "arm_test_jobs=$arm_test_jobs (xsht test -j $arm_test_jobs; bounded from default core-count parallelism because the shared ctrs linux/arm64 VM under host load hits the tests' 3s TLS handshake timeouts; the full 328-test set runs)"
+        echo "docker_command=docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --platform linux/arm64 -v $scratch/repo:/xnet:ro -v $scratch/tools-arm64:/tools:ro -v $scratch/xd:/xd:ro -e XNET_TEST_JOBS=$arm_test_jobs $arm_image sh /xnet/dev/n5/native/inside.sh"
         echo "container_exit=$container_status container_elapsed_s=$((end - start))"
         echo "--- container output ---"
         cat "$body"

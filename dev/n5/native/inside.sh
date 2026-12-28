@@ -10,6 +10,7 @@ image_name=${XNET_IMAGE_NAME:-unknown}
 image_id=${XNET_IMAGE_ID:-unknown}
 source_commit=${XNET_SOURCE_COMMIT:-unknown}
 xd_commit=${XNET_XD_COMMIT:-unknown}
+test_jobs=${XNET_TEST_JOBS:-default}
 work=${XNET_WORK:-/tmp/xnet-n5}
 rm -rf "$work"
 mkdir -p "$work/home" "$work/cache" "$work/tmp" "$work/keytool" "$work/adapter"
@@ -62,6 +63,7 @@ echo "xsht_sha256=$(sha256_file /tools/xsht)"
 echo "xsh_version=$(/tools/xsh --version 2>&1 | head -1)"
 echo "xsht_version=$(/tools/xsht --version 2>&1 | head -1)"
 echo "xd_commit=$xd_commit xd_files=$(find /xd -type f 2>/dev/null | wc -l)"
+echo "xsht_test_jobs=$test_jobs"
 if [ -d /xd ]; then
     echo "xd_tree_digest=$(find /xd -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | cut -d' ' -f1)"
 fi
@@ -70,7 +72,11 @@ run_gate check_lock /tools/xsh dev/check-lock.xsh
 run_gate check_runtime /tools/xsh dev/check-runtime.xsh
 run_gate check_full_raw /tools/xsht check .
 run_gate check_full_with_xd env XSH_MODULE_PATH=/xd /tools/xsht check .
-run_gate xsht_test /tools/xsht test
+if [ "$test_jobs" = default ]; then
+    run_gate xsht_test /tools/xsht test
+else
+    run_gate xsht_test /tools/xsht test -j "$test_jobs"
+fi
 run_gate keytool_selftest sh /xnet/dev/native/keytool-checks.sh /xnet "$work/keytool"
 run_gate adapter_selftest sh /xnet/dev/native/adapter-selftest-inner.sh /xnet "$work/adapter"
 

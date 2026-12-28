@@ -160,6 +160,31 @@ test bounded_queue_refuses_backpressure {
   assert one.bytes == 1 and one.chunks[0] == bytes.from_text("f")
 }
 
+test queue_peeks_batches_and_consumes_prefix {
+  assert queue.DEFAULT_LIMIT_BYTES == 1048576
+  let empty = queue.empty()
+  assert queue.peek(empty, 64).len() == 0
+  let one = queue.push(empty, bytes.from_text("abcd"), 100)?
+  assert queue.peek(one, 0).len() == 0
+  assert queue.peek(one, 2) == bytes.from_text("ab")
+  let two = queue.push(one, bytes.from_text("efghij"), 100)?
+  assert two.bytes == 10
+  assert queue.peek(two, 4) == bytes.from_text("abcd")
+  assert queue.peek(two, 7) == bytes.from_text("abcdefg")
+  assert queue.peek(two, 100) == bytes.from_text("abcdefghij")
+  let after = queue.consume(two, 5)?
+  assert after.bytes == 5 and after.chunks.len() == 1
+  assert after.chunks[0] == bytes.from_text("fghij")
+  let many = queue.push(queue.push(empty, bytes.from_text("aa"), 10)?, bytes.from_text("bb"), 10)?
+  assert queue.peek(many, 3) == bytes.from_text("aab")
+  let whole = queue.consume(two, 4)?
+  assert whole.bytes == 6 and whole.chunks.len() == 1 and whole.chunks[0] == bytes.from_text("efghij")
+  let drained = queue.consume(two, 10)?
+  assert drained.bytes == 0 and drained.chunks.is_empty()
+  assert queue.consume(two, 11) is Err(_)
+  assert queue.consume(after, 6) is Err(_)
+}
+
 test engine_bind_and_send_effects {
   let grant_key = key(5)?
   let base = session.open(1000, 1000)?

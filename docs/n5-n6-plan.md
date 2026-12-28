@@ -1,0 +1,79 @@
+# N5 → N6 plan under owner steering `5b52e212` (2026-12-28)
+
+Owner steering relayed by the Chief of Staff (binding direction, lab-only boundaries unchanged; N7 stays owner-gated):
+
+1. **Eliminate the transitional OpenSSL keytool** — converge on XSH native cryptographic primitives and Graviola once qualified (track XSH-719/720/721/722: `linux.tun_open`, `crypto.ed25519_public/sign`, X25519/ChaCha20Poly1305; check what shipped; plan the keytool's replacement so the OpenSSL adapter is dropped as soon as the primitives are qualified).
+2. **Prioritize the installed Laputa Desktop integration** — exercise SSH, Git, private DNS, roaming, suspension and reconnection through xnet in a real installed VM (not only the netns harness), with receipts.
+3. **Qualify the actual deployed closure** — original targets remain: a standalone Linux client of **at most 2 MiB** including required runtime, **idle private memory at most 5 MiB**, **at least 95% of native WireGuard direct throughput**. None is achieved yet; measure each honestly (closure size of the actual shipped client; idle PSS/RSS of the running daemon; direct-path throughput vs kernel WireGuard under matched conditions) and record gaps.
+
+`N5-E-BENCH-001` stays as the pending-quiet-window measurement (feeds item 3). N5's other cases are as recorded in `docs/n5-implementation.md` and `docs/acceptance.md`.
+
+## 1. Keytool convergence workstream (new; case `N6-B-UNIT-001`)
+
+Current state (verified in the repos, 2026-12-28):
+- `native/keytool/keytool.c` (432 lines, OpenSSL 3/4 EVP) is the only C crypto in xnet; commands: `wg-keygen`, `wg-public` (X25519), `ed-keygen`, `ed-public`, `ed-sign` (Ed25519). Built by `native/keytool/build.sh`; Linux static PIE with static OpenSSL (`openssl-dev`/`openssl-libs-static`), macOS dynamic with Homebrew OpenSSL.
+- Callers (grep): `src/control/keys.xsh` (`ed-keygen`/`ed-public`/`ed-sign`, `wg-keygen`), `src/control/client.xsh`, `src/path/agentlib.xsh` (`ed-sign`), `src/node/{lib,agent}.xsh`, `src/contracts/node.xsh`, `src/node/agent.xsh`; harnesses `tests/netns/{n2,n3}.sh`, `tests/path/agent.xsh`, `tests/contracts/node.xsh`, `integrations/n4/*`, `integrations/n4b/*`, `dev/n3/netns/*`, `dev/n4b/*`.
+- XSH 12ec751eb (xnet's pinned release) exposes only `crypto.ed25519_verify` (plus P-256, AES-GCM, HMAC, HKDF, RSA verify); `crypto.ed25519_public/sign`, X25519 and ChaCha20-Poly1305 are **not** exposed. XSH-719/720/721/722/723 are all still open in XSH `TODO.md` on origin/master (CoS asked the XSH captain to move 720/721 up).
+
+What xnet needs from XSH (tranches, in dependency order):
+
+| Tranche | XSH ticket | xnet callers replaced | Keytool commands made obsolete |
+| --- | --- | --- | --- |
+| T1 | XSH-720 Ed25519 `crypto.ed25519_public(seed)` + `crypto.ed25519_sign(seed, message)` | `src/control/keys.xsh` ed helpers, `src/control/client.xsh`, `src/path/agentlib.xsh`, `src/node/*`, `integrations/n4/*`, `integrations/n4b/*` | `ed-keygen`, `ed-public`, `ed-sign` |
+| T2 | XSH-721 X25519 (`crypto.x25519_public`, agreement) + ChaCha20-Poly1305 | `src/control/keys.xsh` `wg-keygen`/`wg-public`; later the userspace WireGuard/netstack path on macOS (crypto for the userspace adapter) | `wg-keygen`, `wg-public` → **keytool has zero callers** |
+| T3 | XSH-722 TLS client certificates in `tls_accept` | `src/control/server.xsh` in-session Ed25519 challenge workaround (keep the challenge only as long as the pin lacks 722) | — |
+| T4 | XSH-719 `linux.tun_open` (and XSH-723 IPv6 helper) | macOS/rootless TUN path; netlink IPv6 address helper | — |
+
+Plan:
+- **T0 (now)**: mark the OpenSSL keytool **transitional** in docs (`docs/n2-n3-implementation.md`, `docs/xsh-capabilities.md`, `docs/acceptance.md`, `docs/n5-implementation.md`); add planned case `N6-B-UNIT-001`. Add `dev/n6/keytool-convergence/feature-probe.xsh` (runs under a candidate XSH release and reports which `crypto.*` functions exist and round-trip against known vectors + the existing keytool outputs), so when an XSH release publishes the tranche can be qualified in one command.
+- **T1/T2 (when XSH ships a pinned release with 720 and 721)**: switch callers to `crypto.*`; keep keytool only for whatever tranche is missing; update tests/vectors (keytool cross-check retained as a dev-only oracle until deletion); receipts for N6-B-UNIT-001; re-run closure size.
+- **Removal condition for `native/keytool/`**: (a) a pinned XSH release provides the primitives xnet uses (`crypto.ed25519_public/sign`, `crypto.x25519_public`, and the AEAD/agreement path for the userspace adapter when that exists); (b) `rg keytool src integrations tests/netns` shows no production or harness caller (dev-only cross-check probes deleted with it); (c) tests + receipts pass without building it; (d) OpenSSL is no longer in the build closure (`dev/native/adapter` static OpenSSL stays only if the adapter still needs it; keytool's `openssl-dev`/`openssl-libs-static` dependency drops); (e) closure-size receipt re-run. Then `native/keytool/` and its selftest are deleted; `docs/xsh-capabilities.md` records the pin that removed it.
+- Until then the OpenSSL keytool stays and is labelled transitional; no new features are added to it.
+
+## 2. Installed Laputa Desktop VM integration (new workstream; case `N6-F-UNIT-003`)
+
+Goal: a real installed VM (not the netns harness) with the installed desktop/CLI stack exercising xnet end to end, with receipts.
+
+Environment options (to pick in the first lane):
+- **Laputa** (installed disk, QEMU harness): `~/repos/laputa-systems/laputa` has `make installer-qemu-manual` / `installer-qemu-test` (aarch64/x86_64) and a workstation desktop profile (`docs/TINYLAND.md` "Workstation desktop", user `laputa`, Tinyland desktop); images build under `target/laputa-installer-<arch>/`. QEMU 10 on sentry supports HVF aarch64; `xvmm` and `boxes/image` are alternatives for microVM/control-host images. Coordinate with laputa/usr owners through the CoS for the installed image + xnet client install path (XSH runtime + xnet src in guest, no production defaults).
+- If building a full Laputa desktop image is too heavy for the window, start with the installed Laputa CLI/disk image and add the desktop profile after; record what was actually installed.
+
+Planned checks (each with receipt lines; real installed system, scripted/no live enrollment of hosts, scratch controller/relay on the host network reachable from the VM):
+- boot installed VM; install/enable xnet node + CLI (opt-in lab config), join the lab controller (scratch, not production);
+- **SSH**: `ssh` from the VM to a lab peer over xnet (TCP session, interactive command + file copy), and from a peer into the VM;
+- **Git**: clone/push over xnet to a local bare repository (SSH transport), commit round-trip;
+- **private DNS**: resolve `*.xnet` names through the xnet resolver in the VM; verify no leak to the VM's upstream resolver/host DNS (query capture);
+- **roaming**: change the VM's underlay path while a session is open (endpoint change / interface flap / NAT remap via a second user-mode network or `ip` change) — path re-establishes, SSH/Git session resumes, reconnect time recorded;
+- **suspend/resume**: QEMU `stop`/`cont` (and, if the guest supports it, guest suspend) while idle and with an open session; on resume the node re-establishes paths, reconnects within a recorded bound, DNS and SSH work again;
+- **reconnect**: restart the lab relay or controller (or drop connectivity) — bounded automatic reconnect and session recovery, no manual re-enrollment;
+- zero-plaintext check on the underlay (tcpdump in the VM's host-side bridge/tap shows no plaintext for SSH/Git payload markers); route/interface evidence shows traffic going through xnet (not the default route).
+
+Deliverables: `dev/n6/vm/` harness (QEMU runner + guest script; reuse laputa installer-qemu or boxes image), receipts under `dev/n6/vm/receipts/laputa-desktop-vm.txt` (+ raw logs), a short `dev/n6/vm/README.md` with exact commands and image/commit digests. Record unsupported/not-run items explicitly (e.g. if the desktop session itself is not exercised, say so).
+
+## 3. Deployed-closure qualification gates (new case `N5-E-BENCH-002`; feeds `N5-E-BENCH-001`)
+
+Targets (roadmap "Initial ambitions (not claims)"): standalone Linux client **≤ 2 MiB** including required runtime; idle private userspace memory **≤ 5 MiB**; **≥ 95%** of native WireGuard direct throughput. **None is achieved today; measure and record gaps.**
+
+Current measured pieces (from committed N5 native receipts, 12ec751eb builds — not yet a full closure receipt):
+- XSH runtime alone: 31,235,432 B (x86_64-linux-musl), 24,582,216 B (aarch64-linux-musl), 23,814,880 B (aarch64-apple-darwin).
+- Transitional keytool: 16,125,880 B static PIE (x86_64 Linux), 15,400,096 B (aarch64 Linux), 35,056 B dynamic (macOS).
+- Adapter: 20,398,240 B static (x86_64 Linux), 19,804,776 B (aarch64 Linux), 37,360 B (macOS build+help only).
+- The xnet source tree (`src/`, ~14.8k lines) and node daemon are XSH scripts run by the XSH runtime.
+- Gap: the pinned XSH runtime alone is ~15× the 2 MiB target before keytool/adapter/xnet are added; meeting ≤2 MiB requires a lean client/runtime (e.g. a runtime-only strip/feature-gated XSH build or a native client), which is an explicit tradeoff decision for the owner (roadmap: "Record an explicit tradeoff decision before relaxing targets").
+
+Measurements to run (receipts under `dev/n5/closure/`):
+- **Closure size** (`closure-size.txt`): exact bytes of the actual shipped Linux client pieces: pinned XSH runtime (x86_64/aarch64), xnet source closure (`tar` bytes + file list), keytool if present at the time, adapter, any libc/runtime libs (`ldd`/static check); totals per target and vs 2 MiB. Re-run after keytool removal and after any runtime change.
+- **Idle private memory** (`idle-memory.txt`): start the real xnet node daemon/agent in a fresh netns/container (with keytool binary present as the node expects, no traffic), wait for steady state, record `VmRSS`, `VmHWM`, `Pss`/`Private_*` from `/proc/<pid>/smaps_rollup` (and peak during startup) over a sampling window; note kernel memory separately (kernel WG peer state is not userspace). Gap vs ≤5 MiB.
+- **Direct throughput** (`direct-throughput.txt`, with the `N5-E-BENCH-001` quiet window): matched-condition benchmark on threadripper: kernel WireGuard direct peers vs xnet direct path (kernel WG + adapter over veth, same MTU 1420, payload, duration, concurrency, no relay), bytes/sec over several runs with median/p95; ratio xnet/kernel-WG vs ≥95%; record baseline and misses (also feeds the `N5-E-BENCH-001` receipt suite). Same-host virtual veth is the lab condition; note it.
+
+Sequence: closure-size + idle-memory receipts can run now (cheap, on sentry/threadripper); direct throughput joins the `N5-E-BENCH-001` quiet window; the 2 MiB question needs the tradeoff decision recorded before any relaxation or runtime work.
+
+## Case additions (planned) in `conformance/cases.json`
+
+- `N5-E-BENCH-002` — Deployed closure gates: standalone Linux client ≤2 MiB, idle private memory ≤5 MiB, ≥95% native WG direct throughput (measure honestly; record gaps).
+- `N6-B-UNIT-001` — Keytool convergence: XSH native crypto primitives replace the transitional OpenSSL keytool; OpenSSL adapter removed when qualified.
+- `N6-F-UNIT-003` — Installed Laputa Desktop VM integration through xnet (SSH, Git, private DNS, roaming, suspend/resume, reconnect).
+
+## Boundaries
+
+Lab-only; no production defaults; scripted providers only; no live host enrollment/routes/DNS; no public Tailnet auth; no usr admission bypass; consumer repositories untouched except coordination through the Chief of Staff; N7 stays owner-gated.

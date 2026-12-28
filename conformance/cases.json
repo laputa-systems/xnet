@@ -53,7 +53,7 @@
     "pending_lane_b": [
       "none; N0-B-UNIT-001 recorded at a77d816"
     ],
-    "note": "N0 complete at a3b7b80 (32/32 N0 cases). N1 complete: all six N1 cases passing from refreshed receipts after independent security review fixes (docs/reviews/n1-review.md). N2 complete: all 9 N2 cases passing (lane C controller receipts dev/n2/controller/receipts/*, lane E netns receipts tests/netns/receipts/n2-*.txt, reviews docs/reviews/n2-review.md). N3: 10 of 11 cases passing; N3-E-BENCH-001 implemented/accepted-bounded (bounded local Headscale+DERP comparison measured; caveats recorded; not a strict-rule pass) (xnet relay measured; DERP/Tailscale comparison unverified with recorded blocker) \u2014 N3 gate not claimed until that comparison runs. xsht check . clean (123 files); xsht test 264 passed. N4-A (synthetic consumer) complete: all 4 N4 cases passing (N4-F-UNIT-001, N4-F-UNIT-002, N4-F-NEG-001, N4-E-REVIEW-001) with receipts dev/n4/synthetic/receipts/n4-*.txt (108 PASS total) and review docs/reviews/n4-fixture-review.md; N4-B (isolated opt-in integration on pinned XD/usr interfaces) stays parked until N4-A evidence + review + consumer-owner sign-off and a new owner decision. Main c90ad52: xsht check . clean (137 files), xsht test 312 passed. XSH pin release-7ba9a973 (12ec751eb not yet published). N4-B gate approved (a0bf793d) 2026-12-27 under usr/XD sign-off conditions; contract docs/n4-b-implementation.md; new N4-B cases N4-F-UNIT-003, N4-F-NEG-002, N4-E-REVIEW-002 planned. N4-B complete under owner approval a0bf793d and usr/XD sign-off conditions: 3 N4-B cases passing (N4-F-UNIT-003, N4-F-NEG-002, N4-E-REVIEW-002) with receipts dev/n4b/receipts/n4b-xd-session.txt (63 PASS) and n4b-invariants.txt (135 PASS incl. host admission=real and host-tree) on source c7e0e26 and review docs/reviews/n4b-fixture-review.md. XSH/XSHT pin bumped to release-12ec751eb (all six targets; probe dev/n4/receipts/xsh-pin-probe-12ec.txt). Main 4a4f812: xsht check . clean (147 files), xsht test 328 passed under 12ec751eb. Matrix: N0 32, N1 6, N2 9, N3 10 passing + 1 implemented/accepted-bounded, N4 7 passing (4 N4-A + 3 N4-B), N5-N7 13 planned. N5/N6 unstarted. XD pin updated 5a118420 \u2192 bc72b4ba6e2b842d1fdd7fd5672104277c23b642 (XSH lock bump; modules byte-identical, probe dev/n4/receipts/xd-pin-probe-bc72b4ba.txt); XFX frozen at 912f626baf425852cb6f65e98d51b460260e88f9 (src identical to c165696), superseding 73ff183. N5 progress (main c9d00b1): N5-B-UNIT-001, N5-E-FUZZ-001 and N5-E-MODEL-001 passing with independent lane receipts (dev/n5/native, dev/n5/fuzz, dev/n5/soak); N5-E-BENCH-001 harness ready (dev/n5/bench/run.sh) awaiting a quiet host window; N5-E-REVIEW-001 pending after the bench measurement."
+    "note": "N0 complete at a3b7b80 (32/32 N0 cases). N1 complete: all six N1 cases passing from refreshed receipts after independent security review fixes (docs/reviews/n1-review.md). N2 complete: all 9 N2 cases passing (lane C controller receipts dev/n2/controller/receipts/*, lane E netns receipts tests/netns/receipts/n2-*.txt, reviews docs/reviews/n2-review.md). N3: 10 of 11 cases passing; N3-E-BENCH-001 implemented/accepted-bounded (bounded local Headscale+DERP comparison measured; caveats recorded; not a strict-rule pass) (xnet relay measured; DERP/Tailscale comparison unverified with recorded blocker) \u2014 N3 gate not claimed until that comparison runs. xsht check . clean (123 files); xsht test 264 passed. N4-A (synthetic consumer) complete: all 4 N4 cases passing (N4-F-UNIT-001, N4-F-UNIT-002, N4-F-NEG-001, N4-E-REVIEW-001) with receipts dev/n4/synthetic/receipts/n4-*.txt (108 PASS total) and review docs/reviews/n4-fixture-review.md; N4-B (isolated opt-in integration on pinned XD/usr interfaces) stays parked until N4-A evidence + review + consumer-owner sign-off and a new owner decision. Main c90ad52: xsht check . clean (137 files), xsht test 312 passed. XSH pin release-7ba9a973 (12ec751eb not yet published). N4-B gate approved (a0bf793d) 2026-12-27 under usr/XD sign-off conditions; contract docs/n4-b-implementation.md; new N4-B cases N4-F-UNIT-003, N4-F-NEG-002, N4-E-REVIEW-002 planned. N4-B complete under owner approval a0bf793d and usr/XD sign-off conditions: 3 N4-B cases passing (N4-F-UNIT-003, N4-F-NEG-002, N4-E-REVIEW-002) with receipts dev/n4b/receipts/n4b-xd-session.txt (63 PASS) and n4b-invariants.txt (135 PASS incl. host admission=real and host-tree) on source c7e0e26 and review docs/reviews/n4b-fixture-review.md. XSH/XSHT pin bumped to release-12ec751eb (all six targets; probe dev/n4/receipts/xsh-pin-probe-12ec.txt). Main 4a4f812: xsht check . clean (147 files), xsht test 328 passed under 12ec751eb. Matrix: N0 32, N1 6, N2 9, N3 10 passing + 1 implemented/accepted-bounded, N4 7 passing (4 N4-A + 3 N4-B), N5-N7 13 planned. N5/N6 unstarted. XD pin updated 5a118420 \u2192 bc72b4ba6e2b842d1fdd7fd5672104277c23b642 (XSH lock bump; modules byte-identical, probe dev/n4/receipts/xd-pin-probe-bc72b4ba.txt); XFX frozen at 912f626baf425852cb6f65e98d51b460260e88f9 (src identical to c165696), superseding 73ff183. N5 progress (main c9d00b1): N5-B-UNIT-001, N5-E-FUZZ-001 and N5-E-MODEL-001 passing with independent lane receipts (dev/n5/native, dev/n5/fuzz, dev/n5/soak); N5-E-BENCH-001 harness ready (dev/n5/bench/run.sh) awaiting a quiet host window; N5-E-REVIEW-001 pending after the bench measurement. Owner steering 5b52e212 (2026-12-28): keytool convergence (N6-B-UNIT-001), installed Laputa Desktop VM integration (N6-F-UNIT-003) and deployed-closure gates (N5-E-BENCH-002; not achieved: XSH runtime alone 31.2 MB x86_64 vs 2 MiB target; idle memory and direct throughput unmeasured) folded into docs/n5-n6-plan.md."
   },
   "cases": [
     {
@@ -1211,6 +1211,45 @@
       ],
       "status": "passing",
       "notes": "Independent read-only review of the N4-B fixture on 187d637; must-fix M1 (rejected effect reported Completed), M2 (owner init outside agent-admit), M3 (one store/root vs multi-session + session-id leak) and should-fixes S4/S5/S7/S8/S11 and harness gaps S6/S10 resolved at fdbb0ca + lane E rerun (c7e0e26); review record committed 3de4b13. No consumer repository edits; XD invariants, honesty boundary and rollback verified."
+    },
+    {
+      "id": "N5-E-BENCH-002",
+      "milestone": "N5",
+      "lane": "E",
+      "title": "Deployed closure gates: standalone Linux client <=2 MiB, idle private memory <=5 MiB, >=95% native WireGuard direct throughput",
+      "requirement": "docs/roadmap.md Initial ambitions (not claims) + owner steering 5b52e212 (2026-12-28): qualify the actual deployed closure; measure honestly and record gaps",
+      "method": "benchmark",
+      "evidence": [
+        "dev/n5/closure/pending (placeholder)"
+      ],
+      "status": "planned",
+      "notes": "None of the targets is achieved yet. Known pieces from N5 native receipts: XSH runtime 31,235,432 B x86_64 / 24,582,216 B arm64 / 23,814,880 B macOS; transitional keytool 16,125,880 B / 15,400,096 B / 35,056 B; adapter 20,398,240 B / 19,804,776 B / 37,360 B. Receipts planned: dev/n5/closure/{closure-size,idle-memory,direct-throughput}.txt. See docs/n5-n6-plan.md."
+    },
+    {
+      "id": "N6-B-UNIT-001",
+      "milestone": "N6",
+      "lane": "B",
+      "title": "Keytool convergence: replace transitional OpenSSL xnet-keytool with XSH native crypto primitives (Ed25519, X25519, ChaCha20-Poly1305) and remove it",
+      "requirement": "owner steering 5b52e212: eliminate the transitional OpenSSL keytool; converge on XSH native cryptographic primitives and Graviola once qualified (XSH-719/720/721/722)",
+      "method": "xsht contract/unit",
+      "evidence": [
+        "dev/n6/keytool-convergence/pending (placeholder)"
+      ],
+      "status": "planned",
+      "notes": "Tranches in docs/n5-n6-plan.md: T1 XSH-720 Ed25519 (ed-keygen/ed-public/ed-sign), T2 XSH-721 X25519 + ChaCha20-Poly1305 (wg-keygen/wg-public; then keytool zero callers and deleted), T3 XSH-722 TLS client certs, T4 XSH-719/723 TUN/IPv6. Removal condition recorded; keytool stays transitional until then. XSH tickets open on origin/master at 2026-12-28."
+    },
+    {
+      "id": "N6-F-UNIT-003",
+      "milestone": "N6",
+      "lane": "F",
+      "title": "Installed Laputa Desktop VM integration through xnet: SSH, Git, private DNS, roaming, suspend/resume, reconnect with receipts",
+      "requirement": "owner steering 5b52e212: exercise SSH, Git, private DNS, roaming, suspension and reconnection through xnet in a real installed VM (not only the netns harness)",
+      "method": "netns real-kernel",
+      "evidence": [
+        "dev/n6/vm/pending (placeholder)"
+      ],
+      "status": "planned",
+      "notes": "New workstream in docs/n5-n6-plan.md: real installed VM (Laputa installer/QEMU harness; workstation desktop profile where available) with installed xnet client; checks SSH, Git over xnet, private DNS without leaks, roaming, suspend/resume, reconnect, zero-plaintext on the underlay; receipts under dev/n6/vm/receipts/. Lab-only, scripted, no production defaults."
     }
   ]
 }

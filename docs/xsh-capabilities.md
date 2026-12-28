@@ -60,3 +60,7 @@ Each is recorded with the failing call so XSH can supply it rather than xnet pap
 
 - Packet backend comparison (kernel WireGuard vs local UDP adapter vs vetted userspace WireGuard) is in `dev/spike/backend-decision.md` (lane B), resolved into `docs/backend-decision.md` by the coordinator.
 - Native adapter boundary (minimal reviewed Rust, vetted crates only): TUN open/read/write (Linux TUNSETIFF, macOS utun), WireGuard key generation/signing if needed, and userspace WireGuard on macOS if selected. No custom cryptography, no TLS stack, no WireGuard protocol implementation in xnet code.
+
+## Keytool convergence (owner steering 2026-12-28, `5b52e212`)
+
+The native OpenSSL `xnet-keytool` is **transitional**. XSH-719/720/721/722/723 (`tun_open`, `crypto.ed25519_public/sign`, X25519 + ChaCha20-Poly1305, TLS client certs, IPv6 helper) remain open on XSH `TODO.md` (the CoS asked the XSH captain to move 720/721 up). Tranches: T1 Ed25519 (XSH-720) replaces `ed-keygen`/`ed-public`/`ed-sign` callers (`src/control/keys.xsh`, `src/control/client.xsh`, `src/path/agentlib.xsh`, `src/node/*`, `integrations/n4*`); T2 X25519 + AEAD (XSH-721) replaces `wg-keygen`/`wg-public` and serves the userspace adapter crypto — then keytool has zero callers and is deleted (removal condition in `docs/n5-n6-plan.md`); T3 XSH-722 removes the in-session Ed25519 challenge; T4 XSH-719/723 for the TUN/IPv6 path. A feature probe (`dev/n6/keytool-convergence/feature-probe.xsh`) will qualify a candidate release in one command.

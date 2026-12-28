@@ -4,7 +4,7 @@ This document freezes the module boundaries, wire messages and CLIs for N2 (cont
 
 ## Native key tool (lane B1, `native/keytool/`)
 
-Ed25519 signing/key generation and X25519 key generation are XSH producer gaps (XSH-720/721 pending). Until a pinned XSH release provides them, `native/keytool/` is a minimal reviewed C helper over OpenSSL 3/4 (vetted crypto, no custom cryptography, no shell-outs in shipped code). Built with `native/keytool/build.sh` as static musl on Linux (`openssl-dev openssl-libs-static`) and dynamically linked with Homebrew OpenSSL on macOS for tests. CLI (stdout, one `key=value` per line):
+Ed25519 signing/key generation and X25519 key generation are XSH producer gaps (XSH-720/721 pending). Until a pinned XSH release provides them, `native/keytool/` is a **transitional** minimal reviewed C helper over OpenSSL 3/4 (vetted crypto, no custom cryptography, no shell-outs in shipped code); it is to be removed once XSH ships `crypto.ed25519_public/sign` (XSH-720) and X25519/ChaCha20-Poly1305 (XSH-721) — see `docs/n5-n6-plan.md` for the convergence tranches and removal condition. No new features are added to it. Built with `native/keytool/build.sh` as static musl on Linux (`openssl-dev openssl-libs-static`) and dynamically linked with Homebrew OpenSSL on macOS for tests. CLI (stdout, one `key=value` per line):
 
 - `xnet-keytool wg-keygen` → `wg_private=<base64 32-byte X25519 private>` and `wg_public=<base64 32-byte public>` (WireGuard key encoding; clamping inside OpenSSL; dev receipt cross-checks with `wg pubkey`).
 - `xnet-keytool wg-public <private_key_file>` → `wg_public=<base64>`; the file holds the base64 private key (one line, optional trailing newline), opened `O_NOFOLLOW` and bounded to 128 bytes.

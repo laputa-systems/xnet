@@ -69,6 +69,10 @@ N5 opened by owner decision `8f1c8947` ("Open N5 with that scope (lab-only; N7 s
 - Findings recorded in `docs/n5-implementation.md`: `dev/n4` probe-script check defect fixed at `b05af32`; stale relay path properties aligned to the `src/contracts/path.xsh` `moved()` contract (`3a5884dd`, no `src/` change); relay sink-gap exploratory probe points at the bounded outbound relay queue (262144 bytes, drop on overflow: unpaced 2000×1200 B ~715–719/2000 with backpressure ~1281–1285; unpaced 200 fits; paced 1 pkt/2 ms 2000/2000) — non-qualification, no parity claim.
 - `N5-E-BENCH-001`: harness ready (`dev/n5/bench/run.sh` load gate, matched-MTU `TS_DEBUG_MTU=1420` knob, native loopback self-tests per target, same-session xnet relay numbers, exploratory probe); measurement pending a quiet window. `N5-E-REVIEW-001` pending.
 
+## Owner steering 2026-12-28 (`5b52e212`)
+
+Three workstreams folded into the N5→N6 plan (`docs/n5-n6-plan.md`): keytool convergence on XSH native crypto primitives (OpenSSL keytool marked transitional; case `N6-B-UNIT-001`), installed Laputa Desktop VM integration (SSH, Git, private DNS, roaming, suspend/resume, reconnect in a real installed VM; case `N6-F-UNIT-003`), and deployed-closure gates (standalone Linux client ≤2 MiB, idle private memory ≤5 MiB, ≥95% native WireGuard direct throughput; case `N5-E-BENCH-002`). **None of the closure targets is achieved today**: measured pieces so far are the XSH runtime alone at 31,235,432 B (x86_64 Linux) / 24,582,216 B (aarch64 Linux) / 23,814,880 B (macOS) — ~15× the 2 MiB target before keytool (16,125,880 B static x86_64; 15,400,096 B arm64; 35,056 B macOS), adapter (20,398,240 B / 19,804,776 B static Linux; 37,360 B macOS build+help only) and the xnet source; idle private memory and direct-path throughput vs kernel WireGuard are not yet measured. Receipts will go under `dev/n5/closure/`. `N5-E-BENCH-001` stays pending the quiet window and feeds the throughput gate.
+
 ## Residuals and unverified items at N2/N3 close (4550aa6)
 
 These are carried forward explicitly; none is a hidden pass:

@@ -1,6 +1,6 @@
 # Continuous node daemon (`src/node/daemon.xsh`)
 
-Status: light/local implementation on `lane-n6-daemon` (case `N6-F-UNIT-004`). Unit/integration tests pass with the pinned XSH pair; the `n3-daemon` netns section is written and syntax-checked but has not been executed in the container by this lane (coordinator runs it and owns closing the case). `conformance/cases.json` and `docs/acceptance.md` are untouched.
+Status: implementation merged on main `f20a5cd`/`f77f32a` (case `N6-F-UNIT-004`, still planned pending the installed-VM receipt and the idle-memory gate on the running daemon). Unit/integration tests pass with the pinned XSH pair (11 tests in `tests/node/daemon.xsh`); the `n3-daemon` netns section passed in the pinned container on threadripper: **8 PASS / 0 FAIL** (`tests/netns/receipts/n3-daemon.txt`: daemon sync + adapter spawn + in-process direct upgrade, UDP/TCP over the direct path with zero relay traffic, direct-drop fallback to relay, **relay restart recovery through daemon sync + adapter reconnect without re-enrollment**, direct-path recovery after the drop is removed, online key rotation via reload keeping traffic flowing (generation 2 -> 3), clean stop-file exit stopping every supervised adapter). `conformance/cases.json` and `docs/acceptance.md` are untouched.
 
 ## What it is
 

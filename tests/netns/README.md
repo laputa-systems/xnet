@@ -341,6 +341,17 @@ Sections:
   after expiry, then verifies controller restart keeps the expired lease
   refused and recovery through revoke plus fresh enrollment (generation advance,
   stale self addresses removed, unbound traffic restored).
+- **`n3-daemon`** (N6-F-UNIT-004, light harness section): starts controller and
+  relay with the hub topology, and runs `src/node/daemon.xsh --agent ...` on
+  both peers as the only node orchestrator (no manual adapter or path-agent
+  spawn). Verifies daemon controller sync, in-process authenticated probe path
+  upgrade to direct, adapter supervision with `--path-file`, direct UDP/TCP
+  traffic and captures, an nftables direct-path drop falling back to relay,
+  relay stop/restart recovery without re-enrollment (adapter reconnect with
+  daemon-refreshed grant), direct path recovery after dropping the block,
+  online key rotation via the reload file (`rotate`) with continued traffic,
+  and clean stop-file exit with every supervised adapter stopped and
+  `daemon.status.json` in `stopped` state. Writes receipt `n3-daemon.txt`.
 - **`n3-bench`** (N3-E-BENCH-001): runs `dev/bench/run.xsh` loopback self-test,
   measures relay RTT (64B, 500 samples, 1ms spacing) and UDP goodput
   (1200B blast/sink), writes schema-shaped `n3-bench.json` and `n3-bench.md`,

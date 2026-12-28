@@ -1,0 +1,528 @@
+##! Pure scheduling, backoff, relay-health, path-probe and status helpers for
+##! the continuous node daemon. No filesystem, process, network or clock effects
+##! live here; `src/node/daemon.xsh` owns the event loop and effect calls.
+
+use bytes
+use contracts.control as ctl
+use contracts.error as xerr
+use contracts.identity as id
+use contracts.node as node
+use contracts.path as paths
+use node.apply as apply
+use path.agentlib as pathex
+use path.machine as machine
+
+## Schema string of `state_dir/daemon.status.json`.
+export const DAEMON_STATUS_SCHEMA = "xnet-daemon-status-v1"
+
+## Default event-loop tick in milliseconds.
+export const DEFAULT_TICK_MS = 500
+
+## Lower bound of the default controller sync interval, in milliseconds.
+export const SYNC_INTERVAL_MIN_MS = 1000
+
+## Upper bound of the default controller sync interval, in milliseconds.
+export const SYNC_INTERVAL_MAX_MS = 5000
+
+## Sync failure backoff base, in milliseconds.
+export const SYNC_BACKOFF_BASE_MS = 1000
+
+## Sync failure backoff cap, in milliseconds.
+export const SYNC_BACKOFF_MAX_MS = 30000
+
+## Adapter restart backoff base, in milliseconds.
+export const ADAPTER_BACKOFF_BASE_MS = 200
+
+## Adapter restart backoff cap, in milliseconds.
+export const ADAPTER_BACKOFF_MAX_MS = 10000
+
+## Rotation failure backoff base, in milliseconds.
+export const ROTATE_BACKOFF_BASE_MS = 1000
+
+## Rotation failure backoff cap, in milliseconds.
+export const ROTATE_BACKOFF_MAX_MS = 30000
+
+## Consecutive unhealthy relay observations before an adapter is restarted.
+export const RELAY_RESTART_TICKS = 3
+
+## Longest age of a pending probe nonce, in probe intervals.
+export const PENDING_AGE_INTERVALS = 4
+
+## One timer's next deadline, consecutive failures and current backoff.
+export type TimerPlan = {
+  next_due_ms: Int,
+  failures: Int,
+  backoff_ms: Int,
+}
+
+## One outstanding probe nonce awaiting an authenticated answer.
+export type PendingProbe = {
+  endpoint: ctl.Endpoint,
+  nonce_hex: Str,
+  sent_ms: Int,
+  payload: Bytes,
+}
+
+## Per-peer in-process path discovery state carried across ticks.
+export type PathRuntime = {
+  peer: Str,
+  probe_machine: machine.Machine,
+  targets: List[ctl.Endpoint],
+  pending: Map[PendingProbe],
+  round_active: Bool,
+  round_started_ms: Int,
+  round_deadline_ms: Int,
+  round_answered: Bool,
+  round_attempted: Int,
+  next_round_ms: Int,
+  relay_known: Bool,
+  direct_peer: ctl.Endpoint?,
+  fallback_mode: Str,
+  last_text: Str?,
+  probes_sent: Int,
+  answers_received: Int,
+  answers_sent: Int,
+  path_writes: Int,
+  probe_failures: Int,
+  last_answered_ms: Int?,
+}
+
+## Per-peer relay transport health counters derived from adapter state.
+export type RelayTrack = {
+  seen: Bool,
+  connects: Int,
+  errors: Int,
+  unhealthy_ticks: Int,
+  degraded: Bool,
+  restarts: Int,
+  recovered: Bool,
+}
+
+## One active peer's summary in the daemon status file.
+export type DaemonPeerStatus = {
+  device: Str,
+  active: Bool,
+  mode: Str,
+  path: Str,
+  path_endpoint: Str?,
+  adapter_pid: Int?,
+  adapter_running: Bool,
+  probe_answers: Int,
+  probe_failures: Int,
+  candidates: List[Str],
+}
+
+## One adapter's summary in the daemon status file.
+export type DaemonAdapterStatus = {
+  device: Str,
+  pid: Int?,
+  running: Bool,
+  mode: Str,
+  relay_connects: Int,
+  relay_errors: Int,
+  restarts: Int,
+}
+
+## Controller sync summary in the daemon status file.
+export type DaemonSyncStatus = {
+  outcome: Str,
+  generation: Int,
+  peers: Int,
+  active: Int,
+  last_attempt_ms: Int?,
+  last_ok_ms: Int?,
+  failures: Int,
+  backoff_ms: Int,
+  next_due_ms: Int,
+  error: Str?,
+}
+
+## Relay summary in the daemon status file.
+export type DaemonRelayStatus = {
+  state: Str,
+  name: Str?,
+  address: Str?,
+  port: Int?,
+  connects: Int,
+  errors: Int,
+}
+
+## The `state_dir/daemon.status.json` document.
+export type DaemonStatusDocument = {
+  schema: Str,
+  state: Str,
+  pid: Int,
+  ticks: Int,
+  started_ms: Int,
+  updated_ms: Int,
+  device: Str,
+  interface: Str,
+  generation: Int,
+  peers: Int,
+  active: Int,
+  live: Bool,
+  sync: DaemonSyncStatus,
+  relay: DaemonRelayStatus,
+  path: Str,
+  stun_observed: Str?,
+  peers_list: List[DaemonPeerStatus],
+  adapters: List[DaemonAdapterStatus],
+}
+
+## Effective controller sync interval: the explicit config value, otherwise a
+## quarter of the lease clamped to `SYNC_INTERVAL_MIN_MS..SYNC_INTERVAL_MAX_MS`.
+export pure effective_sync_interval_ms(config: node.AgentConfig) -> Int {
+  if let interval = config.sync_interval_ms { return interval }
+  let quarter = config.lease_ms / 4
+  if quarter < SYNC_INTERVAL_MIN_MS { return SYNC_INTERVAL_MIN_MS }
+  if quarter > SYNC_INTERVAL_MAX_MS { return SYNC_INTERVAL_MAX_MS }
+  quarter
+}
+
+## Exponential backoff for the Nth consecutive failure (1-based), capped.
+export pure backoff_delay(failures: Int, base_ms: Int, max_ms: Int) -> Int {
+  let base = if base_ms < 0 { 0 } else { base_ms }
+  let cap = if max_ms < base { base } else { max_ms }
+  if failures <= 0 { return base }
+  var value = base
+  var index = 1
+  while index < failures and value < cap {
+    if value > cap / 2 { value = cap } else { value = value * 2 }
+    index += 1
+  }
+  if value > cap { cap } else { value }
+}
+
+## A timer due at `now_ms` with no failures.
+export pure timer_start(now_ms: Int) -> TimerPlan {
+  TimerPlan(next_due_ms: now_ms, failures: 0, backoff_ms: 0)
+}
+
+## A timer due after `interval_ms` following success; failures reset.
+export pure timer_success(plan: TimerPlan, now_ms: Int, interval_ms: Int) -> TimerPlan {
+  let interval = if interval_ms < 0 { 0 } else { interval_ms }
+  TimerPlan(next_due_ms: now_ms + interval, failures: 0, backoff_ms: 0)
+}
+
+## A timer rescheduled with exponential backoff after a failure.
+export pure timer_failure(plan: TimerPlan, now_ms: Int, base_ms: Int, max_ms: Int) -> TimerPlan {
+  let failures = plan.failures + 1
+  let delay = backoff_delay(failures, base_ms, max_ms)
+  TimerPlan(next_due_ms: now_ms + delay, failures:, backoff_ms: delay)
+}
+
+## Whether the timer is due at `now_ms`.
+export pure timer_due(plan: TimerPlan, now_ms: Int) -> Bool {
+  now_ms >= plan.next_due_ms
+}
+
+## Brings a timer forward to `now_ms` without changing its backoff state.
+export pure timer_force(plan: TimerPlan, now_ms: Int) -> TimerPlan {
+  let due = if now_ms < plan.next_due_ms { now_ms } else { plan.next_due_ms }
+  TimerPlan(next_due_ms: due, failures: plan.failures, backoff_ms: plan.backoff_ms)
+}
+
+## Whether the persisted map's lease is within `rotate_before_ms` of expiry.
+export pure rotation_due(config: node.AgentConfig, current: ctl.PeerMap?, now_ms: Int) -> Bool {
+  guard let horizon = config.rotate_before_ms else { return false }
+  if horizon <= 0 { return false }
+  guard let peer_map = current else { return false }
+  var deadline = peer_map.expires_ms
+  if peer_map.self.expires_ms < deadline { deadline = peer_map.self.expires_ms }
+  if deadline <= now_ms { return true }
+  deadline - now_ms <= horizon
+}
+
+## Reads one `key=value` field from an adapter state file text.
+export pure state_field(text: Str, key: Str) -> Str? {
+  let prefix = f"{key}="
+  for line in text.split("\n") {
+    let trimmed = line.trim()
+    if trimmed.starts_with(prefix) {
+      let found: Str? = trimmed[prefix.byte_len()..trimmed.byte_len()].trim()
+      return found
+    }
+  }
+  let missing: Str? = null
+  missing
+}
+
+## Reads one non-negative integer counter from adapter state text, 0 if absent.
+export pure state_counter(text: Str, key: Str) -> Int {
+  if let raw = state_field(text, key) {
+    let value = raw.parse_int() ?? 0
+    if value < 0 { return 0 }
+    return value
+  }
+  0
+}
+
+## Whether an adapter invocation carries relay flags.
+export pure tokens_use_relay(tokens: List[Str]) -> Bool {
+  "--relay" in tokens
+}
+
+## Human name of a path state kind.
+export pure path_kind_text(kind: paths.PathKind) -> Str {
+  if kind == .Direct { return "direct" }
+  if kind == .Relay { return "relay" }
+  "none"
+}
+
+## Aggregates per-peer path modes into one daemon path summary.
+export pure path_summary(modes: List[Str]) -> Str {
+  var any_relay = false
+  for mode in modes {
+    if mode == "direct" { return "direct" }
+    if mode == "relay" { any_relay = true }
+  }
+  if any_relay { return "relay" }
+  "none"
+}
+
+## Aggregates relay availability and degradation into a status state.
+export pure relay_state_for(available: Bool, degraded: Bool) -> Str {
+  if !available { return "none" }
+  if degraded { return "degraded" }
+  "ready"
+}
+
+## Deduplicates and caps candidate endpoints in input order.
+export pure merge_endpoints(lists: List[List[ctl.Endpoint]]) -> List[ctl.Endpoint] {
+  var out: List[ctl.Endpoint] = []
+  var seen: Map[Bool] = {}
+  for entries in lists {
+    for endpoint in entries {
+      if out.len() >= pathex.MAX_CANDIDATES { break }
+      let key = f"{endpoint.address}:{endpoint.port}"
+      if key in seen { continue }
+      seen[key] = true
+      out = [@out, endpoint]
+    }
+  }
+  out
+}
+
+## Parses configured path candidates for one peer, skipping invalid entries.
+export pure configured_candidates(config: node.AgentConfig, device: Str) -> List[ctl.Endpoint] {
+  var out: List[ctl.Endpoint] = []
+  guard let mapping = config.path_candidates else { return out }
+  if !(device in mapping) { return out }
+  let texts = mapping.get(device) ?? []
+  for text in texts {
+    match pathex.parse_endpoint_text(text) {
+      Ok(endpoint) => { out = [@out, endpoint] }
+      Err(_) => ()
+    }
+  }
+  out
+}
+
+## IPv4 candidate endpoints advertised by a map peer record.
+export pure peer_candidates(peer: ctl.Peer) -> List[ctl.Endpoint] {
+  var out: List[ctl.Endpoint] = []
+  for endpoint in peer.endpoints {
+    if endpoint.family == .V4 {
+      if endpoint.address.starts_with("127.") or id.host_address_ok(.V4, endpoint.address) {
+        out = [@out, endpoint]
+      }
+    }
+  }
+  out
+}
+
+## Parses the direct-path adapter endpoint override for one peer, falling back
+## to its configured underlay endpoint.
+export pure direct_peer_for(config: node.AgentConfig, device: Str) -> ctl.Endpoint? {
+  var text: Str? = null
+  if let direct = config.path_direct_peers {
+    if device in direct {
+      text = direct.get(device) ?? null
+    }
+  }
+  if text == null and device in config.underlay_peers {
+    text = config.underlay_peers.get(device) ?? null
+  }
+  guard let candidate = text else { return null }
+  match pathex.parse_endpoint_text(candidate) {
+    Ok(endpoint) => {
+      let found: ctl.Endpoint? = endpoint
+      found
+    }
+    Err(_) => {
+      let missing: ctl.Endpoint? = null
+      missing
+    }
+  }
+}
+
+## Whether the daemon manages a path file for one peer: a probe bind is set and
+## the peer has configured, advertised or direct-override path data.
+export pure path_managed_for(
+  config: node.AgentConfig,
+  device: Str,
+  advertised: Int,
+  configured: Int,
+) -> Bool {
+  if config.path_probe_bind == null { return false }
+  if configured > 0 or advertised > 0 { return true }
+  if let direct = config.path_direct_peers {
+    if device in direct { return true }
+  }
+  false
+}
+
+## Fallback path-file directive: explicit config value, else relay when a
+## relay record exists, otherwise none.
+export pure fallback_mode_for(config: node.AgentConfig, relay_available: Bool) -> Str {
+  if let mode = config.path_fallback_mode { return mode }
+  if relay_available { return "relay" }
+  "none"
+}
+
+## Initial per-peer path runtime with the candidate list and probe cadence.
+export pure path_runtime_init(
+  peer: Str,
+  path_file: Str,
+  direct_peer: ctl.Endpoint?,
+  fallback_mode: Str,
+  candidates: List[ctl.Endpoint],
+  now_ms: Int,
+) -> PathRuntime {
+  let _ = path_file
+  var state = machine.start(now_ms)
+  if candidates.len() > 0 {
+    state = machine.observe_endpoint(state, candidates[0])
+  }
+  PathRuntime(
+    peer:, probe_machine: state, targets: candidates, pending: {}, round_active: false,
+    round_started_ms: now_ms, round_deadline_ms: now_ms, round_answered: false,
+    round_attempted: 0, next_round_ms: now_ms, relay_known: false, direct_peer:,
+    fallback_mode:, last_text: null, probes_sent: 0, answers_received: 0, answers_sent: 0,
+    path_writes: 0, probe_failures: 0, last_answered_ms: null,
+  )
+}
+
+## Adds an observed or learned endpoint to a runtime's target list, bounded and
+## deduplicated. Returns the updated runtime and whether the target was added.
+export pure learn_target(runtime: PathRuntime, endpoint: ctl.Endpoint) -> PathRuntime {
+  if endpoint.family != .V4 { return runtime }
+  for existing in runtime.targets {
+    if existing.address == endpoint.address and existing.port == endpoint.port { return runtime }
+  }
+  if runtime.targets.len() >= pathex.MAX_CANDIDATES { return runtime }
+  PathRuntime(
+    peer: runtime.peer, probe_machine: runtime.probe_machine,
+    targets: [@runtime.targets, endpoint], pending: runtime.pending,
+    round_active: runtime.round_active, round_started_ms: runtime.round_started_ms,
+    round_deadline_ms: runtime.round_deadline_ms, round_answered: runtime.round_answered,
+    round_attempted: runtime.round_attempted, next_round_ms: runtime.next_round_ms,
+    relay_known: runtime.relay_known, direct_peer: runtime.direct_peer,
+    fallback_mode: runtime.fallback_mode, last_text: runtime.last_text,
+    probes_sent: runtime.probes_sent, answers_received: runtime.answers_received,
+    answers_sent: runtime.answers_sent, path_writes: runtime.path_writes,
+    probe_failures: runtime.probe_failures, last_answered_ms: runtime.last_answered_ms,
+  )
+}
+
+## Drops pending probe entries older than `max_age_ms`.
+export pure prune_pending(pending: Map[PendingProbe], now_ms: Int, max_age_ms: Int) -> Map[PendingProbe] {
+  var kept: Map[PendingProbe] = {}
+  for {key: nonce, value: entry} in pending {
+    if now_ms >= entry.sent_ms and now_ms - entry.sent_ms <= max_age_ms {
+      kept[nonce] = entry
+    }
+  }
+  kept
+}
+
+## Advances relay health tracking from adapter counters; flags recovery when a
+## new relay connection was established and degradation when errors grow or a
+## degraded adapter still has not reconnected.
+export pure relay_health_step(track: RelayTrack, connects: Int, errors: Int) -> RelayTrack {
+  if !track.seen {
+    let degraded = errors > 0
+    return RelayTrack(
+      seen: true, connects:, errors:, unhealthy_ticks: if degraded { 1 } else { 0 },
+      degraded:, restarts: track.restarts, recovered: connects > 0,
+    )
+  }
+  if connects < track.connects or errors < track.errors {
+    let degraded = errors > 0
+    return RelayTrack(
+      seen: true, connects:, errors:, unhealthy_ticks: if degraded { 1 } else { 0 },
+      degraded:, restarts: track.restarts, recovered: connects > 0,
+    )
+  }
+  let recovered = connects > track.connects
+  let error_grew = errors > track.errors
+  var degraded = track.degraded
+  var unhealthy = track.unhealthy_ticks
+  if error_grew {
+    degraded = true
+    unhealthy += 1
+  } else if recovered {
+    degraded = false
+    unhealthy = 0
+  } else if degraded {
+    unhealthy += 1
+  } else {
+    unhealthy = 0
+  }
+  RelayTrack(
+    seen: true, connects:, errors:, unhealthy_ticks: unhealthy, degraded:,
+    restarts: track.restarts, recovered:,
+  )
+}
+
+## Whether a degraded adapter has failed long enough to be recreated.
+export pure should_restart_relay_adapter(track: RelayTrack) -> Bool {
+  track.degraded and track.unhealthy_ticks >= RELAY_RESTART_TICKS
+}
+
+## Empty relay tracker for a peer with no relay adapter yet.
+export pure relay_track_start() -> RelayTrack {
+  RelayTrack(
+    seen: false, connects: 0, errors: 0, unhealthy_ticks: 0, degraded: false,
+    restarts: 0, recovered: false,
+  )
+}
+
+## Exact single-line status printed by the daemon.
+export pure status_line(
+  device: Str,
+  generation: Int,
+  peers: Int,
+  active: Int,
+  relay_state: Str,
+  path_mode: Str,
+) -> Str {
+  f"daemon device={device} generation={generation} peers={peers} active={active} relay={relay_state} path={path_mode}"
+}
+
+## Builds the persisted status document from the current daemon counters.
+export pure status_document(
+  state: Str,
+  pid: Int,
+  ticks: Int,
+  started_ms: Int,
+  updated_ms: Int,
+  device: Str,
+  interface: Str,
+  generation: Int,
+  peers: Int,
+  active: Int,
+  live: Bool,
+  sync_status: DaemonSyncStatus,
+  relay: DaemonRelayStatus,
+  path_mode: Str,
+  stun_observed: Str?,
+  peers_list: List[DaemonPeerStatus],
+  adapters: List[DaemonAdapterStatus],
+) -> DaemonStatusDocument {
+  DaemonStatusDocument(
+    schema: DAEMON_STATUS_SCHEMA, state:, pid:, ticks:, started_ms:, updated_ms:, device:,
+    interface:, generation:, peers:, active:, live:, sync: sync_status, relay:, path: path_mode,
+    stun_observed:, peers_list:, adapters:,
+  )
+}

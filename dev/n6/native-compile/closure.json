@@ -1,0 +1,639 @@
+{
+  "entrypoints": [
+    "src/control/controller.xsh",
+    "src/node/agent.xsh",
+    "src/node/node.xsh",
+    "src/path/agent.xsh",
+    "src/relay/relay.xsh"
+  ],
+  "generator": "dev/n6/native-compile/closure.xsh",
+  "pending_entrypoints": [
+    "src/node/daemon.xsh"
+  ],
+  "reachable_modules": [
+    {
+      "bytes": 20175,
+      "lines": 485,
+      "path": "src/contracts/codec.xsh"
+    },
+    {
+      "bytes": 40277,
+      "lines": 824,
+      "path": "src/contracts/control.xsh"
+    },
+    {
+      "bytes": 7158,
+      "lines": 167,
+      "path": "src/contracts/dns.xsh"
+    },
+    {
+      "bytes": 530,
+      "lines": 8,
+      "path": "src/contracts/error.xsh"
+    },
+    {
+      "bytes": 11243,
+      "lines": 311,
+      "path": "src/contracts/identity.xsh"
+    },
+    {
+      "bytes": 14655,
+      "lines": 295,
+      "path": "src/contracts/node.xsh"
+    },
+    {
+      "bytes": 6772,
+      "lines": 146,
+      "path": "src/contracts/path.xsh"
+    },
+    {
+      "bytes": 3038,
+      "lines": 81,
+      "path": "src/contracts/payloads.xsh"
+    },
+    {
+      "bytes": 8207,
+      "lines": 192,
+      "path": "src/contracts/policy.xsh"
+    },
+    {
+      "bytes": 12374,
+      "lines": 223,
+      "path": "src/contracts/relay.xsh"
+    },
+    {
+      "bytes": 5937,
+      "lines": 146,
+      "path": "src/contracts/routes.xsh"
+    },
+    {
+      "bytes": 8993,
+      "lines": 218,
+      "path": "src/contracts/wire.xsh"
+    },
+    {
+      "bytes": 9274,
+      "lines": 266,
+      "path": "src/control/client.xsh"
+    },
+    {
+      "bytes": 9600,
+      "lines": 252,
+      "path": "src/control/config.xsh"
+    },
+    {
+      "bytes": 10973,
+      "lines": 326,
+      "path": "src/control/controller.xsh"
+    },
+    {
+      "bytes": 16398,
+      "lines": 456,
+      "path": "src/control/enroll.xsh"
+    },
+    {
+      "bytes": 3581,
+      "lines": 88,
+      "path": "src/control/keys.xsh"
+    },
+    {
+      "bytes": 32164,
+      "lines": 867,
+      "path": "src/control/protocol.xsh"
+    },
+    {
+      "bytes": 20797,
+      "lines": 595,
+      "path": "src/control/server.xsh"
+    },
+    {
+      "bytes": 12069,
+      "lines": 279,
+      "path": "src/discovery/probe.xsh"
+    },
+    {
+      "bytes": 53487,
+      "lines": 1389,
+      "path": "src/node/agent.xsh"
+    },
+    {
+      "bytes": 19931,
+      "lines": 527,
+      "path": "src/node/apply.xsh"
+    },
+    {
+      "bytes": 11590,
+      "lines": 339,
+      "path": "src/node/lib.xsh"
+    },
+    {
+      "bytes": 29996,
+      "lines": 868,
+      "path": "src/node/node.xsh"
+    },
+    {
+      "bytes": 3659,
+      "lines": 111,
+      "path": "src/path/agent.xsh"
+    },
+    {
+      "bytes": 22628,
+      "lines": 597,
+      "path": "src/path/agentlib.xsh"
+    },
+    {
+      "bytes": 4320,
+      "lines": 119,
+      "path": "src/path/machine.xsh"
+    },
+    {
+      "bytes": 15493,
+      "lines": 430,
+      "path": "src/platform/linux/rtnetlink.xsh"
+    },
+    {
+      "bytes": 17903,
+      "lines": 471,
+      "path": "src/platform/linux/wg.xsh"
+    },
+    {
+      "bytes": 31328,
+      "lines": 908,
+      "path": "src/policy/firewall.xsh"
+    },
+    {
+      "bytes": 10355,
+      "lines": 261,
+      "path": "src/relay/config.xsh"
+    },
+    {
+      "bytes": 3583,
+      "lines": 58,
+      "path": "src/relay/engine.xsh"
+    },
+    {
+      "bytes": 2761,
+      "lines": 66,
+      "path": "src/relay/frames.xsh"
+    },
+    {
+      "bytes": 2054,
+      "lines": 52,
+      "path": "src/relay/queue.xsh"
+    },
+    {
+      "bytes": 3023,
+      "lines": 93,
+      "path": "src/relay/relay.xsh"
+    },
+    {
+      "bytes": 26147,
+      "lines": 598,
+      "path": "src/relay/server.xsh"
+    },
+    {
+      "bytes": 3947,
+      "lines": 96,
+      "path": "src/relay/session.xsh"
+    },
+    {
+      "bytes": 47657,
+      "lines": 1088,
+      "path": "src/store/registry.xsh"
+    }
+  ],
+  "schema_version": 1,
+  "totals": {
+    "all": {
+      "bytes": 616804,
+      "lines": 15754,
+      "modules": 48
+    },
+    "reachable": {
+      "bytes": 564077,
+      "lines": 14296,
+      "modules": 38
+    },
+    "unreachable": {
+      "bytes": 52727,
+      "lines": 1458,
+      "modules": 10
+    }
+  },
+  "unreachable_modules": [
+    {
+      "bytes": 4479,
+      "lines": 105,
+      "path": "src/contracts/packet.xsh"
+    },
+    {
+      "bytes": 8185,
+      "lines": 216,
+      "path": "src/discovery/stun.xsh"
+    },
+    {
+      "bytes": 2127,
+      "lines": 64,
+      "path": "src/discovery/stun_service.xsh"
+    },
+    {
+      "bytes": 10403,
+      "lines": 308,
+      "path": "src/dns/resolver.xsh"
+    },
+    {
+      "bytes": 4698,
+      "lines": 134,
+      "path": "src/dns/server.xsh"
+    },
+    {
+      "bytes": 8645,
+      "lines": 250,
+      "path": "src/dns/udp.xsh"
+    },
+    {
+      "bytes": 3809,
+      "lines": 93,
+      "path": "src/dns/zone.xsh"
+    },
+    {
+      "bytes": 3427,
+      "lines": 112,
+      "path": "src/policy/apply_firewall.xsh"
+    },
+    {
+      "bytes": 2286,
+      "lines": 62,
+      "path": "src/policy/engine.xsh"
+    },
+    {
+      "bytes": 4668,
+      "lines": 114,
+      "path": "src/relay/client.xsh"
+    }
+  ],
+  "xsh_method_calls": [
+    {
+      "name": "accept",
+      "used_by": [
+        "src/control/server.xsh",
+        "src/relay/server.xsh"
+      ]
+    },
+    {
+      "name": "chmod",
+      "used_by": [
+        "src/node/lib.xsh",
+        "src/node/node.xsh",
+        "src/path/agentlib.xsh"
+      ]
+    },
+    {
+      "name": "connect",
+      "used_by": [
+        "src/control/client.xsh"
+      ]
+    },
+    {
+      "name": "listen",
+      "used_by": [
+        "src/control/server.xsh",
+        "src/relay/relay.xsh"
+      ]
+    },
+    {
+      "name": "metadata",
+      "used_by": [
+        "src/control/controller.xsh",
+        "src/node/lib.xsh",
+        "src/node/node.xsh",
+        "src/path/agentlib.xsh",
+        "src/relay/config.xsh"
+      ]
+    },
+    {
+      "name": "mkdir",
+      "used_by": [
+        "src/node/lib.xsh",
+        "src/node/node.xsh"
+      ]
+    },
+    {
+      "name": "read_text",
+      "used_by": [
+        "src/node/lib.xsh",
+        "src/node/node.xsh"
+      ]
+    },
+    {
+      "name": "recv",
+      "used_by": [
+        "src/control/protocol.xsh",
+        "src/relay/server.xsh"
+      ]
+    },
+    {
+      "name": "recv_from",
+      "used_by": [
+        "src/discovery/probe.xsh",
+        "src/path/agentlib.xsh"
+      ]
+    },
+    {
+      "name": "rename",
+      "used_by": [
+        "src/control/controller.xsh",
+        "src/path/agentlib.xsh"
+      ]
+    },
+    {
+      "name": "send",
+      "used_by": [
+        "src/control/protocol.xsh",
+        "src/relay/server.xsh"
+      ]
+    },
+    {
+      "name": "send_to",
+      "used_by": [
+        "src/discovery/probe.xsh",
+        "src/path/agentlib.xsh"
+      ]
+    },
+    {
+      "name": "shutdown",
+      "used_by": [
+        "src/relay/server.xsh"
+      ]
+    },
+    {
+      "name": "tls_accept",
+      "used_by": [
+        "src/control/server.xsh",
+        "src/relay/server.xsh"
+      ]
+    },
+    {
+      "name": "tls_connect",
+      "used_by": [
+        "src/control/client.xsh"
+      ]
+    },
+    {
+      "name": "write",
+      "used_by": [
+        "src/control/server.xsh"
+      ]
+    },
+    {
+      "name": "write_atomic",
+      "used_by": [
+        "src/node/lib.xsh",
+        "src/node/node.xsh"
+      ]
+    }
+  ],
+  "xsh_modules": [
+    {
+      "name": "bytes",
+      "symbols": [
+        "bytes.concat",
+        "bytes.from_ints",
+        "bytes.from_text",
+        "bytes.pack_be",
+        "bytes.pack_le",
+        "bytes.unpack_be",
+        "bytes.unpack_le",
+        "bytes.zero"
+      ],
+      "used_by": [
+        "src/contracts/codec.xsh",
+        "src/contracts/control.xsh",
+        "src/contracts/identity.xsh",
+        "src/contracts/policy.xsh",
+        "src/contracts/relay.xsh",
+        "src/contracts/routes.xsh",
+        "src/contracts/wire.xsh",
+        "src/control/client.xsh",
+        "src/control/config.xsh",
+        "src/control/controller.xsh",
+        "src/control/keys.xsh",
+        "src/control/protocol.xsh",
+        "src/control/server.xsh",
+        "src/discovery/probe.xsh",
+        "src/node/agent.xsh",
+        "src/node/apply.xsh",
+        "src/node/lib.xsh",
+        "src/path/agentlib.xsh",
+        "src/platform/linux/rtnetlink.xsh",
+        "src/platform/linux/wg.xsh",
+        "src/policy/firewall.xsh",
+        "src/relay/config.xsh",
+        "src/relay/frames.xsh",
+        "src/relay/server.xsh",
+        "src/store/registry.xsh"
+      ]
+    },
+    {
+      "name": "crypto",
+      "symbols": [
+        "crypto.ed25519_public",
+        "crypto.ed25519_sign",
+        "crypto.ed25519_verify",
+        "crypto.hmac_sha256",
+        "crypto.hmac_sha256_verify",
+        "crypto.x25519_public"
+      ],
+      "used_by": [
+        "src/contracts/control.xsh",
+        "src/contracts/relay.xsh",
+        "src/control/keys.xsh",
+        "src/discovery/probe.xsh"
+      ]
+    },
+    {
+      "name": "fs",
+      "symbols": [
+        "fs.children",
+        "fs.fsync",
+        "fs.mknod",
+        "fs.open_file",
+        "fs.open_root",
+        "fs.temp_sibling"
+      ],
+      "used_by": [
+        "src/control/controller.xsh",
+        "src/node/lib.xsh",
+        "src/node/node.xsh",
+        "src/path/agentlib.xsh",
+        "src/relay/config.xsh"
+      ]
+    },
+    {
+      "name": "hash",
+      "symbols": [
+        "hash.sha256"
+      ],
+      "used_by": [
+        "src/control/client.xsh",
+        "src/control/config.xsh",
+        "src/node/lib.xsh"
+      ]
+    },
+    {
+      "name": "io",
+      "symbols": [
+        "io.flush_stdout"
+      ],
+      "used_by": [
+        "src/path/agent.xsh",
+        "src/path/agentlib.xsh",
+        "src/relay/relay.xsh"
+      ]
+    },
+    {
+      "name": "json",
+      "symbols": [
+        "json.decode",
+        "json.encode",
+        "json.read"
+      ],
+      "used_by": [
+        "src/contracts/payloads.xsh",
+        "src/control/config.xsh",
+        "src/control/controller.xsh",
+        "src/control/protocol.xsh",
+        "src/node/agent.xsh",
+        "src/node/node.xsh",
+        "src/path/agentlib.xsh",
+        "src/relay/config.xsh"
+      ]
+    },
+    {
+      "name": "linux",
+      "symbols": [
+        "linux.genl_family_id",
+        "linux.getsockname",
+        "linux.net_constants",
+        "linux.netlink_open",
+        "linux.netlink_request",
+        "linux.netlink_route_request",
+        "linux.network_dump",
+        "linux.recvfrom",
+        "linux.sendto",
+        "linux.set_socket_timeout",
+        "linux.setsockopt_int"
+      ],
+      "used_by": [
+        "src/platform/linux/rtnetlink.xsh",
+        "src/platform/linux/wg.xsh",
+        "src/policy/firewall.xsh"
+      ]
+    },
+    {
+      "name": "net",
+      "symbols": [
+        "net.connect",
+        "net.listen",
+        "net.udp_bind",
+        "net.wait_ready"
+      ],
+      "used_by": [
+        "src/control/client.xsh",
+        "src/control/protocol.xsh",
+        "src/control/server.xsh",
+        "src/discovery/probe.xsh",
+        "src/path/agent.xsh",
+        "src/path/agentlib.xsh",
+        "src/relay/relay.xsh",
+        "src/relay/server.xsh"
+      ]
+    },
+    {
+      "name": "process",
+      "symbols": [
+        "process.command_argv",
+        "process.kill",
+        "process.list",
+        "process.spawn"
+      ],
+      "used_by": [
+        "src/node/agent.xsh",
+        "src/node/lib.xsh",
+        "src/node/node.xsh",
+        "src/path/agentlib.xsh"
+      ]
+    },
+    {
+      "name": "random",
+      "symbols": [
+        "random.secure_bytes"
+      ],
+      "used_by": [
+        "src/control/client.xsh",
+        "src/control/controller.xsh",
+        "src/control/keys.xsh",
+        "src/control/server.xsh",
+        "src/path/agentlib.xsh"
+      ]
+    },
+    {
+      "name": "sqlite",
+      "symbols": [
+        "sqlite.migrate",
+        "sqlite.open",
+        "sqlite.rows"
+      ],
+      "used_by": [
+        "src/control/controller.xsh",
+        "src/control/enroll.xsh",
+        "src/control/server.xsh",
+        "src/store/registry.xsh"
+      ]
+    },
+    {
+      "name": "time",
+      "symbols": [
+        "time.millis",
+        "time.monotonic",
+        "time.now",
+        "time.sleep"
+      ],
+      "used_by": [
+        "src/control/controller.xsh",
+        "src/control/server.xsh",
+        "src/node/agent.xsh",
+        "src/node/lib.xsh",
+        "src/node/node.xsh",
+        "src/path/agentlib.xsh",
+        "src/relay/relay.xsh",
+        "src/relay/server.xsh"
+      ]
+    },
+    {
+      "name": "unix",
+      "symbols": [
+        "unix.close_fd",
+        "unix.fd_stat",
+        "unix.id",
+        "unix.open_fd",
+        "unix.read_fd",
+        "unix.signal_setup",
+        "unix.take_signals"
+      ],
+      "used_by": [
+        "src/control/config.xsh",
+        "src/control/server.xsh",
+        "src/node/lib.xsh",
+        "src/node/node.xsh",
+        "src/path/agent.xsh",
+        "src/path/agentlib.xsh",
+        "src/platform/linux/wg.xsh",
+        "src/policy/firewall.xsh",
+        "src/relay/config.xsh",
+        "src/relay/relay.xsh",
+        "src/relay/server.xsh"
+      ]
+    }
+  ]
+}

@@ -17,7 +17,7 @@ set -eu
 export COPYFILE_DISABLE=1
 
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-root=$(CDPATH='' cd -- "$here/../.." && pwd)
+root=$(CDPATH='' cd -- "$here/../../.." && pwd)
 version=release-12ec751eb459b63b7dc98f3336f4f07507a530ba
 host=${XNET_HOST:-threadripper}
 stage=${XNET_STAGE:-/home/josh/repos/boss/.work/tmp/xnet-n5-fuzz}

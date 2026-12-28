@@ -6,7 +6,7 @@
 set -eu
 seeds=${1:?seeds are required}
 rounds=${2:?rounds are required}
-root=$(CDPATH='' cd -- "$(dirname -- "$0")/../.." && pwd)
+root=$(CDPATH='' cd -- "$(dirname -- "$0")/../../.." && pwd)
 cd "$root"
 
 echo "host_os_kernel=$(uname -srm)"

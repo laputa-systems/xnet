@@ -59,7 +59,7 @@ blocker witness, not a qualification.
 `CONFIG_WIREGUARD=y` in both base fragments (both arches), rebuild the
 `linux` package, the `qemu-maintained` and `qemu-workstation` profiles and the
 installer target (`make installer-qemu-test`), and record the new kernel
-digest and Laputa commit. The `linux` package build is about 9 minutes per
+digest and Laputa commit. **Patch prepared for the owner: [laputa-systems/laputa#282](https://github.com/laputa-systems/laputa/pull/282)** (branch `feat/kernel-wireguard` at `cbc019de`, based on laputa origin/master `0ea4ceef`; two-line diff `# CONFIG_WIREGUARD is not set` → `CONFIG_WIREGUARD=y` in `packages/linux/files/config/{x86_64/base-x86_64,aarch64/base-aarch64}.fragment`; prerequisites `CONFIG_NET=y`, `CONFIG_INET=y`, `CONFIG_NETDEVICES=y` verified present in both fragments; not built here — kernel/profile/image rebuild follows the merge in a laputa build window). laputa PRs are owner-merged; no laputa captain thread exists. The `linux` package build is about 9 minutes per
 kernel on the loaded 24-CPU host (`docs/INSTALLER.md`: 554 s for a world
 rebuild), plus profile composition; this is a small change with a real build
 cost.
@@ -291,10 +291,12 @@ is not a laputa host target.
 | Laputa stage 2 (`qemu-workstation`, x86_64, threadripper) | Heavier: 65 packages (LLVM toolchain, rust-nightly, chromium, mesa, ghostty, kernel 7.2.15, kernel build ~554 s alone) + 3.11 GB image + installer; cold build is hours on the loaded shared host; install warm ≈ 97 s + desktop-state growth | Needs a laputa slot and a quiet-ish window; LAP-164 outstanding; `target/` on threadripper is another lane's tree |
 | boxes fallback image | No build; unpack 8 GiB (minutes) + boot | Root-channel caveat |
 
-**Recommendation:** do not start any build now. Ask the CoS for (1) a laputa
-slot to make the `CONFIG_WIREGUARD=y` change on both arches and pin the
-commit, and (2) an agreed window for the stage-1 `qemu-maintained`
-aarch64/HVF build on sentry. Stage 2 `qemu-workstation` waits for the
+**Recommendation:** do not start any build now. The `CONFIG_WIREGUARD=y`
+change is prepared as laputa#282 for the owner to merge; then ask the CoS for
+(1) which laputa commit xnet pins (sentry checkout `64cb803d`, origin/master
+`0ea4ceef` plus the merge of #282 — pin the merge commit; threadripper tree
+`3fcf902e` belongs to another lane), and (2) an agreed window for the stage-1
+`qemu-maintained` aarch64/HVF build on sentry. Stage 2 `qemu-workstation` waits for the
 laputa-side LAP-164/Workstation build window on threadripper. The harness
 fails closed (`exit 3`) until the installed disk exists, so no VM work can
 bite before the window.
@@ -604,7 +606,7 @@ dry-run plan is not written there (`plan` prints to stdout or a
 
 ## Coordination questions for laputa + usr (via the CoS)
 
-Laputa:
+Laputa (patch ready as laputa-systems/laputa#282, branch `feat/kernel-wireguard` `cbc019de` on `0ea4ceef`; owner-merged):
 
 1. Enable `CONFIG_WIREGUARD=y` in
    `packages/linux/files/config/x86_64/base-x86_64.fragment` and

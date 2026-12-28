@@ -20,6 +20,13 @@ admission bypass; consumer repositories are read-only from this lane.
 | `dev/n6/vm/README.md` | this design |
 | `dev/n6/vm/run.sh` | host-side QEMU driver skeleton (POSIX sh, fails closed, exit 3 when the image is missing) |
 | `dev/n6/vm/guest-checks.sh` | in-guest checks skeleton (POSIX sh; run as root from the proof disk on the installed disk) |
+| `dev/n6/vm/guest/setup.xsh` | proof-disk setup for the XSH guest drill (run as root by the CI proof hook): copies the payload to `/tmp/xnet-lab`, applies lab modes, installs `/usr/lib/laputa/xnet-drill.xsh` |
+| `dev/n6/vm/guest/xnet-drill.xsh` | detached in-guest XSH drill (alpha node checks and beta peer checks); runs under the image `/usr/bin/xsh` and drives xnet through `/tmp/xnet-lab/bin/xsh` |
+| `dev/n6/vm/guest/labnet.xsh` | eth1 static address via XSH rtnetlink and eth0 DHCP wait |
+| `dev/n6/vm/guest/echo-servers.xsh` | looping beta mesh UDP/TCP echo servers |
+| `dev/n6/vm/guest/lan-serve.xsh` | repeatable TCP LAN file server (alpha fingerprint and done markers) |
+| `dev/n6/vm/guest/ssh-check.xsh` | XSH-over-xnet SSH round trip under the pinned XSH runtime |
+| `dev/n6/vm/guest/wgprobe.xsh` | optional generic-netlink `wireguard` family probe |
 | `dev/n6/vm/receipts/laputa-desktop-vm.txt` | qualification receipt (written only by a real run; not present yet) |
 | `dev/n6/vm/receipts/probe-*.txt` | non-qualification probe logs (e.g. an image availability probe) |
 
@@ -460,6 +467,11 @@ image contract must be confirmed.
   - CA/cert material generated in the host lab scratch (dev-only `openssl`,
     as in `tests/netns/n2.sh`/`n3.sh`), copied to `/tmp/xnet-lab/certs`,
     never into the installed system.
+  - For the guest daemon fallback checks `underlay_peers` stays empty and
+    the peer's LAN endpoint is named by `path_candidates` and
+    `path_direct_peers` with `path_fallback_mode: "relay"`, `path_probe_bind`
+    on the LAN address, and a controller-provided relay offer; see the XSH
+    guest drill section below.
   - `controller.xsh` lab config / relay config / policy / zone+split files
     live on the host lab scratch; the invitation file is copied to
     `/tmp/xnet-lab/invite.json` (0600, one use, TTL minutes) and consumed by
@@ -484,6 +496,55 @@ image contract must be confirmed.
   connect attempt, so a relay restart or endpoint change is recovered with a
   fresh grant from the next sync (bounded backoff; `docs/reviews/n3-relay-review.md`
   finding 4).
+
+### XSH guest drill for the `qemu-maintained` image
+
+The `qemu-maintained` image has no POSIX shell, so the POSIX
+`guest-checks.sh` skeleton cannot run there; `dev/n6/vm/guest/` is the XSH
+implementation of the same protocol. `setup.xsh` runs as root under the CI
+proof hook (`/run/laputa-proof/setup.xsh`) and copies the trusted payload
+(`/run/laputa-proof/payload/`: `lab.env`, `bin/{xsh,xnet-adapter}`, `src/`,
+`tools/{probe,dns_client,dns_stub}`, `certs/ca.pem`, `config/agent.json`,
+`invite.bin`, `guest/*.xsh`, beta also `ssh/id_ed25519`) into
+`/tmp/xnet-lab`, then installs `/usr/lib/laputa/xnet-drill.xsh` (0755).
+Modes: directories 0700, `bin/*` and `tools/*` 0755, every other file 0600.
+It prints `XNET_SETUP_OK payload=<n>` or `XNET_SETUP_FAILED <reason>` and
+touches nothing else on the installed system. The hook then spawns the drill
+detached on the serial console (`/usr/bin/xsh xsh /usr/lib/laputa/xnet-drill.xsh`).
+
+The drill reads `/tmp/xnet-lab/lab.env` (`XNET_*` keys) and branches on
+`XNET_ROLE`: `alpha` (installed node under test) runs `boot`, `net`, LAN
+host-key fingerprint serving (`/usr/bin/oxish-keygen -l -f
+/etc/oxish/host_ed25519_key`), operator key append/restore in
+`/etc/oxish/accounts` (backed up to `/tmp/xnet-lab/oxish-accounts.bak`),
+`join` (enroll), `daemon-sync`, `direct-path`, `dataplane`, `roam-fallback`,
+`relay-recovery`, `roam-recover`, `suspend-resume`, `dns` (zone/split
+generated at runtime in `/tmp/xnet-lab/dns`, upstream stub on 127.0.0.1:5300)
+and `idle-memory`; `beta` (second installed-disk VM) runs `boot`, `net`,
+`peer-join`, `peer-daemon-sync`, mesh echo servers on 100.64.0.2:9821/9822,
+`peer-path`, `ssh` (via `ssh-check.xsh` with alpha's pinned fingerprint),
+`git` (UNSUPPORTED, no git in the image) and waits for alpha's LAN done
+marker. Keys used: `XNET_ROLE`, `XNET_DEVICE`, `XNET_ALPHA_V4`,
+`XNET_BETA_V4`, `XNET_PEER_V4`, `XNET_LAN_IP`, `XNET_PEER_LAN_IP`,
+`XNET_AGENT_CFG`, `XNET_INVITE`, `XNET_MARKER`, `XNET_DNS_NAME`,
+`XNET_OPERATOR`, `XNET_SSH_PUBKEY`, `XNET_SSH_KEY`, `XNET_XSH`,
+`XNET_LAB_DIR`, `XNET_DAEMON_STATUS`, `XNET_EVENT_TIMEOUT_S`,
+`XNET_CHECK_TIMEOUT_S`. Every xnet invocation uses `/tmp/xnet-lab/bin/xsh`
+with `XSH_MODULE_PATH=/tmp/xnet-lab/src`; the drill itself imports only
+core standard modules so it loads under the image `/usr/bin/xsh`. On exit
+the drill writes `/tmp/xnet-lab/alpha.done` (alpha), clears its daemon via
+`/tmp/xnet-lab/daemon.stop`, restores `/etc/oxish/accounts`, and prints
+`XNET_CHECK summary …` followed by `XNET_GUEST_CHECKS_DONE` or
+`XNET_GUEST_CHECKS_FAILED`.
+
+Two config constraints make relay fallback/restart checks work with the
+daemon: `agent.json` uses `"underlay_peers": {}` with `relay_ca_file` pointing
+at the lab CA, `path_candidates`/`path_direct_peers` naming the peer's LAN
+address and `path_probe_bind` on the LAN, `path_fallback_mode: "relay"`,
+`sync_interval_ms` around 1000, and the controller returns a relay offer
+(so adapters start with `--relay*` flags and `--path-file`); and the host's
+roaming event breaks direct probes (socket-netdev link or peer underlay)
+while slirp `eth0` stays up for the relay.
 
 ## Check list with PASS criteria and expected receipt lines
 

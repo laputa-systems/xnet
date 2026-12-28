@@ -1,0 +1,205 @@
+== environment ==
+source-commit: b05af32bdb6188c2252a82ef5c29a59c05e8377d
+xnet-commit: d38c3975fd67149cedfa6f5255b6a0d6bf4a4c3d
+xnet-image-id: sha256:8767166250dffb421652f86e889699d5b1c901a23904cad1bc8482d6c6dceb35
+xnet-root: /xnet
+base-image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+kernel: Linux 7.3.9-0-stable x86_64
+alpine-release: 3.25.1
+host-netns: net:[4026533434]
+host-links: lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> ;
+apk-iproute2: iproute2
+apk-iproute2-tc: iproute2-tc
+apk-wireguard-tools: wireguard-tools
+apk-nftables: nftables
+apk-tcpdump: tcpdump
+apk-openssl: openssl
+apk-build-base: build-base
+iproute2-version: ip utility, iproute2-7.3.0
+tc-version: tc utility, iproute2-7.3.0
+wg-version: wireguard-tools v1.0.20260223 - https://git.zx2c4.com/wireguard-tools/
+nft-version: nftables v1.1.7 (Commodore Bullmoose #8)
+tcpdump-version: tcpdump version 4.99.7
+openssl-version: OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)
+xsh-version: xsh 0.0.1 (52c07face589edfd1638557c3671e714f11185bc)
+xsh-sha256: 405b53f1065022436fc780f93b8eabfd57e85c0abc35fd7c0ad4f6c7e47f9d13
+wireguard-module: loaded
+== section: n3-discovery-migration ==
+$ ip -n hub link add br0 type bridge
+$ ip -n hub link set br0 type bridge stp_state 0 forward_delay 0
+$ ip -n hub link set p-s master br0
+$ ip -n hub link set p-na master br0
+$ ip -n hub link set p-nb master br0
+$ ip -n a route add default via 10.80.0.1
+$ ip -n b route add default via 10.81.0.1
+topology: nat-a 10.99.1.11 a=10.80.0.2; nat-b 10.99.1.12 b=10.81.0.2; svc=10.99.1.3
+staging repository copy for native builds: /xnet -> /tmp/xnet-n3-n3-discovery-migration.POpKgf/build-repo
+keytool-binary: /tmp/xnet-n3-n3-discovery-migration.POpKgf/build-repo/native/keytool/xnet-keytool bytes=16125880
+adapter-binary: /tmp/xnet-n3-n3-discovery-migration.POpKgf/build-repo/native/adapter/xnet-adapter bytes=20398240
+ca: /tmp/xnet-n3-n3-discovery-migration.POpKgf/certs/ca.pem ca-sha256=6OXBO7hzImkrM09aDr7mcM31cMwheNt9MrEuFnbBgA4=
+certificate: name=ctrl san=DNS:ctrl chain=/tmp/xnet-n3-n3-discovery-migration.POpKgf/certs/chain.pem
+certificate: name=relay-a san=DNS:relay-a chain=/tmp/xnet-n3-n3-discovery-migration.POpKgf/certs/chain-relay-a.pem
+relay-config: /tmp/xnet-n3-n3-discovery-migration.POpKgf/relay/relay.json relay=relay-a
+$ ip netns exec svc /xsh /xnet/src/relay/relay.xsh --config /tmp/xnet-n3-n3-discovery-migration.POpKgf/relay/relay.json --stop-file /tmp/xnet-n3-n3-discovery-migration.POpKgf/relay.stop &
+relay-ready: relay listening=0.0.0.0:443 relay=relay-a
+relay-started: pid=176 entry=/xnet/src/relay/relay.xsh
+controller-config: /tmp/xnet-n3-n3-discovery-migration.POpKgf/ctrl/controller.json lease_ms=120000 db=/tmp/xnet-n3-n3-discovery-migration.POpKgf/ctrl/registry.sqlite relay=relay-a
+$ ip netns exec svc /xsh /xnet/src/control/controller.xsh serve --config /tmp/xnet-n3-n3-discovery-migration.POpKgf/ctrl/controller.json --stop-file /tmp/xnet-n3-n3-discovery-migration.POpKgf/ctrl/stop --ready-file /tmp/xnet-n3-n3-discovery-migration.POpKgf/ctrl/ready &
+controller-started: pid=190 ready=/tmp/xnet-n3-n3-discovery-migration.POpKgf/ctrl/ready log=
+nat-conntrack-flush: ns=nat-a udp-entries-deleted
+nat-map: ns=nat-a client=10.80.0.2 external=10.99.1.11 adapter=31540 probe=32540 stun=31542<-51842
+nat-conntrack-flush: ns=nat-b udp-entries-deleted
+nat-map: ns=nat-b client=10.81.0.2 external=10.99.1.12 adapter=31541 probe=32541 stun=31543<-51843
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-discovery-migration.POpKgf/ctrl/controller.json --device alpha --ttl-ms 120000 --name inv-alpha-1 --out /tmp/xnet-n3-n3-discovery-migration.POpKgf/invite-alpha.bin
+invitation id=inv-alpha-1 expires_ms=1798432466781
+invitation: device=alpha out=/tmp/xnet-n3-n3-discovery-migration.POpKgf/invite-alpha.bin mode=600 bytes=90
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-discovery-migration.POpKgf/ctrl/controller.json --device beta --ttl-ms 120000 --name inv-beta-2 --out /tmp/xnet-n3-n3-discovery-migration.POpKgf/invite-beta.bin
+invitation id=inv-beta-2 expires_ms=1798432466830
+invitation: device=beta out=/tmp/xnet-n3-n3-discovery-migration.POpKgf/invite-beta.bin mode=600 bytes=89
+agent-perms: config=/tmp/xnet-n3-n3-discovery-migration.POpKgf/config/alpha.json mode=600 state_dir=/tmp/xnet-n3-n3-discovery-migration.POpKgf/state/alpha mode=700
+$ env XNET_AGENT_PATH=/tmp/xnet-n3-n3-discovery-migration.POpKgf/config/alpha.json /xsh /xnet/tests/netns/validate_agent
+agent-ok device=alpha interface=wg0 controller=ctrl
+agent-config: device=alpha path=/tmp/xnet-n3-n3-discovery-migration.POpKgf/config/alpha.json
+agent-perms: config=/tmp/xnet-n3-n3-discovery-migration.POpKgf/config/beta.json mode=600 state_dir=/tmp/xnet-n3-n3-discovery-migration.POpKgf/state/beta mode=700
+$ env XNET_AGENT_PATH=/tmp/xnet-n3-n3-discovery-migration.POpKgf/config/beta.json /xsh /xnet/tests/netns/validate_agent
+agent-ok device=beta interface=wg0 controller=ctrl
+agent-config: device=beta path=/tmp/xnet-n3-n3-discovery-migration.POpKgf/config/beta.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-discovery-migration.POpKgf/config/alpha.json --invitation /tmp/xnet-n3-n3-discovery-migration.POpKgf/invite-alpha.bin
+enrolled device=alpha v4=100.64.0.1 v6=fd00::1
+enrolled-addresses: device=alpha v4=100.64.0.1 v6=fd00::1
+enroll: device=alpha ns=a
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-discovery-migration.POpKgf/config/beta.json --invitation /tmp/xnet-n3-n3-discovery-migration.POpKgf/invite-beta.bin
+enrolled device=beta v4=100.64.0.2 v6=fd00::2
+enrolled-addresses: device=beta v4=100.64.0.2 v6=fd00::2
+enroll: device=beta ns=b
+$ /xsh /xnet/src/control/controller.xsh policy-set --config /tmp/xnet-n3-n3-discovery-migration.POpKgf/ctrl/controller.json --policy /tmp/xnet-n3-n3-discovery-migration.POpKgf/policy-all.json
+policy rules=1 stored=true
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-discovery-migration.POpKgf/config/alpha.json
+sync device=alpha generation=2 peers=1 active=1
+sync: device=alpha generation=2
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-discovery-migration.POpKgf/config/beta.json
+sync device=beta generation=2 peers=1 active=1
+sync: device=beta generation=2
+adapter-mode: alpha mode=relay state=/tmp/xnet-n3-n3-discovery-migration.POpKgf/state/alpha/adapter-beta.state
+adapter-mode: beta mode=relay state=/tmp/xnet-n3-n3-discovery-migration.POpKgf/state/beta/adapter-alpha.state
+$ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9821 5000 &
+probe-server-ready: ready 100.64.0.2 9821;
+$ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9821 XNET-N3-DISCOVERY-RELAY-BASELINE 5000
+ready 100.64.0.1 50513
+reply 32 match=yes
+udp-echo: a -> b delivered payload bytes=32
+probe-server-done: ready 100.64.0.2 9821;echoed 32;
+-- N3-D-NETNS-002: STUN observation across NAT --
+$ ip netns exec svc /xsh /xnet/src/discovery/stun_service.xsh --listen 0.0.0.0:3478 --stop-file /tmp/xnet-n3-n3-discovery-migration.POpKgf/stun.stop &
+stun-listening: ns=svc port=3478
+stun-observe-output: alpha stun observed=10.99.1.11:31542 family=v4
+stun-observe: alpha local=10.80.0.2:51842 observed=10.99.1.11:31542
+stun-observe-output: beta stun observed=10.99.1.12:31543 family=v4
+stun-observe: beta local=10.81.0.2:51843 observed=10.99.1.12:31543
+discovery-observed: alpha=10.99.1.11:31542 beta=10.99.1.12:31543 adapter-endpoints=alpha:10.99.1.11:31540,beta:10.99.1.12:31541 probe-endpoints=alpha:10.99.1.11:32540,beta:10.99.1.12:32541
+PASS: N3-D-NETNS-002 discovery: STUN service observed the NAT external endpoints for fixed local sockets
+-- N3-D-NETNS-002: path agent probes over NAT candidates upgrade adapters to direct --
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-discovery-migration.POpKgf/config/alpha.json
+sync device=alpha generation=2 peers=1 active=1
+sync: device=alpha generation=2
+adapter-path-file: refreshed relay grant via sync for alpha before restart
+adapter-path-file: restarting alpha adapter with --path-file /tmp/xnet-n3-n3-discovery-migration.POpKgf/state/alpha/path-beta.conf (preserving relay/direct args)
+adapter-path-file: ns=a device=alpha new-pid=798 path=/tmp/xnet-n3-n3-discovery-migration.POpKgf/state/alpha/path-beta.conf
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-discovery-migration.POpKgf/config/beta.json
+sync device=beta generation=2 peers=1 active=1
+sync: device=beta generation=2
+adapter-path-file: refreshed relay grant via sync for beta before restart
+adapter-path-file: restarting beta adapter with --path-file /tmp/xnet-n3-n3-discovery-migration.POpKgf/state/beta/path-alpha.conf (preserving relay/direct args)
+adapter-path-file: ns=b device=beta new-pid=934 path=/tmp/xnet-n3-n3-discovery-migration.POpKgf/state/beta/path-alpha.conf
+$ ip netns exec a /xsh /xnet/src/path/agent.xsh --config /tmp/xnet-n3-n3-discovery-migration.POpKgf/path-alpha-beta.json --listen 10.80.0.2:52900 &
+path-agent-started: device=alpha peer=beta pid=1062 listen=10.80.0.2:52900 direct_peer=10.99.1.12:31541
+$ ip netns exec b /xsh /xnet/src/path/agent.xsh --config /tmp/xnet-n3-n3-discovery-migration.POpKgf/path-beta-alpha.json --listen 10.81.0.2:52900 &
+path-agent-started: device=beta peer=alpha pid=1087 listen=10.81.0.2:52900 direct_peer=10.99.1.11:31540
+private-file: path-file (alpha-path-agent-answered) path=/tmp/xnet-n3-n3-discovery-migration.POpKgf/state/alpha/path-beta.conf kind=regular file mode=600
+path-mode: alpha-path-agent-answered mode=direct file=mode=direct peer=10.99.1.12:31541;
+private-file: path-file (beta-path-agent-answered) path=/tmp/xnet-n3-n3-discovery-migration.POpKgf/state/beta/path-alpha.conf kind=regular file mode=600
+path-mode: beta-path-agent-answered mode=direct file=mode=direct peer=10.99.1.11:31540;
+adapter-mode: alpha mode=direct state=/tmp/xnet-n3-n3-discovery-migration.POpKgf/state/alpha/adapter-beta.state
+adapter-mode: beta mode=direct state=/tmp/xnet-n3-n3-discovery-migration.POpKgf/state/beta/adapter-alpha.state
+discovery-direct-state-pre: alpha=from_wg_pkts=0;from_wg_bytes=0;from_underlay_pkts=0;from_underlay_bytes=0;drops=0;oversized=0;relay_connects=1;relay_errors=0;relay_frames_tx=1;relay_frames_rx=1;mode=direct;peer=10.99.1.12:31541; beta=from_wg_pkts=0;from_wg_bytes=0;from_underlay_pkts=0;from_underlay_bytes=0;drops=0;oversized=0;relay_connects=1;relay_errors=0;relay_frames_tx=1;relay_frames_rx=1;mode=direct;peer=10.99.1.11:31540;
+$ ip netns exec a tcpdump -i eth0 -n -U -w /tmp/xnet-n3-n3-discovery-migration.POpKgf/dm-direct-a-eth0.pcap  &
+capture-started: a/eth0 pid=1763
+$ ip netns exec b tcpdump -i eth0 -n -U -w /tmp/xnet-n3-n3-discovery-migration.POpKgf/dm-direct-b-eth0.pcap  &
+capture-started: b/eth0 pid=1771
+$ ip netns exec svc tcpdump -i eth0 -n -U -w /tmp/xnet-n3-n3-discovery-migration.POpKgf/dm-direct-svc-eth0.pcap  &
+capture-started: svc/eth0 pid=1777
+$ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9822 6000 &
+probe-server-ready: ready 100.64.0.2 9822;
+$ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9822 XNET-N3-DISCOVERY-DIRECT 6000
+ready 100.64.0.1 56276
+reply 24 match=yes
+udp-echo: a -> b delivered payload bytes=24
+probe-server-done: ready 100.64.0.2 9822;echoed 24;
+$ ip netns exec b /xsh /xnet/tests/n1/probe tcp-server 100.64.0.2 9823 6000 &
+probe-server-ready: ready 100.64.0.2 9823;
+$ ip netns exec a /xsh /xnet/tests/n1/probe tcp-client 100.64.0.1 100.64.0.2 9823 XNET-N3-DISCOVERY-DIRECT-TCP 6000
+reply 28 match=yes
+tcp-echo: a -> b delivered payload bytes=28
+probe-server-done: ready 100.64.0.2 9823;echoed 28;
+capture-ended: dm-direct-a bytes=5034
+capture-ended: dm-direct-b bytes=4884
+capture-ended: dm-direct-svc bytes=24
+discovery-direct-state-post: alpha=from_wg_pkts=6;from_wg_bytes=592;from_underlay_pkts=6;from_underlay_bytes=592;drops=0;oversized=0;relay_connects=1;relay_errors=0;relay_frames_tx=1;relay_frames_rx=1;mode=direct;peer=10.99.1.12:31541; beta=from_wg_pkts=6;from_wg_bytes=592;from_underlay_pkts=6;from_underlay_bytes=592;drops=0;oversized=0;relay_connects=1;relay_errors=0;relay_frames_tx=1;relay_frames_rx=1;mode=direct;peer=10.99.1.11:31540;
+discovery-direct-capture: a-udp52840=12 b-udp52840=12 svc-tcp443=0
+PASS: N3-D-NETNS-002 discovery: answered probes upgraded the path file and adapter to direct, mesh UDP/TCP worked over NAT
+-- N3-D-NETNS-002: simulate NAT rebind (new external address and ports) --
+nat-conntrack-flush: ns=nat-a udp-entries-deleted
+nat-map: ns=nat-a client=10.80.0.2 external=10.99.1.13 adapter=31640 probe=32640 stun=31642<-51842
+nat-conntrack-flush: ns=nat-b udp-entries-deleted
+nat-map: ns=nat-b client=10.81.0.2 external=10.99.1.14 adapter=31641 probe=32641 stun=31643<-51843
+private-file: path-file (alpha-after-rebind) path=/tmp/xnet-n3-n3-discovery-migration.POpKgf/state/alpha/path-beta.conf kind=regular file mode=600
+path-mode: alpha-after-rebind mode=relay file=mode=relay;
+private-file: path-file (beta-after-rebind) path=/tmp/xnet-n3-n3-discovery-migration.POpKgf/state/beta/path-alpha.conf kind=regular file mode=600
+path-mode: beta-after-rebind mode=relay file=mode=relay;
+adapter-mode: alpha mode=relay state=/tmp/xnet-n3-n3-discovery-migration.POpKgf/state/alpha/adapter-beta.state
+adapter-mode: beta mode=relay state=/tmp/xnet-n3-n3-discovery-migration.POpKgf/state/beta/adapter-alpha.state
+$ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9824 6000 &
+probe-server-ready: ready 100.64.0.2 9824;
+$ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9824 XNET-N3-DISCOVERY-RELAY-FALLBACK 6000
+ready 100.64.0.1 37904
+reply 32 match=yes
+udp-echo: a -> b delivered payload bytes=32
+probe-server-done: ready 100.64.0.2 9824;echoed 32;
+$ ip netns exec b /xsh /xnet/tests/n1/probe tcp-server 100.64.0.2 9825 6000 &
+probe-server-ready: ready 100.64.0.2 9825;
+$ ip netns exec a /xsh /xnet/tests/n1/probe tcp-client 100.64.0.1 100.64.0.2 9825 XNET-N3-DISCOVERY-RELAY-FALLBACK-TCP 6000
+reply 36 match=yes
+tcp-echo: a -> b delivered payload bytes=36
+probe-server-done: ready 100.64.0.2 9825;echoed 36;
+PASS: N3-D-NETNS-002 migration: failed probes after NAT rebind fell back to relay and traffic continued
+-- N3-D-NETNS-002: observe new endpoints and recover direct --
+stun-observe-output: alpha stun observed=10.99.1.13:31642 family=v4
+stun-observe: alpha local=10.80.0.2:51842 observed=10.99.1.13:31642
+stun-observe-output: beta stun observed=10.99.1.14:31643 family=v4
+stun-observe: beta local=10.81.0.2:51843 observed=10.99.1.14:31643
+discovery-rebound-observed: alpha=10.99.1.13:31642 beta=10.99.1.14:31643 adapter-endpoints=alpha:10.99.1.13:31640,beta:10.99.1.14:31641 probe-endpoints=alpha:10.99.1.13:32640,beta:10.99.1.14:32641
+$ ip netns exec a /xsh /xnet/src/path/agent.xsh --config /tmp/xnet-n3-n3-discovery-migration.POpKgf/path-alpha-beta.json --listen 10.80.0.2:52900 &
+path-agent-started: device=alpha peer=beta pid=2609 listen=10.80.0.2:52900 direct_peer=10.99.1.14:31641
+$ ip netns exec b /xsh /xnet/src/path/agent.xsh --config /tmp/xnet-n3-n3-discovery-migration.POpKgf/path-beta-alpha.json --listen 10.81.0.2:52900 &
+path-agent-started: device=beta peer=alpha pid=2634 listen=10.81.0.2:52900 direct_peer=10.99.1.13:31640
+private-file: path-file (alpha-recovered) path=/tmp/xnet-n3-n3-discovery-migration.POpKgf/state/alpha/path-beta.conf kind=regular file mode=600
+path-mode: alpha-recovered mode=direct file=mode=direct peer=10.99.1.14:31641;
+private-file: path-file (beta-recovered) path=/tmp/xnet-n3-n3-discovery-migration.POpKgf/state/beta/path-alpha.conf kind=regular file mode=600
+path-mode: beta-recovered mode=direct file=mode=direct peer=10.99.1.13:31640;
+adapter-mode: alpha mode=direct state=/tmp/xnet-n3-n3-discovery-migration.POpKgf/state/alpha/adapter-beta.state
+adapter-mode: beta mode=direct state=/tmp/xnet-n3-n3-discovery-migration.POpKgf/state/beta/adapter-alpha.state
+$ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9826 6000 &
+probe-server-ready: ready 100.64.0.2 9826;
+$ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9826 XNET-N3-DISCOVERY-RECOVERED 6000
+ready 100.64.0.1 39365
+reply 27 match=yes
+udp-echo: a -> b delivered payload bytes=27
+probe-server-done: ready 100.64.0.2 9826;echoed 27;
+$ ip netns exec b /xsh /xnet/tests/n1/probe tcp-server 100.64.0.2 9827 6000 &
+probe-server-ready: ready 100.64.0.2 9827;
+$ ip netns exec a /xsh /xnet/tests/n1/probe tcp-client 100.64.0.1 100.64.0.2 9827 XNET-N3-DISCOVERY-RECOVERED-TCP 6000
+reply 31 match=yes
+tcp-echo: a -> b delivered payload bytes=31
+probe-server-done: ready 100.64.0.2 9827;echoed 31;
+PASS: N3-D-NETNS-002 migration: new STUN-observed endpoints and answered probes recovered direct path
+PASS: N3-D-NETNS-002 STUN/rendezvous/probe discovery and path migration qualification passed

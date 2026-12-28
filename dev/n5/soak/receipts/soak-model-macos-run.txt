@@ -1,0 +1,12 @@
+running 5 tests
+soak contract cycles=1500 ok=true digest=527516746 checks=1500 seed=20261227
+tests/model/soak.xsh::soak_contract_lifecycle_cycles ... ok 23.1s
+soak replay cycles=1 ok=true digest=1578243998 areas=3
+tests/model/soak.xsh::soak_deterministic_replay_matches ... ok 142ms
+soak mutation-checks cycles=1 ok=true digest=527502206 checks=39
+tests/model/soak.xsh::soak_invariant_mutations_are_detected ... ok 7ms
+soak registry cycles=1500 lifecycle_cycles=32 ok=true digest=999117757 checks=60198 expiries=1 restarts=24 seed=20261227
+tests/model/soak.xsh::soak_registry_lifecycle_and_sustained ... ok 15.5s
+soak sim cycles=1500 ok=true digest=900073190 virtual_ms=1350000 seed=20261227
+tests/model/soak.xsh::soak_simulator_path_relay_cycles ... ok 9.7s
+test result: ok. 5 passed; 0 failed; 0 skipped

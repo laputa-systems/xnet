@@ -1,0 +1,46 @@
+# N5-E-MODEL-001 soak and model gate receipt
+
+case: N5-E-MODEL-001
+date: 2026-12-28T04:34:41Z
+source-commit: d38c3975fd67149cedfa6f5255b6a0d6bf4a4c3d
+merge-base-origin-main: b05af32bdb6188c2252a82ef5c29a59c05e8377d
+source-dirty: no
+run-note: macOS arm64 local soak receipt; Linux netns harness is unsupported on macOS and skipped (see Unsupported list)
+local-host: sentry Darwin 27.3.0 arm64
+local-toolchain: /Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba
+local-xsh: xsh 0.0.1 (12ec751eb459b63b7dc98f3336f4f07507a530ba) sha256=e8b9e337bd7b75e2fe2e7a88faad4620fb7ffe444a32af971cbd27a743ea70a7
+local-xsht: xsht 0.0.1 (12ec751eb459b63b7dc98f3336f4f07507a530ba) sha256=4cbf6c90eb7f52387f64d04b65e798ab46dfdb820b69b569ef727bce8151b2ef
+seeds: 20261227 (+ cycle index); XNET_SOAK_CYCLES=1500
+local-wall-clock-seconds: 48
+local-soak-exit: 0
+local-raw-log: dev/n5/soak/receipts/soak-model-macos-run.txt
+
+## Virtual-clock soak summary
+soak contract cycles=1500 ok=true digest=527516746 checks=1500 seed=20261227
+soak replay cycles=1 ok=true digest=1578243998 areas=3
+soak mutation-checks cycles=1 ok=true digest=527502206 checks=39
+soak registry cycles=1500 lifecycle_cycles=32 ok=true digest=999117757 checks=60198 expiries=1 restarts=24 seed=20261227
+soak sim cycles=1500 ok=true digest=900073190 virtual_ms=1350000 seed=20261227
+test result: ok. 5 passed; 0 failed; 0 skipped
+
+## Netns soak
+status: SKIPPED (skipped by XNET_SOAK_SKIP_NETNS=1)
+
+## Unsupported / not covered
+- Real WAN/internet NAT traversal: the simulator models links/NAT/impairment and the netns soak runs single-host veth/namespace topologies only; no real public underlay or multi-host WAN.
+- macOS dataplane: macOS has no kernel WireGuard/utun adapter in xnet; the macOS receipt covers pure XSH contracts, controller/registry logic and the virtual-clock simulator only. Linux namespace/NAT harnesses require --privileged + kernel WireGuard on threadripper.
+- Long-duration real-time soak: lease/map/path expiry and restart cycles run in deterministic virtual time; netns repeats are bounded real-time runs (n3-outage-expiry uses a 12s lease). Multi-hour wall-clock soak, RSS growth/leak checks, clock drift, NTP steps and host suspend are not measured.
+- No live host enrollment, route, DNS or firewall changes and no production defaults (lab-only, scripted providers only; privileged helper/rootless API are exercised by their own test lanes).
+- Kernel WireGuard/TUN dataplane stress beyond the existing n3 discovery/impairment/outage sections is not covered here (throughput/large-MTU soak belongs to the benchmark lane; multi-relay/HA and synchronous single-connection controller scaling are lab-scope gaps).
+- Other native targets (Alpine aarch64, Linux x86_64 native builds, macOS dataplane) are covered by N5-B, not by this soak receipt; fuzz/parser campaigns are lane F.
+- Simulator tables are per-cycle bounded-state checks (map peers/retired keys, relay bindings/nonces, pending probes, SQLite row counts); OS-level memory limits, allocator behaviour and telemetry are not inspected.
+
+## Producer defects / observations found
+- Defect (existing model test property vs contract): tests/model/properties.xsh check_relay_lost/check_relay_ready require path counters to be unchanged across RelayLost/RelayReady, while src/contracts/path.xsh moved() resets answers/failures to 0 whenever the kind changes (Relay <-> None). Reproducer output from the soak prototype when a relay-outage window overlaps a relay-path peer with a completed probe answer:
+  AssertionError.Failed: assertion failed: violations.is_empty(): cycle=1 path violation at=150 peer=beta trigger=RelayLost relay loss changed counters
+  The soak separates clean-link relay-outage cycles (open peers Direct before the outage window) from impaired-link cycles without relay outage so the property mismatch is not masked in test assertions; reported for contract/property owner decision.
+- Observation: ctrl.update_for returns null when the registry generation matches even if the held map is past its expires_ms; node-side peer lease expiry is enforced from the held map (active_peers/map_live), and recovery requires a registry generation bump (renew). This matches the contract/lease flow and is recorded rather than treated as a defect.
+- Observation: registry route validation (reg.route_config) checks device active/revoked flags but not lease expiry; the controller payload path filters active devices by lease time. The soak refreshes stored routes/zones when a lease expires.
+
+## Verdict
+verdict: PASS (local-soak-exit=0 netns-exit=0)

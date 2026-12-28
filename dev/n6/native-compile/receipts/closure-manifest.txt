@@ -1,0 +1,46 @@
+== xnet N6-B-UNIT-002 native-compilation closure manifest evidence ==
+case=N6-B-UNIT-002
+qualification_claim=false
+measurement_only=true
+date=2026-12-28T14:26:31Z
+source_commit=304d9ce2f5254a267bd43b141d838bf8a5be7841
+worktree=/Users/josh/repos/laputa-systems/xnet/.work/wt/n6-native
+branch=lane-n6-native
+host=sentry
+uname=Darwin sentry 27.3.0 Darwin Kernel Version 27.3.0: Sat Nov 14 16:59:30 PST 2026; root:xnu-13432.61.2~6/RELEASE_ARM64_T6050 arm64
+loadavg={ 38.63 35.16 30.96 }
+xsh_release=34d13701b43f9850420efc98e68b0f87bec74565
+xsh_sha256=6148778b1df3a326fc38a6336c5702f77cec4c6a7bb23266597d41084ca49e92
+xsht_sha256=296f4d247a2f4b15ccadc71f280694f5309389248518f1b549d63a8e7ff622d1
+manifest=dev/n6/native-compile/closure.json
+manifest_sha256=0670b20f577a8fb485d45a32bfb8bdfd6b42d96b509c639454a88f7183b0618a
+generator=dev/n6/native-compile/closure.xsh
+
+--- closure check (committed manifest matches the tree) ---
+command=xsh dev/n6/native-compile/closure.xsh --check
+exit=0
+stdout=closure-check ok reachable_modules=38 reachable_lines=14296 reachable_bytes=564077 unreachable_modules=10 xsh_modules=13 method_calls=17 pending=1
+
+--- independent import-graph oracle ---
+command=xsht module-graph --root src --entry node/agent.xsh --entry node/node.xsh --entry path/agent.xsh --entry control/controller.xsh --entry relay/relay.xsh
+oracle=xsht-module-graph entries=5 modules=38
+reachable_set_equals_manifest=true only_manifest=[] only_oracle=[]
+standard_modules_oracle=bytes,crypto,fs,hash,io,json,linux,net,process,random,sqlite,time,unix
+standard_modules_manifest=bytes,crypto,fs,hash,io,json,linux,net,process,random,sqlite,time,unix
+standard_modules_equal=true
+
+--- manifest summary ---
+entrypoints=src/control/controller.xsh,src/node/agent.xsh,src/node/node.xsh,src/path/agent.xsh,src/relay/relay.xsh
+pending_entrypoints=src/node/daemon.xsh
+totals_all=modules=48 lines=15754 bytes=616804
+totals_reachable=modules=38 lines=14296 bytes=564077
+totals_unreachable=modules=10 lines=1458 bytes=52727
+xsh_modules=bytes,crypto,fs,hash,io,json,linux,net,process,random,sqlite,time,unix
+xsh_method_calls=accept,chmod,connect,listen,metadata,mkdir,read_text,recv,recv_from,rename,send,send_to,shutdown,tls_accept,tls_connect,write,write_atomic
+unreachable_modules=src/contracts/packet.xsh,src/discovery/stun.xsh,src/discovery/stun_service.xsh,src/dns/resolver.xsh,src/dns/server.xsh,src/dns/udp.xsh,src/dns/zone.xsh,src/policy/apply_firewall.xsh,src/policy/engine.xsh,src/relay/client.xsh
+
+--- enforcement ---
+suite_test=tests/bootstrap/native_closure.xsh::closure_manifest_matches_committed_copy
+suite_test_negative=tests/bootstrap/native_closure.xsh::closure_check_rejects_a_stale_manifest
+xsht_test=352 passed; 0 failed; 0 skipped (sentry darwin arm64, 34d13701)
+note=measurement-only evidence for the closure manifest and its --check gate; no compiled binary exists yet and no N6-B-UNIT-002 gate is claimed

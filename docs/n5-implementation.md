@@ -52,7 +52,7 @@ Lab-only; no production defaults; scripted providers only; no live host enrollme
 
 ## Status (post-bench; independent review remediation in progress)
 
-Case status as of main be7eb8b (before review remediation): N5-B-UNIT-001, N5-E-FUZZ-001, N5-E-MODEL-001, N5-E-BENCH-001 passing; N5-E-REVIEW-001 review recorded at `docs/reviews/n5-security-review.md` with six MUST-FIX items in remediation; N5-E-BENCH-002 (owner steering closure gates) planned. Receipt numbers below are the committed ones; the review may cause some (soak netns toolchain pin, affected receipts) to be refreshed.
+Case status: N5-B-UNIT-001, N5-E-FUZZ-001, N5-E-MODEL-001, N5-E-BENCH-001 passing; N5-E-REVIEW-001 review recorded at `docs/reviews/n5-security-review.md` with all six MUST-FIX items resolved (see its Resolution status) and the final candidate re-review pending; N5-E-BENCH-002 (owner steering closure gates) planned. Receipts were refreshed on the review-fixed tree (commits `8c5ccb0`..`26079a5`; source `44f5ebc` tree): fuzz same counters/digests (ok=114048/refused=255552/digest=293335030, corpus 8/25 digest=940705726, macOS identical), native 152 files/351 tests PASS on 3 targets, closure size 68,388,224 B (32.61×) x86_64 / 52,262,344 without keytool, idle memory adapter Pss 2,027,520 PASS (XSH 21,114,880, relay 28,016,640, controller 33,619,968), soak local digests unchanged and netns 38 PASS under the pinned 12ec751eb tools (image `6d7891db`), direct-throughput 101.06% / 100.24% (uncontended, image `b8111068`). Bench/matched-MTU receipts remain the committed uncontended run at source `5d5e692` (a refresh attempt at `d79b03f` came back contended, threadripper 8.38 > 8.00, and was discarded).
 
 | Case | Status | Evidence |
 | --- | --- | --- |

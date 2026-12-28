@@ -363,11 +363,84 @@ else
 fi
 head -n 2 "$work/ctrl/controller.log" | sed 's/^/log: /'
 
+
+echo "--- launch node_daemon_idle ---"
+mkdir -p "$work/daemon/state" "$work/daemon/home" "$work/daemon/cache" "$work/daemon/tmp"
+chmod 700 "$work/daemon" "$work/daemon/state"
+daemon_ca_sha=$(openssl dgst -sha256 -binary "$work/tls/server.pem" 2>/dev/null | base64 | tr -d '\n')
+[ -n "$daemon_ca_sha" ] || daemon_ca_sha="XMyw0A+Po7uqsQEaoUZtMGiyoWdxzE4Zvrigqaz8ujk="
+ADAPTER_IDLE_PATH="$work/xnet-adapter-macos"
+cat > "$work/daemon/agent.json" <<AGENTJSON
+{
+  "device": "alpha",
+  "interface": "wg0",
+  "listen_port": 51820,
+  "wg_private_key": "qvJhAuLueoSZQof0zD5gfzovDfnrjZ5tT9Xsb16rGFY=",
+  "control_seed": "nWGxne/9WmC6hEr0kuwsxERJxWl7MmkZcDusAxyuf2A=",
+  "controller": {
+    "address": "127.0.0.1",
+    "port": 1,
+    "server_name": "ctrl",
+    "ca_file": "$work/tls/server.pem",
+    "ca_sha256": "$daemon_ca_sha"
+  },
+  "adapter_binary": "$ADAPTER_IDLE_PATH",
+  "state_dir": "$work/daemon/state",
+  "wg_bind_base": 51830,
+  "underlay_bind_base": 52840,
+  "lease_ms": 120000,
+  "underlay_peers": {},
+  "relay_ca_file": null,
+  "sync_interval_ms": 5000
+}
+AGENTJSON
+chmod 600 "$work/daemon/agent.json"
+echo "command=$xsh $repo/src/node/daemon.xsh --agent $work/daemon/agent.json --stop-file $work/daemon/stop --tick-ms 500"
+rm -f "$work/daemon/stop"
+HOME="$work/daemon/home" XDG_CACHE_HOME="$work/daemon/cache" TMPDIR="$work/daemon/tmp" "$xsh" "$repo/src/node/daemon.xsh" \
+    --agent "$work/daemon/agent.json" --stop-file "$work/daemon/stop" --tick-ms 500 >"$work/daemon/daemon.log" 2>&1 &
+child_pid=$!
+n=0
+ready=0
+while [ "$n" -lt 100 ]; do
+    if [ -f "$work/daemon/state/daemon.status.json" ]; then
+        ready=1
+        break
+    fi
+    if ! kill -0 "$child_pid" 2>/dev/null; then
+        break
+    fi
+    sleep 0.1
+    n=$((n + 1))
+done
+echo "startup_status_written=$ready wait_polls=$n"
+if [ "$ready" -eq 1 ]; then
+    sample_window node_daemon_idle "$child_pid" || echo "sample_error=node_daemon_idle"
+    : >"$work/daemon/stop"
+    set +e
+    wait "$child_pid"
+    proc_exit=$?
+    set -e
+    child_pid=""
+    echo "exit=$proc_exit stopped_by=stop_file"
+    echo "daemon_status=$(tr '\n' '|' <"$work/daemon/state/daemon.status.json" | head -c 600)"
+else
+    echo "error=node daemon did not write status"
+    cat "$work/daemon/daemon.log"
+    kill -TERM "$child_pid" 2>/dev/null || true
+    set +e
+    wait "$child_pid"
+    set -e
+    child_pid=""
+fi
+head -n 2 "$work/daemon/daemon.log" | sed 's/^/log: /'
+echo "daemon_measurement_note=idle daemon with unreachable controller (127.0.0.1:1 connection refused -> sync failure backoff); state dir scratch; no adapters spawned (no map)"
+
 echo "--- interpretation ---"
-echo "processes_measured=xsh_agent_help(one_shot),xsh_agent_status_missing(one_shot),xsh_runtime_idle_loop,xnet_adapter_idle,relay_server_idle,controller_server_idle"
-echo "unified_daemon=absent: xnet has no single long-running node/agent daemon today. src/node/agent.xsh and src/node/node.xsh are short-lived CLI commands; node.xsh starts one detached xnet-adapter per peer and exits; relay and controller are separate long-running services."
+echo "processes_measured=xsh_agent_help(one_shot),xsh_agent_status_missing(one_shot),xsh_runtime_idle_loop,xnet_adapter_idle,relay_server_idle,controller_server_idle,node_daemon_idle"
+echo "unified_daemon=present (node_daemon_idle measured; N6-F-UNIT-004): src/node/daemon.xsh is the single long-running node daemon. Historical note: src/node/agent.xsh and src/node/node.xsh are short-lived CLI commands; node.xsh starts one detached xnet-adapter per peer and exits; relay and controller are separate long-running services."
 echo "best_proxy_running_daemon=xnet_adapter_idle (native per-peer dataplane process) + relay_server_idle/controller_server_idle (XSH control-plane services and XSH runtime floor for any long-running XSH xnet process)"
-echo "missing=unified long-running XSH node daemon (control sync loop, adapter supervision, DNS/route reconciliation); not measured because it does not exist"
+echo "missing=nothing for the daemon measurement; node_daemon_idle is the unified long-running XSH node daemon (sync loop, adapter supervision, path discovery) measured idle with an unreachable controller"
 echo "kernel_memory=not measured (kernel WireGuard interface/peer memory is kernel memory, separate from userspace per roadmap)"
 echo "qualification_claim=false"
 echo "target_status=complete"

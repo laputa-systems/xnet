@@ -58,3 +58,6 @@ Owner review relay (CoS 13:44Z): *"very happy with progress; not yet ready for p
 
 Also noted: fresh footprint measurement after the keytool migration (the earlier ~49.8 MiB figure was pre-migration excluding keytool); throughput result caveat (paced ~170 Mbps, not line-rate). Plan update: [docs/n5-n6-plan.md](n5-n6-plan.md) section 4. New planned cases: `N6-B-UNIT-002`, `N6-F-UNIT-004`.
 
+### Follow-up 2026-12-28 (CoS 14:02Z)
+- **laputa-systems/laputa#282 merged** (head `e64297c`): `CONFIG_WIREGUARD=y` is in laputa master; the installed-VM work (`N6-F-UNIT-003`) now waits only on a build window/owner slot for the kernel/profile/image rebuild, not on the PR.
+- Priority between the two steering directions: **4b first** (`N6-F-UNIT-004`, unified continuously running node daemon; self-contained in xnet, owner listed it first), including relay recovery, the symmetric-NAT/session-discovery flake and the relay queue performance lead (262,144 B bounded queue; 79.61 vs 170.44 Mbps). **4a** (`N6-B-UNIT-002`, native-compilation reachable-closure consumer) runs in parallel at spec level, coordinating the reachable-closure/specialization contract with the XSH captain, not blocking on it.

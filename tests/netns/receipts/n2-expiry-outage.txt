@@ -1,12 +1,12 @@
 == environment ==
-source-commit: c550a663851e2f9e486b9cf79cbe7646664ff0e7
-xnet-commit: 798a5d4a64a385821c7b7cbd9d5cacb8a291ced7
-xnet-image-id: sha256:06a0b49c048bb0f87de26e1684691a2727139db132aaafd9280ae0b9cdf60d54
+source-commit: 9715c33699b4b84ba94b4a8311f798dfb309b81d
+xnet-commit: 16b657a38b666850278a2ea48ac4468fdf8b719c
+xnet-image-id: sha256:3136d51f5271f4db382a8da0c8cf769229dd22e770bb74b02ce629c4d95042d0
 xnet-root: /xnet
 base-image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 kernel: Linux 7.3.9-0-stable x86_64
 alpine-release: 3.25.1
-host-netns: net:[4026532781]
+host-netns: net:[4026532786]
 host-links: lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> ;
 apk-iproute2: iproute2
 apk-iproute2-tc: iproute2-tc
@@ -22,8 +22,8 @@ wg-version: wireguard-tools v1.0.20260223 - https://git.zx2c4.com/wireguard-tool
 nft-version: nftables v1.1.7 (Commodore Bullmoose #8)
 tcpdump-version: tcpdump version 4.99.7
 openssl-version: OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)
-xsh-version: xsh 0.0.1 (52c07face589edfd1638557c3671e714f11185bc)
-xsh-sha256: 405b53f1065022436fc780f93b8eabfd57e85c0abc35fd7c0ad4f6c7e47f9d13
+xsh-version: xsh 0.0.1 (34d13701b43f9850420efc98e68b0f87bec74565)
+xsh-sha256: 97807843b025a8194718a85f7beb5da2a6678261fa739e20995b1ab5bb6d4ad8
 wireguard-module: loaded
 == section: n2-expiry-outage ==
 $ ip -n hub link add br0 type bridge
@@ -32,80 +32,78 @@ $ ip -n hub link set p-a master br0
 $ ip -n hub link set p-b master br0
 $ ip -n hub link set p-s master br0
 topology: hub bridge br0; a=10.99.1.1/24 b=10.99.1.2/24 svc=10.99.1.3/24
-staging repository copy for native builds: /xnet -> /tmp/xnet-n2-n2-expiry-outage.DKNfLc/build-repo
-$ (cd /tmp/xnet-n2-n2-expiry-outage.DKNfLc/build-repo && sh native/keytool/build.sh)
-keytool-binary: /tmp/xnet-n2-n2-expiry-outage.DKNfLc/build-repo/native/keytool/xnet-keytool bytes=16125880
-$ (cd /tmp/xnet-n2-n2-expiry-outage.DKNfLc/build-repo && sh native/adapter/build.sh)
-adapter-binary: /tmp/xnet-n2-n2-expiry-outage.DKNfLc/build-repo/native/adapter/xnet-adapter bytes=20398240
-ca: /tmp/xnet-n2-n2-expiry-outage.DKNfLc/certs/ca.pem ca-sha256=JafteGroTZxgbby2A0rBFI6fkfb0IKTsdMwk1CAO5iw=
-certificate: name=ctrl san=DNS:ctrl chain=/tmp/xnet-n2-n2-expiry-outage.DKNfLc/certs/chain.pem
-controller-config: /tmp/xnet-n2-n2-expiry-outage.DKNfLc/ctrl/controller.json lease_ms=12000
-$ ip netns exec svc /xsh /xnet/src/control/controller.xsh serve --config /tmp/xnet-n2-n2-expiry-outage.DKNfLc/ctrl/controller.json --stop-file /tmp/xnet-n2-n2-expiry-outage.DKNfLc/ctrl/stop --ready-file /tmp/xnet-n2-n2-expiry-outage.DKNfLc/ctrl/ready &
-controller-ready: /tmp/xnet-n2-n2-expiry-outage.DKNfLc/ctrl/ready
-controller-started: pid=2535 log=
-$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n2-n2-expiry-outage.DKNfLc/ctrl/controller.json --device alpha --ttl-ms 120000 --name inv-alpha-1 --out /tmp/xnet-n2-n2-expiry-outage.DKNfLc/invite-alpha.bin
-invitation id=inv-alpha-1 expires_ms=1798371079480
-invitation: device=alpha out=/tmp/xnet-n2-n2-expiry-outage.DKNfLc/invite-alpha.bin mode=600 bytes=90
-$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n2-n2-expiry-outage.DKNfLc/ctrl/controller.json --device beta --ttl-ms 120000 --name inv-beta-2 --out /tmp/xnet-n2-n2-expiry-outage.DKNfLc/invite-beta.bin
-invitation id=inv-beta-2 expires_ms=1798371079500
-invitation: device=beta out=/tmp/xnet-n2-n2-expiry-outage.DKNfLc/invite-beta.bin mode=600 bytes=89
-agent-perms: config=/tmp/xnet-n2-n2-expiry-outage.DKNfLc/config/alpha.json mode=600 state_dir=/tmp/xnet-n2-n2-expiry-outage.DKNfLc/state/alpha mode=700
-$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-expiry-outage.DKNfLc/config/alpha.json /xsh /xnet/tests/netns/validate_agent
+staging repository copy for native builds: /xnet -> /tmp/xnet-n2-n2-expiry-outage.gFaANG/build-repo
+$ (cd /tmp/xnet-n2-n2-expiry-outage.gFaANG/build-repo && sh native/adapter/build.sh)
+adapter-binary: /tmp/xnet-n2-n2-expiry-outage.gFaANG/build-repo/native/adapter/xnet-adapter bytes=20398240
+ca: /tmp/xnet-n2-n2-expiry-outage.gFaANG/certs/ca.pem ca-sha256=BDc7RMQWMk8poc9f1bJoP2EYbsPnERxQ8K3SLTTwKco=
+certificate: name=ctrl san=DNS:ctrl chain=/tmp/xnet-n2-n2-expiry-outage.gFaANG/certs/chain.pem
+controller-config: /tmp/xnet-n2-n2-expiry-outage.gFaANG/ctrl/controller.json lease_ms=12000
+$ ip netns exec svc /xsh /xnet/src/control/controller.xsh serve --config /tmp/xnet-n2-n2-expiry-outage.gFaANG/ctrl/controller.json --stop-file /tmp/xnet-n2-n2-expiry-outage.gFaANG/ctrl/stop --ready-file /tmp/xnet-n2-n2-expiry-outage.gFaANG/ctrl/ready &
+controller-ready: /tmp/xnet-n2-n2-expiry-outage.gFaANG/ctrl/ready
+controller-started: pid=2313 log=
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n2-n2-expiry-outage.gFaANG/ctrl/controller.json --device alpha --ttl-ms 120000 --name inv-alpha-1 --out /tmp/xnet-n2-n2-expiry-outage.gFaANG/invite-alpha.bin
+invitation id=inv-alpha-1 expires_ms=1798466392468
+invitation: device=alpha out=/tmp/xnet-n2-n2-expiry-outage.gFaANG/invite-alpha.bin mode=600 bytes=90
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n2-n2-expiry-outage.gFaANG/ctrl/controller.json --device beta --ttl-ms 120000 --name inv-beta-2 --out /tmp/xnet-n2-n2-expiry-outage.gFaANG/invite-beta.bin
+invitation id=inv-beta-2 expires_ms=1798466392493
+invitation: device=beta out=/tmp/xnet-n2-n2-expiry-outage.gFaANG/invite-beta.bin mode=600 bytes=89
+agent-perms: config=/tmp/xnet-n2-n2-expiry-outage.gFaANG/config/alpha.json mode=600 state_dir=/tmp/xnet-n2-n2-expiry-outage.gFaANG/state/alpha mode=700
+$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-expiry-outage.gFaANG/config/alpha.json /xsh /xnet/tests/netns/validate_agent
 agent-ok device=alpha interface=wg0 controller=ctrl
-agent-config: device=alpha path=/tmp/xnet-n2-n2-expiry-outage.DKNfLc/config/alpha.json
-agent-perms: config=/tmp/xnet-n2-n2-expiry-outage.DKNfLc/config/beta.json mode=600 state_dir=/tmp/xnet-n2-n2-expiry-outage.DKNfLc/state/beta mode=700
-$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-expiry-outage.DKNfLc/config/beta.json /xsh /xnet/tests/netns/validate_agent
+agent-config: device=alpha path=/tmp/xnet-n2-n2-expiry-outage.gFaANG/config/alpha.json
+agent-perms: config=/tmp/xnet-n2-n2-expiry-outage.gFaANG/config/beta.json mode=600 state_dir=/tmp/xnet-n2-n2-expiry-outage.gFaANG/state/beta mode=700
+$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-expiry-outage.gFaANG/config/beta.json /xsh /xnet/tests/netns/validate_agent
 agent-ok device=beta interface=wg0 controller=ctrl
-agent-config: device=beta path=/tmp/xnet-n2-n2-expiry-outage.DKNfLc/config/beta.json
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n2-n2-expiry-outage.DKNfLc/config/alpha.json --invitation /tmp/xnet-n2-n2-expiry-outage.DKNfLc/invite-alpha.bin
+agent-config: device=beta path=/tmp/xnet-n2-n2-expiry-outage.gFaANG/config/beta.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n2-n2-expiry-outage.gFaANG/config/alpha.json --invitation /tmp/xnet-n2-n2-expiry-outage.gFaANG/invite-alpha.bin
 enrolled device=alpha v4=100.64.0.1 v6=fd00::1
 enrolled-addresses: device=alpha v4=100.64.0.1 v6=fd00::1
-$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-expiry-outage.DKNfLc/config/alpha.json XNET_REQUIRE_KEYS=1 /xsh /xnet/tests/netns/validate_agent
+$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-expiry-outage.gFaANG/config/alpha.json XNET_REQUIRE_KEYS=1 /xsh /xnet/tests/netns/validate_agent
 agent-keys-ok device=alpha interface=wg0 controller=ctrl
-enroll: device=alpha ns=a config=/tmp/xnet-n2-n2-expiry-outage.DKNfLc/config/alpha.json
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n2-n2-expiry-outage.DKNfLc/config/beta.json --invitation /tmp/xnet-n2-n2-expiry-outage.DKNfLc/invite-beta.bin
+enroll: device=alpha ns=a config=/tmp/xnet-n2-n2-expiry-outage.gFaANG/config/alpha.json
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n2-n2-expiry-outage.gFaANG/config/beta.json --invitation /tmp/xnet-n2-n2-expiry-outage.gFaANG/invite-beta.bin
 enrolled device=beta v4=100.64.0.2 v6=fd00::2
 enrolled-addresses: device=beta v4=100.64.0.2 v6=fd00::2
-$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-expiry-outage.DKNfLc/config/beta.json XNET_REQUIRE_KEYS=1 /xsh /xnet/tests/netns/validate_agent
+$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-expiry-outage.gFaANG/config/beta.json XNET_REQUIRE_KEYS=1 /xsh /xnet/tests/netns/validate_agent
 agent-keys-ok device=beta interface=wg0 controller=ctrl
-enroll: device=beta ns=b config=/tmp/xnet-n2-n2-expiry-outage.DKNfLc/config/beta.json
-$ /xsh /xnet/src/control/controller.xsh policy-set --config /tmp/xnet-n2-n2-expiry-outage.DKNfLc/ctrl/controller.json --policy /tmp/xnet-n2-n2-expiry-outage.DKNfLc/policy-all.json
+enroll: device=beta ns=b config=/tmp/xnet-n2-n2-expiry-outage.gFaANG/config/beta.json
+$ /xsh /xnet/src/control/controller.xsh policy-set --config /tmp/xnet-n2-n2-expiry-outage.gFaANG/ctrl/controller.json --policy /tmp/xnet-n2-n2-expiry-outage.gFaANG/policy-all.json
 policy rules=1 stored=true
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-expiry-outage.DKNfLc/config/alpha.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-expiry-outage.gFaANG/config/alpha.json
 sync device=alpha generation=2 peers=1 active=1
 sync: device=alpha generation=2
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-expiry-outage.DKNfLc/config/beta.json
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-expiry-outage.gFaANG/config/beta.json
 sync device=beta generation=2 peers=1 active=1
 sync: device=beta generation=2
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9701 4000 &
 probe-server-ready: ready 100.64.0.2 9701;
 $ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9701 XNET-N2-EXPIRY-BEFORE 4000
-ready 100.64.0.1 44162
+ready 100.64.0.1 38489
 reply 21 match=yes
 udp-echo: a -> b delivered payload bytes=21
 probe-server-done: ready 100.64.0.2 9701;echoed 21;
 expiry: controller lease_ms=12000, baseline mesh echo works
 -- expiry: stop controller; paths persist only within lease --
-controller-stop: touched stop file /tmp/xnet-n2-n2-expiry-outage.DKNfLc/ctrl/stop
-controller-stopped: pid=2535 log=serving name=ctrl listen=0.0.0.0:8443;
+controller-stop: touched stop file /tmp/xnet-n2-n2-expiry-outage.gFaANG/ctrl/stop
+controller-stopped: pid=2313 log=serving name=ctrl listen=0.0.0.0:8443;
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9702 4000 &
 probe-server-ready: ready 100.64.0.2 9702;
 $ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9702 XNET-N2-EXPIRY-WITHIN-LEASE 4000
-ready 100.64.0.1 58031
+ready 100.64.0.1 50628
 reply 27 match=yes
 udp-echo: a -> b delivered payload bytes=27
 probe-server-done: ready 100.64.0.2 9702;echoed 27;
 PASS: lease expiry: authorized paths remain usable immediately after controller stop
 expiry: waiting 13s for the 12s lease window to elapse
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-expiry-outage.DKNfLc/config/alpha.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-expiry-outage.gFaANG/config/alpha.json
 sync device=alpha lease-expired
 expiry-alpha-sync: exit=0 output=sync device=alpha lease-expired
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-expiry-outage.DKNfLc/config/beta.json
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-expiry-outage.gFaANG/config/beta.json
 sync device=beta lease-expired
 expiry-beta-sync: exit=0 output=sync device=beta lease-expired
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9703 2500 &
 probe-server-ready: ready 100.64.0.2 9703;
-denied-udp-probe: expiry-after-lease exit=3 output=ready 100.64.0.1 44521;err: net-io: send_to: 100.64.0.2:9703: Network unreachable (os error 101);executable: /xsh;at /xnet/tests/n1/probe:51:11-51:53
+denied-udp-probe: expiry-after-lease exit=3 output=ready 100.64.0.1 49672;err: net-io: send_to: 100.64.0.2:9703: Network unreachable (os error 101);executable: /xsh;at /xnet/tests/n1/probe:51:11-51:53
 PASS: denied-udp: expiry-after-lease to 100.64.0.2:9703 dropped (no reply, server saw no datagram)
 $ ip netns exec b /xsh /xnet/tests/n1/probe tcp-server 100.64.0.2 9704 2500 &
 probe-server-ready: ready 100.64.0.2 9704;
@@ -113,44 +111,44 @@ denied-tcp-probe: expiry-after-lease-tcp exit=3 output=err: net-connect: net.con
 PASS: denied-tcp: expiry-after-lease-tcp to 100.64.0.2:9704 dropped (no reply)
 PASS: lease expiry: peers, routes and adapters removed at lease expiry and traffic fails
 -- expiry: restart controller; expired lease stays refused, no unauthorized resumption --
-$ ip netns exec svc /xsh /xnet/src/control/controller.xsh serve --config /tmp/xnet-n2-n2-expiry-outage.DKNfLc/ctrl/controller.json --stop-file /tmp/xnet-n2-n2-expiry-outage.DKNfLc/ctrl/stop --ready-file /tmp/xnet-n2-n2-expiry-outage.DKNfLc/ctrl/ready &
-controller-ready: /tmp/xnet-n2-n2-expiry-outage.DKNfLc/ctrl/ready
-controller-started: pid=2793 log=
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-expiry-outage.DKNfLc/config/alpha.json
+$ ip netns exec svc /xsh /xnet/src/control/controller.xsh serve --config /tmp/xnet-n2-n2-expiry-outage.gFaANG/ctrl/controller.json --stop-file /tmp/xnet-n2-n2-expiry-outage.gFaANG/ctrl/stop --ready-file /tmp/xnet-n2-n2-expiry-outage.gFaANG/ctrl/ready &
+controller-ready: /tmp/xnet-n2-n2-expiry-outage.gFaANG/ctrl/ready
+controller-started: pid=2545 log=
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-expiry-outage.gFaANG/config/alpha.json
 sync device=alpha lease-expired
 expiry-alpha-after-restart: exit=0 output=sync device=alpha lease-expired
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9705 2500 &
 probe-server-ready: ready 100.64.0.2 9705;
-denied-udp-probe: expiry-after-restart-refused exit=3 output=ready 100.64.0.1 49420;err: net-io: send_to: 100.64.0.2:9705: Network unreachable (os error 101);executable: /xsh;at /xnet/tests/n1/probe:51:11-51:53
+denied-udp-probe: expiry-after-restart-refused exit=3 output=ready 100.64.0.1 39541;err: net-io: send_to: 100.64.0.2:9705: Network unreachable (os error 101);executable: /xsh;at /xnet/tests/n1/probe:51:11-51:53
 PASS: denied-udp: expiry-after-restart-refused to 100.64.0.2:9705 dropped (no reply, server saw no datagram)
 PASS: N3-E-NEG-001 controller side: lease expiry bounded authority; controller restart did not silently renew an expired lease
 -- expiry: recover by revoking expired devices and re-enrolling with fresh invitations --
-$ /xsh /xnet/src/control/controller.xsh revoke --config /tmp/xnet-n2-n2-expiry-outage.DKNfLc/ctrl/controller.json --device alpha
-revoked device=alpha revoked_at_ms=1798370973632 generation=3
-$ /xsh /xnet/src/control/controller.xsh revoke --config /tmp/xnet-n2-n2-expiry-outage.DKNfLc/ctrl/controller.json --device beta
-revoked device=beta revoked_at_ms=1798370973652 generation=4
-$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n2-n2-expiry-outage.DKNfLc/ctrl/controller.json --device alpha --ttl-ms 120000 --name inv-alpha-3 --out /tmp/xnet-n2-n2-expiry-outage.DKNfLc/invite-alpha-reenroll.bin
-invitation id=inv-alpha-3 expires_ms=1798371093662
-invitation: device=alpha out=/tmp/xnet-n2-n2-expiry-outage.DKNfLc/invite-alpha-reenroll.bin mode=600 bytes=90
-$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n2-n2-expiry-outage.DKNfLc/ctrl/controller.json --device beta --ttl-ms 120000 --name inv-beta-4 --out /tmp/xnet-n2-n2-expiry-outage.DKNfLc/invite-beta-reenroll.bin
-invitation id=inv-beta-4 expires_ms=1798371093673
-invitation: device=beta out=/tmp/xnet-n2-n2-expiry-outage.DKNfLc/invite-beta-reenroll.bin mode=600 bytes=89
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n2-n2-expiry-outage.DKNfLc/config/alpha.json --invitation /tmp/xnet-n2-n2-expiry-outage.DKNfLc/invite-alpha-reenroll.bin
+$ /xsh /xnet/src/control/controller.xsh revoke --config /tmp/xnet-n2-n2-expiry-outage.gFaANG/ctrl/controller.json --device alpha
+revoked device=alpha revoked_at_ms=1798466286880 generation=3
+$ /xsh /xnet/src/control/controller.xsh revoke --config /tmp/xnet-n2-n2-expiry-outage.gFaANG/ctrl/controller.json --device beta
+revoked device=beta revoked_at_ms=1798466286898 generation=4
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n2-n2-expiry-outage.gFaANG/ctrl/controller.json --device alpha --ttl-ms 120000 --name inv-alpha-3 --out /tmp/xnet-n2-n2-expiry-outage.gFaANG/invite-alpha-reenroll.bin
+invitation id=inv-alpha-3 expires_ms=1798466406915
+invitation: device=alpha out=/tmp/xnet-n2-n2-expiry-outage.gFaANG/invite-alpha-reenroll.bin mode=600 bytes=90
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n2-n2-expiry-outage.gFaANG/ctrl/controller.json --device beta --ttl-ms 120000 --name inv-beta-4 --out /tmp/xnet-n2-n2-expiry-outage.gFaANG/invite-beta-reenroll.bin
+invitation id=inv-beta-4 expires_ms=1798466406933
+invitation: device=beta out=/tmp/xnet-n2-n2-expiry-outage.gFaANG/invite-beta-reenroll.bin mode=600 bytes=89
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n2-n2-expiry-outage.gFaANG/config/alpha.json --invitation /tmp/xnet-n2-n2-expiry-outage.gFaANG/invite-alpha-reenroll.bin
 enrolled device=alpha v4=100.64.0.3 v6=fd00::3
 enrolled-addresses: device=alpha v4=100.64.0.3 v6=fd00::3
-$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-expiry-outage.DKNfLc/config/alpha.json XNET_REQUIRE_KEYS=1 /xsh /xnet/tests/netns/validate_agent
+$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-expiry-outage.gFaANG/config/alpha.json XNET_REQUIRE_KEYS=1 /xsh /xnet/tests/netns/validate_agent
 agent-keys-ok device=alpha interface=wg0 controller=ctrl
-enroll: device=alpha ns=a config=/tmp/xnet-n2-n2-expiry-outage.DKNfLc/config/alpha.json
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n2-n2-expiry-outage.DKNfLc/config/beta.json --invitation /tmp/xnet-n2-n2-expiry-outage.DKNfLc/invite-beta-reenroll.bin
+enroll: device=alpha ns=a config=/tmp/xnet-n2-n2-expiry-outage.gFaANG/config/alpha.json
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n2-n2-expiry-outage.gFaANG/config/beta.json --invitation /tmp/xnet-n2-n2-expiry-outage.gFaANG/invite-beta-reenroll.bin
 enrolled device=beta v4=100.64.0.4 v6=fd00::4
 enrolled-addresses: device=beta v4=100.64.0.4 v6=fd00::4
-$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-expiry-outage.DKNfLc/config/beta.json XNET_REQUIRE_KEYS=1 /xsh /xnet/tests/netns/validate_agent
+$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-expiry-outage.gFaANG/config/beta.json XNET_REQUIRE_KEYS=1 /xsh /xnet/tests/netns/validate_agent
 agent-keys-ok device=beta interface=wg0 controller=ctrl
-enroll: device=beta ns=b config=/tmp/xnet-n2-n2-expiry-outage.DKNfLc/config/beta.json
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-expiry-outage.DKNfLc/config/alpha.json
+enroll: device=beta ns=b config=/tmp/xnet-n2-n2-expiry-outage.gFaANG/config/beta.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-expiry-outage.gFaANG/config/alpha.json
 sync device=alpha generation=6 peers=1 active=1
 sync: device=alpha generation=6
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-expiry-outage.DKNfLc/config/beta.json
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-expiry-outage.gFaANG/config/beta.json
 sync device=beta generation=6 peers=1 active=1
 sync: device=beta generation=6
 expiry-reenroll-state: alpha-route=100.64.0.4 dev wg0 src 100.64.0.3 uid 0 ;    cache ; alpha-wg-peers=1 alpha-old-v4-present=0 alpha-old-v6-present=0 beta-nft=table inet xnet {;	chain input {;		type filter hook input priority filter; policy drop;;		iifname != "wg0" accept;		iifname "wg0" meta nfproto ipv4 accept;		iifname "wg0" meta nfproto ipv6 accept;	};};
@@ -158,7 +156,7 @@ PASS: N2 lease expiry recovery: re-enrollment removed stale self addresses (100.
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.4 9706 5000 &
 probe-server-ready: ready 100.64.0.4 9706;
 $ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.3 0 100.64.0.4 9706 XNET-N2-EXPIRY-RESUMED-UDP 5000
-ready 100.64.0.3 54219
+ready 100.64.0.3 54753
 reply 26 match=yes
 udp-echo: a -> b delivered payload bytes=26
 probe-server-done: ready 100.64.0.4 9706;echoed 26;
@@ -168,17 +166,17 @@ $ ip netns exec a /xsh /xnet/tests/n1/probe tcp-client 100.64.0.3 100.64.0.4 970
 reply 26 match=yes
 tcp-echo: a -> b delivered payload bytes=26
 probe-server-done: ready 100.64.0.4 9707;echoed 26;
-$ /xsh /xnet/src/control/controller.xsh status --config /tmp/xnet-n2-n2-expiry-outage.DKNfLc/ctrl/controller.json
+$ /xsh /xnet/src/control/controller.xsh status --config /tmp/xnet-n2-n2-expiry-outage.gFaANG/ctrl/controller.json
 generation=6
-device=alpha active=true v4=100.64.0.3 v6=fd00::3 revoked_at_ms=-1 lease_issued_ms=1798370973708 lease_expires_ms=1798370985708
-device=beta active=true v4=100.64.0.4 v6=fd00::4 revoked_at_ms=-1 lease_issued_ms=1798370973754 lease_expires_ms=1798370985754
+device=alpha active=true v4=100.64.0.3 v6=fd00::3 revoked_at_ms=-1 lease_issued_ms=1798466286962 lease_expires_ms=1798466298962
+device=beta active=true v4=100.64.0.4 v6=fd00::4 revoked_at_ms=-1 lease_issued_ms=1798466287009 lease_expires_ms=1798466299009
 invitations=4
 policy_rules=1
 dns_zone=none split_rules=0
 routes=0
 controller-status: generation=6
-device=alpha active=true v4=100.64.0.3 v6=fd00::3 revoked_at_ms=-1 lease_issued_ms=1798370973708 lease_expires_ms=1798370985708
-device=beta active=true v4=100.64.0.4 v6=fd00::4 revoked_at_ms=-1 lease_issued_ms=1798370973754 lease_expires_ms=1798370985754
+device=alpha active=true v4=100.64.0.3 v6=fd00::3 revoked_at_ms=-1 lease_issued_ms=1798466286962 lease_expires_ms=1798466298962
+device=beta active=true v4=100.64.0.4 v6=fd00::4 revoked_at_ms=-1 lease_issued_ms=1798466287009 lease_expires_ms=1798466299009
 invitations=4
 policy_rules=1
 dns_zone=none split_rules=0

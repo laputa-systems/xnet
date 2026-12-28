@@ -1,12 +1,12 @@
 == environment ==
-source-commit: c550a663851e2f9e486b9cf79cbe7646664ff0e7
-xnet-commit: 798a5d4a64a385821c7b7cbd9d5cacb8a291ced7
-xnet-image-id: sha256:06a0b49c048bb0f87de26e1684691a2727139db132aaafd9280ae0b9cdf60d54
+source-commit: 9715c33699b4b84ba94b4a8311f798dfb309b81d
+xnet-commit: 16b657a38b666850278a2ea48ac4468fdf8b719c
+xnet-image-id: sha256:3136d51f5271f4db382a8da0c8cf769229dd22e770bb74b02ce629c4d95042d0
 xnet-root: /xnet
 base-image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 kernel: Linux 7.3.9-0-stable x86_64
 alpine-release: 3.25.1
-host-netns: net:[4026532781]
+host-netns: net:[4026532786]
 host-links: lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> ;
 apk-iproute2: iproute2
 apk-iproute2-tc: iproute2-tc
@@ -22,8 +22,8 @@ wg-version: wireguard-tools v1.0.20260223 - https://git.zx2c4.com/wireguard-tool
 nft-version: nftables v1.1.7 (Commodore Bullmoose #8)
 tcpdump-version: tcpdump version 4.99.7
 openssl-version: OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)
-xsh-version: xsh 0.0.1 (52c07face589edfd1638557c3671e714f11185bc)
-xsh-sha256: 405b53f1065022436fc780f93b8eabfd57e85c0abc35fd7c0ad4f6c7e47f9d13
+xsh-version: xsh 0.0.1 (34d13701b43f9850420efc98e68b0f87bec74565)
+xsh-sha256: 97807843b025a8194718a85f7beb5da2a6678261fa739e20995b1ab5bb6d4ad8
 wireguard-module: loaded
 == section: n2-acl-dataplane ==
 $ ip -n hub link add br0 type bridge
@@ -33,79 +33,77 @@ $ ip -n hub link set p-b master br0
 $ ip -n hub link set p-s master br0
 topology: hub bridge br0; a=10.99.1.1/24 b=10.99.1.2/24 svc=10.99.1.3/24
 $ ip -n hub link set p-g master br0
-staging repository copy for native builds: /xnet -> /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/build-repo
-$ (cd /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/build-repo && sh native/keytool/build.sh)
-keytool-binary: /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/build-repo/native/keytool/xnet-keytool bytes=16125880
-$ (cd /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/build-repo && sh native/adapter/build.sh)
-adapter-binary: /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/build-repo/native/adapter/xnet-adapter bytes=20398240
-ca: /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/certs/ca.pem ca-sha256=oicgSvhUpltipXpEYnyrroW7/8o4eyNvQWpKVVpvrQ4=
-certificate: name=ctrl san=DNS:ctrl chain=/tmp/xnet-n2-n2-acl-dataplane.jPfIcD/certs/chain.pem
-controller-config: /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/ctrl/controller.json lease_ms=120000
-$ ip netns exec svc /xsh /xnet/src/control/controller.xsh serve --config /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/ctrl/controller.json --stop-file /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/ctrl/stop --ready-file /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/ctrl/ready &
-controller-ready: /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/ctrl/ready
-controller-started: pid=833 log=
-$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/ctrl/controller.json --device alpha --ttl-ms 120000 --name inv-alpha-1 --out /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/invite-alpha.bin
-invitation id=inv-alpha-1 expires_ms=1798371055267
-invitation: device=alpha out=/tmp/xnet-n2-n2-acl-dataplane.jPfIcD/invite-alpha.bin mode=600 bytes=90
-$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/ctrl/controller.json --device beta --ttl-ms 120000 --name inv-beta-2 --out /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/invite-beta.bin
-invitation id=inv-beta-2 expires_ms=1798371055282
-invitation: device=beta out=/tmp/xnet-n2-n2-acl-dataplane.jPfIcD/invite-beta.bin mode=600 bytes=89
-$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/ctrl/controller.json --device gamma --ttl-ms 120000 --name inv-gamma-3 --out /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/invite-gamma.bin
-invitation id=inv-gamma-3 expires_ms=1798371055293
-invitation: device=gamma out=/tmp/xnet-n2-n2-acl-dataplane.jPfIcD/invite-gamma.bin mode=600 bytes=90
-agent-perms: config=/tmp/xnet-n2-n2-acl-dataplane.jPfIcD/config/alpha.json mode=600 state_dir=/tmp/xnet-n2-n2-acl-dataplane.jPfIcD/state/alpha mode=700
-$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-acl-dataplane.jPfIcD/config/alpha.json /xsh /xnet/tests/netns/validate_agent
+staging repository copy for native builds: /xnet -> /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/build-repo
+$ (cd /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/build-repo && sh native/adapter/build.sh)
+adapter-binary: /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/build-repo/native/adapter/xnet-adapter bytes=20398240
+ca: /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/certs/ca.pem ca-sha256=CU8r/Cb7H1692K5RDOFbXY6kgfa0cXkGAdCKwzQRw1o=
+certificate: name=ctrl san=DNS:ctrl chain=/tmp/xnet-n2-n2-acl-dataplane.JbGLFD/certs/chain.pem
+controller-config: /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/ctrl/controller.json lease_ms=120000
+$ ip netns exec svc /xsh /xnet/src/control/controller.xsh serve --config /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/ctrl/controller.json --stop-file /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/ctrl/stop --ready-file /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/ctrl/ready &
+controller-ready: /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/ctrl/ready
+controller-started: pid=748 log=
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/ctrl/controller.json --device alpha --ttl-ms 120000 --name inv-alpha-1 --out /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/invite-alpha.bin
+invitation id=inv-alpha-1 expires_ms=1798466364616
+invitation: device=alpha out=/tmp/xnet-n2-n2-acl-dataplane.JbGLFD/invite-alpha.bin mode=600 bytes=90
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/ctrl/controller.json --device beta --ttl-ms 120000 --name inv-beta-2 --out /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/invite-beta.bin
+invitation id=inv-beta-2 expires_ms=1798466364640
+invitation: device=beta out=/tmp/xnet-n2-n2-acl-dataplane.JbGLFD/invite-beta.bin mode=600 bytes=89
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/ctrl/controller.json --device gamma --ttl-ms 120000 --name inv-gamma-3 --out /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/invite-gamma.bin
+invitation id=inv-gamma-3 expires_ms=1798466364665
+invitation: device=gamma out=/tmp/xnet-n2-n2-acl-dataplane.JbGLFD/invite-gamma.bin mode=600 bytes=90
+agent-perms: config=/tmp/xnet-n2-n2-acl-dataplane.JbGLFD/config/alpha.json mode=600 state_dir=/tmp/xnet-n2-n2-acl-dataplane.JbGLFD/state/alpha mode=700
+$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-acl-dataplane.JbGLFD/config/alpha.json /xsh /xnet/tests/netns/validate_agent
 agent-ok device=alpha interface=wg0 controller=ctrl
-agent-config: device=alpha path=/tmp/xnet-n2-n2-acl-dataplane.jPfIcD/config/alpha.json
-agent-perms: config=/tmp/xnet-n2-n2-acl-dataplane.jPfIcD/config/beta.json mode=600 state_dir=/tmp/xnet-n2-n2-acl-dataplane.jPfIcD/state/beta mode=700
-$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-acl-dataplane.jPfIcD/config/beta.json /xsh /xnet/tests/netns/validate_agent
+agent-config: device=alpha path=/tmp/xnet-n2-n2-acl-dataplane.JbGLFD/config/alpha.json
+agent-perms: config=/tmp/xnet-n2-n2-acl-dataplane.JbGLFD/config/beta.json mode=600 state_dir=/tmp/xnet-n2-n2-acl-dataplane.JbGLFD/state/beta mode=700
+$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-acl-dataplane.JbGLFD/config/beta.json /xsh /xnet/tests/netns/validate_agent
 agent-ok device=beta interface=wg0 controller=ctrl
-agent-config: device=beta path=/tmp/xnet-n2-n2-acl-dataplane.jPfIcD/config/beta.json
-agent-perms: config=/tmp/xnet-n2-n2-acl-dataplane.jPfIcD/config/gamma.json mode=600 state_dir=/tmp/xnet-n2-n2-acl-dataplane.jPfIcD/state/gamma mode=700
-$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-acl-dataplane.jPfIcD/config/gamma.json /xsh /xnet/tests/netns/validate_agent
+agent-config: device=beta path=/tmp/xnet-n2-n2-acl-dataplane.JbGLFD/config/beta.json
+agent-perms: config=/tmp/xnet-n2-n2-acl-dataplane.JbGLFD/config/gamma.json mode=600 state_dir=/tmp/xnet-n2-n2-acl-dataplane.JbGLFD/state/gamma mode=700
+$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-acl-dataplane.JbGLFD/config/gamma.json /xsh /xnet/tests/netns/validate_agent
 agent-ok device=gamma interface=wg0 controller=ctrl
-agent-config: device=gamma path=/tmp/xnet-n2-n2-acl-dataplane.jPfIcD/config/gamma.json
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/config/alpha.json --invitation /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/invite-alpha.bin
+agent-config: device=gamma path=/tmp/xnet-n2-n2-acl-dataplane.JbGLFD/config/gamma.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/config/alpha.json --invitation /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/invite-alpha.bin
 enrolled device=alpha v4=100.64.0.1 v6=fd00::1
 enrolled-addresses: device=alpha v4=100.64.0.1 v6=fd00::1
-$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-acl-dataplane.jPfIcD/config/alpha.json XNET_REQUIRE_KEYS=1 /xsh /xnet/tests/netns/validate_agent
+$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-acl-dataplane.JbGLFD/config/alpha.json XNET_REQUIRE_KEYS=1 /xsh /xnet/tests/netns/validate_agent
 agent-keys-ok device=alpha interface=wg0 controller=ctrl
-enroll: device=alpha ns=a config=/tmp/xnet-n2-n2-acl-dataplane.jPfIcD/config/alpha.json
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/config/beta.json --invitation /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/invite-beta.bin
+enroll: device=alpha ns=a config=/tmp/xnet-n2-n2-acl-dataplane.JbGLFD/config/alpha.json
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/config/beta.json --invitation /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/invite-beta.bin
 enrolled device=beta v4=100.64.0.2 v6=fd00::2
 enrolled-addresses: device=beta v4=100.64.0.2 v6=fd00::2
-$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-acl-dataplane.jPfIcD/config/beta.json XNET_REQUIRE_KEYS=1 /xsh /xnet/tests/netns/validate_agent
+$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-acl-dataplane.JbGLFD/config/beta.json XNET_REQUIRE_KEYS=1 /xsh /xnet/tests/netns/validate_agent
 agent-keys-ok device=beta interface=wg0 controller=ctrl
-enroll: device=beta ns=b config=/tmp/xnet-n2-n2-acl-dataplane.jPfIcD/config/beta.json
-$ ip netns exec g /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/config/gamma.json --invitation /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/invite-gamma.bin
+enroll: device=beta ns=b config=/tmp/xnet-n2-n2-acl-dataplane.JbGLFD/config/beta.json
+$ ip netns exec g /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/config/gamma.json --invitation /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/invite-gamma.bin
 enrolled device=gamma v4=100.64.0.3 v6=fd00::3
 enrolled-addresses: device=gamma v4=100.64.0.3 v6=fd00::3
-$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-acl-dataplane.jPfIcD/config/gamma.json XNET_REQUIRE_KEYS=1 /xsh /xnet/tests/netns/validate_agent
+$ env XNET_AGENT_PATH=/tmp/xnet-n2-n2-acl-dataplane.JbGLFD/config/gamma.json XNET_REQUIRE_KEYS=1 /xsh /xnet/tests/netns/validate_agent
 agent-keys-ok device=gamma interface=wg0 controller=ctrl
-enroll: device=gamma ns=g config=/tmp/xnet-n2-n2-acl-dataplane.jPfIcD/config/gamma.json
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/config/alpha.json
+enroll: device=gamma ns=g config=/tmp/xnet-n2-n2-acl-dataplane.JbGLFD/config/gamma.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/config/alpha.json
 sync device=alpha generation=3 peers=2 active=2
 sync: device=alpha generation=3
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/config/beta.json
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/config/beta.json
 sync device=beta generation=3 peers=2 active=2
 sync: device=beta generation=3
-$ ip netns exec g /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/config/gamma.json
+$ ip netns exec g /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/config/gamma.json
 sync device=gamma generation=3 peers=2 active=2
 sync: device=gamma generation=3
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9310 2500 &
 probe-server-ready: ready 100.64.0.2 9310;
-denied-udp-probe: acl-default-policy exit=3 output=ready 100.64.0.1 56487;err: net-timeout: recv_from: no datagram arrived in time;executable: /xsh;at /xnet/tests/n1/probe:52:13-52:50
+denied-udp-probe: acl-default-policy exit=3 output=ready 100.64.0.1 53922;err: net-timeout: recv_from: no datagram arrived in time;executable: /xsh;at /xnet/tests/n1/probe:52:13-52:50
 PASS: denied-udp: acl-default-policy to 100.64.0.2:9310 dropped (no reply, server saw no datagram)
 PASS: N2-C-NEG-001 ACL: controller default policy (no rules) denies mesh traffic by default
-$ /xsh /xnet/src/control/controller.xsh policy-set --config /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/ctrl/controller.json --policy /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/policy-all.json
+$ /xsh /xnet/src/control/controller.xsh policy-set --config /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/ctrl/controller.json --policy /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/policy-all.json
 policy rules=1 stored=true
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/config/alpha.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/config/alpha.json
 sync device=alpha generation=3 peers=2 active=2
 sync: device=alpha generation=3
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/config/beta.json
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/config/beta.json
 sync device=beta generation=3 peers=2 active=2
 sync: device=beta generation=3
-$ ip netns exec g /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/config/gamma.json
+$ ip netns exec g /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/config/gamma.json
 sync device=gamma generation=3 peers=2 active=2
 sync: device=gamma generation=3
 $ ip netns exec b /xsh /xnet/tests/n1/probe tcp-server 100.64.0.2 9300 5000 &
@@ -115,15 +113,15 @@ reply 27 match=yes
 tcp-echo: g -> b delivered payload bytes=27
 probe-server-done: ready 100.64.0.2 9300;echoed 27;
 acl: gamma reaches beta under temporary allow-all policy (dataplane path verified)
-$ /xsh /xnet/src/control/controller.xsh policy-set --config /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/ctrl/controller.json --policy /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/policy-acl.json
+$ /xsh /xnet/src/control/controller.xsh policy-set --config /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/ctrl/controller.json --policy /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/policy-acl.json
 policy rules=7 stored=true
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/config/alpha.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/config/alpha.json
 sync device=alpha generation=3 peers=2 active=2
 sync: device=alpha generation=3
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/config/beta.json
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/config/beta.json
 sync device=beta generation=3 peers=2 active=2
 sync: device=beta generation=3
-$ ip netns exec g /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/config/gamma.json
+$ ip netns exec g /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/config/gamma.json
 sync device=gamma generation=3 peers=2 active=2
 sync: device=gamma generation=3
 acl: synced controller policy to alpha, beta and gamma; nft table xnet applied in beta
@@ -143,14 +141,14 @@ probe-server-done: ready fd00::2 9005;echoed 22;
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9105 5000 &
 probe-server-ready: ready 100.64.0.2 9105;
 $ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9105 XNET-N2-ACL-ALLOW-UDP4 5000
-ready 100.64.0.1 41384
+ready 100.64.0.1 37721
 reply 22 match=yes
 udp-echo: a -> b delivered payload bytes=22
 probe-server-done: ready 100.64.0.2 9105;echoed 22;
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server fd00::2 9110 5000 &
 probe-server-ready: ready fd00::2 9110;
 $ ip netns exec a /xsh /xnet/tests/n1/probe udp-client fd00::1 0 fd00::2 9110 XNET-N2-ACL-ALLOW-UDP6 5000
-ready fd00::1 45489
+ready fd00::1 44867
 reply 22 match=yes
 udp-echo: a -> b delivered payload bytes=22
 probe-server-done: ready fd00::2 9110;echoed 22;
@@ -166,11 +164,11 @@ denied-tcp-probe: acl-tcp-v6 exit=3 output=err: net-connect-timeout: net.connect
 PASS: denied-tcp: acl-tcp-v6 to fd00::2:9006 dropped (no reply)
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9111 2500 &
 probe-server-ready: ready 100.64.0.2 9111;
-denied-udp-probe: acl-udp-v4 exit=3 output=ready 100.64.0.1 42481;err: net-timeout: recv_from: no datagram arrived in time;executable: /xsh;at /xnet/tests/n1/probe:52:13-52:50
+denied-udp-probe: acl-udp-v4 exit=3 output=ready 100.64.0.1 53549;err: net-timeout: recv_from: no datagram arrived in time;executable: /xsh;at /xnet/tests/n1/probe:52:13-52:50
 PASS: denied-udp: acl-udp-v4 to 100.64.0.2:9111 dropped (no reply, server saw no datagram)
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server fd00::2 9111 2500 &
 probe-server-ready: ready fd00::2 9111;
-denied-udp-probe: acl-udp-v6 exit=3 output=ready fd00::1 41725;err: net-timeout: recv_from: no datagram arrived in time;executable: /xsh;at /xnet/tests/n1/probe:52:13-52:50
+denied-udp-probe: acl-udp-v6 exit=3 output=ready fd00::1 39166;err: net-timeout: recv_from: no datagram arrived in time;executable: /xsh;at /xnet/tests/n1/probe:52:13-52:50
 PASS: denied-udp: acl-udp-v6 to fd00::2:9111 dropped (no reply, server saw no datagram)
 $ ip netns exec b /xsh /xnet/tests/n1/probe tcp-server 100.64.0.2 22 2500 &
 probe-server-ready: ready 100.64.0.2 22;
@@ -178,7 +176,7 @@ denied-tcp-probe: acl-default-tcp exit=3 output=err: net-connect-timeout: net.co
 PASS: denied-tcp: acl-default-tcp to 100.64.0.2:22 dropped (no reply)
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 53 2500 &
 probe-server-ready: ready 100.64.0.2 53;
-denied-udp-probe: acl-default-udp exit=3 output=ready 100.64.0.1 38111;err: net-timeout: recv_from: no datagram arrived in time;executable: /xsh;at /xnet/tests/n1/probe:52:13-52:50
+denied-udp-probe: acl-default-udp exit=3 output=ready 100.64.0.1 39396;err: net-timeout: recv_from: no datagram arrived in time;executable: /xsh;at /xnet/tests/n1/probe:52:13-52:50
 PASS: denied-udp: acl-default-udp to 100.64.0.2:53 dropped (no reply, server saw no datagram)
 $ ip netns exec b /xsh /xnet/tests/n1/probe tcp-server 100.64.0.2 5432 2500 &
 probe-server-ready: ready 100.64.0.2 5432;
@@ -192,22 +190,22 @@ denied-tcp-probe: acl-unlisted-source exit=3 output=err: net-connect-timeout: ne
 PASS: denied-tcp: acl-unlisted-source to 100.64.0.2:9000 dropped (no reply)
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9105 2500 &
 probe-server-ready: ready 100.64.0.2 9105;
-denied-udp-probe: acl-unlisted-source-udp exit=3 output=ready 100.64.0.3 40110;err: net-timeout: recv_from: no datagram arrived in time;executable: /xsh;at /xnet/tests/n1/probe:52:13-52:50
+denied-udp-probe: acl-unlisted-source-udp exit=3 output=ready 100.64.0.3 47549;err: net-timeout: recv_from: no datagram arrived in time;executable: /xsh;at /xnet/tests/n1/probe:52:13-52:50
 PASS: denied-udp: acl-unlisted-source-udp to 100.64.0.2:9105 dropped (no reply, server saw no datagram)
 PASS: N2-C-NEG-001 ACL: unlisted source gamma is refused to beta allowed ports
 -- N2-C-NEG-001: unbound/spoofed source refused --
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9105 2500 &
 probe-server-ready: ready 100.64.0.2 9105;
-denied-udp-probe: acl-spoofed-source exit=3 output=ready 100.64.0.1 36754;err: net-timeout: recv_from: no datagram arrived in time;executable: /xsh;at /xnet/tests/n1/probe:52:13-52:50
+denied-udp-probe: acl-spoofed-source exit=3 output=ready 100.64.0.1 41359;err: net-timeout: recv_from: no datagram arrived in time;executable: /xsh;at /xnet/tests/n1/probe:52:13-52:50
 PASS: denied-udp: acl-spoofed-source to 100.64.0.2:9105 dropped (no reply, server saw no datagram)
 PASS: N2-C-NEG-001 ACL: source address not bound to the authenticated peer is refused
 -- N2-C-NEG-001: revoked peer denied --
-$ /xsh /xnet/src/control/controller.xsh revoke --config /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/ctrl/controller.json --device gamma
-revoked device=gamma revoked_at_ms=1798370950987 generation=4
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/config/beta.json
+$ /xsh /xnet/src/control/controller.xsh revoke --config /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/ctrl/controller.json --device gamma
+revoked device=gamma revoked_at_ms=1798466260719 generation=4
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/config/beta.json
 sync device=beta generation=4 peers=1 active=1
 sync: device=beta generation=4
-$ ip netns exec g /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-acl-dataplane.jPfIcD/config/gamma.json
+$ ip netns exec g /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n2-n2-acl-dataplane.JbGLFD/config/gamma.json
 sync failed: denied: controller refused: revoked: device is revoked
 sync-refused: device=gamma exit=1
 $ ip netns exec b /xsh /xnet/tests/n1/probe tcp-server 100.64.0.2 9000 2500 &

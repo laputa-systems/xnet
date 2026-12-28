@@ -1,6 +1,6 @@
 == xnet adapter selftest ==
-date=2026-12-27T10:56:46Z
-source_commit=4b572a03dbad2bd12a927879ee3f2d1473caf7c8
+date=2026-12-28T16:46:28Z
+source_commit=13736df5c8c6b49abe31be9caa1ee91083f6ff98
 image=alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 linux_container=PASS
 macos_local=build_verified
@@ -10,8 +10,8 @@ gcc_version=gcc (Alpine 15.2.0) 15.2.0
 openssl_version=OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)
 wg_version=wireguard-tools v1.0.20260223 - https://git.zx2c4.com/wireguard-tools/
 == builds ==
-adapter_sha256_build1=b5cd4131316dde617e404fee9ea237af76b0726f72735f099425da4a318e9d01
-adapter_sha256_build2=b5cd4131316dde617e404fee9ea237af76b0726f72735f099425da4a318e9d01
+adapter_sha256_build1=da9b9178ab09be08f1a213806055e2779ff6cecd3281d2d4db4d602e4e0b6814
+adapter_sha256_build2=da9b9178ab09be08f1a213806055e2779ff6cecd3281d2d4db4d602e4e0b6814
 PASS adapter_build_twice_identical
 adapter_interp=absent
 PASS adapter_static_link
@@ -62,28 +62,11 @@ PASS name_rules_accept_valid
 PASS name_rules_reject_64_bytes
 frame_checks=PASS
 PASS frame_checks_overall
-PASS base64_roundtrip_lengths_0_to_64
-PASS base64_exact_capacity_roundtrip_all_lengths
-PASS base64_encode_rejects_short_capacity
-PASS base64_reject_empty
-PASS base64_reject_short
-PASS base64_reject_non_multiple_of_4
-PASS base64_reject_invalid_char
-PASS base64_reject_padding_middle
-PASS base64_reject_bad_padding_count
-PASS base64_reject_noncanonical_1
-PASS base64_reject_noncanonical_2
-PASS base64_reject_whitespace
-PASS base64_reject_small_output
-PASS base64_accept_valid_padding
-PASS base64_accept_valid_two_char_padding
-base64_checks=PASS
-PASS base64_checks_overall
 == dev tools and certs ==
 PASS dev_certificate_hostname_verifies
 grant_len=33
 == phase 1: relay forwarding ==
-stub_relay_port=45873
+stub_relay_port=36401
 PASS relay_both_bound
 PASS a1_relay_connects
 PASS b1_relay_connects
@@ -214,10 +197,21 @@ PASS sigpipe_errors_recorded
 PASS sigpipe_reconnected
 PASS sigpipe_send_resumes
 PASS sigpipe_frames_tx
-PASS_COUNT=117 FAIL_COUNT=0
+== phase 10: non-closing Rejected while bound keeps the relay session ==
+PASS queue_reject_both_bound
+PASS queue_reject_adapters_connected
+PASS queue_reject_injected
+PASS queue_reject_mode_relay
+PASS queue_reject_single_connect
+PASS queue_reject_no_relay_error
+PASS queue_reject_drop_counted
+PASS queue_reject_frames_tx
+PASS queue_reject_frames_rx
+PASS queue_reject_packets_resume_without_reconnect
+PASS_COUNT=126 FAIL_COUNT=0
 adapter_selftest=PASS
 --- macOS arm64 local ---
-macos_adapter_sha256=abf1d28696f4cb94f2d059437f1df7735b31e23511ce533c3ff5efe240f98814
+macos_adapter_sha256=579f70bf29da013e0ce4cfd563c7cdd7a31ffff70ad2f46faf1574768f670ba2
 PASS macos_adapter_build_and_help
 --- summary ---
 adapter_selftest_linux=PASS

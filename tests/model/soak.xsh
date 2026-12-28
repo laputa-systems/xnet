@@ -2,7 +2,9 @@
 ##!
 ##! Fixed-seed, virtual-clock soak cycles over the controller registry,
 ##! peer-map lifecycle, ACL/DNS/route contracts, relay admission table and the
-##! path/relay simulator. Each cycle asserts its invariants and folds a
+##! path/relay simulator. Simulator cycles mix link impairment profiles
+##! (clean plus loss/jitter/reorder/bandwidth variants) with a relay outage
+##! window in every cycle. Each cycle asserts its invariants and folds a
 ##! deterministic digest into a summary line:
 ##!
 ##!   soak <area> cycles=<n> ok=true digest=<n> ...
@@ -37,6 +39,13 @@ type SoakStats = {
   checks: Int,
   expiries: Int,
   restarts: Int,
+}
+
+type SimCycle = {
+  digest: Int,
+  impaired: Bool,
+  relay_kind_changes: Int,
+  relay_counter_resets: Int,
 }
 
 proc configured_cycles() -> Result[Int, Error] {
@@ -1023,7 +1032,7 @@ pure lookup_addresses(devices: List[pol.DeviceAddress]) -> List[Str] {
   addresses
 }
 
-proc sim_cycle(cycle: Int) -> Result[Int, Error] {
+proc sim_cycle(cycle: Int) -> Result[SimCycle, Error] {
   let seed = 20261227 + cycle
   var cfg = sim.default_scenario(seed)
   let beta_endpoint = sim.endpoint_v4("192.0.2.2", 51820)
@@ -1034,29 +1043,23 @@ proc sim_cycle(cycle: Int) -> Result[Int, Error] {
     sim.peer("gamma", gamma_endpoint, .Symmetric),
     sim.peer("ghost", ghost_endpoint, .Open),
   ]
-  let profile = cycle % 2
+  let profile = cycle % 4
   var link = sim.link(latency_ms: 10)
-  var relay_outage: sim.Window? = null
-  if profile == 0 {
-    relay_outage = sim.window(150, 300)
-  } else {
-    let variant = (cycle / 2) % 3
-    if variant == 0 {
-      link = sim.link(
-        latency_ms: 20, jitter_ms: 4, loss_ppm: 100000, dup_ppm: 50000,
-        reorder_ppm: 80000, reorder_extra_ms: 15, bandwidth_bps: 200000,
-      )
-    } else if variant == 1 {
-      link = sim.link(
-        latency_ms: 15, jitter_ms: 2, loss_ppm: 200000, dup_ppm: 100000,
-        reorder_ppm: 120000, reorder_extra_ms: 20, bandwidth_bps: 80000,
-      )
-    } else {
-      link = sim.link(
-        latency_ms: 5, jitter_ms: 2, loss_ppm: 50000, dup_ppm: 20000,
-        reorder_ppm: 40000, reorder_extra_ms: 10, bandwidth_bps: 1000000,
-      )
-    }
+  if profile == 1 {
+    link = sim.link(
+      latency_ms: 20, jitter_ms: 4, loss_ppm: 100000, dup_ppm: 50000,
+      reorder_ppm: 80000, reorder_extra_ms: 15, bandwidth_bps: 200000,
+    )
+  } else if profile == 2 {
+    link = sim.link(
+      latency_ms: 15, jitter_ms: 2, loss_ppm: 200000, dup_ppm: 100000,
+      reorder_ppm: 120000, reorder_extra_ms: 20, bandwidth_bps: 80000,
+    )
+  } else if profile == 3 {
+    link = sim.link(
+      latency_ms: 5, jitter_ms: 2, loss_ppm: 50000, dup_ppm: 20000,
+      reorder_ppm: 40000, reorder_extra_ms: 10, bandwidth_bps: 1000000,
+    )
   }
   cfg.links = [
     sim.pair(cfg.local, "beta", link),
@@ -1066,7 +1069,7 @@ proc sim_cycle(cycle: Int) -> Result[Int, Error] {
   cfg.probe_interval_ms = 100
   cfg.probe_timeout_ms = 150
   cfg.probe_stop_ms = 900
-  cfg.relay_outage = relay_outage
+  cfg.relay_outage = sim.window(150, 300)
   cfg.controller_outages = [sim.window(120, 200)]
   let m_a = fixtures.material("alpha")?
   let m_b = fixtures.material("beta")?
@@ -1140,11 +1143,7 @@ proc sim_cycle(cycle: Int) -> Result[Int, Error] {
   state = sim.advance(state, 180)
   assert props.expiry_violations(state).is_empty()
   let send_mid = sim.relay_send(state, "self", "gamma", 64)
-  if profile == 0 {
-    assert send_mid.outcome == .Unavailable
-  } else {
-    assert send_mid.outcome == .Delivered
-  }
+  assert send_mid.outcome == .Unavailable
   state = send_mid.sim
   state = sim.advance(state, 320)
   let send2 = sim.relay_send(state, "self", "gamma", 64)
@@ -1188,18 +1187,33 @@ proc sim_cycle(cycle: Int) -> Result[Int, Error] {
   var map_generation = 0
   if let held = state.map { map_generation = held.generation }
   assert map_generation == 4
-  if profile == 0 {
-    assert sim.stat(state, "relay_unavailable") >= 1
-    assert (state.transitions |> any { .trigger == "RelayLost" })
-    assert (state.transitions |> any { .trigger == "RelayReady" and .at_ms == 300 })
+  assert sim.stat(state, "relay_unavailable") >= 1
+  assert (state.transitions |> any { .trigger == "RelayLost" })
+  assert (state.transitions |> any { .trigger == "RelayReady" and .at_ms == 300 })
+  var relay_kind_changes = 0
+  var relay_counter_resets = 0
+  for change in state.transitions {
+    if change.trigger != "RelayLost" and change.trigger != "RelayReady" { continue }
+    if change.before.kind != change.after.kind {
+      assert change.after.answers == 0 and change.after.failures == 0
+      assert change.after.changed_ms == change.at_ms
+      relay_kind_changes += 1
+      if change.before.answers > 0 or change.before.failures > 0 {
+        relay_counter_resets += 1
+      }
+    }
   }
-  Ok(mix_digest(
+  assert relay_kind_changes >= 1
+  let digest = mix_digest(
     mix_digest(
       sim.stat(state, "probe_answers") * 7 + sim.stat(state, "upgrades") * 13,
       sim.stat(state, "fallbacks") * 17 + state.transitions.len() * 3,
     ),
     sim.stat(state, "late_answers") * 11 + state.deliveries.len() * 5
       + state.relay_table.nonces.len() * 7,
+  )
+  Ok(SimCycle(
+    digest:, impaired: profile != 0, relay_kind_changes:, relay_counter_resets:,
   ))
 }
 
@@ -1272,12 +1286,21 @@ test soak_simulator_path_relay_cycles {
   let cycles = configured_cycles()?
   let replay_a = sim_cycle(0)?
   let replay_b = sim_cycle(0)?
-  assert replay_a == replay_b, "simulator soak cycle is not deterministic"
+  assert replay_a.digest == replay_b.digest, "simulator soak cycle is not deterministic"
   var digest = 1
+  var mixed_cycles = 0
+  var relay_kind_changes = 0
+  var relay_counter_resets = 0
   for cycle in range(cycles) {
-    digest = mix_digest(digest, sim_cycle(cycle)?)
+    let result = sim_cycle(cycle)?
+    digest = mix_digest(digest, result.digest)
+    if result.impaired { mixed_cycles += 1 }
+    relay_kind_changes += result.relay_kind_changes
+    relay_counter_resets += result.relay_counter_resets
   }
-  print f"soak sim cycles={cycles} ok=true digest={digest} virtual_ms={cycles * 900} seed=20261227"
+  assert mixed_cycles * 4 >= cycles * 3, "mixed impaired+outage cycles are not the default majority"
+  if cycles >= 4 { assert relay_counter_resets >= cycles / 4, "mixed soak did not exercise relay counter resets" }
+  print f"soak sim cycles={cycles} ok=true digest={digest} virtual_ms={cycles * 900} mixed_cycles={mixed_cycles} relay_kind_changes={relay_kind_changes} relay_counter_resets={relay_counter_resets} seed=20261227"
 }
 
 test soak_invariant_mutations_are_detected {
@@ -1389,10 +1412,10 @@ test soak_deterministic_replay_matches { |ctx| {
   assert a == b
   let c = sim_cycle(3)?
   let d = sim_cycle(3)?
-  assert c == d
+  assert c.digest == d.digest and c.relay_kind_changes == d.relay_kind_changes
   let e = registry_lifecycle_cycle(3, ctx.temp_root)?
   let f = registry_lifecycle_cycle(3, ctx.temp_root)?
   assert e == f
-  let digest = mix_digest(mix_digest(a, c), e)
+  let digest = mix_digest(mix_digest(a, c.digest), e)
   print f"soak replay cycles=1 ok=true digest={digest} areas=3"
 }}

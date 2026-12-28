@@ -130,14 +130,15 @@ pure check_relay_ready(change: sim.Transition, out: List[Str]) -> List[Str] {
   }
   next = expect(after.relay_ok, "relay readiness did not set relay_ok", change, next)
   next = expect(after.endpoint == before.endpoint, "relay readiness changed endpoint", change, next)
-  next = expect(after.answers == before.answers and after.failures == before.failures, "relay readiness changed counters", change, next)
   next = expect(after.last_rx_ms == before.last_rx_ms and after.nat == before.nat, "relay readiness changed last_rx or nat", change, next)
   if before.kind == .None {
     next = expect(after.kind == .Relay, "relay readiness did not move a none path to relay", change, next)
+    next = expect(after.answers == 0 and after.failures == 0, "relay readiness did not reset counters on the kind change", change, next)
     next = expect(after.changed_ms == change.at_ms, "relay readiness did not move changed_ms", change, next)
     return next
   }
   next = expect(after.kind == before.kind, "relay readiness changed a non-none path kind", change, next)
+  next = expect(after.answers == before.answers and after.failures == before.failures, "relay readiness changed counters without a kind change", change, next)
   next = expect(after.changed_ms == before.changed_ms, "relay readiness changed changed_ms", change, next)
   next
 }
@@ -150,14 +151,15 @@ pure check_relay_lost(change: sim.Transition, out: List[Str]) -> List[Str] {
   }
   next = expect(!after.relay_ok, "relay loss did not clear relay_ok", change, next)
   next = expect(after.endpoint == before.endpoint, "relay loss changed endpoint", change, next)
-  next = expect(after.answers == before.answers and after.failures == before.failures, "relay loss changed counters", change, next)
   next = expect(after.last_rx_ms == before.last_rx_ms and after.nat == before.nat, "relay loss changed last_rx or nat", change, next)
   if before.kind == .Relay {
     next = expect(after.kind == .None, "relay loss did not move a relay path to none", change, next)
+    next = expect(after.answers == 0 and after.failures == 0, "relay loss did not reset counters on the kind change", change, next)
     next = expect(after.changed_ms == change.at_ms, "relay loss did not move changed_ms", change, next)
     return next
   }
   next = expect(after.kind == before.kind, "relay loss changed a non-relay path kind", change, next)
+  next = expect(after.answers == before.answers and after.failures == before.failures, "relay loss changed counters without a kind change", change, next)
   next = expect(after.changed_ms == before.changed_ms, "relay loss changed changed_ms off relay", change, next)
   next
 }

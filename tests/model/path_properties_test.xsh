@@ -256,3 +256,111 @@ test mutant_silence_never_falls_back_fails_property {
   let violations = props.path_violations(mutant.transitions)
   assert ! violations.is_empty()
 }
+
+test relay_lost_from_answered_relay_resets_counters_per_contract {
+  let start = paths.initial(0)
+  let ready = paths.transition(.RelayReady(start, 10))
+  assert ready.kind == .Relay and ready.relay_ok
+  assert ready.answers == 0 and ready.failures == 0 and ready.changed_ms == 10
+  let endpoint = ctl_endpoint("192.0.2.2", 51820)
+  let answered = paths.transition(.ProbeAnswered(ready, endpoint, 50, 10))
+  assert answered.kind == .Relay and answered.relay_ok
+  assert answered.answers == 1 and answered.failures == 0 and answered.changed_ms == 10
+  assert answered.endpoint == null
+  assert answered.answers < paths.UPGRADE_ANSWERS
+  let lost = paths.transition(.RelayLost(answered, 120))
+  assert lost.kind == .None and !lost.relay_ok
+  assert lost.answers == 0 and lost.failures == 0 and lost.changed_ms == 120
+  assert lost.endpoint == null
+  let ready_again = paths.transition(.RelayReady(lost, 200))
+  assert ready_again.kind == .Relay and ready_again.relay_ok
+  assert ready_again.answers == 0 and ready_again.failures == 0 and ready_again.changed_ms == 200
+  let transitions = [
+    sim.Transition(
+      at_ms: 10, peer: "beta", trigger: "RelayReady", before: start, after: ready,
+      rtt_ms: -1, endpoint: null, nat: null,
+    ),
+    sim.Transition(
+      at_ms: 50, peer: "beta", trigger: "ProbeAnswered", before: ready, after: answered,
+      rtt_ms: 10, endpoint: endpoint, nat: null,
+    ),
+    sim.Transition(
+      at_ms: 120, peer: "beta", trigger: "RelayLost", before: answered, after: lost,
+      rtt_ms: -1, endpoint: null, nat: null,
+    ),
+    sim.Transition(
+      at_ms: 200, peer: "beta", trigger: "RelayReady", before: lost, after: ready_again,
+      rtt_ms: -1, endpoint: null, nat: null,
+    ),
+  ]
+  let violations = props.path_violations(transitions)
+  assert violations.is_empty(), f"relay kind-change regression: {violations[0]}"
+}
+
+test relay_ready_and_lost_without_kind_change_keep_counters {
+  let endpoint = ctl_endpoint("192.0.2.2", 51820)
+  let ready = paths.transition(.RelayReady(paths.initial(0), 10))
+  let answered = paths.transition(.ProbeAnswered(ready, endpoint, 20, 10))
+  assert answered.kind == .Relay and answered.answers == 1 and answered.changed_ms == 10
+  let no_op_relay_ready = paths.transition(.RelayReady(answered, 25))
+  assert no_op_relay_ready.kind == .Relay and no_op_relay_ready.answers == 1 and no_op_relay_ready.changed_ms == 10
+  let upgraded = paths.transition(.ProbeAnswered(no_op_relay_ready, endpoint, 40, 10))
+  assert upgraded.kind == .Direct and upgraded.answers == 0 and upgraded.changed_ms == 40
+  let direct = paths.transition(.ProbeAnswered(upgraded, endpoint, 50, 10))
+  assert direct.kind == .Direct and direct.answers == 1 and direct.changed_ms == 40
+  let lost_direct = paths.transition(.RelayLost(direct, 60))
+  assert lost_direct.kind == .Direct and !lost_direct.relay_ok
+  assert lost_direct.answers == 1 and lost_direct.failures == 0 and lost_direct.changed_ms == 40
+  let ready_direct = paths.transition(.RelayReady(lost_direct, 80))
+  assert ready_direct.kind == .Direct and ready_direct.relay_ok
+  assert ready_direct.answers == 1 and ready_direct.failures == 0 and ready_direct.changed_ms == 40
+  let relay = paths.transition(.RelayReady(paths.initial(0), 100))
+  let no_op_ready = paths.transition(.RelayReady(relay, 110))
+  assert no_op_ready.kind == .Relay and no_op_ready.changed_ms == 100 and no_op_ready.answers == 0
+  let none = paths.transition(.RelayLost(no_op_ready, 120))
+  let no_op_lost = paths.transition(.RelayLost(none, 130))
+  assert no_op_lost.kind == .None and no_op_lost.changed_ms == 120 and no_op_lost.answers == 0
+  let transitions = [
+    sim.Transition(
+      at_ms: 25, peer: "beta", trigger: "RelayReady", before: answered, after: no_op_relay_ready,
+      rtt_ms: -1, endpoint: null, nat: null,
+    ),
+    sim.Transition(
+      at_ms: 60, peer: "beta", trigger: "RelayLost", before: direct, after: lost_direct,
+      rtt_ms: -1, endpoint: null, nat: null,
+    ),
+    sim.Transition(
+      at_ms: 80, peer: "beta", trigger: "RelayReady", before: lost_direct, after: ready_direct,
+      rtt_ms: -1, endpoint: null, nat: null,
+    ),
+    sim.Transition(
+      at_ms: 110, peer: "beta", trigger: "RelayReady", before: relay, after: no_op_ready,
+      rtt_ms: -1, endpoint: null, nat: null,
+    ),
+    sim.Transition(
+      at_ms: 130, peer: "beta", trigger: "RelayLost", before: none, after: no_op_lost,
+      rtt_ms: -1, endpoint: null, nat: null,
+    ),
+  ]
+  let violations = props.path_violations(transitions)
+  assert violations.is_empty(), f"relay no-op regression: {violations[0]}"
+}
+
+test simulator_relay_outage_during_answered_relay_probes_has_no_violations {
+  var cfg = sim.default_scenario(777)
+  cfg.peers = [sim.peer("beta", beta_endpoint(), .Open)]
+  cfg.links = [sim.pair(cfg.local, "beta", sim.link(latency_ms: 10))]
+  cfg.probe_interval_ms = 100
+  cfg.probe_timeout_ms = 50
+  cfg.relay_outage = sim.window(60, 300)
+  let state = sim.run_to(cfg, 500)
+  let violations = props.path_violations(state.transitions)
+  assert violations.is_empty(), f"relay outage regression: {violations[0]}"
+  let lost = state.transitions |> where { .trigger == "RelayLost" }
+  assert lost.len() == 1
+  assert lost[0].before.kind == .Relay and lost[0].before.answers > 0
+  assert lost[0].after.kind == .None
+  assert lost[0].after.answers == 0 and lost[0].after.failures == 0
+  assert lost[0].after.changed_ms == lost[0].at_ms
+  assert props.expiry_violations(state).is_empty()
+}

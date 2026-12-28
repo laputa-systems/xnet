@@ -1220,10 +1220,13 @@
       "requirement": "docs/roadmap.md Initial ambitions (not claims) + owner steering 5b52e212 (2026-12-28): qualify the actual deployed closure; measure honestly and record gaps",
       "method": "benchmark",
       "evidence": [
-        "dev/n5/closure/pending (placeholder)"
+        "dev/n5/closure/receipts/closure-size.txt",
+        "dev/n5/closure/receipts/idle-memory.txt",
+        "dev/n5/closure/run.sh",
+        "dev/n5/closure/README.md"
       ],
       "status": "planned",
-      "notes": "None of the targets is achieved yet. Known pieces from N5 native receipts: XSH runtime 31,235,432 B x86_64 / 24,582,216 B arm64 / 23,814,880 B macOS; transitional keytool 16,125,880 B / 15,400,096 B / 35,056 B; adapter 20,398,240 B / 19,804,776 B / 37,360 B. Receipts planned: dev/n5/closure/{closure-size,idle-memory,direct-throughput}.txt. See docs/n5-n6-plan.md."
+      "notes": "Status planned (throughput unmeasured; targets not met). Measured (source 1555321, qualification_claim=false, dev/n5/closure/run.sh): CLOSURE SIZE vs 2,097,152 B: x86_64-linux-musl deployable 68,372,509 B = 32.60x (gap 66,275,357 B) with keytool [XSH runtime 31,235,432 + xnet src closure 612,957 (48 files; gz 134,489) + transitional keytool 16,125,880 + adapter 20,398,240 + 0 runtime libs], 52,246,629 B = 24.91x without keytool; aarch64 60,400,045 B = 28.80x / 44,999,949 B; macOS ref 24,500,253 B + 5,953,072 B OpenSSL dylibs. Only src closure and macOS keytool/adapter pass individually. IDLE PRIVATE MEMORY vs 5,242,880 B (Pss, x86_64): native xnet-adapter 1,925,120 B PASS (0.38x); XSH runtime idle loop 22,843,392 B (4.36x); relay 29,032,448 B; controller 33,632,256 B; one-shot XSH CLI peak ~66 MB. aarch64: adapter 1,766,400 PASS, XSH idle 17,331,200, relay 22,513,664, controller 30,840,832. macOS RSS: adapter 2,211,840 PASS, XSH idle 17,940,480, relay 39,223,296, controller 63,225,856. No unified node daemon yet (short-lived CLIs + per-peer adapter); kernel WG memory separate/unmeasured. DIRECT THROUGHPUT >=95% native WG: pending quiet bench window (N5-E-BENCH-001 harness dev/n5/bench/run.sh; receipt dev/n5/closure/direct-throughput.txt planned). Tradeoff options for the 2 MiB target recorded in docs/n5-n6-plan.md (A status quo / B lean XSH build / C native client / D owner relaxes target); none relaxed. Notes: threadripper xnet-netns:alpine3.25-n3 tag now sha256:292ebc82...; macOS Mach-O digests depend on output basename."
     },
     {
       "id": "N6-B-UNIT-001",

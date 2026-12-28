@@ -1,8 +1,8 @@
 ##! Dev-only N4 synthetic registry fixture builder.
 ##!
 ##! Creates a controller registry with enrolled host and subject devices using
-##! runtime-generated keytool key material, and provides revoke/show helpers
-##! for the N4 receipts.
+##! runtime-generated in-process XSH key material, and provides revoke/show
+##! helpers for the N4 receipts.
 
 use bytes
 use contracts.control as ctl
@@ -28,7 +28,7 @@ proc error_text(failure: Error) -> Str {
 }
 
 proc usage() {
-  eprint "usage: xsh mkregistry.xsh setup --registry PATH --state DIR --keytool PATH [--devices LIST] [--leases LIST] [--now-ms N]"
+  eprint "usage: xsh mkregistry.xsh setup --registry PATH --state DIR [--devices LIST] [--leases LIST] [--now-ms N]"
   eprint "       xsh mkregistry.xsh revoke --registry PATH --device NAME [--now-ms N]"
   eprint "       xsh mkregistry.xsh show --registry PATH --device NAME"
   exit 2
@@ -76,22 +76,18 @@ proc ensure_dir(path: Path) -> Result[Path, Error] {
 proc setup_command(
   registry_text: Str,
   state_text: Str,
-  keytool_text: Str,
   devices_text: Str,
   leases_text: Str,
   now_text: Str,
 ) -> Result[Unit, Error] {
   if registry_text.is_empty() { return Err(xerr.XnetError.Invalid("--registry is required")) }
   if state_text.is_empty() { return Err(xerr.XnetError.Invalid("--state is required")) }
-  if keytool_text.is_empty() { return Err(xerr.XnetError.Invalid("--keytool is required")) }
   let now_ms = if now_text.is_empty() { time.now() } else { now_text.parse_int() ?? -1 }
   if now_ms < 0 { return Err(xerr.XnetError.Invalid("invalid --now-ms")) }
   let devices = parse_names(if devices_text.is_empty() { "svc,alpha,beta" } else { devices_text })?
   let leases = parse_leases(leases_text)?
   let state_path = ensure_dir(fp"{state_text}")?
   let keys_path = ensure_dir(state_path / "keys")?
-  let tmp_path = ensure_dir(state_path / "tmp")?
-  let keytool = fp"{keytool_text}"
   let anchor = ctl.TrustAnchor(
     controller: "ctrl", ca_sha256: bytes.zero(32)?,
     endpoint: ctl.Endpoint(address: "192.0.2.1", port: 443, family: .V4),
@@ -99,18 +95,17 @@ proc setup_command(
   let db = reg.open(fp"{registry_text}")?
   for name in devices {
     let lease_ms = leases.get(name) ?? 600000
-    let ed = keys.ed_keygen(keytool)?
-    let wg = keys.wg_keygen(keytool)?
+    let ed = keys.ed_keygen()?
+    let wg = keys.wg_keygen()?
     let control_public = id.key_from_text(ed.public)?
     let wg_public = id.key_from_text(wg.public)?
-    let binding = keys.sign(keytool, ed.seed, ctl.binding_message(name, wg_public)?, tmp_path)?
+    let binding = keys.sign(ed.seed, ctl.binding_message(name, wg_public)?)?
     let invitation_id = f"inv-{name}"
     let nonce = random.secure_bytes(16)?
     let invitation = ctrl.issue_invitation(db, invitation_id, now_ms, 60000, nonce, anchor)?
     let proof = keys.sign(
-      keytool, ed.seed,
+      ed.seed,
       ctl.enroll_proof_message(invitation.id, invitation.nonce, name, control_public)?,
-      tmp_path,
     )?
     let enrolled = ctrl.enroll(
       db, invitation_id, name, control_public, wg_public, binding, proof,
@@ -159,7 +154,6 @@ proc show_command(registry_text: Str, device: Str) -> Result[Unit, Error] {
 var command = ""
 var registry_text = ""
 var state_text = ""
-var keytool_text = ""
 var devices_text = ""
 var leases_text = ""
 var now_text = ""
@@ -171,14 +165,13 @@ while arg_index < args.len() {
     if !command.is_empty() { usage() }
     command = argument
     arg_index += 1
-  } else if argument == "--registry" or argument == "--state" or argument == "--keytool"
+  } else if argument == "--registry" or argument == "--state"
     or argument == "--devices" or argument == "--leases" or argument == "--now-ms"
     or argument == "--device" {
     if arg_index + 1 >= args.len() { usage() }
     let value = args[arg_index + 1]
     if argument == "--registry" { registry_text = value }
     if argument == "--state" { state_text = value }
-    if argument == "--keytool" { keytool_text = value }
     if argument == "--devices" { devices_text = value }
     if argument == "--leases" { leases_text = value }
     if argument == "--now-ms" { now_text = value }
@@ -194,7 +187,7 @@ while arg_index < args.len() {
 if command.is_empty() { usage() }
 
 let outcome = match command {
-  "setup" => setup_command(registry_text, state_text, keytool_text, devices_text, leases_text, now_text)
+  "setup" => setup_command(registry_text, state_text, devices_text, leases_text, now_text)
   "revoke" => revoke_command(registry_text, device, now_text)
   "show" => show_command(registry_text, device)
   else => {

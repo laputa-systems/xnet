@@ -63,7 +63,7 @@ macos_exit=0
 XNET_TARGET=macos-arm64 XNET_REPO="$repo" XNET_WORK="$scratch/macos" \
     XNET_XSH="$darwin_tools/xsh" XNET_XSHT="$darwin_tools/xsht" \
     XNET_EXPECT_XSH_SHA256="$xsh_darwin_sha" XNET_EXPECT_XSHT_SHA256="$xsht_darwin_sha" \
-    XNET_EXPECT_KEYTOOL_SHA256="$native_keytool_sha_darwin" XNET_EXPECT_ADAPTER_SHA256="$native_adapter_sha_darwin" \
+    XNET_EXPECT_ADAPTER_SHA256="$native_adapter_sha_darwin" \
     sh "$here/inside-size-macos.sh" >"$macos_body" 2>&1 || macos_exit=$?
 echo "closure-size: macos-arm64 exit=$macos_exit"
 
@@ -133,7 +133,7 @@ failed=0
     echo "src_bundle_tar_bytes=$(file_bytes "$scratch/bundle/src.tar")"
     echo "src_bundle_tar_sha256=$(sha256_file "$scratch/bundle/src.tar")"
     echo "receipt_legend=gap_bytes is bytes - $size_target_bytes (positive is over target, negative is headroom); ratio_to_target is bytes / $size_target_bytes; over_target_percent is ((bytes - target)/target)*100"
-    echo "scope_note=XSHT is test tooling and is excluded from the shipped closure; keytool is transitional (N6-B-UNIT-001) and shown both with and without; target is the roadmap standalone Linux client <=2 MiB; macOS arm64 is a reference target"
+    echo "scope_note=XSHT is test tooling and is excluded from the shipped closure; the transitional keytool was removed in N6-B-UNIT-001 and the measured deployable closure is the closure without it; target is the roadmap standalone Linux client <=2 MiB; macOS arm64 is a reference target"
     echo
     echo "----- target macos-arm64 -----"
     echo "target_section_status=$([ "$macos_exit" -eq 0 ] && printf complete || printf FAILED)"

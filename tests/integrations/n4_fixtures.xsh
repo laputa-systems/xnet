@@ -1,8 +1,8 @@
 ##! Fixed Ed25519 and pairing vectors shared by the N4 integration tests.
 ##!
-##! The signatures were produced once with the reviewed keytool for these
-##! fixed seeds and messages, so the pure tests verify real Ed25519 signatures
-##! without invoking keytool or depending on the environment.
+##! The signatures are fixed Ed25519 vectors for these fixed seeds and
+##! messages, so the pure tests verify real Ed25519 signatures without
+##! generating keys or depending on the environment.
 
 use bytes
 use contracts.identity as id

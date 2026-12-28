@@ -14,12 +14,11 @@ source_commit=$(git -C "$repo" rev-parse HEAD 2>/dev/null || printf unknown)
 
 ssh -o BatchMode=yes "$host" "set -eu
   rm -rf '$stage'
-  mkdir -p '$stage/src' '$stage/bin' '$stage/out' '$stage/dev/n3/netns' '$stage/native/adapter' '$stage/native/keytool'
+  mkdir -p '$stage/src' '$stage/bin' '$stage/out' '$stage/dev/n3/netns' '$stage/native/adapter'
 "
 tar --no-xattrs --exclude=receipts -cf - -C "$here" . | ssh -o BatchMode=yes "$host" "tar xf - -C '$stage/dev/n3/netns'"
 tar --no-xattrs -cf - -C "$repo/src" . | ssh -o BatchMode=yes "$host" "tar xf - -C '$stage/src'"
 tar --no-xattrs -cf - -C "$repo/native/adapter" . | ssh -o BatchMode=yes "$host" "tar xf - -C '$stage/native/adapter'"
-tar --no-xattrs -cf - -C "$repo/native/keytool" . | ssh -o BatchMode=yes "$host" "tar xf - -C '$stage/native/keytool'"
 tar --no-xattrs -cf - -C "$repo" xsht-config.ini | ssh -o BatchMode=yes "$host" "tar xf - -C '$stage'"
 
 ssh -o BatchMode=yes "$host" "set -eu

@@ -37,10 +37,8 @@ type Addr = {host: Str, port: Int}
 
 type ClientContext = {
   state_dir: Path,
-  tmp_dir: Path,
   device: Str,
   seed: Str,
-  keytool: Path,
   host: Str,
   port: Int,
   ticket_path: Str,
@@ -124,30 +122,27 @@ proc open_context(
   registry_text: Str,
   device: Str,
   seed_text: Str,
-  keytool_text: Str,
   host_addr_text: Str,
   ticket_text: Str,
 ) -> Result[ClientContext, Error] {
   if registry_text.is_empty() or device.is_empty() or seed_text.is_empty()
-    or keytool_text.is_empty() or host_addr_text.is_empty() {
+    or host_addr_text.is_empty() {
     fail "missing required client argument"
   }
   let state_dir = ensure_dir(fp"{state_text}")?
-  let tmp_dir = ensure_dir(state_dir / "tmp")?
   let seed = load_seed(seed_text)?
-  let keytool = fp"{keytool_text}"
   let addr = parse_addr(host_addr_text, "host")?
   let db = reg.open(fp"{registry_text}")?
   guard let device_row = reg.get_device(db, device)? else {
     fail f"unknown client device {device}"
   }
-  let public_text = keys.ed_public(keytool, seed)?
+  let public_text = keys.ed_public(seed)?
   let public = id.key_from_text(public_text)?
   if public != device_row.control_key {
     fail "client seed does not match the registered control key"
   }
   Ok(ClientContext(
-    state_dir:, tmp_dir:, device:, seed:, keytool:, host: addr.host, port: addr.port, ticket_path: ticket_text,
+    state_dir:, device:, seed:, host: addr.host, port: addr.port, ticket_path: ticket_text,
   ))
 }
 
@@ -171,7 +166,7 @@ proc auth_payload(
   nonce: Bytes,
 ) -> Result[Bytes, Error] {
   let message = pairing.auth_message(kind, blob, now_ms, nonce)?
-  let signature = keys.sign(context.keytool, context.seed, message, context.tmp_dir)?
+  let signature = keys.sign(context.seed, message)?
   strm.encode_pair_request(strm.PairRequestPayload(kind:, blob:, now_ms:, signature:))
 }
 
@@ -563,7 +558,6 @@ var state_text = ""
 var registry_text = ""
 var device = ""
 var seed_text = ""
-var keytool_text = ""
 var host_addr_text = ""
 var ticket_text = ""
 var expect_text = ""
@@ -591,7 +585,7 @@ while arg_index < args.len() {
     resume = true
     arg_index += 1
   } else if argument == "--state" or argument == "--registry" or argument == "--device"
-    or argument == "--seed-file" or argument == "--keytool" or argument == "--host-addr"
+    or argument == "--seed-file" or argument == "--host-addr"
     or argument == "--ticket" or argument == "--expect" or argument == "--xd-root"
     or argument == "--xsh-runtime" or argument == "--store" or argument == "--task"
     or argument == "--number" or argument == "--finding" or argument == "--json" {
@@ -601,7 +595,6 @@ while arg_index < args.len() {
     if argument == "--registry" { registry_text = value }
     if argument == "--device" { device = value }
     if argument == "--seed-file" { seed_text = value }
-    if argument == "--keytool" { keytool_text = value }
     if argument == "--host-addr" { host_addr_text = value }
     if argument == "--ticket" { ticket_text = value }
     if argument == "--expect" { expect_text = value }
@@ -624,13 +617,13 @@ if command.is_empty() { usage() }
 let outcome = match command {
   "attach" => {
     let context = open_context(
-      state_text, registry_text, device, seed_text, keytool_text, host_addr_text, ticket_text,
+      state_text, registry_text, device, seed_text, host_addr_text, ticket_text,
     )?
     scenario_attach(context, expect_text, resume)
   }
   "ping" => {
     let context = open_context(
-      state_text, registry_text, device, seed_text, keytool_text, host_addr_text, ticket_text,
+      state_text, registry_text, device, seed_text, host_addr_text, ticket_text,
     )?
     scenario_ping(context, resume)
   }
@@ -639,7 +632,7 @@ let outcome = match command {
       scenario_xd_list(xd_root_text, xsh_runtime_text, store_text, all)
     } else {
       let context = open_context(
-        state_text, registry_text, device, seed_text, keytool_text, host_addr_text, ticket_text,
+        state_text, registry_text, device, seed_text, host_addr_text, ticket_text,
       )?
       scenario_wire_list(context, resume)
     }

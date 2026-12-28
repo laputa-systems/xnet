@@ -49,7 +49,7 @@
 #   XNET_VM_RECEIPT (empty: print to stdout; set to dev/n6/vm/receipts/... for a run)
 #   XNET_VM_XNET_COMMIT, XNET_VM_LAPUTA_COMMIT (recorded in the receipt header)
 #   XNET_VM_GUEST_ARCH (defaults to XNET_VM_ARCH), XNET_VM_XSH_SHA256,
-#   XNET_VM_KEYTOOL_SHA256, XNET_VM_ADAPTER_SHA256 (receipt facts; optional)
+#   XNET_VM_ADAPTER_SHA256 (receipt facts; optional)
 #   XNET_VM_LAB_RESTART_SH (optional lab hook for relay/controller restart checks)
 set -eu
 umask 077
@@ -207,7 +207,6 @@ init_params() {
   xnet_commit=${XNET_VM_XNET_COMMIT:-$(git -C "$repo" rev-parse HEAD 2>/dev/null || printf unknown)}
   laputa_commit=${XNET_VM_LAPUTA_COMMIT:-unknown}
   xsh_sha256=${XNET_VM_XSH_SHA256:-unknown}
-  keytool_sha256=${XNET_VM_KEYTOOL_SHA256:-unknown}
   adapter_sha256=${XNET_VM_ADAPTER_SHA256:-unknown}
   guest_arch=${XNET_VM_GUEST_ARCH:-$arch}
 }
@@ -432,7 +431,6 @@ write_header() {
   printf 'image_format=%s\n' "$disk_format"
   printf 'proof_disk=%s\n' "${proof_disk:-none}"
   printf 'xsh_sha256=%s\n' "$xsh_sha256"
-  printf 'keytool_sha256=%s\n' "$keytool_sha256"
   printf 'adapter_sha256=%s\n' "$adapter_sha256"
   printf 'qemu_version=%s\n' "$("$qemu" --version 2>&1 | head -1)"
   printf 'host=%s host_uname=%s\n' "$(uname -n)" "$(uname -a)"

@@ -17,8 +17,6 @@ type Ctx = {
   state_dir: Path,
   device: Str,
   seed: Str,
-  keytool: Path,
-  tmp_dir: Path,
   host: Str,
   port: Int,
   ticket_path: Path,
@@ -27,7 +25,7 @@ type Ctx = {
 type Remote = {code: Int, text: Str}
 
 proc usage() {
-  eprint "usage: xsh wire_probe.xsh unauthenticated|mismatched-id --state DIR --device NAME --seed-file PATH --keytool PATH --host-addr HOST:PORT --ticket FILE"
+  eprint "usage: xsh wire_probe.xsh unauthenticated|mismatched-id --state DIR --device NAME --seed-file PATH --host-addr HOST:PORT --ticket FILE"
   exit 2
 }
 
@@ -117,7 +115,7 @@ proc auth_payload(
   nonce: Bytes,
 ) -> Result[Bytes, Error] {
   let message = pairing.auth_message(kind, blob, now_ms, nonce)?
-  let signature = keys.sign(ctx.keytool, ctx.seed, message, ctx.tmp_dir)?
+  let signature = keys.sign(ctx.seed, message)?
   strm.encode_pair_request(strm.PairRequestPayload(kind:, blob:, now_ms:, signature:))
 }
 
@@ -188,7 +186,6 @@ var mode = ""
 var state_text = ""
 var device = ""
 var seed_text = ""
-var keytool_text = ""
 var host_addr_text = ""
 var ticket_text = ""
 var index = 0
@@ -199,13 +196,12 @@ while index < args.len() {
     mode = argument
     index += 1
   } else if argument == "--state" or argument == "--device" or argument == "--seed-file"
-    or argument == "--keytool" or argument == "--host-addr" or argument == "--ticket" {
+    or argument == "--host-addr" or argument == "--ticket" {
     if index + 1 >= args.len() { usage() }
     let value = args[index + 1]
     if argument == "--state" { state_text = value }
     if argument == "--device" { device = value }
     if argument == "--seed-file" { seed_text = value }
-    if argument == "--keytool" { keytool_text = value }
     if argument == "--host-addr" { host_addr_text = value }
     if argument == "--ticket" { ticket_text = value }
     index += 2
@@ -217,7 +213,7 @@ while index < args.len() {
   }
 }
 if mode.is_empty() { usage() }
-if state_text.is_empty() or device.is_empty() or seed_text.is_empty() or keytool_text.is_empty()
+if state_text.is_empty() or device.is_empty() or seed_text.is_empty()
   or host_addr_text.is_empty() or ticket_text.is_empty() {
   usage()
 }
@@ -226,11 +222,10 @@ if !id.name_ok(device) {
   exit 2
 }
 let state_dir = ensure_dir(fp"{state_text}")?
-let tmp_dir = ensure_dir(state_dir / "tmp")?
 let seed = load_seed(seed_text)?
 let addr = parse_addr(host_addr_text)?
 let ctx = Ctx(
-  state_dir:, device:, seed:, keytool: fp"{keytool_text}", tmp_dir:,
+  state_dir:, device:, seed:,
   host: addr.host, port: addr.port, ticket_path: fp"{ticket_text}",
 )
 let outcome = match mode {

@@ -1,7 +1,8 @@
 ##! Dev-only controller protocol client for N2 receipts.
 ##!
-##! Uses src/control/client.xsh plus xnet-keytool to enroll, sync, rotate and
-##! check node-side map application over real TLS sessions.
+##! Uses src/control/client.xsh (in-process XSH crypto keys and signing) to
+##! enroll, sync, rotate and check node-side map application over real TLS
+##! sessions.
 
 use bytes
 use contracts.codec as codecx
@@ -108,8 +109,6 @@ proc enroll_command(
   invitation_path: Str,
   device: Str,
   state_path: Str,
-  keytool_text: Str,
-  tmp_text: Str,
   map_path: Str,
   snapshot_path: Str,
 ) -> Result[Unit, Error] {
@@ -117,24 +116,21 @@ proc enroll_command(
   let raw_invitation = read_bounded(invitation_path, wire.CONTROL_BYTES)?
   let invitation = codecx.decode_invitation(raw_invitation)?
   ctl.require_anchor(loaded.anchor, invitation.controller)?
-  let keytool = fp"{keytool_text}"
-  let tmp_dir = fp"{tmp_text}"
-  let ed = keys.ed_keygen(keytool)?
-  let wg = keys.wg_keygen(keytool)?
+  let ed = keys.ed_keygen()?
+  let wg = keys.wg_keygen()?
   let seed = id.key_from_text(ed.seed)?
   let control_public = id.key_from_text(ed.public)?
   let wg_public = id.key_from_text(wg.public)?
   let binding = client.sign(
-    keytool, seed, ctl.binding_message(device, wg_public)?, tmp_dir,
+    ed.seed, ctl.binding_message(device, wg_public)?,
   )?
   let proof = client.sign(
-    keytool, seed,
+    ed.seed,
     ctl.enroll_proof_message(invitation.id, invitation.nonce, device, control_public)?,
-    tmp_dir,
   )?
   let snapshot = client.enroll(
-    loaded.anchor, loaded.ca_file, keytool, invitation, device, seed, wg_public,
-    binding, proof, tmp_dir,
+    loaded.anchor, loaded.ca_file, invitation, device, seed, wg_public,
+    binding, proof,
   )?
   let state = DeviceState(
     device:, control_seed: ed.seed, control_public: ed.public,
@@ -174,8 +170,6 @@ proc dump_payloads(out_dir: Str, payloads: client.Payloads) -> Result[Unit, Erro
 proc sync_command(
   config_text: Str,
   state_path: Str,
-  keytool_text: Str,
-  tmp_text: Str,
   map_path: Str,
   out_dir: Str,
   snapshot_path: Str,
@@ -185,15 +179,13 @@ proc sync_command(
 ) -> Result[Unit, Error] {
   let loaded = load_controller(config_text)?
   let state = load_state(state_path)?
-  let keytool = fp"{keytool_text}"
-  let tmp_dir = fp"{tmp_text}"
   let current = load_map(map_path)?
   let base_generation = if let map = current { map.generation } else { 0 }
   let requested_generation = if let given = has_generation_override { given } else { base_generation }
   let now_ms = if let given = now_override { given } else { time.now() }
   let seed = id.key_from_text(state.control_seed)?
   var response = client.fetch(
-    loaded.anchor, loaded.ca_file, keytool, seed, state.device, requested_generation, tmp_dir,
+    loaded.anchor, loaded.ca_file, seed, state.device, requested_generation,
   )?
   var retried = false
   var applied = apply_response(current, response, now_ms)
@@ -201,7 +193,7 @@ proc sync_command(
     match applied {
       Err(xerr.XnetError.Stale {..}) => {
         response = client.fetch(
-          loaded.anchor, loaded.ca_file, keytool, seed, state.device, 0, tmp_dir,
+          loaded.anchor, loaded.ca_file, seed, state.device, 0,
         )?
         applied = apply_response(current, response, now_ms)
         retried = true
@@ -269,33 +261,27 @@ proc sync_command(
 proc rotate_command(
   config_text: Str,
   state_path: Str,
-  keytool_text: Str,
-  tmp_text: Str,
   map_path: Str,
 ) -> Result[Unit, Error] {
   let loaded = load_controller(config_text)?
   let state = load_state(state_path)?
-  let keytool = fp"{keytool_text}"
-  let tmp_dir = fp"{tmp_text}"
   let old_seed = id.key_from_text(state.control_seed)?
   let old_control = id.key_from_text(state.control_public)?
   let old_wg = id.key_from_text(state.wg_public)?
-  let fresh_ed = keys.ed_keygen(keytool)?
-  let fresh_wg = keys.wg_keygen(keytool)?
-  let new_seed = id.key_from_text(fresh_ed.seed)?
+  let fresh_ed = keys.ed_keygen()?
+  let fresh_wg = keys.wg_keygen()?
   let new_control = id.key_from_text(fresh_ed.public)?
   let new_wg = id.key_from_text(fresh_wg.public)?
   let new_binding = client.sign(
-    keytool, new_seed, ctl.binding_message(state.device, new_wg)?, tmp_dir,
+    fresh_ed.seed, ctl.binding_message(state.device, new_wg)?,
   )?
   let proof = client.sign(
-    keytool, old_seed,
+    state.control_seed,
     ctl.rotation_message(state.device, old_control, old_wg, new_control, new_wg)?,
-    tmp_dir,
   )?
   let snapshot = client.rotate(
-    loaded.anchor, loaded.ca_file, keytool, old_seed, state.device,
-    new_control, new_wg, new_binding, proof, tmp_dir,
+    loaded.anchor, loaded.ca_file, old_seed, state.device,
+    new_control, new_wg, new_binding, proof,
   )?
   let fresh = DeviceState(
     device: state.device, control_seed: fresh_ed.seed, control_public: fresh_ed.public,
@@ -363,8 +349,6 @@ var config_text = ""
 var invitation_path = ""
 var device = ""
 var state_path = ""
-var keytool_text = ""
-var tmp_text = ""
 var map_path = ""
 var out_dir = ""
 var snapshot_path = ""
@@ -380,7 +364,7 @@ while arg_index < args.len() {
     command = argument
     arg_index += 1
   } else if argument == "--config" or argument == "--invitation" or argument == "--device"
-    or argument == "--state" or argument == "--keytool" or argument == "--tmp-dir" or argument == "--map"
+    or argument == "--state" or argument == "--map"
     or argument == "--out-dir" or argument == "--snapshot" or argument == "--update"
     or argument == "--has-generation" or argument == "--now-ms" {
     if arg_index + 1 >= args.len() { usage() }
@@ -389,8 +373,6 @@ while arg_index < args.len() {
     if argument == "--invitation" { invitation_path = value }
     if argument == "--device" { device = value }
     if argument == "--state" { state_path = value }
-    if argument == "--keytool" { keytool_text = value }
-    if argument == "--tmp-dir" { tmp_text = value }
     if argument == "--map" { map_path = value }
     if argument == "--out-dir" { out_dir = value }
     if argument == "--snapshot" { snapshot_path = value }
@@ -417,13 +399,13 @@ if command.is_empty() { usage() }
 
 let outcome = match command {
   "enroll" => enroll_command(
-    config_text, invitation_path, device, state_path, keytool_text, tmp_text, map_path, snapshot_path,
+    config_text, invitation_path, device, state_path, map_path, snapshot_path,
   )
   "sync" => sync_command(
-    config_text, state_path, keytool_text, tmp_text, map_path, out_dir, snapshot_path,
+    config_text, state_path, map_path, out_dir, snapshot_path,
     update_path, has_generation, now_override,
   )
-  "rotate" => rotate_command(config_text, state_path, keytool_text, tmp_text, map_path)
+  "rotate" => rotate_command(config_text, state_path, map_path)
   "check-apply" => check_apply_command(snapshot_path, f"{now_override ?? -1}")
   "check-update" => check_update_command(map_path, update_path, f"{now_override ?? -1}")
   else => {

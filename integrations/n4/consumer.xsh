@@ -40,8 +40,6 @@ type ClientContext = {
   registry: Path,
   device: Str,
   seed: Str,
-  keytool: Path,
-  tmp_dir: Path,
   host: Str,
   port: Int,
   ticket_path: Str,
@@ -144,8 +142,8 @@ proc host_control_key(db: SqliteDb, device: Str) -> Result[Bytes, Error] {
   Ok(found.control_key)
 }
 
-proc check_seed_matches(keytool: Path, seed: Str, expected: Bytes) -> Result[Unit, Error] {
-  let public_text = keys.ed_public(keytool, seed)?
+proc check_seed_matches(seed: Str, expected: Bytes) -> Result[Unit, Error] {
+  let public_text = keys.ed_public(seed)?
   let public = id.key_from_text(public_text)?
   if public != expected {
     return Err(xerr.XnetError.Denied("seed does not match the registered control key"))
@@ -154,16 +152,14 @@ proc check_seed_matches(keytool: Path, seed: Str, expected: Bytes) -> Result[Uni
 }
 
 proc auth_payload(
-  keytool: Path,
   seed: Str,
-  tmp_dir: Path,
   kind: Int,
   blob: Bytes,
   now_ms: Int,
   nonce: Bytes,
 ) -> Result[Bytes, Error] {
   let message = pairing.auth_message(kind, blob, now_ms, nonce)?
-  let signature = keys.sign(keytool, seed, message, tmp_dir)?
+  let signature = keys.sign(seed, message)?
   strm.encode_pair_request(strm.PairRequestPayload(kind:, blob:, now_ms:, signature:))
 }
 
@@ -232,7 +228,7 @@ proc pair_kind1(
 ) -> Result[PairOpened, Error] {
   let _ = ticket
   let payload = auth_payload(
-    context.keytool, context.seed, context.tmp_dir, 1, ticket_bytes, now_ms, challenge,
+    context.seed, 1, ticket_bytes, now_ms, challenge,
   )?
   let frame = rpc_ok(conn, .PairRequest, request_id, payload, "pair")?
   let response = strm.decode_pair_response(frame.payload)?
@@ -253,7 +249,7 @@ proc pair_kind2(
   request_id: Int,
 ) -> Result[PairOpened, Error] {
   let payload = auth_payload(
-    context.keytool, context.seed, context.tmp_dir, 2, token_bytes, now_ms, challenge,
+    context.seed, 2, token_bytes, now_ms, challenge,
   )?
   let frame = rpc_ok(conn, .PairRequest, request_id, payload, "reattach")?
   let response = strm.decode_pair_response(frame.payload)?
@@ -351,7 +347,6 @@ proc ticket_create(
   state_text: Str,
   registry_text: Str,
   host_device: Str,
-  host_keytool_text: Str,
   host_seed_text: Str,
   subject: Str,
   ops_text: Str,
@@ -359,12 +354,10 @@ proc ticket_create(
   out_text: Str,
 ) -> Result[Unit, Error] {
   let state_dir = state_directory(state_text)?
-  if registry_text.is_empty() or host_device.is_empty() or host_keytool_text.is_empty()
+  if registry_text.is_empty() or host_device.is_empty()
     or host_seed_text.is_empty() or subject.is_empty() or out_text.is_empty() {
     return Err(xerr.XnetError.Invalid("missing required ticket-create argument"))
   }
-  let keytool = fp"{host_keytool_text}"
-  let tmp_dir = ensure_dir(state_dir / "tmp")?
   let seed = load_seed(host_seed_text)?
   var ops = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
   if !ops_text.is_empty() { ops = pairing.ops_parse(ops_text)? }
@@ -380,7 +373,7 @@ proc ticket_create(
   }
   let db = reg.open(fp"{registry_text}")?
   let host_key = host_control_key(db, host_device)?
-  check_seed_matches(keytool, seed, host_key)?
+  check_seed_matches(seed, host_key)?
   guard let host = reg.get_device(db, host_device)? else {
     return Err(xerr.XnetError.Invalid(f"unknown host device {host_device}"))
   }
@@ -416,7 +409,7 @@ proc ticket_create(
     nonce: pairing.new_nonce()?,
   )
   let message = pairing.ticket_draft_signing_message(draft)?
-  let signature = keys.sign(keytool, seed, message, tmp_dir)?
+  let signature = keys.sign(seed, message)?
   let ticket = pairing.create_ticket(draft, signature)?
   let raw = pairing.encode_ticket(ticket)?
   let out = fp"{out_text}"
@@ -465,7 +458,6 @@ proc host_command(
   registry_text: Str,
   host_device: Str,
   host_seed_text: Str,
-  keytool_text: Str,
   listen_text: Str,
   stop_text: Str,
   ready_text: Str,
@@ -477,8 +469,7 @@ proc host_command(
   idle_ms_text: Str,
 ) -> Result[Unit, Error] {
   let state_dir = state_directory(state_text)?
-  if registry_text.is_empty() or host_device.is_empty() or host_seed_text.is_empty()
-    or keytool_text.is_empty() {
+  if registry_text.is_empty() or host_device.is_empty() or host_seed_text.is_empty() {
     return Err(xerr.XnetError.Invalid("missing required host argument"))
   }
   let memory_max = size_or_exit_78(
@@ -505,13 +496,10 @@ proc host_command(
   let idle_ms = int_or_exit_78(
     if idle_ms_text.is_empty() { "0" } else { idle_ms_text }, "--idle-ms", 0,
   )
-  let keytool = fp"{keytool_text}"
-  let tmp_dir = ensure_dir(state_dir / "tmp")?
   let seed = load_seed(host_seed_text)?
   let db = reg.open(fp"{registry_text}")?
   let control_key = host_control_key(db, host_device)?
-  check_seed_matches(keytool, seed, control_key)?
-  let _ = tmp_dir
+  check_seed_matches(seed, control_key)?
   let addr = parse_addr(if listen_text.is_empty() { "127.0.0.1:0" } else { listen_text }, "listen")?
   if !sess.listen_host_ok(addr.host) {
     eprint "host refused: --listen host must be 127.0.0.1"
@@ -528,7 +516,7 @@ proc host_command(
   )
   let config = sess.HostConfig(
     state_dir:, registry: fp"{registry_text}", host_device:, host_control_key: control_key,
-    keytool:, listen_host: addr.host, listen_port: addr.port,
+    listen_host: addr.host, listen_port: addr.port,
     stop_file:, ready_file:, limits:,
   )
   sess.host_run(config, db)
@@ -539,19 +527,16 @@ proc open_client_context(
   registry_text: Str,
   device: Str,
   seed_text: Str,
-  keytool_text: Str,
   host_addr: Str,
   ticket_text: Str,
   workdir_text: Str,
 ) -> Result[ClientContext, Error] {
   let state_dir = state_directory(state_text)?
   if registry_text.is_empty() or device.is_empty() or seed_text.is_empty()
-    or keytool_text.is_empty() or host_addr.is_empty() {
+    or host_addr.is_empty() {
     return Err(xerr.XnetError.Invalid("missing required client argument"))
   }
   let seed = load_seed(seed_text)?
-  let keytool = fp"{keytool_text}"
-  let tmp_dir = ensure_dir(state_dir / "tmp")?
   let addr = parse_addr(host_addr, "host")?
   if addr.port <= 0 { return Err(xerr.XnetError.Invalid("host port must be positive")) }
   let workdir = if workdir_text.is_empty() {
@@ -563,13 +548,13 @@ proc open_client_context(
   guard let device_row = reg.get_device(db, device)? else {
     return Err(xerr.XnetError.Invalid(f"unknown client device {device}"))
   }
-  let public_text = keys.ed_public(keytool, seed)?
+  let public_text = keys.ed_public(seed)?
   let public = id.key_from_text(public_text)?
   if public != device_row.control_key {
     return Err(xerr.XnetError.Denied("client seed does not match the registered control key"))
   }
   Ok(ClientContext(
-    state_dir:, registry: fp"{registry_text}", device:, seed:, keytool:, tmp_dir:,
+    state_dir:, registry: fp"{registry_text}", device:, seed:,
     host: addr.host, port: addr.port, ticket_path: ticket_text, workdir:,
   ))
 }
@@ -607,7 +592,7 @@ proc scenario_revoke(context: ClientContext, db: SqliteDb) -> Result[Unit, Error
   defer { let _ = conn.close() }
   let now = time.now()
   let payload = auth_payload(
-    context.keytool, context.seed, context.tmp_dir, 1, loaded.bytes, now, channel.challenge,
+    context.seed, 1, loaded.bytes, now, channel.challenge,
   )?
   match sess.rpc(conn, .PairRequest, 1, payload, 5s) {
     Ok(frame) => {
@@ -1247,7 +1232,6 @@ proc client_command(
   registry_text: Str,
   device: Str,
   seed_text: Str,
-  keytool_text: Str,
   host_addr: Str,
   ticket_text: Str,
   scenario: Str,
@@ -1255,7 +1239,7 @@ proc client_command(
   expect_admission: Str,
 ) -> Result[Unit, Error] {
   let context = open_client_context(
-    state_text, registry_text, device, seed_text, keytool_text, host_addr, ticket_text, workdir_text,
+    state_text, registry_text, device, seed_text, host_addr, ticket_text, workdir_text,
   )?
   let db = reg.open(fp"{registry_text}")?
   match scenario {
@@ -1310,13 +1294,11 @@ var command = ""
 var state_text = ""
 var registry_text = ""
 var host_device = ""
-var host_keytool_text = ""
 var host_seed_text = ""
 var subject = ""
 var ops_text = ""
 var ttl_text = ""
 var out_text = ""
-var keytool_text = ""
 var listen_text = ""
 var stop_text = ""
 var ready_text = ""
@@ -1344,9 +1326,9 @@ while arg_index < args.len() {
     command = argument
     arg_index += 1
   } else if argument == "--state" or argument == "--registry" or argument == "--host-device"
-    or argument == "--host-keytool" or argument == "--host-seed-file" or argument == "--subject"
+    or argument == "--host-seed-file" or argument == "--subject"
     or argument == "--ops" or argument == "--ttl-ms" or argument == "--out" or argument == "--ticket"
-    or argument == "--keytool" or argument == "--listen" or argument == "--stop-file"
+    or argument == "--listen" or argument == "--stop-file"
     or argument == "--ready-file" or argument == "--device" or argument == "--seed-file"
     or argument == "--host-addr" or argument == "--scenario" or argument == "--workdir"
     or argument == "--session" or argument == "--memory-max" or argument == "--pids-max"
@@ -1357,14 +1339,12 @@ while arg_index < args.len() {
     if argument == "--state" { state_text = value }
     if argument == "--registry" { registry_text = value }
     if argument == "--host-device" { host_device = value }
-    if argument == "--host-keytool" { host_keytool_text = value }
     if argument == "--host-seed-file" { host_seed_text = value }
     if argument == "--subject" { subject = value }
     if argument == "--ops" { ops_text = value }
     if argument == "--ttl-ms" { ttl_text = value }
     if argument == "--out" { out_text = value }
     if argument == "--ticket" { ticket_text = value }
-    if argument == "--keytool" { keytool_text = value }
     if argument == "--listen" { listen_text = value }
     if argument == "--stop-file" { stop_text = value }
     if argument == "--ready-file" { ready_text = value }
@@ -1393,18 +1373,18 @@ if command.is_empty() { usage() }
 
 let outcome = match command {
   "ticket-create" => ticket_create(
-    state_text, registry_text, host_device, host_keytool_text, host_seed_text,
+    state_text, registry_text, host_device, host_seed_text,
     subject, ops_text, ttl_text, out_text,
   )
   "ticket-revoke" => ticket_revoke(state_text, ticket_text)
   "session-revoke" => session_revoke(state_text, session_text)
   "host" => host_command(
-    state_text, registry_text, host_device, host_seed_text, keytool_text,
+    state_text, registry_text, host_device, host_seed_text,
     listen_text, stop_text, ready_text, memory_max_text, pids_max_text,
     committed_memory_text, committed_pids_text, lease_ms_text, idle_ms_text,
   )
   "client" => client_command(
-    state_text, registry_text, device, seed_text, keytool_text, host_addr,
+    state_text, registry_text, device, seed_text, host_addr,
     ticket_text, scenario, workdir_text, expect_admission_text,
   )
   "selfcheck" => selfcheck()

@@ -13,7 +13,6 @@ xsh=${XNET_XSH:-/tools/xsh}
 xsht=${XNET_XSHT:-/tools/xsht}
 exp_xsh=${XNET_EXPECT_XSH_SHA256:?}
 exp_xsht=${XNET_EXPECT_XSHT_SHA256:?}
-exp_keytool=${XNET_EXPECT_KEYTOOL_SHA256:-}
 exp_adapter=${XNET_EXPECT_ADAPTER_SHA256:-}
 target_bytes=2097152
 mkdir -p "$work"
@@ -129,42 +128,7 @@ xsht_bytes=$(bytes "$xsht")
 echo "xsht_bytes=$xsht_bytes xsht_role=test_tooling_excluded_from_shipped_closure"
 echo "xsht_sha256=$xsht_sha"
 
-echo "--- builds (keytool transitional, adapter) ---"
-build_start=$(date +%s)
-sh "$repo/native/keytool/build.sh" "$work/xnet-keytool"
-cp "$work/xnet-keytool" "$work/xnet-keytool-build1"
-sh "$repo/native/keytool/build.sh" "$work/xnet-keytool"
-cp "$work/xnet-keytool" "$work/xnet-keytool-build2"
-kb_end=$(date +%s)
-keytool_a_sha=$(sha256_file "$work/xnet-keytool-build1")
-keytool_b_sha=$(sha256_file "$work/xnet-keytool-build2")
-keytool_bytes=$(bytes "$work/xnet-keytool-build1")
-keytool_bytes_b=$(bytes "$work/xnet-keytool-build2")
-if [ "$keytool_a_sha" = "$keytool_b_sha" ] && [ "$keytool_bytes" = "$keytool_bytes_b" ]; then
-    keytool_build_twice=PASS
-else
-    keytool_build_twice=FAIL
-fi
-echo "keytool_build_command=sh $repo/native/keytool/build.sh $work/xnet-keytool (twice to the same output path)"
-echo "keytool_build_elapsed_s=$((kb_end - build_start))"
-echo "keytool_sha256=$keytool_a_sha"
-echo "keytool_sha256_build2=$keytool_b_sha"
-echo "keytool_bytes=$keytool_bytes"
-echo "keytool_build_twice_identical=$keytool_build_twice"
-if [ -n "$exp_keytool" ]; then
-    if [ "$keytool_a_sha" = "$exp_keytool" ]; then
-        echo "keytool_digest_matches_native_receipt=yes ($exp_keytool)"
-    else
-        echo "keytool_digest_matches_native_receipt=no actual=$keytool_a_sha native_receipt=$exp_keytool"
-    fi
-fi
-echo "keytool_file=$(file -Lb "$work/xnet-keytool")"
-keytool_interp=$(readelf -l "$work/xnet-keytool" 2>/dev/null | awk '/INTERP/ { print $2 }' | head -1 || true)
-echo "keytool_interp=${keytool_interp:-absent}"
-keytool_needed=$(readelf -d "$work/xnet-keytool" 2>/dev/null | awk '/NEEDED/ { n++ } END { print n + 0 }')
-echo "keytool_dt_needed_count=${keytool_needed:-0}"
-echo "keytool_ldd_raw=$(ldd "$work/xnet-keytool" 2>&1 | head -1 || true)"
-
+echo "--- builds (adapter; keytool removed in N6-B-UNIT-001) ---"
 adapter_start=$(date +%s)
 sh "$repo/native/adapter/build.sh" "$work/xnet-adapter"
 cp "$work/xnet-adapter" "$work/xnet-adapter-build1"
@@ -245,45 +209,37 @@ echo "src_tar_gz_bytes=$gz_bytes"
 echo "src_tar_gz_sha256=$gz_sha"
 
 echo "--- runtime libraries ---"
-echo "runtime_libs=0 (xsh runtime, keytool and adapter are static-pie musl binaries with no INTERP and no DT_NEEDED entries; no shared runtime libraries enter the Linux closure)"
+echo "runtime_libs=0 (xsh runtime and adapter are static-pie musl binaries with no INTERP and no DT_NEEDED entries; no shared runtime libraries enter the Linux closure)"
 echo "runtime_libs_bytes=0"
 
 echo "--- deployable file set ---"
 echo "deployable_set item=xsh_runtime deployed_as=/usr/local/libexec/xsh bytes=$xsh_bytes sha256=$xsh_sha"
 echo "deployable_set item=src_tree deployed_as=/usr/local/share/xnet/src bytes=$src_total files=$src_count entrypoints=src/node/agent.xsh,src/node/node.xsh,src/relay/relay.xsh,src/control/controller.xsh"
-echo "deployable_set item=xnet-keytool deployed_as=/usr/local/libexec/xnet-keytool bytes=$keytool_bytes transitional=yes"
 echo "deployable_set item=xnet-adapter deployed_as=/usr/local/libexec/xnet-adapter bytes=$adapter_bytes"
 echo "deployable_set item=launcher_wrapper bytes=0 note=no extra launcher script required; the XSH entry scripts in src_tree are invoked as xsh src/...; installed paths are illustrative only"
 
 echo "--- composition vs 2 MiB target ---"
 emit_row xsh_runtime "$xsh_bytes" "pinned XSH runtime binary"
-emit_row xnet_source_uncompressed "$src_total" "48 tracked src files as installed (scripts are executed from files; tar.gz is distribution only)"
-emit_row keytool_transitional "$keytool_bytes" "OpenSSL Ed25519/X25519 keytool; removal condition tracked as N6-B-UNIT-001"
+emit_row xnet_source_uncompressed "$src_total" "tracked src files as installed (scripts are executed from files; tar.gz is distribution only)"
 emit_row adapter "$adapter_bytes" "native xnet-adapter (static OpenSSL)"
-emit_row runtime_libs 0 "musl static PIE xsh/keytool/adapter; no shared libraries"
+emit_row runtime_libs 0 "musl static PIE xsh/adapter; no shared libraries"
 echo "excluded_row xsht_test_tooling bytes=$xsht_bytes note=dev/test tooling only; excluded from the shipped closure"
 echo "info_row xnet_source_tar bytes=$tar_bytes sha256=$tar_sha"
 echo "info_row xnet_source_tar_gz bytes=$gz_bytes sha256=$gz_sha"
 
-with_keytool=$((xsh_bytes + src_total + keytool_bytes + adapter_bytes))
 without_keytool=$((xsh_bytes + src_total + adapter_bytes))
-incremental_with=$((src_total + keytool_bytes + adapter_bytes))
 incremental_without=$((src_total + adapter_bytes))
+echo "keytool_accounting=removed in N6-B-UNIT-001; keys and signing run in-process in XSH; deployable_without_keytool is the deployable closure"
 echo "--- totals ---"
-emit_total deployable_with_keytool "$with_keytool"
 emit_total deployable_without_keytool "$without_keytool"
-emit_total incremental_with_keytool "$incremental_with"
 emit_total incremental_without_keytool "$incremental_without"
 
 echo "--- item gate summary ---"
 emit_item_gate xsh_runtime "$xsh_bytes"
 emit_item_gate xnet_source_uncompressed "$src_total"
-emit_item_gate keytool_transitional "$keytool_bytes"
 emit_item_gate adapter "$adapter_bytes"
 emit_item_gate runtime_libs 0
-emit_item_gate deployable_with_keytool "$with_keytool"
 emit_item_gate deployable_without_keytool "$without_keytool"
-emit_item_gate incremental_with_keytool "$incremental_with"
 emit_item_gate incremental_without_keytool "$incremental_without"
 echo "loadavg_end=$(cat /proc/loadavg)"
 echo "target_status=complete"

@@ -239,11 +239,12 @@ separately; N1-B and N1-C remain owned by their lanes.
 
 `tests/netns/n2.sh` is the in-container N2 acceptance harness against the
 frozen interfaces in `docs/n2-n3-implementation.md`: controller TLS service and
-`controller.xsh` admin CLI, `agent.xsh` enroll/sync/status/rotate, `native/keytool`
-and `native/adapter` builds, `src/dns/server.xsh`, and controller policy/DNS/route
+`controller.xsh` admin CLI, `agent.xsh` enroll/sync/status/rotate, `native/adapter`
+build, `src/dns/server.xsh`, and controller policy/DNS/route
 payloads. Dev-only `openssl` generates the CA and `SAN DNS:ctrl` leaf certificate
-inside the disposable work directory; keytool and adapter are built from a
-writable copy of the staged repo. Controller configs include relay fields only
+inside the disposable work directory; the adapter is built from a
+writable copy of the staged repo (keys and signatures are generated in-process
+by the pinned XSH crypto primitives). Controller configs include relay fields only
 for N3 sections. The harness fails closed when a producer file, tool, kernel
 module (`/sys/module/wireguard`) or binary is missing.
 

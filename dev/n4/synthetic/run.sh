@@ -25,10 +25,6 @@ if [ -n "$missing" ]; then
   printf 'run.sh: lane F integrations/n4 is not merged into %s; refusing to stage or run receipts (fail closed)\n' "$root" >&2
   exit 3
 fi
-if [ ! -f "$root/native/keytool/build.sh" ]; then
-  printf 'run.sh: native/keytool/build.sh is missing; cannot build keytool\n' >&2
-  exit 3
-fi
 if [ ! -f "$root/dev/n4/synthetic/inside.sh" ]; then
   printf 'run.sh: dev/n4/synthetic/inside.sh is missing\n' >&2
   exit 3

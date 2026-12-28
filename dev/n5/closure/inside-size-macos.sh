@@ -1,8 +1,9 @@
 #!/bin/sh
 # Emits the macOS arm64 reference deployed-closure size section on the host.
-# XSH runtime is the pinned aarch64-apple-darwin binary; keytool and adapter
-# are built locally with native/*/build.sh (dynamic Homebrew OpenSSL) and
-# their non-system dylibs are listed and sized. Measurement only;
+# XSH runtime is the pinned aarch64-apple-darwin binary; the adapter is built
+# locally with native/adapter/build.sh (dynamic Homebrew OpenSSL) and its
+# non-system dylibs are listed and sized. Measurement only; keytool was removed
+# in N6-B-UNIT-001.
 # qualification_claim=false. The roadmap 2 MiB target is the standalone
 # Linux client; macOS numbers are recorded for completeness.
 set -eu
@@ -14,7 +15,6 @@ xsh=${XNET_XSH:?}
 xsht=${XNET_XSHT:?}
 exp_xsh=${XNET_EXPECT_XSH_SHA256:?}
 exp_xsht=${XNET_EXPECT_XSHT_SHA256:?}
-exp_keytool=${XNET_EXPECT_KEYTOOL_SHA256:-}
 exp_adapter=${XNET_EXPECT_ADAPTER_SHA256:-}
 target_bytes=2097152
 
@@ -120,40 +120,7 @@ xsht_bytes=$(bytes "$xsht")
 echo "xsht_bytes=$xsht_bytes xsht_role=test_tooling_excluded_from_shipped_closure"
 echo "xsht_sha256=$xsht_sha"
 
-echo "--- builds (keytool transitional, adapter) ---"
-build_start=$(date +%s)
-sh "$repo/native/keytool/build.sh" "$work/xnet-keytool"
-cp "$work/xnet-keytool" "$work/xnet-keytool-build1"
-sh "$repo/native/keytool/build.sh" "$work/xnet-keytool"
-cp "$work/xnet-keytool" "$work/xnet-keytool-build2"
-kb_end=$(date +%s)
-keytool_a_sha=$(sha256_file "$work/xnet-keytool-build1")
-keytool_b_sha=$(sha256_file "$work/xnet-keytool-build2")
-keytool_bytes=$(bytes "$work/xnet-keytool-build1")
-keytool_bytes_b=$(bytes "$work/xnet-keytool-build2")
-if [ "$keytool_a_sha" = "$keytool_b_sha" ] && [ "$keytool_bytes" = "$keytool_bytes_b" ]; then
-    keytool_build_twice=PASS
-else
-    keytool_build_twice=FAIL
-fi
-echo "keytool_build_command=sh $repo/native/keytool/build.sh $work/xnet-keytool (twice to the same output path)"
-echo "keytool_build_elapsed_s=$((kb_end - build_start))"
-echo "keytool_sha256=$keytool_a_sha"
-echo "keytool_sha256_build2=$keytool_b_sha"
-echo "keytool_bytes=$keytool_bytes"
-echo "keytool_build_twice_identical=$keytool_build_twice"
-echo "macos_digest_note=Mach-O build digest depends on the output basename (linker UUID/ad-hoc signature identifier); building twice to the same basename is byte-identical, and $work/xnet-keytool / xnet-adapter-macos are named to match the N5-B native receipts; byte size is invariant"
-if [ -n "$exp_keytool" ]; then
-    if [ "$keytool_a_sha" = "$exp_keytool" ]; then
-        echo "keytool_digest_matches_native_receipt=yes ($exp_keytool)"
-    else
-        echo "keytool_digest_matches_native_receipt=no actual=$keytool_a_sha native_receipt=$exp_keytool"
-    fi
-fi
-echo "keytool_file=$(file -b "$work/xnet-keytool")"
-echo "keytool_otool_L:"
-otool -L "$work/xnet-keytool" | sed 's/^/  /'
-
+echo "--- builds (adapter; keytool removed in N6-B-UNIT-001) ---"
 adapter_start=$(date +%s)
 sh "$repo/native/adapter/build.sh" "$work/xnet-adapter-macos"
 cp "$work/xnet-adapter-macos" "$work/xnet-adapter-build1"
@@ -175,6 +142,7 @@ echo "adapter_sha256=$adapter_a_sha"
 echo "adapter_sha256_build2=$adapter_b_sha"
 echo "adapter_bytes=$adapter_bytes"
 echo "adapter_build_twice_identical=$adapter_build_twice"
+echo "macos_digest_note=Mach-O build digest depends on the output basename (linker UUID/ad-hoc signature identifier); building twice to the same basename is byte-identical; byte size is invariant"
 if [ -n "$exp_adapter" ]; then
     if [ "$adapter_a_sha" = "$exp_adapter" ]; then
         echo "adapter_digest_matches_native_receipt=yes ($exp_adapter)"
@@ -189,9 +157,7 @@ otool -L "$work/xnet-adapter-macos" | sed 's/^/  /'
 echo "--- runtime libraries (macOS dynamic libraries beyond OS-provided) ---"
 lib_list=$work/macos-extra-libs.txt
 : >"$lib_list"
-for bin in "$work/xnet-keytool" "$work/xnet-adapter-macos"; do
-    otool -L "$bin" | awk 'NR > 1 { print $1 }' >>"$lib_list"
-done
+otool -L "$work/xnet-adapter-macos" | awk 'NR > 1 { print $1 }' >>"$lib_list"
 LC_ALL=C sort -u "$lib_list" -o "$lib_list"
 extra_libs_bytes=0
 while IFS= read -r lib; do
@@ -209,7 +175,7 @@ while IFS= read -r lib; do
     fi
 done <"$lib_list"
 echo "runtime_libs_macos_bytes=$extra_libs_bytes"
-echo "runtime_libs_note=libSystem/libiconv/Security/CoreFoundation belong to macOS and are not counted; Homebrew OpenSSL libssl/libcrypto are runtime dependencies of the dynamically linked macOS keytool and adapter"
+echo "runtime_libs_note=libSystem/libiconv/Security/CoreFoundation belong to macOS and are not counted; Homebrew OpenSSL libssl/libcrypto are runtime dependencies of the dynamically linked macOS adapter"
 
 echo "--- xnet source closure (git ls-files src) ---"
 src_list=${XNET_SRC_FILES:-$work/src-files.txt}
@@ -258,41 +224,33 @@ echo "src_tar_gz_sha256=$gz_sha"
 echo "--- deployable file set ---"
 echo "deployable_set item=xsh_runtime deployed_as=bin/xsh bytes=$xsh_bytes sha256=$xsh_sha"
 echo "deployable_set item=src_tree deployed_as=share/xnet/src bytes=$src_total files=$src_count entrypoints=src/node/agent.xsh,src/node/node.xsh,src/relay/relay.xsh,src/control/controller.xsh"
-echo "deployable_set item=xnet-keytool deployed_as=bin/xnet-keytool bytes=$keytool_bytes transitional=yes"
 echo "deployable_set item=xnet-adapter deployed_as=bin/xnet-adapter bytes=$adapter_bytes"
-echo "deployable_set item=runtime_libs_macos bytes=$extra_libs_bytes note=Homebrew OpenSSL dylibs required by the dynamic keytool/adapter"
+echo "deployable_set item=runtime_libs_macos bytes=$extra_libs_bytes note=Homebrew OpenSSL dylibs required by the dynamic adapter"
 
 echo "--- composition vs 2 MiB target (reference) ---"
 emit_row xsh_runtime "$xsh_bytes" "pinned XSH runtime binary (Mach-O arm64)"
 emit_row xnet_source_uncompressed "$src_total" "tracked src files as installed"
-emit_row keytool_transitional "$keytool_bytes" "dynamic OpenSSL keytool; transitional"
 emit_row adapter "$adapter_bytes" "dynamic OpenSSL adapter (macOS build+help only; no Darwin TUN dataplane)"
-emit_row runtime_libs_macos "$extra_libs_bytes" "Homebrew OpenSSL dylibs required by keytool/adapter on macOS"
+emit_row runtime_libs_macos "$extra_libs_bytes" "Homebrew OpenSSL dylibs required by the adapter on macOS"
 echo "excluded_row xsht_test_tooling bytes=$xsht_bytes note=dev/test tooling only; excluded from the shipped closure"
 echo "info_row xnet_source_tar bytes=$tar_bytes sha256=$tar_sha"
 echo "info_row xnet_source_tar_gz bytes=$gz_bytes sha256=$gz_sha"
 
-with_keytool=$((xsh_bytes + src_total + keytool_bytes + adapter_bytes))
 without_keytool=$((xsh_bytes + src_total + adapter_bytes))
-with_keytool_libs=$((with_keytool + extra_libs_bytes))
-incremental_with=$((src_total + keytool_bytes + adapter_bytes))
+without_keytool_libs=$((without_keytool + extra_libs_bytes))
 incremental_without=$((src_total + adapter_bytes))
+echo "keytool_accounting=removed in N6-B-UNIT-001; keys and signing run in-process in XSH; deployable_without_keytool is the deployable closure (reference macOS total including required dylibs is deployable_without_keytool_including_macos_libs)"
 echo "--- totals ---"
-emit_total deployable_with_keytool "$with_keytool"
-emit_total deployable_with_keytool_including_macos_libs "$with_keytool_libs"
 emit_total deployable_without_keytool "$without_keytool"
-emit_total incremental_with_keytool "$incremental_with"
+emit_total deployable_without_keytool_including_macos_libs "$without_keytool_libs"
 emit_total incremental_without_keytool "$incremental_without"
 
 echo "--- item gate summary ---"
 emit_item_gate xsh_runtime "$xsh_bytes"
 emit_item_gate xnet_source_uncompressed "$src_total"
-emit_item_gate keytool_transitional "$keytool_bytes"
 emit_item_gate adapter "$adapter_bytes"
 emit_item_gate runtime_libs_macos "$extra_libs_bytes"
-emit_item_gate deployable_with_keytool "$with_keytool"
-emit_item_gate deployable_with_keytool_including_macos_libs "$with_keytool_libs"
 emit_item_gate deployable_without_keytool "$without_keytool"
-emit_item_gate incremental_with_keytool "$incremental_with"
+emit_item_gate deployable_without_keytool_including_macos_libs "$without_keytool_libs"
 emit_item_gate incremental_without_keytool "$incremental_without"
 echo "target_status=complete"

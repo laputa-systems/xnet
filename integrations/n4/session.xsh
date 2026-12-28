@@ -138,7 +138,6 @@ export type HostConfig = {
   registry: Path,
   host_device: Str,
   host_control_key: Bytes,
-  keytool: Path,
   listen_host: Str,
   listen_port: Int,
   stop_file: Str?,

@@ -28,7 +28,6 @@ let updated = node.AgentConfig(
   control_seed: config.control_seed,
   controller: config.controller,
   adapter_binary: config.adapter_binary,
-  keytool_binary: config.keytool_binary,
   state_dir: config.state_dir,
   wg_bind_base: config.wg_bind_base,
   underlay_bind_base: config.underlay_bind_base,

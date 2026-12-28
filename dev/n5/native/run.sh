@@ -167,7 +167,7 @@ adapter_gate_macos() {
 run_macos() {
     require_digest "$darwin_tools/xsh" "$xsh_darwin" "darwin xsh"
     require_digest "$darwin_tools/xsht" "$xsht_darwin" "darwin xsht"
-    mkdir -p "$scratch/xdg-macos" "$scratch/keytool-macos"
+    mkdir -p "$scratch/xdg-macos"
     old_path=$PATH
     PATH="$darwin_tools:$PATH"
     export PATH
@@ -204,14 +204,12 @@ run_macos() {
         run_gate xsht_test env -u XSH_MODULE_PATH XDG_CACHE_HOME="$scratch/xdg-macos" "$darwin_tools/xsht" test
         echo "--- xsht test result ---"
         grep '^test result:' "$scratch/gate-xsht_test.log" 2>/dev/null || printf 'test result: missing\n'
-        run_gate keytool_selftest sh "$repo/dev/native/keytool-checks.sh" "$repo" "$scratch/keytool-macos"
         adapter_gate_macos
         echo "--- unsupported / not applicable on sentry macOS arm64 ---"
         echo "- macOS userspace WireGuard/utun dataplane: xnet has no Darwin adapter/TUN runtime; src/platform is Linux-only. The macOS adapter build+help is verified; the Linux kernel WireGuard adapter/dataplane is qualified on the Linux targets."
         echo "- tests/netns/*.sh namespace/NAT harnesses: require a privileged Linux container with kernel WireGuard; threadripper only (separate netns receipts)."
         echo "- dev/native/adapter-selftest-inner.sh full relay/path selftest (117 checks): Linux-only script assumptions (ELF readelf static-link checks, static OpenSSL link, Linux gcc); macOS native qualification covers adapter build + --help (build_verified), not the runtime relay/path phases."
-        echo "- wg_pubkey_crosscheck SKIP: no wg tool on macOS (keytool selftest reports 35 PASS, 1 SKIP, 0 FAIL)."
-        echo "- XSH-719/720/722 (tun_open, Ed25519 sign, TLS client certs) remain pending upstream; native xnet-keytool and the in-session Ed25519 challenge stay in use."
+        echo "- XSH-719/722 (tun_open, TLS client certs) remain pending upstream; the in-session Ed25519 challenge stays in use."
         echo "--- target summary ---"
         echo "target=sentry-macos-arm64"
         echo "target_gates_total=$((gates_total - base_total))"
@@ -306,7 +304,7 @@ run_arm64() {
         echo "--- unsupported / not applicable on this target ---"
         echo "- macOS userspace WireGuard/utun dataplane and macOS adapter/TUN: not applicable on Linux; recorded under macOS."
         echo "- tests/netns/*.sh namespace/NAT harnesses: require --privileged and kernel WireGuard namespaces; run on threadripper only as separate netns receipts, not in this unit receipt."
-        echo "- XSH-719/720/722 (tun_open, Ed25519 sign, TLS client certs) remain pending upstream; native xnet-keytool and the in-session Ed25519 challenge stay in use."
+        echo "- XSH-719/722 (tun_open, TLS client certs) remain pending upstream; the in-session Ed25519 challenge stays in use."
     } >"$receipt"
     echo "run.sh: local-alpine-aarch64 container_exit=$container_status elapsed_s=$((end - start)) receipt=$receipt"
     if [ "$container_status" -ne 0 ]; then
@@ -392,7 +390,7 @@ run_x86_64() {
         echo "--- unsupported / not applicable on this target ---"
         echo "- macOS userspace WireGuard/utun dataplane and macOS adapter/TUN: not applicable on Linux; recorded under macOS."
         echo "- tests/netns/*.sh namespace/NAT harnesses: require --privileged and kernel WireGuard namespaces; exercised separately on threadripper as netns receipts, not part of this unit receipt."
-        echo "- XSH-719/720/722 remain pending upstream; native xnet-keytool and the in-session Ed25519 challenge stay in use."
+        echo "- XSH-719/722 remain pending upstream; the in-session Ed25519 challenge stays in use."
     } >"$receipt"
     echo "run.sh: threadripper-alpine-x86_64 container_exit=$container_status elapsed_s=$((end - start)) receipt=$receipt"
     if [ "$container_status" -ne 0 ]; then

@@ -5,9 +5,10 @@ gates in [docs/n5-n6-plan.md](../../../docs/n5-n6-plan.md) section 3:
 
 - **Closure size** (`receipts/closure-size.txt`): exact byte sizes and digests
   of the shipped Linux client pieces per target — pinned XSH runtime, xnet
-  source closure (`git ls-files src`, 48 files), transitional keytool, native
-  adapter, runtime libraries — plus totals with and without keytool vs the
-  2 MiB standalone-Linux-client target; macOS arm64 is a reference target.
+  source closure (`git ls-files src`), native adapter, runtime libraries —
+  plus totals vs the 2 MiB standalone-Linux-client target; macOS arm64 is a
+  reference target. The transitional keytool was removed in N6-B-UNIT-001 and
+  the driver measures the deployable closure without it.
 - **Idle memory** (`receipts/idle-memory.txt`): idle userspace memory of the
   long-running processes xnet has today — pinned XSH runtime idle loop,
   native `xnet-adapter` idle, idle relay and controller servers on scratch
@@ -36,11 +37,12 @@ driven separately by `direct-throughput.sh`; it is not part of `run.sh`.
   proxies for a running daemon are the native per-peer adapter and the
   long-running XSH relay/controller services (plus the XSH runtime idle loop
   as the floor for any long-running XSH xnet process).
-- `xnet-keytool` is transitional (N6-B-UNIT-001) and is shown both with and
-  without it in the size receipt.
+- `xnet-keytool` was removed in N6-B-UNIT-001 (keys and signing are in-process
+  in XSH); pre-removal receipts recorded the size with and without it, and the
+  driver now emits only the keytool-removed deployable closure.
 - XSHT is test tooling only and is excluded from the shipped closure size.
 - Linux binaries are static-pie musl; no shared runtime libraries enter the
-  Linux closure. macOS keytool/adapter are dynamic and link Homebrew OpenSSL
+  Linux closure. The macOS adapter is dynamic and links Homebrew OpenSSL
   dylibs, which are listed and sized in the reference section.
 - Linux targets run inside the pinned Alpine image with `--network none
   --cap-drop ALL --security-opt no-new-privileges` and loopback-only binds.

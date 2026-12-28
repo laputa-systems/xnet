@@ -64,14 +64,14 @@ resolved_xsht=$(command -v xsht || true)
 case "$resolved_xsh" in
   /tools/*) ;;
   *)
-    printf 'inside.sh: xsh on PATH resolves to %s, expected /tools (12ec751eb)\n' "${resolved_xsh:-none}" >&2
+    printf 'inside.sh: xsh on PATH resolves to %s, expected /tools (34d13701)\n' "${resolved_xsh:-none}" >&2
     exit 3
     ;;
 esac
 case "$resolved_xsht" in
   /tools/*) ;;
   *)
-    printf 'inside.sh: xsht on PATH resolves to %s, expected /tools (12ec751eb)\n' "${resolved_xsht:-none}" >&2
+    printf 'inside.sh: xsht on PATH resolves to %s, expected /tools (34d13701)\n' "${resolved_xsht:-none}" >&2
     exit 3
     ;;
 esac
@@ -669,14 +669,14 @@ section_xd_session() {
   fi
   require_match "xsht check integrations/n4b" "$CMD_OUTPUT" 'xsht check: [1-9][0-9]* files in'
   log_evidence '^xsht check: ' "xsht check integrations/n4b"
-  pass "pinned 12ec xsht check integrations/n4b is clean under XSH_MODULE_PATH=/xd"
+  pass "pinned 34d13701 xsht check integrations/n4b is clean under XSH_MODULE_PATH=/xd"
   run_logged env XSH_MODULE_PATH="$XD" XDG_CACHE_HOME="$XDG_CACHE_HOME" "$XSHT" check --summary "$REPO/integrations/n4b/owner.xsh"
   if [ "$CMD_STATUS" -ne 0 ]; then
     fail "pinned xsht check owner.xsh failed with status $CMD_STATUS"
   fi
   require_match "xsht check owner.xsh" "$CMD_OUTPUT" 'xsht check: 1 file in'
   log_evidence '^xsht check: ' "xsht check owner.xsh"
-  pass "pinned 12ec xsht check type-checks integrations/n4b/owner.xsh with XSH_MODULE_PATH=/xd"
+  pass "pinned 34d13701 xsht check type-checks integrations/n4b/owner.xsh with XSH_MODULE_PATH=/xd"
 
   PREFIX="$SDIR/normal"
   setup_registry "$PREFIX"

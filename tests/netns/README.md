@@ -34,11 +34,11 @@ with the pinned `xsh` and kept out of `xsht test` discovery.
   `curl=8.24.0-r0`, `openssl=3.5.10-r0`, `openssl-dev=3.5.10-r0`,
   `openssl-libs-static=3.5.10-r0`, `build-base=0.5-r4`
 - Pinned x86_64 xsh mounted read-only at `/xsh`:
-  `/home/josh/repos/boss/.work/tools/release-52c07face589edfd1638557c3671e714f11185bc/xsh`,
-  SHA-256 `405b53f1065022436fc780f93b8eabfd57e85c0abc35fd7c0ad4f6c7e47f9d13`
+  `/home/josh/repos/boss/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565/xsh`,
+  SHA-256 `97807843b025a8194718a85f7beb5da2a6678261fa739e20995b1ab5bb6d4ad8`
   (checked by `run-host.sh` and `run-n1.sh` before the container starts)
 - Pinned x86_64 xsht mounted read-only at `/xsht` by `run-n1.sh` (same release,
-  SHA-256 `ca000ac747a1457e2b6cc7d046644324bad0f29429100c516b2992b23a5c40e8`);
+  SHA-256 `2ef6ee8fd31b3134ad2c1e617271bf8cdc4830fca0226b665c8cca8d289e1fd9`);
   `n1.sh` validates generated fixtures with `/xsh` running
   `tests/n1/validate_config`
 - Host kernel must provide the kernel WireGuard module (`/sys/module/wireguard`

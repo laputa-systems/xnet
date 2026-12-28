@@ -15,7 +15,7 @@
 #   XNET_HOST             ssh host (default threadripper)
 #   XNET_DERP_STAGE       throwaway stage dir on the host
 #                         (default .../boss/.work/tmp/n3-derp-build-1131238)
-#   XNET_TOOLS_DIR        pinned 12ec xsh/xsht directory on the host
+#   XNET_TOOLS_DIR        pinned 34d13701 xsh/xsht directory on the host
 #   XNET_N3_IMAGE         pinned namespace/qualification image (default xnet-netns:alpine3.25-n3)
 #   XNET_REMEASURE_XNET   1 to re-run tests/netns/n3.sh n3-bench in the same session
 #                         and use its receipt for the side-by-side comparison
@@ -40,7 +40,7 @@ here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 root=$(CDPATH='' cd -- "$here/../.." && pwd)
 host=${XNET_HOST:-threadripper}
 stage=${XNET_DERP_STAGE:-/home/josh/repos/boss/.work/tmp/n3-derp-build-1131238}
-tools=${XNET_TOOLS_DIR:-/home/josh/repos/boss/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba}
+tools=${XNET_TOOLS_DIR:-/home/josh/repos/boss/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565}
 image=${XNET_N3_IMAGE:-xnet-netns:alpine3.25-n3}
 remeasure_xnet=${XNET_REMEASURE_XNET:-0}
 relay_probe=${XNET_RELAY_PROBE:-0}
@@ -62,8 +62,8 @@ ts_commit=b3c6c81757947c70eb17104a2c5403dfbf3580a5
 hs_commit=69349bdcd3f301592a8c364491109876859ac257
 go_ver=1.27.5
 go_sha=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
-xsh_sha=b45f096f9ef065e94fb0ab8650437fc42a529ec2dfc43b5434a0268946285dfa
-xsht_sha=611766bed8f86dac0ed4cc156fe37b1f6f015eb1e4c4c3ead9c1824285f7f807
+xsh_sha=97807843b025a8194718a85f7beb5da2a6678261fa739e20995b1ab5bb6d4ad8
+xsht_sha=2ef6ee8fd31b3134ad2c1e617271bf8cdc4830fca0226b665c8cca8d289e1fd9
 
 log() { printf '%s\n' "$*"; }
 fail() { printf 'tailscale_bench_host: %s\n' "$*" >&2; exit 1; }

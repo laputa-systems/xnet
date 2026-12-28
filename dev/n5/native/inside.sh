@@ -1,7 +1,7 @@
 #!/bin/sh
 # N5-B-UNIT-001 Linux-target qualification runner, executed inside the pinned
 # Alpine container (x86_64 on threadripper, aarch64 locally) with /xnet
-# read-only, the pinned XSH/XSHT 12ec751eb pair at /tools and the pinned xd
+# read-only, the pinned XSH/XSHT 34d13701 pair at /tools and the pinned xd
 # checkout (bc72b4ba) at /xd. Emits the receipt body to stdout and exits
 # nonzero when any gate fails.
 set -u

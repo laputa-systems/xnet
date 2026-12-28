@@ -1,17 +1,17 @@
 # N5-E-MODEL-001 soak and model gate receipt
 
 case: N5-E-MODEL-001
-date: 2026-12-28T04:45:30Z
-source-commit: 3a5884dd397e15c4652d1b42a03768efbe58e1c5
-merge-base-origin-main: b150cd067f188325cf80827260e4c13a6e649557
+date: 2026-12-28T09:50:31Z
+source-commit: 108cfb156aae82c5940d454a3d8328fe896cc3c1
+merge-base-origin-main: be7eb8b59656ee1650f4c2fb8a7db24aba315dfe
 source-dirty: no
-run-note: macOS arm64 local soak receipt; mixed impaired+relay-outage simulator cycles enabled; Linux netns harness is unsupported on macOS and skipped (see Unsupported list)
+run-note: macOS arm64 local soak receipt under the pinned 12ec751eb xsh/xsht pair; Linux netns harness is unsupported on macOS and skipped (see Unsupported list)
 local-host: sentry Darwin 27.3.0 arm64
 local-toolchain: /Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba
 local-xsh: xsh 0.0.1 (12ec751eb459b63b7dc98f3336f4f07507a530ba) sha256=e8b9e337bd7b75e2fe2e7a88faad4620fb7ffe444a32af971cbd27a743ea70a7
 local-xsht: xsht 0.0.1 (12ec751eb459b63b7dc98f3336f4f07507a530ba) sha256=4cbf6c90eb7f52387f64d04b65e798ab46dfdb820b69b569ef727bce8151b2ef
 seeds: 20261227 (+ cycle index); XNET_SOAK_CYCLES=1500
-local-wall-clock-seconds: 41
+local-wall-clock-seconds: 49
 local-soak-exit: 0
 local-raw-log: dev/n5/soak/receipts/soak-model-macos-run.txt
 

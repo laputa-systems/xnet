@@ -35,11 +35,12 @@ if [ -z "$tools" ] || [ ! -x "$tools/xsh" ] || [ ! -x "$tools/xsht" ]; then
   exit 1
 fi
 remote_stage=${XNET_SOAK_STAGE:-/home/josh/repos/boss/.work/tmp/xnet-n5-soak}
-remote_tools=${XNET_SOAK_REMOTE_TOOLS:-/home/josh/repos/boss/.work/tools/release-52c07face589edfd1638557c3671e714f11185bc}
+remote_tools=${XNET_SOAK_REMOTE_TOOLS:-/home/josh/repos/boss/.work/tools/$tool_pin}
 image=${XNET_SOAK_NETNS_IMAGE:-xnet-netns:alpine3.25-n3}
 allow_dirty=${XNET_SOAK_ALLOW_DIRTY:-0}
 run_note=${XNET_SOAK_NOTE:-}
-xsh_remote_sha=405b53f1065022436fc780f93b8eabfd57e85c0abc35fd7c0ad4f6c7e47f9d13
+xsh_remote_sha=b45f096f9ef065e94fb0ab8650437fc42a529ec2dfc43b5434a0268946285dfa
+xsht_remote_sha=611766bed8f86dac0ed4cc156fe37b1f6f015eb1e4c4c3ead9c1824285f7f807
 
 log() { printf '%s\n' "$*" >&2; }
 
@@ -91,38 +92,61 @@ remote_kernel=not-queried
 remote_load_before=not-queried
 remote_xsh_version=not-queried
 remote_xsh_sha=not-queried
+remote_xsht_version=not-queried
+remote_xsht_sha=not-queried
 
 if [ "$skip_netns" = 1 ]; then
   netns_note="skipped by XNET_SOAK_SKIP_NETNS=1"
   log "netns soak: $netns_note"
 else
   log "netns soak: host=$host iterations=$iterations sections=$sections"
+  set +e
   ssh -o BatchMode=yes -o ConnectTimeout=10 "$host" "set -eu
     test -x '$remote_tools/xsh'
-    actual=\$(sha256sum '$remote_tools/xsh' | cut -d' ' -f1)
-    test \"\$actual\" = '$xsh_remote_sha'
+    test -x '$remote_tools/xsht'
+    xsh_actual=\$(sha256sum '$remote_tools/xsh' | cut -d' ' -f1)
+    xsht_actual=\$(sha256sum '$remote_tools/xsht' | cut -d' ' -f1)
+    if [ \"\$xsh_actual\" != '$xsh_remote_sha' ]; then
+      printf 'remote xsh sha256 mismatch: got %s expected %s\n' \"\$xsh_actual\" '$xsh_remote_sha' >&2
+      exit 3
+    fi
+    if [ \"\$xsht_actual\" != '$xsht_remote_sha' ]; then
+      printf 'remote xsht sha256 mismatch: got %s expected %s\n' \"\$xsht_actual\" '$xsht_remote_sha' >&2
+      exit 3
+    fi
     uname -srm
     cat /proc/loadavg
     rm -rf '$remote_stage'
     mkdir -p '$remote_stage/repo' '$remote_stage/out'
   " > "$work/remote-prepare.log" 2>&1
-  remote_kernel=$(sed -n '1p' "$work/remote-prepare.log")
-  remote_load_before=$(sed -n '2p' "$work/remote-prepare.log")
-  remote_xsh_version=$(ssh -o BatchMode=yes "$host" "'$remote_tools/xsh' --version")
-  remote_xsh_sha=$(ssh -o BatchMode=yes "$host" "sha256sum '$remote_tools/xsh' | cut -d' ' -f1")
-  tar --no-xattrs --exclude='./.work' --exclude='./.git' -cf - -C "$root" . 2>/dev/null |
-    ssh -o BatchMode=yes "$host" "tar xf - -C '$remote_stage/repo' 2>/dev/null"
-  log "building pinned image $image"
-  set +e
-  ssh -o BatchMode=yes "$host" "sudo -n docker build --pull=false -t '$image' -f '$remote_stage/repo/tests/netns/Dockerfile' '$remote_stage/repo/tests/netns'" >"$work/image-build.log" 2>&1
-  build_status=$?
+  prepare_status=$?
   set -e
-  if [ "$build_status" -ne 0 ]; then
+  if [ "$prepare_status" -ne 0 ]; then
     netns_status=1
-    netns_note="image build failed (exit $build_status)"
+    netns_note="remote toolchain verification failed (exit $prepare_status; expected $remote_tools xsh sha256=$xsh_remote_sha)"
     log "netns soak: $netns_note"
+    cat "$work/remote-prepare.log" >&2
   else
-    image_id=$(ssh -o BatchMode=yes "$host" "sudo -n docker image inspect '$image' --format '{{.Id}}'")
+    remote_kernel=$(sed -n '1p' "$work/remote-prepare.log")
+    remote_load_before=$(sed -n '2p' "$work/remote-prepare.log")
+    remote_xsh_version=$(ssh -o BatchMode=yes "$host" "'$remote_tools/xsh' --version")
+    remote_xsh_sha=$(ssh -o BatchMode=yes "$host" "sha256sum '$remote_tools/xsh' | cut -d' ' -f1")
+    remote_xsht_version=$(ssh -o BatchMode=yes "$host" "'$remote_tools/xsht' --version")
+    remote_xsht_sha=$(ssh -o BatchMode=yes "$host" "sha256sum '$remote_tools/xsht' | cut -d' ' -f1")
+    tar --no-xattrs --exclude='./.work' --exclude='./.git' -cf - -C "$root" . 2>/dev/null |
+      ssh -o BatchMode=yes "$host" "tar xf - -C '$remote_stage/repo' 2>/dev/null"
+    log "building pinned image $image"
+    set +e
+    ssh -o BatchMode=yes "$host" "sudo -n docker build --pull=false -t '$image' -f '$remote_stage/repo/tests/netns/Dockerfile' '$remote_stage/repo/tests/netns'" >"$work/image-build.log" 2>&1
+    build_status=$?
+    set -e
+    if [ "$build_status" -ne 0 ]; then
+      netns_status=1
+      netns_note="image build failed (exit $build_status)"
+      log "netns soak: $netns_note"
+    else
+      image_id=$(ssh -o BatchMode=yes "$host" "sudo -n docker image inspect '$image' --format '{{.Id}}'")
+    fi
   fi
 fi
 
@@ -205,6 +229,7 @@ fi
     printf 'remote-load-avg-pre: %s\n' "$remote_load_before"
     printf 'remote-toolchain: %s\n' "$remote_tools"
     printf 'remote-xsh: %s sha256=%s expected-sha256=%s\n' "$remote_xsh_version" "$remote_xsh_sha" "$xsh_remote_sha"
+    printf 'remote-xsht: %s sha256=%s expected-sha256=%s\n' "$remote_xsht_version" "$remote_xsht_sha" "$xsht_remote_sha"
     printf 'image: %s built-image-id=%s\n' "$image" "$image_id"
     printf 'sections: %s\n' "$sections"
     printf 'iterations: %s\n' "$iterations"

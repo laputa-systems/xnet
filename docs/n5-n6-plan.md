@@ -59,7 +59,18 @@ Current measured pieces (from committed N5 native receipts, 12ec751eb builds —
 - Transitional keytool: 16,125,880 B static PIE (x86_64 Linux), 15,400,096 B (aarch64 Linux), 35,056 B dynamic (macOS).
 - Adapter: 20,398,240 B static (x86_64 Linux), 19,804,776 B (aarch64 Linux), 37,360 B (macOS build+help only).
 - The xnet source tree (`src/`, ~14.8k lines) and node daemon are XSH scripts run by the XSH runtime.
-- Gap: the pinned XSH runtime alone is ~15× the 2 MiB target before keytool/adapter/xnet are added; meeting ≤2 MiB requires a lean client/runtime (e.g. a runtime-only strip/feature-gated XSH build or a native client), which is an explicit tradeoff decision for the owner (roadmap: "Record an explicit tradeoff decision before relaxing targets").
+- Gap: the pinned XSH runtime alone is ~15× the 2 MiB target before keytool/adapter/xnet are added; with keytool and adapter the current Linux x86_64 closure is ~67.8 MB (~68 MB; ~66 MB once keytool is deleted) — about 34× the 2 MiB target. Meeting ≤2 MiB requires a different shape, which is an explicit owner tradeoff decision (roadmap: "Record an explicit tradeoff decision before relaxing targets"). xnet does not relax any target.
+
+### Tradeoff options for the ≤ 2 MiB standalone Linux client (owner decision; measured facts, not yet decided)
+
+| Option | Shape | Evidence needed before commitment | Cost / risk |
+| --- | --- | --- | --- |
+| A. Status quo (XSH runtime + xnet scripts + keytool + adapter) | current | closure-size + idle-memory receipts; direct-throughput receipt | ~68 MB closure today → misses 2 MiB by ~34×; cannot pass the target without relaxing it (owner decision) |
+| B. Lean/runtime-only XSH build for the node | an XSH runtime built without the package/test/tooling surfaces xnet does not use (single-purpose `xnet-node` binary embedding the xnet modules), replacing stdlib-only dependencies with native primitives as XSH-719..722 land | XSH producer estimate of achievable stripped size for a node-only build (a stripped runtime-only build is still expected to be multiple MiB; would not reach 2 MiB without a substantially smaller runtime footprint); closure receipt per build | Needs XSH producer work (not an xnet change) and a tradeoff decision; runtime memory may also drop (helps ≤ 5 MiB idle) |
+| C. Native client | a small static musl binary (Rust/C) or a minimal native harness that runs the node/agent logic without the XSH interpreter, keeping XSH for tests/tooling | design + independent review; per-target size measurement (a stripped static Rust/ C client with kernel WG + netlink can plausibly fit in the low single-digit MiB; sub-2 MiB is not demonstrated and would need measurement) | A second implementation path to review/maintain; N0–N5 evidence is on the XSH implementation; large scope decision |
+| D. Relax the 2 MiB target | keep the XSH architecture, record the measured closure (~68 MB now; minus keytool when deleted) and set a realistic target | owner decision, recorded with these numbers | Only the owner can relax a target; roadmap requires the tradeoff decision to be recorded |
+
+None of B/C is started: this section records the options and the facts for the owner's morning decision. The closure-size and idle-memory receipts run now; the direct-throughput gate joins the quiet bench window.
 
 Measurements to run (receipts under `dev/n5/closure/`):
 - **Closure size** (`closure-size.txt`): exact bytes of the actual shipped Linux client pieces: pinned XSH runtime (x86_64/aarch64), xnet source closure (`tar` bytes + file list), keytool if present at the time, adapter, any libc/runtime libs (`ldd`/static check); totals per target and vs 2 MiB. Re-run after keytool removal and after any runtime change.

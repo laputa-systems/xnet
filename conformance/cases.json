@@ -639,11 +639,12 @@
       "evidence": [
         "dev/n2/controller/receipts/n2-enrollment.txt",
         "tests/netns/receipts/n2-enrollment-lifecycle.txt",
-        "dev/native/receipts/keytool-selftest.txt",
-        "tests/control/enroll.xsh"
+        "tests/control/enroll.xsh",
+        "tests/control/keys.xsh",
+        "dev/n6/keytool-convergence/receipts/probe-34d13701.txt"
       ],
       "status": "passing",
-      "notes": "Controller TLS enrollment/revoke/rotation receipts (15 PASS lane C) plus real node-agent enroll/sync/rotate/revoke lifecycle in two namespaces (7 PASS lane E); keytool Ed25519/X25519 selftest 39 PASS Linux + 35 macOS; review fixes: snapshot continuity proofs, self-key binding, file-based keytool secrets."
+      "notes": "Controller TLS enrollment/revoke/rotation receipts (15 PASS lane C) plus real node-agent enroll/sync/rotate/revoke lifecycle in two namespaces (7 PASS lane E); keytool Ed25519/X25519 selftest 39 PASS Linux + 35 macOS; review fixes: snapshot continuity proofs, self-key binding, file-based keytool secrets. N6 migration (2026-12-28): the transitional OpenSSL keytool was replaced by in-process XSH 34d13701 crypto (crypto.ed25519_public/sign, crypto.x25519_public; RFC 8032/7748 vectors in tests/control/keys.xsh); dev/native/receipts/keytool-selftest.txt was removed with the keytool; the historical N2 receipt text mentioning keytool Ed25519/X25519 refers to the pre-migration tool."
     },
     {
       "id": "N2-C-UNIT-002",

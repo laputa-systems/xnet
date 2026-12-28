@@ -2,7 +2,9 @@
 
 This document freezes the module boundaries, wire messages and CLIs for N2 (controller, enrollment, identity, ACL, DNS, subnet routes) and N3 (STUN/rendezvous/probe, path migration, TLS relay) so lanes can work in parallel. Requirements and exit evidence are in [docs/roadmap.md](roadmap.md); the security boundary is [docs/threat-model.md](threat-model.md). N2 and N3 remain lab-only; no live host enrollment or route changes.
 
-## Native key tool (lane B1, `native/keytool/`)
+## Native key tool (lane B1, `native/keytool/`) — historical, removed in N6
+
+**Removed in the N6 keytool migration (main `d06d3f7` / `9715c33`):** `native/keytool/` is deleted. Key derivation and signing run in-process via XSH `release-34d13701…` crypto (`control.keys`: `wg_keygen()`, `wg_public(private_b64)`, `ed_keygen()`, `ed_public(seed_b64)`, `sign(seed_b64, message)`, `verify_ed25519` unchanged); `keytool_binary` was removed from `AgentConfig` and path-agent config (old JSON keys are ignored); no external keytool process or secret temp files remain. The text below is the historical frozen interface.
 
 Ed25519 signing/key generation and X25519 key generation are XSH producer gaps (XSH-720/721 pending). Until a pinned XSH release provides them, `native/keytool/` is a **transitional** minimal reviewed C helper over OpenSSL 3/4 (vetted crypto, no custom cryptography, no shell-outs in shipped code); it is to be removed once XSH ships `crypto.ed25519_public/sign` (XSH-720) and X25519/ChaCha20-Poly1305 (XSH-721) — see `docs/n5-n6-plan.md` for the convergence tranches and removal condition. No new features are added to it. Built with `native/keytool/build.sh` as static musl on Linux (`openssl-dev openssl-libs-static`) and dynamically linked with Homebrew OpenSSL on macOS for tests. CLI (stdout, one `key=value` per line):
 
@@ -40,11 +42,11 @@ Lease behaviour: the controller serves each authenticated sync with `issued_ms =
 
 Client module (`src/control/client.xsh`, lane C) exports:
 - `auth_message(challenge: Bytes, nonce: Bytes, device: Str) -> Result[Bytes, Error]`
-- `sign(keytool: Path, seed: Bytes, message: Bytes, tmp_dir: Path) -> Result[Bytes, Error]` (runs keytool `ed-sign` over a 0600 temporary file in `tmp_dir`, removes it)
+- `sign(seed_b64: Str, message: Bytes) -> Result[Bytes, Error]` (N6: in-process `crypto.ed25519_sign`; pre-N6 took `keytool: Path, seed: Bytes, message, tmp_dir`)
 - `connect(anchor: ctl.TrustAnchor, ca_file: Path) -> Result[Session, Error]` with `Session = {conn: TcpConnection, challenge: Bytes}`; verifies the CA hash pin and completes the Hello exchange.
-- `enroll(anchor, ca_file, keytool, invitation: ctl.Invitation, device, control_key, wg_key, binding, proof, tmp_dir) -> Result[ctl.Snapshot, Error]`
-- `fetch(anchor, ca_file, keytool, seed, device, has_generation, tmp_dir) -> Result[MapResponse, Error]` with `MapResponse = {update: ctl.Update?, payloads: Payloads, relay: RelayOffer?}` and `Payloads = {policy: pol.Policy?, zone: dns.Zone?, split: List[dns.SplitRule]?, routes: List[routes.Route]?}`.
-- `rotate(anchor, ca_file, keytool, old_seed, device, new_control_key, new_wg_key, new_binding, proof, tmp_dir) -> Result[ctl.Snapshot, Error]`.
+- `enroll(anchor, ca_file, invitation: ctl.Invitation, device, control_key, wg_key, binding, proof) -> Result[ctl.Snapshot, Error]`
+- `fetch(anchor, ca_file, seed: Bytes, device, has_generation: Int) -> Result[MapResponse, Error]` with `MapResponse = {update: ctl.Update?, payloads: Payloads, relay: RelayOffer?}` and `Payloads = {policy: pol.Policy?, zone: dns.Zone?, split: List[dns.SplitRule]?, routes: List[routes.Route]?}`.
+- `rotate(anchor, ca_file, old_seed: Bytes, device, new_control_key, new_wg_key, new_binding, proof) -> Result[ctl.Snapshot, Error]`.
 All controller errors map to `contracts.error.XnetError` variants with useful messages.
 
 Controller service and admin CLI (lane C): `src/control/server.xsh` (`serve(config: ControllerConfig) -> Result[Unit, Error]` accepting connections until a stop file appears or a duration elapses) and `src/control/controller.xsh` CLI:
@@ -77,7 +79,7 @@ Registry additions (lane C, `src/store/registry.xsh`): store/read relay grants a
 ## Node agent (lane B2, `src/node/`)
 
 `AgentConfig` and `ControllerConfig` are frozen in `contracts/node.xsh` (validated by `validate_agent` / `validate_agent_keys`: the 64-port `wg_bind_base` and `underlay_bind_base` ranges must be disjoint and must not contain `listen_port`; since the N5 review fix `0bdc2b2`, at most `MAX_NODE_PEERS = 64` active peers are accepted and `desired_peers` refuses more with `Bounds`). `src/node/agent.xsh` CLI:
-- `xsh src/node/agent.xsh enroll --agent agent.json --invitation invite.bin`: verifies the invitation anchor matches the agent controller config (CA PEM hash, server name, endpoint), generates a WireGuard keypair and control seed with `keytool_binary`, computes binding and enrollment proof, calls `control.client.enroll`, persists keys into `agent.json` (atomic, mode 0600) and the returned `PeerMap` into `<state_dir>/map.bin` via `contracts.codec.encode_map`, prints `enrolled device=<name> v4=<addr> v6=<addr>`.
+- `xsh src/node/agent.xsh enroll --agent agent.json --invitation invite.bin`: verifies the invitation anchor matches the agent controller config (CA PEM hash, server name, endpoint), generates a WireGuard keypair and control seed in-process with XSH crypto since N6 (pre-N6: with `keytool_binary`), computes binding and enrollment proof, calls `control.client.enroll`, persists keys into `agent.json` (atomic, mode 0600) and the returned `PeerMap` into `<state_dir>/map.bin` via `contracts.codec.encode_map`, prints `enrolled device=<name> v4=<addr> v6=<addr>`.
 - `xsh src/node/agent.xsh sync --agent agent.json [--now-ms N]`: loads `map.bin` (absent = null), calls `control.client.fetch`, applies the update with `contracts.control.apply(current, update, now_ms)` (high-water via `observe` persisted with the map; retries once with `has_generation = 0` on `Stale`), writes payloads to `<state_dir>/zone.json`, `split.json`, `routes.json`, `policy.json`, `relay.json`, then reconciles the dataplane:
   - WireGuard interface: ensure exists, private key, listen port, addresses `self.v4/32` and `self.v6/128`; peers = active peers from the map (`contracts.control.active_peers(map, now)`); each peer's endpoint `127.0.0.1:<wg_bind_base + index>`, allowed IPs = peer `v4/32`, `v6/128` plus any subnet routes owned by that peer; remove WireGuard peers not in the active set.
   - Routes: main-table routes for active peer host addresses and validated subnet routes through the interface; remove stale mesh routes previously installed by this agent.
@@ -85,7 +87,7 @@ Registry additions (lane C, `src/store/registry.xsh`): store/read relay grants a
   - Firewall: apply `policy.json` with `src/policy/firewall.apply(interface, device, policy, devices)` where `devices` are the active device addresses (self + peers, canonical, active=true); if the map is expired/self lease dead, remove all peers, routes and adapters and skip firewall updates (existing default-deny remains).
   - If `!contracts.control.self_live(map, now)` or `!map_live`: print `sync device=<name> lease-expired` and converge to no peers/routes/adapters.
   - Otherwise print `sync device=<name> generation=<G> peers=<N> active=<M>`.
-- `xsh src/node/agent.xsh rotate --agent agent.json`: generates new control seed and WG key with keytool, computes new binding and rotation proof from old keys, calls `control.client.rotate`, updates `agent.json` keys atomically and `map.bin` to the returned snapshot, prints `rotated device=<name>`.
+- `xsh src/node/agent.xsh rotate --agent agent.json`: generates new control seed and WG key in-process (XSH crypto since N6; keytool before), computes new binding and rotation proof from old keys, calls `control.client.rotate`, updates `agent.json` keys atomically and `map.bin` to the returned snapshot, prints `rotated device=<name>`.
 - `xsh src/node/agent.xsh status --agent agent.json`: prints generation, lease expiry, active peers and dataplane convergence; exit 0 only when converged.
 
 State files under `state_dir` are mode 0600 in a 0700 directory; `agent.json` and invitation files are 0600 regular files; same path-safety rules as the N1 node CLI. Adapters are started detached like N1 and stopped by exact argv match. `node.xsh up/down/status` (N1 static CLI) remains unchanged.
@@ -104,7 +106,7 @@ STUN/rendezvous and path (lane D `src/discovery/stun.xsh`, `src/discovery/stun_s
 
 | Case | Evidence |
 | --- | --- |
-| N2-C-UNIT-001 | `dev/n2/controller/receipts/n2-enrollment.txt`, `tests/netns/receipts/n2-enrollment-lifecycle.txt`, `dev/native/receipts/keytool-selftest.txt` |
+| N2-C-UNIT-001 | `dev/n2/controller/receipts/n2-enrollment.txt`, `tests/netns/receipts/n2-enrollment-lifecycle.txt`, `tests/control/keys.xsh` |
 | N2-C-UNIT-002 | `dev/n2/controller/receipts/n2-registry-crash.txt`, `tests/store/crash.xsh` |
 | N2-C-UNIT-003 | `dev/n2/controller/receipts/n2-map-versions.txt`, `tests/netns/receipts/n2-expiry-outage.txt` |
 | N2-C-NEG-001 | `dev/n2/controller/receipts/n2-acl.txt`, `tests/netns/receipts/n2-acl.txt` |

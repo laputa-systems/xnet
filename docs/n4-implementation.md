@@ -112,6 +112,8 @@ In-repo model of the pinned XD semantics; xnet does not keep a second execution 
 
 ### CLI (`consumer.xsh`)
 
+**N6 migration note:** `--host-keytool` and `--keytool` were removed (keys and signing are in-process via `control.keys`); the flags shown below are historical and now exit 2.
+
 - `xsh integrations/n4/consumer.xsh ticket-create --state <dir> --registry <db> --host-device <name> --host-keytool <path> --host-seed-file <file> --subject <name> [--ops 1,3,4,... ] [--ttl-ms N] --out <file>` — checks the subject device/lease in the registry, signs the ticket, prints `ticket id=<id> expires_ms=<n> ops=<list>`; writes raw ticket bytes 0600.
 - `xsh integrations/n4/consumer.xsh ticket-revoke --state <dir> --ticket <id>` — marks the ticket revoked (in addition to registry revoke / lease expiry).
 - `xsh integrations/n4/consumer.xsh session-revoke --state <dir> --session <id>` — marks a session revoked (persisted `revoked_sessions`).
@@ -128,10 +130,10 @@ In-repo model of the pinned XD semantics; xnet does not keep a second execution 
 | N4-F-NEG-001 | `dev/n4/synthetic/receipts/n4-privileges.txt`; pure tests `tests/integrations/n4_admission.xsh` |
 | N4-E-REVIEW-001 | `docs/reviews/n4-fixture-review.md` |
 
-Receipts record the source commit, kernel/container image id, pinned XSH/XSHT digests, keytool digest and PASS/FAIL lines. Harness: `dev/n4/synthetic/run.sh` (host driver staging to threadripper), `dev/n4/synthetic/inside.sh` (in-container scenario driver) and `dev/n4/synthetic/mkregistry.xsh` (registry fixture); pure tests live in `tests/integrations/n4_*.xsh`.
+Receipts record the source commit, kernel/container image id, pinned XSH/XSHT digests and PASS/FAIL lines (keytool digest was recorded pre-N6). Harness: `dev/n4/synthetic/run.sh` (host driver staging to threadripper), `dev/n4/synthetic/inside.sh` (in-container scenario driver) and `dev/n4/synthetic/mkregistry.xsh` (registry fixture); pure tests live in `tests/integrations/n4_*.xsh`.
 
 ## Boundaries and non-claims
 
 - Lab-only; in-repo synthetic consumer only. N4-A does not integrate with real XD/usr/xfx repositories, does not touch production defaults, does not enroll live hosts, does not change host routes/DNS, does not contact public Tailscale services, and does not invoke systemd/D-Bus/privileged helpers. N4-B remains parked pending the separate owner decision after N4-A evidence + review + consumer-owner sign-off.
 - The synthetic admission gate and continuation store model the pinned usr/XD contracts; they are not claims about the real consumers, and no N6 rootless-service-stream claim is made (lab loopback transport only).
-- No custom cryptography: Ed25519 signing via the reviewed `xnet-keytool`; verification via `contracts.identity.verify_ed25519`; hashing via `hash.sha256`; HMAC/nonce rules reuse `contracts.control` bounds.
+- No custom cryptography: Ed25519 signing via XSH `crypto.ed25519_sign` in-process (`control.keys.sign`; pre-N6 via the reviewed `xnet-keytool`, deleted in N6); verification via `contracts.identity.verify_ed25519`; hashing via `hash.sha256`; HMAC/nonce rules reuse `contracts.control` bounds.

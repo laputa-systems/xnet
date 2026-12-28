@@ -2,7 +2,9 @@
 ##!
 ##! The signatures are fixed Ed25519 vectors for these fixed seeds and
 ##! messages, so the pure tests verify real Ed25519 signatures without
-##! generating keys or depending on the environment.
+##! generating keys or depending on the environment. Provenance: produced
+##! once with the reviewed OpenSSL xnet-keytool (removed in the N6 migration);
+##! they still verify under in-process XSH crypto.ed25519_verify/sign.
 
 use bytes
 use contracts.identity as id

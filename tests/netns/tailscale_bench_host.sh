@@ -80,7 +80,7 @@ case "$receipt_prefix" in
 esac
 
 commit=$(git -C "$root" rev-parse HEAD)
-dirty=$(git -C "$root" status --porcelain 2>/dev/null || printf unknown)
+dirty=$(git -C "$root" status --porcelain -- . ':(exclude)dev/bench/receipts' ':(exclude)dev/n5/bench/receipts' 2>/dev/null || printf unknown)
 if [ -n "$dirty" ] && [ "${XNET_ALLOW_DIRTY:-0}" != 1 ]; then
   fail "worktree has uncommitted changes; commit them or set XNET_ALLOW_DIRTY=1"
 fi

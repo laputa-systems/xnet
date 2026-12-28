@@ -214,7 +214,7 @@ verify_pinned_tools() {
 # --- preflight ------------------------------------------------------------
 
 commit=$(git -C "$root" rev-parse HEAD 2>/dev/null || printf unknown)
-dirty_state=$(git -C "$root" status --porcelain 2>/dev/null || printf unknown)
+dirty_state=$(git -C "$root" status --porcelain -- . ':(exclude)dev/bench/receipts' ':(exclude)dev/n5/bench/receipts' 2>/dev/null || printf unknown)
 dirty=false
 if [ -n "$dirty_state" ]; then dirty=true; fi
 if [ "$dirty" = true ] && [ "$allow_dirty" != 1 ]; then

@@ -21,7 +21,10 @@
 ##! routing charges the sender's quota and counts its charged bytes, even when
 ##! backpressure drops the frame: a full target queue yields a non-closing
 ##! Rejected notification to the sender while counting the drop, and the sender
-##! connection stays open.
+##! connection stays open. Each tick drains up to `SEND_BUDGET_BYTES` per
+##! connection from its outbound queue, coalescing queued frames into batched
+##! TLS writes, and polls for writability only on connections with queued
+##! output so an idle relay does not busy-loop.
 
 use bytes
 use contracts.control as ctl
@@ -40,6 +43,7 @@ use unix
 const MAX_BODY_BYTES = 3 + 2 * id.NAME_BYTES + wire.RELAY_BYTES
 const HANDSHAKE_SLICE_MS = 250
 const MAX_RX_BYTES = 4 + MAX_BODY_BYTES + 65536
+const SEND_BUDGET_BYTES = 65536
 const BIND_REJECTED = "relay bind rejected"
 
 ## Server configuration: grant key and relay identity, logical time, quotas,
@@ -316,9 +320,10 @@ proc run_relay(
     let now_ms = if live_clock { time.now() } else { config.now_ms }
     let may_accept = connection_budget == 0 or accepted < connection_budget
     let conns = [state.conn for state in states]
+    let pending = [state.conn for state in states if state.out.bytes > 0 and !state.dead]
     var listeners: List[TcpListener] = []
     if may_accept { listeners = [listener] }
-    let ready = net.wait_ready(readable: conns, writable: conns, listeners: listeners, timeout: 50ms)?
+    let ready = net.wait_ready(readable: conns, writable: pending, listeners: listeners, timeout: 50ms)?
     var accepted_this_tick = 0
     for _slot in ready.listeners {
       if accepted_this_tick >= 1 { break }
@@ -540,22 +545,40 @@ proc run_relay(
       }
     }
     for idx in range(states.len()) {
-      let state = states[idx]
-      if state.out.bytes > 0 and !state.dead {
-        let head = state.out.chunks[0]
-        match state.conn.send_some(head, timeout: 0ms) {
+      var state = states[idx]
+      if state.dead or state.out.bytes == 0 { continue }
+      var drained = 0
+      var blocked = false
+      while !blocked and drained < SEND_BUDGET_BYTES and state.out.bytes > 0 {
+        let room = SEND_BUDGET_BYTES - drained
+        let wanted = if room < state.out.bytes { room } else { state.out.bytes }
+        let batch = queue.peek(state.out, wanted)
+        match state.conn.send_some(batch, timeout: 0ms) {
           Ok(sent) => {
-            if sent > 0 {
+            if sent <= 0 {
+              blocked = true
+            } else {
               match queue.consume(state.out, sent) {
-                Ok(out) => states[idx] = set_out(state, out)
-                Err(_) => states[idx] = set_dead(state, true)
+                Ok(out) => {
+                  state = set_out(state, out)
+                  drained += sent
+                  if sent < batch.len() { blocked = true }
+                }
+                Err(_) => {
+                  state = set_dead(state, true)
+                  blocked = true
+                }
               }
             }
           }
-          Err(NetError.Timeout {..}) => ()
-          Err(_) => states[idx] = set_dead(state, true)
+          Err(NetError.Timeout {..}) => blocked = true
+          Err(_) => {
+            state = set_dead(state, true)
+            blocked = true
+          }
         }
       }
+      states[idx] = state
     }
     var remaining: List[ConnState] = []
     for idx in range(states.len()) {

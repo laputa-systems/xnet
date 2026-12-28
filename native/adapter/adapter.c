@@ -6,6 +6,8 @@
  * drops datagrams in both directions and suspends new relay connects while
  * keeping an existing relay session. Grant and path files must be owner-only
  * regular non-symlink files; grants are re-read on every relay reconnect.
+ * While bound, a non-closing Rejected drops that frame and keeps the session;
+ * a fatal rejection closes the connection and the next read reconnects.
  * Opaque WireGuard datagrams only; datagrams and relay payloads over
  * RELAY_BYTES are dropped and counted. No dynamic allocation in the data path.
  */
@@ -429,8 +431,17 @@ static int relay_process_rx(Relay *relay, const RelayConfig *config, Stats *stat
             stats->dirty = 1;
         } else if (frame.kind == XNET_RELAY_REJECTED) {
             stats->relay_frames_rx++;
-            relay_fail(relay, stats);
-            return 1;
+            if (relay->state == RELAY_BOUND) {
+                /* The relay sends a non-closing Rejected when it drops one Send
+                 * (for example a full target outbound queue); the frame is lost
+                 * but the session stays usable. A fatal rejection closes the
+                 * connection right after, which the next read reports. */
+                stats->drops++;
+                stats->dirty = 1;
+            } else {
+                relay_fail(relay, stats);
+                return 1;
+            }
         } else {
             stats->drops++;
             stats->dirty = 1;

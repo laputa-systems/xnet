@@ -8,8 +8,10 @@ use contracts.wire as wire
 use net
 use relay.client as client
 use relay.frames as frames
+use relay.queue as queue
 use relay.session as session
 use relay.server as server
+use time
 
 pure key(n: Int) -> Result[Bytes] {
   bytes.from_ints([n for _ in range(32)])
@@ -498,3 +500,163 @@ test tls_relay_requires_verified_server_certificate {
   assert results[0].starts_with("server 1/0/1/0/0/0")
   assert results[1] == "refused"
 }
+
+test tls_relay_burst_drains_under_default_bound {
+  let grant_key = key(20)?
+  let ca = p"tests/relay/fixtures/ca.pem"
+  let listener = net.listen("127.0.0.1", 0)?
+  let gate = net.listen("127.0.0.1", 0)?
+  defer {
+    let _ = listener.close()
+    let _ = gate.close()
+  }
+  let port = listener.port
+  let gate_port = gate.port
+  let count = 1600
+  let payload_size = 1200
+  let payload = bytes.from_ints([i % 251 for i in range(payload_size)])?
+  let cfg = make_config(grant_key, 2000, 2, queue.DEFAULT_LIMIT_BYTES, 100000000, 100000000)
+  let results = [0, 1, 2] |> par-map(jobs: 3) { |slot|
+    if slot == 0 {
+      serve_expect(listener, cfg, 2, 0, count, count * (payload_size + session.CHARGE_OVERHEAD), 0)
+    } else if slot == 1 {
+      let conn = client.connect_tls("127.0.0.1", port, "localhost", ca, 5s)?
+      let token = grant(grant_key, "beta", 2, 1000, 5000)?
+      assert client.bind(conn, "beta", token, 5s)? == "beta"
+      let gate_conn = net.connect("127.0.0.1", gate_port, timeout: 3s)?
+      let _ = gate_conn.close()
+      for _ in range(count) {
+        let got = client.recv_deliver(conn, 5s)?
+        assert got.from == "alpha" and got.to == "beta" and got.payload.len() == payload_size
+      }
+      let _ = conn.close()
+      "beta"
+    } else {
+      let conn = client.connect_tls("127.0.0.1", port, "localhost", ca, 5s)?
+      let token = grant(grant_key, "alpha", 1, 1000, 5000)?
+      assert client.bind(conn, "alpha", token, 5s)? == "alpha"
+      let gate_conn = gate.accept(timeout: 3s)?
+      let _ = gate_conn.close()
+      for _ in range(count) {
+        client.send_payload(conn, "alpha", "beta", payload, 5s)?
+      }
+      let _ = conn.close()
+      "alpha"
+    }
+  }
+  assert results[0].starts_with("server 2/2/0/1600/")
+  assert results[1] == "beta" and results[2] == "alpha"
+}
+
+test tls_relay_two_connections_drain_independently { |ctx| {
+  let grant_key = key(24)?
+  let ca = p"tests/relay/fixtures/ca.pem"
+  let listener = net.listen("127.0.0.1", 0)?
+  let gate_beta = net.listen("127.0.0.1", 0)?
+  let gate_delta = net.listen("127.0.0.1", 0)?
+  defer {
+    let _ = listener.close()
+    let _ = gate_beta.close()
+    let _ = gate_delta.close()
+  }
+  let port = listener.port
+  let beta_gate_port = gate_beta.port
+  let delta_gate_port = gate_delta.port
+  let done_file = fp"{ctx.temp_root}/n6-delta-burst.done"
+  let endpoints_map: Map[ctl.Endpoint] = {
+    alpha: ctl.Endpoint(address: "192.0.2.10", port: 51820, family: .V4),
+    beta: ctl.Endpoint(address: "192.0.2.11", port: 51821, family: .V4),
+    gamma: ctl.Endpoint(address: "192.0.2.12", port: 51822, family: .V4),
+    delta: ctl.Endpoint(address: "192.0.2.13", port: 51823, family: .V4),
+  }
+  let cfg = server.ServerConfig(
+    key: grant_key, relay: "relay-a", now_ms: 2000, capacity: 100000000, per_second: 100000000,
+    queue_limit_bytes: queue.DEFAULT_LIMIT_BYTES, endpoints: endpoints_map,
+    cert_chain: p"tests/relay/fixtures/server.pem",
+    key_file: p"tests/relay/fixtures/server.key",
+    connections: 4, max_connections: 16, handshake_timeout_ms: 500, idle_timeout_ms: 120000,
+    deadline_ms: 8000, binding_ms: relay.MAX_BINDING_MS,
+  )
+  let payload = bytes.from_ints([i % 251 for i in range(1200)])?
+  let alpha_count = 700
+  let gamma_count = 40
+  let results = [0, 1, 2, 3, 4] |> par-map(jobs: 5) { |slot|
+    if slot == 0 {
+      let summary = server.serve(listener, cfg)?
+      assert summary.forwarded_frames == alpha_count + gamma_count
+      assert summary.backpressure == 0 and summary.rejections == 0
+      f"server {summary.accepted}/{summary.binds}/{summary.rejections}/{summary.forwarded_frames}/{summary.backpressure}"
+    } else if slot == 1 {
+      let conn = client.connect_tls("127.0.0.1", port, "localhost", ca, 5s)?
+      let token = grant(grant_key, "beta", 2, 1000, 5000)?
+      assert client.bind(conn, "beta", token, 5s)? == "beta"
+      let gate_conn = net.connect("127.0.0.1", beta_gate_port, timeout: 3s)?
+      let _ = gate_conn.close()
+      var waited = false
+      var polls = 0
+      while !waited and polls < 400 {
+        let kind = done_file.kind()
+        match kind {
+          Ok(found) => {
+            if found != null {
+              waited = true
+            } else {
+              polls += 1
+              let _ = time.sleep(time.millis(5))?
+            }
+          }
+          Err(_) => {
+            polls += 1
+            let _ = time.sleep(time.millis(5))?
+          }
+        }
+      }
+      for _ in range(alpha_count) {
+        let got = client.recv_deliver(conn, 5s)?
+        assert got.from == "alpha" and got.to == "beta" and got.payload.len() == 1200
+      }
+      let _ = conn.close()
+      f"beta waited={waited}"
+    } else if slot == 2 {
+      let conn = client.connect_tls("127.0.0.1", port, "localhost", ca, 5s)?
+      let token = grant(grant_key, "delta", 4, 1000, 5000)?
+      assert client.bind(conn, "delta", token, 5s)? == "delta"
+      let gate_conn = net.connect("127.0.0.1", delta_gate_port, timeout: 3s)?
+      let _ = gate_conn.close()
+      for _ in range(gamma_count) {
+        let got = client.recv_deliver(conn, 5s)?
+        assert got.from == "gamma" and got.to == "delta" and got.payload.len() == 1200
+      }
+      done_file.write("done")?
+      let _ = conn.close()
+      "delta"
+    } else if slot == 3 {
+      let conn = client.connect_tls("127.0.0.1", port, "localhost", ca, 5s)?
+      let token = grant(grant_key, "alpha", 1, 1000, 5000)?
+      assert client.bind(conn, "alpha", token, 5s)? == "alpha"
+      let gate_conn = gate_beta.accept(timeout: 3s)?
+      let _ = gate_conn.close()
+      for _ in range(alpha_count) {
+        client.send_payload(conn, "alpha", "beta", payload, 5s)?
+      }
+      let _ = conn.close()
+      f"alpha sent={alpha_count}"
+    } else {
+      let conn = client.connect_tls("127.0.0.1", port, "localhost", ca, 5s)?
+      let token = grant(grant_key, "gamma", 3, 1000, 5000)?
+      assert client.bind(conn, "gamma", token, 5s)? == "gamma"
+      let gate_conn = gate_delta.accept(timeout: 3s)?
+      let _ = gate_conn.close()
+      let _ = time.sleep(time.millis(50))?
+      for _ in range(gamma_count) {
+        client.send_payload(conn, "gamma", "delta", payload, 5s)?
+      }
+      let _ = conn.close()
+      f"gamma sent={gamma_count}"
+    }
+  }
+  assert results[0] == "server 4/4/0/740/0"
+  assert results[1] == "beta waited=true"
+  assert results[2] == "delta"
+  assert results[3] == "alpha sent=700" and results[4] == "gamma sent=40"
+}}

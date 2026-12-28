@@ -373,7 +373,7 @@ test tls_relay_enforces_backpressure {
   let payload = bytes.zero(200)?
   let results = [0, 1, 2] |> par-map(jobs: 3) { |slot|
     if slot == 0 {
-      serve_expect(listener, cfg, 2, 1, 0, 0, 1)
+      serve_expect(listener, cfg, 2, 1, 0, 216, 1)
     } else if slot == 1 {
       let conn = client.connect_tls("127.0.0.1", port, "localhost", ca, 3s)?
       let token = grant(grant_key, "beta", 2, 1000, 5000)?
@@ -400,7 +400,64 @@ test tls_relay_enforces_backpressure {
       "alpha"
     }
   }
-  assert results[0].starts_with("server 2/2/1/0/0/1")
+  assert results[0].starts_with("server 2/2/1/0/216/1")
+  assert results[1] == "beta" and results[2] == "alpha"
+}
+
+test tls_relay_backpressure_drops_consume_quota {
+  let grant_key = key(19)?
+  let ca = p"tests/relay/fixtures/ca.pem"
+  let listener = net.listen("127.0.0.1", 0)?
+  let gate = net.listen("127.0.0.1", 0)?
+  let release = net.listen("127.0.0.1", 0)?
+  defer {
+    let _ = listener.close()
+    let _ = gate.close()
+    let _ = release.close()
+  }
+  let port = listener.port
+  let gate_port = gate.port
+  let release_port = release.port
+  let cfg = make_config(grant_key, 2000, 2, 128, 1000, 1)
+  let payload = bytes.zero(200)?
+  let charged = payload.len() + session.CHARGE_OVERHEAD
+  let results = [0, 1, 2] |> par-map(jobs: 3) { |slot|
+    if slot == 0 {
+      serve_expect(listener, cfg, 2, 5, 0, charged * 4, 4)
+    } else if slot == 1 {
+      let conn = client.connect_tls("127.0.0.1", port, "localhost", ca, 3s)?
+      let token = grant(grant_key, "beta", 2, 1000, 5000)?
+      assert client.bind(conn, "beta", token, 3s)? == "beta"
+      let gate_conn = net.connect("127.0.0.1", gate_port, timeout: 2s)?
+      let _ = gate_conn.close()
+      let release_conn = release.accept(timeout: 3s)?
+      let _ = release_conn.close()
+      let _ = conn.close()
+      "beta"
+    } else {
+      let conn = client.connect_tls("127.0.0.1", port, "localhost", ca, 3s)?
+      let token = grant(grant_key, "alpha", 1, 1000, 5000)?
+      assert client.bind(conn, "alpha", token, 3s)? == "alpha"
+      let gate_conn = gate.accept(timeout: 3s)?
+      let _ = gate_conn.close()
+      for _ in range(4) {
+        client.send_payload(conn, "alpha", "beta", payload, 3s)?
+        let dropped = client.recv_frame(conn, 3s)?
+        assert is_rejected(dropped.kind)
+        assert frames.rejected_text(dropped)? == "relay outbound queue is full"
+      }
+      client.send_payload(conn, "alpha", "beta", payload, 3s)?
+      let refused = client.recv_frame(conn, 3s)?
+      assert is_rejected(refused.kind)
+      let reason = frames.rejected_text(refused)?
+      assert reason.find("quota") != null
+      let release_conn = net.connect("127.0.0.1", release_port, timeout: 2s)?
+      let _ = release_conn.close()
+      let _ = conn.close()
+      "alpha"
+    }
+  }
+  assert results[0].starts_with("server 2/2/5/0/864/4")
   assert results[1] == "beta" and results[2] == "alpha"
 }
 

@@ -17,9 +17,11 @@
 ##! closing idle bound ones. A Bind
 ##! failure is answered with one uniform rejection text; specific reasons are
 ##! only written to the header-only frame log. A second connection cannot
-##! bind a device another live connection owns. Backpressure drops the frame
-##! and sends a non-closing Rejected notification to the sender while counting
-##! it; the sender connection stays open.
+##! bind a device another live connection owns. Every bound Send accepted for
+##! routing charges the sender's quota and counts its charged bytes, even when
+##! backpressure drops the frame: a full target queue yields a non-closing
+##! Rejected notification to the sender while counting the drop, and the sender
+##! connection stays open.
 
 use bytes
 use contracts.control as ctl
@@ -61,7 +63,9 @@ export type ServerConfig = {
   binding_ms: Int,
 }
 
-## Counters reported after the relay stops.
+## Counters reported after the relay stops. `forwarded_bytes` is the bytes
+## charged to senders for accepted Sends, including frames dropped under
+## backpressure; `forwarded_frames` counts only frames queued for delivery.
 export type ServerSummary = {
   accepted: Int,
   binds: Int,
@@ -471,14 +475,14 @@ proc run_relay(
                         note(log_headers, f"relay frame kind=Send device={offered_device} peer={offered_peer} payload_bytes={payload_bytes} result=Rejected reason={reason}")
                       }
                       Ok(effect) => {
+                        core = effect.core
+                        forwarded_bytes += effect.charged
                         let owner = owner_index(states, effect.target)
                         if let target = owner {
                           let target_state = states[target]
                           if queue.fits(target_state.out, effect.frame.len(), config.queue_limit_bytes) {
                             states[target] = with_out(target_state, effect.frame, config.queue_limit_bytes)
-                            core = effect.core
                             forwarded_frames += 1
-                            forwarded_bytes += effect.charged
                             states[idx] = touch(states[idx], now_ms)
                             note(log_headers, f"relay frame kind=Send device={offered_device} peer={offered_peer} payload_bytes={payload_bytes} result=Deliver")
                             note(log_headers, f"relay frame kind=Deliver device={offered_device} peer={offered_peer} payload_bytes={payload_bytes} result=Queued")
@@ -491,7 +495,7 @@ proc run_relay(
                           }
                         } else {
                           let reason = "destination has no relay binding"
-                          states[idx] = reject(states[idx], reply_device(states[idx], frame.device), reason, config.queue_limit_bytes)
+                          states[idx] = notify(states[idx], reply_device(states[idx], frame.device), reason, config.queue_limit_bytes)
                           rejections += 1
                           note(log_headers, f"relay frame kind=Send device={offered_device} peer={offered_peer} payload_bytes={payload_bytes} result=Rejected reason={reason}")
                         }

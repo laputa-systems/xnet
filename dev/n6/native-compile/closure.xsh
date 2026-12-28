@@ -15,6 +15,13 @@
 ##! relative (for example src/node/agent.xsh). `--check` compares the emitted
 ##! manifest byte for byte with dev/n6/native-compile/closure.json and exits
 ##! non-zero when the committed copy is stale.
+##!
+##! Exit status: 0 success or matching `--check`; 1 stale or missing committed
+##! manifest, or a missing default entrypoint; 2 invalid usage or an `--entry`
+##! path that is not a module under src/.
+##!
+##! Manifest compatibility: schema_version is 1. Readers must reject any other
+##! schema_version; unknown fields are ignored, and new fields are additive.
 
 use fs
 
@@ -83,43 +90,12 @@ proc usage_error(message: Str) {
   exit 2
 }
 
-pure sorted_strings(items: List[Str]) -> List[Str] {
-  var out = []
-  for item in items {
-    var inserted = false
-    var next = []
-    for existing in out {
-      if !inserted and item < existing {
-        next = [@next, item]
-        inserted = true
-      }
-      next = [@next, existing]
-    }
-    if !inserted { next = [@next, item] }
-    out = next
-  }
-  out
-}
-
 pure unique_sorted(items: List[Str]) -> List[Str] {
-  var out = []
-  for item in sorted_strings(items) {
-    if out.is_empty() or out[-1] != item { out = [@out, item] }
-  }
-  out
-}
-
-pure append_all(first: List[Str], second: List[Str]) -> List[Str] {
-  var out = first
-  for item in second { out = [@out, item] }
-  out
+  items |> unique-by { . } |> sort()
 }
 
 pure contains_str(items: List[Str], value: Str) -> Bool {
-  for item in items {
-    return true when item == value
-  }
-  false
+  items |> any { . == value }
 }
 
 pure count_lines(text: Str) -> Int {
@@ -196,8 +172,12 @@ proc collect_xsh(dir: Path, root: Path, acc: List[ModuleFile]) -> Result[List[Mo
   for entry in fs.children(dir, ordered: true)? {
     if entry.kind == "dir" {
       files = collect_xsh(entry.path, root, files)?
-    } else if entry.kind == "file" and entry.name.ends_with(".xsh") {
-      files = [@files, ModuleFile(path: entry.path.relative_to(root).display(), size: entry.size)]
+    } else if entry.kind == "file" {
+      if entry.name.ends_with(".xsh") {
+        files = [@files, ModuleFile(path: entry.path.relative_to(root).display(), size: entry.size)]
+      }
+    } else {
+      fail f"unsupported entry kind {entry.kind}: {entry.path}"
     }
   }
   files
@@ -278,7 +258,7 @@ proc add_capability(caps: List[Capability], name: Str, file: Str, symbols: List[
   for cap in caps {
     if cap.name == name {
       found = true
-      next = [@next, Capability(name:, used_by: unique_sorted(append_all(cap.used_by, [file])), symbols: unique_sorted(append_all(cap.symbols, symbols)))]
+      next = [@next, Capability(name:, used_by: unique_sorted([@cap.used_by, file]), symbols: unique_sorted([@cap.symbols, @symbols]))]
     } else {
       next = [@next, cap]
     }
@@ -349,7 +329,8 @@ proc build_manifest(root: Path, entries: List[Str], pending: List[Str]) -> Resul
 }
 
 let root = fs.cwd()?
-if !((root / "src").is_dir() ?? false) { usage_error("run from the xnet repository root") }
+let is_repository = (root / "src").is_dir()?
+if !is_repository { usage_error("run from the xnet repository root") }
 
 var explicit: List[Str] = []
 var check = false
@@ -387,9 +368,8 @@ if explicit.is_empty() {
 } else {
   entries = unique_sorted(explicit)
   for entry in entries {
-    guard contains_str(all_paths, entry) else {
-      eprint f"closure: entrypoint is not a module under src/: {entry}"
-      exit 1
+    if !contains_str(all_paths, entry) {
+      usage_error(f"entrypoint is not a module under src/: {entry}")
     }
   }
 }
@@ -398,7 +378,8 @@ let manifest = build_manifest(root, entries, pending)?
 let encoded = json.encode(manifest, pretty: true)?
 if check {
   let committed_path = root / MANIFEST_PATH
-  if !(committed_path.exists() ?? false) {
+  let committed_exists = committed_path.exists()?
+  if !committed_exists {
     eprint f"closure-check: committed manifest missing: {MANIFEST_PATH}"
     exit 1
   }

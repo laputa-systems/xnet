@@ -163,11 +163,16 @@ D=.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565
   is regenerated and reviewed.
 - Output is deterministic: keys and lists sorted, `json.encode(..., pretty:
   true)` sorts object keys; module lines are newline counts (matching
-  `wc -l`), bytes are file sizes on disk. Manifest fields: `schema_version`,
-  `generator`, `entrypoints`, `pending_entrypoints`, `reachable_modules` and
-  `unreachable_modules` (each `{path, lines, bytes}`), `xsh_modules`
-  (`{name, used_by, symbols}`), `xsh_method_calls` (`{name, used_by}`), and
-  `totals` (`reachable`/`unreachable`/`all`).
+  `wc -l`), bytes are file sizes on disk. Manifest fields: `schema_version`
+  (1), `generator`, `entrypoints`, `pending_entrypoints`,
+  `reachable_modules` and `unreachable_modules` (each `{path, lines, bytes}`),
+  `xsh_modules` (`{name, used_by, symbols}`), `xsh_method_calls` (`{name,
+  used_by}`), and `totals` (`{reachable, unreachable, all}`, each `{modules,
+  lines, bytes}`). Compatibility rule: readers reject any `schema_version`
+  other than 1; unknown fields are ignored; new fields are additive.
+- Exit status: 0 success or matching `--check`; 1 stale or missing committed
+  manifest, or a missing default entrypoint; 2 invalid usage or an `--entry`
+  path that is not a module under `src/`.
 - `--check` is the anti-rot self-check: it compares the emitted manifest byte
   for byte with the committed `closure.json` and exits non-zero when stale
   (regenerate with `... closure.xsh > dev/n6/native-compile/closure.json`).
@@ -339,8 +344,9 @@ agent); `Path` methods perform filesystem operations in modules that never
 
 Capabilities by binary:
 - **Node daemon (daemon-equivalent subset: agent+node+path agent)**: all of
-  the above except `sqlite`, `tls_accept`, and `accept`/`listen`/
-  `shutdown`; it needs `tls_connect`, `process.*` for adapter supervision,
+  the above except `sqlite`, `tls_accept`, and `accept`/`listen`/`shutdown`/
+  `write` (`write` appears only in `src/control/server.xsh`); it needs
+  `tls_connect`, `process.*` for adapter supervision,
   `linux.*` netlink for kernel WireGuard/routes/nftables, `fs`/`unix` state,
   crypto Ed25519/X25519/HMAC, random, time, json, regex, net UDP/TCP.
   (`src/node/agent.xsh` + `src/node/node.xsh` + `src/path/agent.xsh` = 25

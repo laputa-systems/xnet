@@ -43,7 +43,7 @@ Method labels:
 - `benchmark`
 - `manual review`
 
-State after N4-B: N0 (32/32), N1 (6/6), N2 (9/9), N4 (7/7: N4-A 4 and N4-B 3) are `passing`; N3 has 10/11 `passing` with `N3-E-BENCH-001` `implemented` (accepted-bounded: bounded local Headscale+DERP/Tailscale comparison measured with recorded caveats; not a strict-rule pass). N5–N7 remain planned skeletons (N5/N6 unstarted). See the N2 and N3 baselines in `docs/acceptance.md` and the independent reviews under `docs/reviews/`.
+State after N5 start: N0 (32/32), N1 (6/6), N2 (9/9), N4 (7/7: N4-A 4 and N4-B 3) are `passing`; N3 has 10/11 `passing` with `N3-E-BENCH-001` `implemented` (accepted-bounded). N5 is in progress: N5-B-UNIT-001, N5-E-FUZZ-001 and N5-E-MODEL-001 are `passing` with independent receipts under `dev/n5/`; N5-E-BENCH-001 (harness ready, measurement awaits a quiet window) and N5-E-REVIEW-001 remain `planned`. N6 and N7 remain planned skeletons. See the N2 and N3 baselines in `docs/acceptance.md` and the independent reviews under `docs/reviews/`.
 
 ## Status semantics
 

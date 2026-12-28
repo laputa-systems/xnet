@@ -49,3 +49,20 @@ Known expected unsupported / residual items to record explicitly (not hidden, no
 ## Boundaries
 
 Lab-only; no production defaults; scripted providers only; no live host enrollment, route or DNS changes; no public Tailnet auth; no usr admission bypass; consumer repositories untouched; no benchmark numbers invented or inferred from load; receipts record host, commit, digests, seeds and budget.
+
+## Status at main c9d00b1 (in progress)
+
+| Case | Status | Evidence |
+| --- | --- | --- |
+| N5-B-UNIT-001 | passing | `dev/n5/native/receipts/{sentry-macos-arm64,local-alpine-aarch64,threadripper-alpine-x86_64}.txt`, `native-platforms.md`, driver `dev/n5/native/{run.sh,inside.sh}` (source a8c8569; 3 targets, 7/7 gates each: `xsht check .` 147 files exit 0, `xsht test` 328 passed, keytool selftest, adapter selftest/build+help, check-lock/check-runtime) |
+| N5-E-FUZZ-001 | passing | `dev/n5/fuzz/receipts/fuzz-campaign.txt` (+ `-macos.txt`), `tests/model/fuzz.xsh` (24 decoder groups), `tests/model/fuzz_campaign.xsh` (default 2×16; 33-case corruption corpus), `dev/n5/fuzz/{run.sh,inside.sh}` (source d75854e; 8 seeds × 600 rounds = 115,200 group-rounds, 31 s: ok=114048 refused=255552 digest=293335030; corpus 8/25 digest=940705726; macOS identical) |
+| N5-E-MODEL-001 | passing | `dev/n5/soak/receipts/soak-model.txt` (+ `-macos.txt`), `tests/model/soak.xsh` (5 tests), `tests/model/properties.xsh`, `tests/model/path_properties_test.xsh`, `dev/n5/soak/run.sh` (source 3a5884dd; 1500 cycles: contract 527516746, registry 999117757 with 60,198 checks/24 reopens, mixed sim 543156624 with 1125 mixed cycles/9,444 kind changes/1,229 resets; netns soak 2 iter × 3 sections = 38 PASS on threadripper) |
+| N5-E-BENCH-001 | planned (harness ready) | harness `dev/n5/bench/{run.sh,README.md,relay_queue_probe.xsh}`, `dev/n3-bench/tsudp.go` (`--mtu` via `TS_DEBUG_MTU`, observed effective; `--blast-batch`/`--blast-spacing-us`), `tests/netns/tailscale_bench*.sh`; smoke-only so far; measurement needs an uncontended window (sentry load1 ≤ cpus/4, threadripper ≤ cpus/4, ctrs VM idle) |
+| N5-E-REVIEW-001 | planned | independent review of the frozen candidate after the bench measurement |
+
+Findings so far:
+- `dev/n4/xd-pin-probe-{imports,smoke}.xsh` import external `xd.*` modules and broke raw `xsht check .` on every host once `module_path` gained the repo root; fixed at `b05af32` with `dev/n4/xsht-config.ini` `exclude = xd-pin-probe-*.xsh` (probe scripts remain dev-only and need `XSH_MODULE_PATH=/xd` when run explicitly).
+- `tests/model/properties.xsh` relay checks were stale against `src/contracts/path.xsh` `moved()` (a kind change resets `answers`/`failures` to 0 and sets `changed_ms = at_ms`, including `Relay↔None`); the contract is right, properties + regression fixtures were fixed in `3a5884dd`, and the soak now runs mixed relay-outage + impaired cycles by default. No `src/` change.
+- Relay sink-delivery gap hypothesis (exploratory, non-qualification, `src/` unchanged): the relay outbound queue is bounded at `DEFAULT_LIMIT_BYTES = 262144` (~212 frames of 1200 B) and drops on overflow (`backpressure` increments): unpaced 2000×1200 B delivered ~715–719/2000 with backpressure ~1281–1285 (sum = 2000), unpaced 200 fits 200/200, paced 1 pkt/2 ms 2000/2000 with backpressure 0. Matches burst/queue overflow; adapter/kernel coalescing not ruled out. Quiet-window receipt will include the probe output and exploratory tsnet narrow/paced blasts; no parity claim.
+- Arm64 target note: default-concurrency `xsht test` on the shared ctrs arm64 VM under host load 27–43 hit the suite's 3 s TLS handshake timeouts; `xsht test -j 4` passed 328/0/0 and is recorded as such. Same suite passes literal `xsht test` on macOS and Alpine x86_64.
+- Unsupported items recorded per target in the receipts (macOS WG/utun dataplane absent; netns harnesses Linux-only; macOS adapter selftest is build+help; XSH-719/720/722 pending; aarch64 image build needs network for pinned apk; real WAN, multi-hour real-time soak, live host enrollment/routes/DNS, multi-relay/HA, external xd store open not covered by fuzz).

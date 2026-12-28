@@ -53,7 +53,7 @@
     "pending_lane_b": [
       "none; N0-B-UNIT-001 recorded at a77d816"
     ],
-    "note": "N0 complete at a3b7b80 (32/32 N0 cases). N1 complete: all six N1 cases passing from refreshed receipts after independent security review fixes (docs/reviews/n1-review.md). N2 complete: all 9 N2 cases passing (lane C controller receipts dev/n2/controller/receipts/*, lane E netns receipts tests/netns/receipts/n2-*.txt, reviews docs/reviews/n2-review.md). N3: 10 of 11 cases passing; N3-E-BENCH-001 implemented/accepted-bounded (bounded local Headscale+DERP comparison measured; caveats recorded; not a strict-rule pass) (xnet relay measured; DERP/Tailscale comparison unverified with recorded blocker) \u2014 N3 gate not claimed until that comparison runs. xsht check . clean (123 files); xsht test 264 passed. N4-A (synthetic consumer) complete: all 4 N4 cases passing (N4-F-UNIT-001, N4-F-UNIT-002, N4-F-NEG-001, N4-E-REVIEW-001) with receipts dev/n4/synthetic/receipts/n4-*.txt (108 PASS total) and review docs/reviews/n4-fixture-review.md; N4-B (isolated opt-in integration on pinned XD/usr interfaces) stays parked until N4-A evidence + review + consumer-owner sign-off and a new owner decision. Main c90ad52: xsht check . clean (137 files), xsht test 312 passed. XSH pin release-7ba9a973 (12ec751eb not yet published). N4-B gate approved (a0bf793d) 2026-12-27 under usr/XD sign-off conditions; contract docs/n4-b-implementation.md; new N4-B cases N4-F-UNIT-003, N4-F-NEG-002, N4-E-REVIEW-002 planned. N4-B complete under owner approval a0bf793d and usr/XD sign-off conditions: 3 N4-B cases passing (N4-F-UNIT-003, N4-F-NEG-002, N4-E-REVIEW-002) with receipts dev/n4b/receipts/n4b-xd-session.txt (63 PASS) and n4b-invariants.txt (135 PASS incl. host admission=real and host-tree) on source c7e0e26 and review docs/reviews/n4b-fixture-review.md. XSH/XSHT pin bumped to release-12ec751eb (all six targets; probe dev/n4/receipts/xsh-pin-probe-12ec.txt). Main 4a4f812: xsht check . clean (147 files), xsht test 328 passed under 12ec751eb. Matrix: N0 32, N1 6, N2 9, N3 10 passing + 1 implemented/accepted-bounded, N4 7 passing (4 N4-A + 3 N4-B), N5-N7 13 planned. N5/N6 unstarted. XD pin updated 5a118420 \u2192 bc72b4ba6e2b842d1fdd7fd5672104277c23b642 (XSH lock bump; modules byte-identical, probe dev/n4/receipts/xd-pin-probe-bc72b4ba.txt); XFX frozen at 912f626baf425852cb6f65e98d51b460260e88f9 (src identical to c165696), superseding 73ff183."
+    "note": "N0 complete at a3b7b80 (32/32 N0 cases). N1 complete: all six N1 cases passing from refreshed receipts after independent security review fixes (docs/reviews/n1-review.md). N2 complete: all 9 N2 cases passing (lane C controller receipts dev/n2/controller/receipts/*, lane E netns receipts tests/netns/receipts/n2-*.txt, reviews docs/reviews/n2-review.md). N3: 10 of 11 cases passing; N3-E-BENCH-001 implemented/accepted-bounded (bounded local Headscale+DERP comparison measured; caveats recorded; not a strict-rule pass) (xnet relay measured; DERP/Tailscale comparison unverified with recorded blocker) \u2014 N3 gate not claimed until that comparison runs. xsht check . clean (123 files); xsht test 264 passed. N4-A (synthetic consumer) complete: all 4 N4 cases passing (N4-F-UNIT-001, N4-F-UNIT-002, N4-F-NEG-001, N4-E-REVIEW-001) with receipts dev/n4/synthetic/receipts/n4-*.txt (108 PASS total) and review docs/reviews/n4-fixture-review.md; N4-B (isolated opt-in integration on pinned XD/usr interfaces) stays parked until N4-A evidence + review + consumer-owner sign-off and a new owner decision. Main c90ad52: xsht check . clean (137 files), xsht test 312 passed. XSH pin release-7ba9a973 (12ec751eb not yet published). N4-B gate approved (a0bf793d) 2026-12-27 under usr/XD sign-off conditions; contract docs/n4-b-implementation.md; new N4-B cases N4-F-UNIT-003, N4-F-NEG-002, N4-E-REVIEW-002 planned. N4-B complete under owner approval a0bf793d and usr/XD sign-off conditions: 3 N4-B cases passing (N4-F-UNIT-003, N4-F-NEG-002, N4-E-REVIEW-002) with receipts dev/n4b/receipts/n4b-xd-session.txt (63 PASS) and n4b-invariants.txt (135 PASS incl. host admission=real and host-tree) on source c7e0e26 and review docs/reviews/n4b-fixture-review.md. XSH/XSHT pin bumped to release-12ec751eb (all six targets; probe dev/n4/receipts/xsh-pin-probe-12ec.txt). Main 4a4f812: xsht check . clean (147 files), xsht test 328 passed under 12ec751eb. Matrix: N0 32, N1 6, N2 9, N3 10 passing + 1 implemented/accepted-bounded, N4 7 passing (4 N4-A + 3 N4-B), N5-N7 13 planned. N5/N6 unstarted. XD pin updated 5a118420 \u2192 bc72b4ba6e2b842d1fdd7fd5672104277c23b642 (XSH lock bump; modules byte-identical, probe dev/n4/receipts/xd-pin-probe-bc72b4ba.txt); XFX frozen at 912f626baf425852cb6f65e98d51b460260e88f9 (src identical to c165696), superseding 73ff183. N5 progress (main c9d00b1): N5-B-UNIT-001, N5-E-FUZZ-001 and N5-E-MODEL-001 passing with independent lane receipts (dev/n5/native, dev/n5/fuzz, dev/n5/soak); N5-E-BENCH-001 harness ready (dev/n5/bench/run.sh) awaiting a quiet host window; N5-E-REVIEW-001 pending after the bench measurement."
   },
   "cases": [
     {
@@ -995,10 +995,14 @@
       "requirement": "docs/roadmap.md N5 exit evidence: native Alpine amd64/arm64 and macOS arm64; macOS never stalls Linux lanes",
       "method": "xsht contract/unit",
       "evidence": [
-        "tests/pending-lane-b/n5-native-platforms.txt (placeholder)"
+        "dev/n5/native/receipts/native-platforms.md",
+        "dev/n5/native/receipts/threadripper-alpine-x86_64.txt",
+        "dev/n5/native/receipts/local-alpine-aarch64.txt",
+        "dev/n5/native/receipts/sentry-macos-arm64.txt",
+        "dev/n5/native/run.sh"
       ],
-      "status": "planned",
-      "notes": "Skeleton only; macOS work follows native host availability."
+      "status": "passing",
+      "notes": "Independent lane B receipts (source a8c8569, includes b05af32; pinned XSH/XSHT release-12ec751eb per target; 3 targets, 7/7 gates PASS each, 4m14s total): sentry macOS arm64 (Darwin 27.3.0; xsht check . 147 files exit 0, with pinned XD 147; xsht test 328 passed; keytool 35 PASS/0 FAIL/3 SKIP [no_readelf, no_wg]; adapter build+help build_verified; check-lock/check-runtime PASS); local Alpine aarch64 (ctrs linux/arm64 VM image xnet-netns:alpine3.25-n3-arm64 sha256:01e298fc built locally from pinned Dockerfile; check 147; xsht test -j 4 328 passed [default concurrency hit 3s TLS handshake timeouts under host load 27-43; -j 4 documented]; keytool 39 PASS static PIE; adapter 117 PASS/0 FAIL/1 SKIP); threadripper Alpine x86_64 (image sha256:4832509d, kernel 7.3.9; check 147; xsht test 328 passed; keytool 39 PASS; adapter 117 PASS/1 SKIP). Unsupported recorded not hidden: macOS userspace WireGuard/utun dataplane (xnet has no Darwin adapter/TUN; src/platform Linux-only), tests/netns namespace/NAT harnesses Linux-only, macOS adapter selftest is build+help only, XSH-719/720/722 pending (native keytool + in-session Ed25519 challenge in use), aarch64 image build needed network for pinned apk (qualification run --network none). Also fixed main defect b05af32 (dev/n4 probe scripts excluded from default discovery so raw xsht check . exits 0)."
     },
     {
       "id": "N5-E-FUZZ-001",
@@ -1008,10 +1012,14 @@
       "requirement": "docs/roadmap.md N5 exit evidence: all mandatory conformance/fuzz/model/soak gates",
       "method": "fuzz/parser",
       "evidence": [
-        "tests/model/pending-fuzz-campaign (placeholder)"
+        "dev/n5/fuzz/receipts/fuzz-campaign.txt",
+        "dev/n5/fuzz/receipts/fuzz-campaign-macos.txt",
+        "tests/model/fuzz.xsh",
+        "tests/model/fuzz_campaign.xsh",
+        "dev/n5/fuzz/run.sh"
       ],
-      "status": "planned",
-      "notes": "Skeleton only; deterministic fuzz seeds and campaign receipts required before N7."
+      "status": "passing",
+      "notes": "Independent lane F campaign (source d75854e, merge base b05af32): tests/model/fuzz.xsh extended to 24 decoder groups (control/relay wire, packet, codec snapshot/delta/invitation/map/map-update, payloads policy/zone/split/routes, identity keys/addresses/names, node config JSON, host:port, path transitions, routes, DNS canonicalize/lookup/scope, policy validation/evaluation, firewall netlink replies, relay frames, N4 pairing ticket/token/ops parser, all N4 frame and payload codecs, N4-B owner report/identity/input parsers + finish_for, registry address decoders); every call returns Result, Ok results bounds-asserted; run_campaign(seeds, rounds) + per-decoder report. tests/model/fuzz_campaign.xsh: default 2 seeds x 16 rounds (XNET_FUZZ_SEEDS/ROUNDS override) + 33-case deterministic crash/corruption corpus (registry sqlite valid/garbage/truncated/flipped page, ticket-state valid/garbage/truncated/wrong-shape/version/bad-record, continuation empty/valid/garbage/truncated/version/duplicate/negative-seq/bad-hash, report valid/garbage/truncated/status/verdict/count, N4-B session record valid/garbage/truncated/bad-phase, ticket/token blobs). Receipt threadripper Alpine x86_64 container (image sha256:10d13273..., kernel 7.3.9, --network none --cap-drop ALL --no-new-privileges, XSH 12ec751eb): budget 8 fixed seeds 20261227..20261234 x 600 rounds (115,200 group-rounds, 369,600 decoder calls), 31 s campaign: ok=114048 refused=255552 digest=293335030; corpus 8 accepted / 25 refused digest=940705726. macOS arm64 receipt identical counters and digest byte-for-byte. No decoder threw or violated bounds; no producer defects. Default xsht test campaign line: seeds=2 rounds=16 ok=734 refused=1730 digest=323068752. Exclusions noted: private registry text decoders, external xd fleet.sqlite open (N4-B scope), no separate linux aarch64 campaign."
     },
     {
       "id": "N5-E-REVIEW-001",
@@ -1034,10 +1042,15 @@
       "requirement": "docs/roadmap.md N5 exit evidence: all mandatory conformance/fuzz/model/soak gates; record unsupported cases",
       "method": "model/property",
       "evidence": [
-        "tests/model/pending-soak-gates (placeholder)"
+        "dev/n5/soak/receipts/soak-model.txt",
+        "dev/n5/soak/receipts/soak-model-macos.txt",
+        "tests/model/soak.xsh",
+        "dev/n5/soak/run.sh",
+        "tests/model/properties.xsh",
+        "tests/model/path_properties_test.xsh"
       ],
-      "status": "planned",
-      "notes": "Skeleton only; unsupported cases stay in the denominator until coordinator approval."
+      "status": "passing",
+      "notes": "Independent lane G receipts (source 3a5884dd, merge base b150cd0; refreshed at c9d00b1): tests/model/soak.xsh 5 tests, XNET_SOAK_CYCLES=1500 (default 8) - contract lifecycle soak (1500 cycles, digest 527516746), real SQLite registry/controller lifecycle soak (1500 cycles: 32 full lifecycles + 60,198 checks, 24 reopens, 1 expiry, digest 999117757), deterministic simulator path/relay soak with relay outage window 150..300ms in every cycle and mixed impairment profiles cycle%4 (1500 cycles, 1125 mixed cycles, 9,444 relay kind changes, 1,229 counter resets, digest 543156624, virtual_ms 1,350,000), replay digest 1654987335, mutation-check digest 527502206; macOS rerun identical digests. Netns soak on threadripper (kernel 7.3.9, image sha256:292ebc82): repeated sections n3-discovery-migration n3-impairment n3-outage-expiry, 2 iterations x 3 sections = 6 runs, 19 PASS/0 FAIL each = 38 PASS (host load 53-77 recorded; 2 iterations rather than default 3). Property finding resolved (not a src change): tests/model/properties.xsh check_relay_ready/lost were stale against src/contracts/path.xsh moved() (kind change resets answers/failures to 0 and sets changed_ms = at_ms, including Relay<->None); properties now assert the contract, with regression fixtures in tests/model/path_properties_test.xsh (relay lost from answered relay resets counters; no-op ready/lost keep counters; simulator relay outage during answered probes has no violations). Unsupported recorded in receipts: real WAN/multi-host underlay, macOS dataplane, multi-hour real-time soak/RSS drift, live host enrollment/routes/DNS, kernel WG stress beyond n3 sections, multi-relay/HA, OS-level memory limits/telemetry."
     },
     {
       "id": "N5-E-BENCH-001",

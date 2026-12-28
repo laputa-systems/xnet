@@ -1,26 +1,26 @@
 # N5-E-MODEL-001 soak and model gate receipt
 
 case: N5-E-MODEL-001
-date: 2026-12-28T04:33:38Z
-source-commit: d38c3975fd67149cedfa6f5255b6a0d6bf4a4c3d
-merge-base-origin-main: b05af32bdb6188c2252a82ef5c29a59c05e8377d
+date: 2026-12-28T04:44:38Z
+source-commit: 3a5884dd397e15c4652d1b42a03768efbe58e1c5
+merge-base-origin-main: b150cd067f188325cf80827260e4c13a6e649557
 source-dirty: no
-run-note: threadripper host was loaded while other N5 lanes ran (see measured load averages below); ran 2 netns iterations (6 section runs) instead of the default 3
+run-note: mixed impaired+relay-outage simulator cycles enabled; threadripper host loaded while other N5 lanes ran (measured load averages below); ran 2 netns iterations (6 section runs) instead of the default 3; src/ unchanged from the prior 38 PASS netns run
 local-host: sentry Darwin 27.3.0 arm64
 local-toolchain: /Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba
 local-xsh: xsh 0.0.1 (12ec751eb459b63b7dc98f3336f4f07507a530ba) sha256=e8b9e337bd7b75e2fe2e7a88faad4620fb7ffe444a32af971cbd27a743ea70a7
 local-xsht: xsht 0.0.1 (12ec751eb459b63b7dc98f3336f4f07507a530ba) sha256=4cbf6c90eb7f52387f64d04b65e798ab46dfdb820b69b569ef727bce8151b2ef
 seeds: 20261227 (+ cycle index); XNET_SOAK_CYCLES=1500
-local-wall-clock-seconds: 69
+local-wall-clock-seconds: 45
 local-soak-exit: 0
 local-raw-log: dev/n5/soak/receipts/soak-model-run.txt
 
 ## Virtual-clock soak summary
 soak contract cycles=1500 ok=true digest=527516746 checks=1500 seed=20261227
-soak replay cycles=1 ok=true digest=1578243998 areas=3
+soak replay cycles=1 ok=true digest=1654987335 areas=3
 soak mutation-checks cycles=1 ok=true digest=527502206 checks=39
 soak registry cycles=1500 lifecycle_cycles=32 ok=true digest=999117757 checks=60198 expiries=1 restarts=24 seed=20261227
-soak sim cycles=1500 ok=true digest=900073190 virtual_ms=1350000 seed=20261227
+soak sim cycles=1500 ok=true digest=543156624 virtual_ms=1350000 mixed_cycles=1125 relay_kind_changes=9444 relay_counter_resets=1229 seed=20261227
 test result: ok. 5 passed; 0 failed; 0 skipped
 
 ## Netns soak
@@ -28,13 +28,13 @@ status: PASS (exit=0)
 note: passed iterations=2
 remote-host: threadripper
 remote-kernel-pre: Linux 7.3.9-0-stable x86_64
-remote-load-avg-pre: 51.08 39.94 36.47 49/2470 117689
+remote-load-avg-pre: 53.29 39.21 37.21 64/2537 372059
 remote-toolchain: /home/josh/repos/boss/.work/tools/release-52c07face589edfd1638557c3671e714f11185bc
 remote-xsh: xsh 0.0.1 (52c07face589edfd1638557c3671e714f11185bc) sha256=405b53f1065022436fc780f93b8eabfd57e85c0abc35fd7c0ad4f6c7e47f9d13 expected-sha256=405b53f1065022436fc780f93b8eabfd57e85c0abc35fd7c0ad4f6c7e47f9d13
-image: xnet-netns:alpine3.25-n3 built-image-id=sha256:8767166250dffb421652f86e889699d5b1c901a23904cad1bc8482d6c6dceb35
+image: xnet-netns:alpine3.25-n3 built-image-id=sha256:292ebc82cd5a74cbf524b52089836b2a1686a3ce5f8e8767a75abc3b5c65d30b
 sections: n3-discovery-migration n3-impairment n3-outage-expiry
 iterations: 2
-netns-iter-1: exit=0 wall_seconds=69 load-avg-before="51.95 40.31 36.61 54/2465 119795" load-avg-after="59.34 45.19 38.59 58/2445 146475" pass=19 fail=0
+netns-iter-1: exit=0 wall_seconds=79 load-avg-before="58.00 40.69 37.71 82/2654 375748" load-avg-after="73.68 50.93 41.64 63/2489 421020" pass=19 fail=0
 PASS: N3-D-NETNS-002 discovery: STUN service observed the NAT external endpoints for fixed local sockets
 PASS: N3-D-NETNS-002 discovery: answered probes upgraded the path file and adapter to direct, mesh UDP/TCP worked over NAT
 PASS: N3-D-NETNS-002 migration: failed probes after NAT rebind fell back to relay and traffic continued
@@ -54,7 +54,7 @@ PASS: N3-E-NEG-001 expiry: controller outage bounded by lease expiry; peers/rout
 PASS: denied-udp: outage-after-restart-refused to 100.64.0.2:9871 dropped (no reply)
 PASS: N3-E-NEG-001 restart: controller restart did not silently renew an expired lease
 PASS: N3-E-NEG-001 outage/expiry qualification passed (generation 2 -> 6 after re-enrollment; stale self addresses removed)
-netns-iter-2: exit=0 wall_seconds=76 load-avg-before="59.87 45.53 38.73 75/2498 147691" load-avg-after="48.22 45.89 39.44 35/2459 171238" pass=19 fail=0
+netns-iter-2: exit=0 wall_seconds=74 load-avg-before="73.68 50.93 41.64 69/2517 421680" load-avg-after="77.34 57.11 44.53 110/2771 463390" pass=19 fail=0
 PASS: N3-D-NETNS-002 discovery: STUN service observed the NAT external endpoints for fixed local sockets
 PASS: N3-D-NETNS-002 discovery: answered probes upgraded the path file and adapter to direct, mesh UDP/TCP worked over NAT
 PASS: N3-D-NETNS-002 migration: failed probes after NAT rebind fell back to relay and traffic continued
@@ -86,9 +86,9 @@ raw-netns-receipts: dev/n5/soak/receipts/netns/iter-*
 - Simulator tables are per-cycle bounded-state checks (map peers/retired keys, relay bindings/nonces, pending probes, SQLite row counts); OS-level memory limits, allocator behaviour and telemetry are not inspected.
 
 ## Producer defects / observations found
-- Defect (existing model test property vs contract): tests/model/properties.xsh check_relay_lost/check_relay_ready require path counters to be unchanged across RelayLost/RelayReady, while src/contracts/path.xsh moved() resets answers/failures to 0 whenever the kind changes (Relay <-> None). Reproducer output from the soak prototype when a relay-outage window overlaps a relay-path peer with a completed probe answer:
+- Resolved (property vs contract): tests/model/properties.xsh check_relay_ready/check_relay_lost required path counters to stay unchanged across RelayLost/RelayReady even on a kind change, while src/contracts/path.xsh moved() intentionally resets answers/failures to 0 and sets changed_ms == at_ms whenever the kind changes (None<->Relay, and upgrade to Direct). Reproducer from the prior soak run:
   AssertionError.Failed: assertion failed: violations.is_empty(): cycle=1 path violation at=150 peer=beta trigger=RelayLost relay loss changed counters
-  The soak separates clean-link relay-outage cycles (open peers Direct before the outage window) from impaired-link cycles without relay outage so the property mismatch is not masked in test assertions; reported for contract/property owner decision.
+  Fixed in tests/model/properties.xsh to assert the contract (reset on kind change, preserve on no-op ready/lost); regression fixtures in tests/model/path_properties_test.xsh cover Relay(answers>0)->RelayLost->None reset and no-op RelayReady/RelayLost; simulator soak cycles now mix impaired links with a relay outage window in every cycle (profiles 0..3, mixed_cycles counted in the summary line) and assert no path-property violations.
 - Observation: ctrl.update_for returns null when the registry generation matches even if the held map is past its expires_ms; node-side peer lease expiry is enforced from the held map (active_peers/map_live), and recovery requires a registry generation bump (renew). This matches the contract/lease flow and is recorded rather than treated as a defect.
 - Observation: registry route validation (reg.route_config) checks device active/revoked flags but not lease expiry; the controller payload path filters active devices by lease time. The soak refreshes stored routes/zones when a lease expires.
 

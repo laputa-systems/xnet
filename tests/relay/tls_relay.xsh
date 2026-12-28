@@ -548,6 +548,58 @@ test tls_relay_burst_drains_under_default_bound {
   assert results[1] == "beta" and results[2] == "alpha"
 }
 
+test tls_relay_paced_bench_burst_delivers_under_bench_quota {
+  let grant_key = key(25)?
+  let ca = p"tests/relay/fixtures/ca.pem"
+  let listener = net.listen("127.0.0.1", 0)?
+  let gate = net.listen("127.0.0.1", 0)?
+  defer {
+    let _ = listener.close()
+    let _ = gate.close()
+  }
+  let port = listener.port
+  let gate_port = gate.port
+  let count = 2000
+  let payload_size = 1200
+  let payload = bytes.from_ints([i % 251 for i in range(payload_size)])?
+  # Bench-shaped relay configuration (tests/netns/n3.sh n3-bench): quota far
+  # above the ~2.55 MB charged burst, paced 20 frames per 1 ms like net_bench.
+  let cfg = make_config(grant_key, 2000, 2, queue.DEFAULT_LIMIT_BYTES, 100000000, 100000000)
+  let results = [0, 1, 2] |> par-map(jobs: 3) { |slot|
+    if slot == 0 {
+      serve_expect(listener, cfg, 2, 0, count, count * (payload_size + session.CHARGE_OVERHEAD), 0)
+    } else if slot == 1 {
+      let conn = client.connect_tls("127.0.0.1", port, "localhost", ca, 5s)?
+      let token = grant(grant_key, "beta", 2, 1000, 5000)?
+      assert client.bind(conn, "beta", token, 5s)? == "beta"
+      let gate_conn = net.connect("127.0.0.1", gate_port, timeout: 3s)?
+      let _ = gate_conn.close()
+      for _ in range(count) {
+        let got = client.recv_deliver(conn, 5s)?
+        assert got.from == "alpha" and got.to == "beta" and got.payload.len() == payload_size
+      }
+      let _ = conn.close()
+      "beta"
+    } else {
+      let conn = client.connect_tls("127.0.0.1", port, "localhost", ca, 5s)?
+      let token = grant(grant_key, "alpha", 1, 1000, 5000)?
+      assert client.bind(conn, "alpha", token, 5s)? == "alpha"
+      let gate_conn = gate.accept(timeout: 3s)?
+      let _ = gate_conn.close()
+      for index in range(count) {
+        client.send_payload(conn, "alpha", "beta", payload, 5s)?
+        if (index + 1) % 20 == 0 {
+          let _ = time.sleep(time.millis(1))?
+        }
+      }
+      let _ = conn.close()
+      "alpha"
+    }
+  }
+  assert results[0].starts_with("server 2/2/0/2000/")
+  assert results[1] == "beta" and results[2] == "alpha"
+}
+
 test tls_relay_two_connections_drain_independently { |ctx| {
   let grant_key = key(24)?
   let ca = p"tests/relay/fixtures/ca.pem"

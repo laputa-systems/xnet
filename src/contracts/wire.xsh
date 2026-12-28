@@ -40,8 +40,9 @@ export enum RelayKind: Str {
 }
 
 ## One relay envelope. `device` is the binding's device; `peer` is the destination
-## device for `Send` and `Deliver`; `payload` is opaque.
-export type RelayFrame = {kind: RelayKind, device: Str?, peer: Str?, payload: Bytes}
+## device for `Send` and `Deliver`; `payload` is opaque; `envelope` is the exact
+## encoded frame the decoder read.
+export type RelayFrame = {kind: RelayKind, device: Str?, peer: Str?, payload: Bytes, envelope: Bytes}
 
 ## Encodes a control envelope: one version byte, one kind byte, a big-endian
 ## 32-bit body length, then the body.
@@ -79,12 +80,11 @@ export pure encode_relay(kind: RelayKind, device: Str?, peer: Str?, payload: Byt
   }
   let device_bytes = relay_name_field(device)?
   let peer_bytes = relay_name_field(peer)?
-  let shape = relay_shape_ok(kind, device, peer, payload)?
-  let _ = shape
+  let _ = relay_shape_ok(kind, device, peer, payload)?
   let body_len = 3 + device_bytes.len() + peer_bytes.len() + payload.len()
   let size = bytes.pack_be(body_len, 4)?
-  let head = bytes.concat([size, bytes.from_ints([relay_code(kind), device_bytes.len(), peer_bytes.len()])?])
-  Ok(bytes.concat([head, device_bytes, peer_bytes, payload]))
+  let prefix = bytes.from_ints([relay_code(kind), device_bytes.len(), peer_bytes.len()])?
+  Ok(bytes.concat([size, prefix, device_bytes, peer_bytes, payload]))
 }
 
 ## Decodes one complete relay envelope from untrusted bytes; trailing bytes,
@@ -97,10 +97,10 @@ export pure decode_relay(data: Bytes) -> Result[RelayFrame, Error] {
     return Err(xerr.XnetError.Bounds(limit: 2 * id.NAME_BYTES + RELAY_BYTES, received: declared - 3))
   }
   if data.len() != 4 + declared { return Err(xerr.XnetError.Invalid(f"relay frame declares {declared} bytes, carries {data.len() - 4}")) }
-  let code = byte(data, 4)?
+  let code = data.byte_at(4) ?? -1
   guard let kind = relay_kind(code) else { return Err(xerr.XnetError.Invalid(f"relay frame kind {code}")) }
-  let device_len = byte(data, 5)?
-  let peer_len = byte(data, 6)?
+  let device_len = data.byte_at(5) ?? -1
+  let peer_len = data.byte_at(6) ?? -1
   if device_len > id.NAME_BYTES or peer_len > id.NAME_BYTES {
     var longest = device_len
     if peer_len > longest { longest = peer_len }
@@ -108,14 +108,27 @@ export pure decode_relay(data: Bytes) -> Result[RelayFrame, Error] {
   }
   let names_len = 7 + device_len + peer_len
   if names_len > 4 + declared { return Err(xerr.XnetError.Invalid("relay frame names exceed its body")) }
-  if declared - 3 - device_len - peer_len > RELAY_BYTES {
-    return Err(xerr.XnetError.Bounds(limit: RELAY_BYTES, received: declared - 3 - device_len - peer_len))
+  let payload_len = declared - 3 - device_len - peer_len
+  if payload_len > RELAY_BYTES {
+    return Err(xerr.XnetError.Bounds(limit: RELAY_BYTES, received: payload_len))
   }
   let device = relay_name_value(data.slice(7, device_len))?
   let peer = relay_name_value(data.slice(7 + device_len, peer_len))?
-  let payload = data.slice(names_len, declared - 3 - device_len - peer_len)
+  let payload = data.slice(names_len, payload_len)
   let _ = relay_shape_ok(kind, device, peer, payload)?
-  Ok(RelayFrame(kind: kind, device: device, peer: peer, payload: payload))
+  Ok(RelayFrame(kind: kind, device: device, peer: peer, payload: payload, envelope: data))
+}
+
+## The Deliver envelope for an accepted Send frame. Both relay kinds share the
+## same layout, so only the kind byte changes; `envelope` must be the bytes
+## `decode_relay` accepted as a `Send` frame.
+export pure relay_deliver_envelope(envelope: Bytes) -> Result[Bytes, Error] {
+  if envelope.len() < 7 { return Err(xerr.XnetError.Invalid("relay frame is shorter than its header")) }
+  if (envelope.byte_at(4) ?? -1) != relay_code(.Send) {
+    return Err(xerr.XnetError.Invalid("relay frame is not a send"))
+  }
+  let kind = bytes.from_ints([relay_code(.Deliver)])?
+  Ok(bytes.concat([envelope.slice(0, 4), kind, envelope.slice(5, envelope.len() - 5)]))
 }
 
 pure relay_name_field(name: Str?) -> Result[Bytes, Error] {

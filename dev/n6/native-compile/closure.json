@@ -66,8 +66,8 @@
       "path": "src/contracts/routes.xsh"
     },
     {
-      "bytes": 8993,
-      "lines": 218,
+      "bytes": 9713,
+      "lines": 231,
       "path": "src/contracts/wire.xsh"
     },
     {
@@ -186,8 +186,8 @@
       "path": "src/relay/config.xsh"
     },
     {
-      "bytes": 3583,
-      "lines": 58,
+      "bytes": 3634,
+      "lines": 59,
       "path": "src/relay/engine.xsh"
     },
     {
@@ -206,13 +206,13 @@
       "path": "src/relay/relay.xsh"
     },
     {
-      "bytes": 27121,
-      "lines": 621,
+      "bytes": 28008,
+      "lines": 647,
       "path": "src/relay/server.xsh"
     },
     {
-      "bytes": 3947,
-      "lines": 96,
+      "bytes": 3837,
+      "lines": 94,
       "path": "src/relay/session.xsh"
     },
     {
@@ -224,13 +224,13 @@
   "schema_version": 1,
   "totals": {
     "all": {
-      "bytes": 696496,
-      "lines": 17897,
+      "bytes": 698044,
+      "lines": 17935,
       "modules": 51
     },
     "reachable": {
-      "bytes": 651954,
-      "lines": 16655,
+      "bytes": 653502,
+      "lines": 16693,
       "modules": 42
     },
     "unreachable": {

@@ -45,7 +45,8 @@ export pure send(core: session.Core, device: Str?, frame: wire.RelayFrame, now_m
   if declared != from { return Err(xerr.XnetError.Denied("send device does not match the connection's binding")) }
   guard let to = frame.peer else { return Err(xerr.XnetError.Invalid("a send needs a destination")) }
   let forwarded = session.forward(core, from, to, frame.payload, now_ms)?
-  Ok(SendEffect(core: forwarded.core, target: to, frame: forwarded.deliver, charged: forwarded.charged))
+  let deliver = wire.relay_deliver_envelope(frame.envelope)?
+  Ok(SendEffect(core: forwarded.core, target: to, frame: deliver, charged: forwarded.charged))
 }
 
 ## Accepts a Keepalive from the connection's bound device only.

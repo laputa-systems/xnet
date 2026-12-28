@@ -89,3 +89,16 @@ test relay_shapes_are_enforced {
   let mismatch = bytes.concat([bytes.pack_be(4, 4)?, bytes.from_ints([2, 1, 1])?, bytes.zero(0)?])
   assert wire.decode_relay(mismatch) is Err(_)
 }
+
+test relay_deliver_envelope_matches_encoded_deliver {
+  let payload = bytes.from_ints([i % 251 for i in range(1200)])?
+  let sent = wire.encode_relay(.Send, "alpha", "beta", payload)?
+  let decoded = wire.decode_relay(sent)?
+  assert decoded.envelope == sent
+  let expected = wire.encode_relay(.Deliver, "alpha", "beta", payload)?
+  let deliver = wire.relay_deliver_envelope(decoded.envelope)?
+  assert deliver == expected
+  assert wire.decode_relay(deliver)?.kind == .Deliver
+  assert wire.relay_deliver_envelope(expected) is Err(_)
+  assert wire.relay_deliver_envelope(sent.slice(0, 6)) is Err(_)
+}

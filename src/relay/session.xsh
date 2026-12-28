@@ -6,7 +6,6 @@
 
 use contracts.control as ctl
 use contracts.relay as relay
-use relay.frames as frames
 
 ## Per-frame quota overhead charged on top of payload bytes, covering the
 ## delivery frame's header and framing so tiny payload floods are metered at a
@@ -26,7 +25,7 @@ export type Core = {
 export type Admitted = {core: Core, grant: relay.Grant, binding: relay.Binding}
 
 ## Result of routing one opaque payload.
-export type Forwarded = {core: Core, target: relay.Binding, deliver: Bytes, charged: Int}
+export type Forwarded = {core: Core, target: relay.Binding, charged: Int}
 
 ## An empty relay state with the given per-client token bucket policy.
 export pure open(capacity: Int, per_second: Int) -> Result[Core, Error] {
@@ -72,7 +71,6 @@ export pure forward(core: Core, from: Str, to: Str, payload: Bytes, now_ms: Int)
   let quota = relay.charge(current, charged, now_ms)?
   var quotas = core.quotas
   quotas[from] = quota
-  let deliver = frames.deliver_frame(from, to, payload)?
   let next = Core(
     table: core.table,
     quotas:,
@@ -80,7 +78,7 @@ export pure forward(core: Core, from: Str, to: Str, payload: Bytes, now_ms: Int)
     per_second: core.per_second,
     forwarded_bytes: core.forwarded_bytes + charged,
   )
-  Ok(Forwarded(core: next, target:, deliver:, charged:))
+  Ok(Forwarded(core: next, target:, charged:))
 }
 
 ## Removes a disconnected device's binding while keeping its quota state and the

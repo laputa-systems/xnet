@@ -14,6 +14,9 @@ use contracts.routes as routes
 ## Longest Linux interface name.
 export const IFNAMSIZ = 15
 
+## Most active peers one node adapter port range can serve.
+export const MAX_NODE_PEERS = 64
+
 ## A validated `host:port` pair.
 export type HostPort = {host: Str, port: Int}
 
@@ -150,7 +153,9 @@ export pure validate_node(config: NodeConfig) -> Result[NodeConfig, Error] {
   for address in config.addresses {
     let _ = check_address_cidr(address)?
   }
-  if config.peers.len() > 64 { return Err(xerr.XnetError.Bounds(limit: 64, received: config.peers.len())) }
+  if config.peers.len() > MAX_NODE_PEERS {
+    return Err(xerr.XnetError.Bounds(limit: MAX_NODE_PEERS, received: config.peers.len()))
+  }
   if config.routes.len() > routes.MAX_ROUTES { return Err(xerr.XnetError.Bounds(limit: routes.MAX_ROUTES, received: config.routes.len())) }
   var devices: Map[Bool] = {}
   var keys: Map[Bool] = {}
@@ -234,7 +239,7 @@ export type AgentConfig = {
   relay_ca_file: Str?,
 }
 
-pure port_base_ok(base: Int) -> Bool { base >= 1024 and base + 63 <= 65535 }
+pure port_base_ok(base: Int) -> Bool { base >= 1024 and base + MAX_NODE_PEERS - 1 <= 65535 }
 
 pure check_controller(controller: ControllerConfig) -> Result[Unit, Error] {
   guard id.ipv4_ok(controller.address) else { return Err(xerr.XnetError.Invalid(f"controller address {controller.address} is not IPv4")) }
@@ -258,17 +263,20 @@ export pure validate_agent(config: AgentConfig) -> Result[AgentConfig, Error] {
   guard safe_absolute_path(config.state_dir, true) else { return Err(xerr.XnetError.Invalid("state_dir must be an absolute safe path")) }
   guard port_base_ok(config.wg_bind_base) else { return Err(xerr.XnetError.Invalid(f"wg_bind_base {config.wg_bind_base} is out of range")) }
   guard port_base_ok(config.underlay_bind_base) else { return Err(xerr.XnetError.Invalid(f"underlay_bind_base {config.underlay_bind_base} is out of range")) }
-  if config.wg_bind_base <= config.underlay_bind_base + 63 and config.underlay_bind_base <= config.wg_bind_base + 63 {
+  if config.wg_bind_base <= config.underlay_bind_base + MAX_NODE_PEERS - 1
+    and config.underlay_bind_base <= config.wg_bind_base + MAX_NODE_PEERS - 1 {
     return Err(xerr.XnetError.Invalid("wg_bind_base and underlay_bind_base port ranges overlap"))
   }
-  if (config.listen_port >= config.wg_bind_base and config.listen_port <= config.wg_bind_base + 63)
-    or (config.listen_port >= config.underlay_bind_base and config.listen_port <= config.underlay_bind_base + 63) {
+  if (config.listen_port >= config.wg_bind_base and config.listen_port <= config.wg_bind_base + MAX_NODE_PEERS - 1)
+    or (config.listen_port >= config.underlay_bind_base and config.listen_port <= config.underlay_bind_base + MAX_NODE_PEERS - 1) {
     return Err(xerr.XnetError.Invalid("listen_port falls inside an adapter bind range"))
   }
   if config.lease_ms < 1000 or config.lease_ms > ctl.MAX_LEASE_MS {
     return Err(xerr.XnetError.Invalid(f"lease_ms {config.lease_ms} is out of range"))
   }
-  if config.underlay_peers.len() > 64 { return Err(xerr.XnetError.Bounds(limit: 64, received: config.underlay_peers.len())) }
+  if config.underlay_peers.len() > MAX_NODE_PEERS {
+    return Err(xerr.XnetError.Bounds(limit: MAX_NODE_PEERS, received: config.underlay_peers.len()))
+  }
   for {key: peer, value: endpoint} in config.underlay_peers {
     guard id.name_ok(peer) else { return Err(xerr.XnetError.Invalid(f"invalid underlay peer name {peer}")) }
     if peer == config.device { return Err(xerr.XnetError.Invalid("an agent cannot list itself as an underlay peer")) }

@@ -514,3 +514,68 @@ test rotate_without_cache_carries_self_continuity { |ctx| {
     assert cached.generation == 2 and cached.self.control_key == id.key_from_text(rotated.public)?
   }
 }}
+
+test cache_loss_older_generation_with_rotation_converges { |ctx| {
+  let path = fp"{ctx.temp_root}/cache-loss-rotation.db"
+  with db = reg.open(path)? {
+    let config = controller_config("/run/ctrl", 100000)
+    invite(db, vectors.invitation_id(), vectors.invitation_nonce(), 1000, 200000)?
+    invite(db, vectors.invitation_id_beta(), vectors.invitation_nonce_beta(), 1000, 200000)?
+    let alpha = vectors.alpha()
+    let beta = vectors.beta()
+    let alpha_enroll = enroll_request(alpha, "alpha", vectors.invitation_id())?
+    let alpha_enrolled = server.handle(
+      db, config, .Enroll(alpha_enroll), vectors.challenge_one(), 2000, {},
+    )?
+    assert alpha_enrolled.reply.kind == wire.EnrollResult
+    let alpha_map1 = ctl.apply(null, .Full(proto.decode_enroll_result(alpha_enrolled.reply.body)?), 2000)?
+
+    let beta_enroll = enroll_request(beta, "beta", vectors.invitation_id_beta())?
+    let beta_enrolled = server.handle(
+      db, config, .Enroll(beta_enroll), vectors.challenge_one(), 2500, alpha_enrolled.cache,
+    )?
+    assert beta_enrolled.reply.kind == wire.EnrollResult
+    let beta_map2 = ctl.apply(null, .Full(proto.decode_enroll_result(beta_enrolled.reply.body)?), 2500)?
+    assert beta_map2.generation == 2
+
+    let alpha_ack = sync_request("alpha", alpha.auth_ack, 1)?
+    let alpha_sync2 = server.handle(
+      db, config, .Acknowledge(alpha_ack), vectors.challenge_one(), 2600, beta_enrolled.cache,
+    )?
+    assert alpha_sync2.reply.kind == wire.MapDelta
+    let alpha_delta = proto.decode_map_response(
+      wire.MapDelta, alpha_sync2.reply.body,
+      ["100.64.0.1", "fd00::1", "100.64.0.2", "fd00::2"], ["alpha", "beta"],
+    )?
+    guard let alpha_update = alpha_delta.update else { fail "missing alpha update" }
+    let alpha_map2 = ctl.apply(alpha_map1, alpha_update, 2600)?
+    assert alpha_map2.generation == 2 and "beta" in alpha_map2.peers
+
+    let rotated = vectors.rotated()
+    let rotate = proto.RotateRequest(
+      device: "alpha", new_control_key: id.key_from_text(rotated.public)?,
+      new_wg_key: id.key_from_text(rotated.wg)?, new_binding: rotated.binding.base64_decode()?,
+      rotation_proof: alpha.rotation_proof.base64_decode()?, nonce: vectors.nonce_rotate(),
+      auth_signature: alpha.auth_rotate.base64_decode()?,
+    )
+    let rotated_outcome = server.handle(
+      db, config, .Rotate(rotate), vectors.challenge_one(), 3000, {},
+    )?
+    assert rotated_outcome.reply.kind == wire.MapSnapshot
+
+    let beta_ack = sync_request("beta", beta.auth_ack, 2)?
+    let lost_cache = server.handle(
+      db, config, .Acknowledge(beta_ack), vectors.challenge_one(), 3100, {},
+    )?
+    assert lost_cache.reply.kind == wire.MapDelta
+    let recovered = proto.decode_map_response(
+      wire.MapDelta, lost_cache.reply.body,
+      ["100.64.0.1", "fd00::1", "100.64.0.2", "fd00::2"], ["alpha", "beta"],
+    )?
+    guard let update = recovered.update else { fail "missing recovered update" }
+    let beta_map3 = ctl.apply(beta_map2, update, 3100)?
+    assert beta_map3.generation == 3
+    assert beta_map3.peers.get("alpha")?.control_key == id.key_from_text(rotated.public)?
+    assert beta_map3.peers.get("alpha")?.wg_key == id.key_from_text(rotated.wg)?
+  }
+}}

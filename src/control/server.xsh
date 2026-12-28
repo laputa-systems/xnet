@@ -256,7 +256,12 @@ proc handle_acknowledge(
     return refused_outcome(.Expired, "device lease has expired", cache)
   }
   let generation = reg.generation(db)?
-  let base = cached_base(cache, device.device, auth.has_generation)
+  var base = cached_base(cache, device.device, auth.has_generation)
+  var working_cache = cache
+  if base == null {
+    base = reg.load_served_map(db, device.device, auth.has_generation)?
+    if let loaded = base { working_cache[device.device] = loaded }
+  }
   var update: ctl.Update? = null
   if auth.has_generation == generation and base == null {
     update = null
@@ -282,7 +287,7 @@ proc handle_acknowledge(
     status:, generation:, update:, payloads: section.payloads, relay: section.relay,
   )
   let body = proto.encode_map_response(response, section.addresses, section.active_devices)?
-  let next_cache = update_cache(cache, device.device, update, now_ms)?
+  let next_cache = update_cache(working_cache, device.device, update, now_ms)?
   Ok(HandleOutcome(
     reply: ServerReply(kind: proto.map_kind(status), body:), cache: next_cache,
   ))
@@ -537,7 +542,7 @@ export proc serve_with(
 ) -> Result[Unit, Error] {
   let checked = configx.validate_config(config)?
   let _ = configx.require_regular_file(fp"{checked.cert_chain}", "cert_chain")?
-  let _ = configx.require_regular_file(fp"{checked.key}", "key")?
+  let _ = configx.require_private_file(fp"{checked.key}", "key")?
   let _ = configx.require_regular_file(fp"{checked.ca_file}", "ca_file")?
   let _ = configx.anchor(checked)?
   if configx.relay_enabled(checked) {

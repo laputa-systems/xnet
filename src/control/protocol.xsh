@@ -585,9 +585,9 @@ export pure decode_map_response(
 }
 
 ## Decodes one map response whose routes payload is validated structurally
-## against its own owner names, for callers that do not hold the active device
-## list (up-to-date and rotation responses). The controller already validated
-## the routes against its registry before sending.
+## against its own owner names, for callers that validate routes after applying
+## the map to their own active device set. The controller already validated the
+## routes against its registry before sending.
 export pure decode_map_response_relaxed(
   kind: wire.ControlKind,
   body: Bytes,

@@ -743,3 +743,40 @@ test enrollment_refuses_at_active_device_cap { |ctx| {
     assert must_invitation(db, "inv-2").used_by == null
   }
 }}
+
+test legacy_registry_migrates_rotation_proof_and_served_map { |ctx| {
+  let path = fp"{ctx.temp_root}/legacy.db"
+  let alpha = fixtures.material("alpha")?
+  let rotated = fixtures.material("alpha-rotated")?
+  let steps = reg.migration_steps()
+  assert steps.len() == 4
+  with db = sqlite.open(path)? {
+    sqlite.migrate(db, [steps[0], steps[1]])?
+    let _ = db.execute(
+      "INSERT INTO device (device, control_key, wg_key, binding, v4, v6, active, revoked_at_ms) VALUES (?, ?, ?, ?, ?, ?, 1, NULL)",
+      ["alpha", rotated.control_key, rotated.wg_key, rotated.binding, "100.64.0.1", "fd00::1"],
+    )?
+    let _ = db.execute(
+      "INSERT INTO retired_control (control_key, device, retired_at_ms) VALUES (?, ?, ?)",
+      [alpha.control_key, "alpha", 3000],
+    )?
+    let _ = db.execute(
+      "INSERT INTO retired_key (wg_key, device, retired_at_ms) VALUES (?, ?, ?)",
+      [alpha.wg_key, "alpha", 3000],
+    )?
+    let _ = db.execute(
+      "INSERT INTO rotation_proof (device, control_key, wg_key, proof, applied_at_ms) VALUES (?, ?, ?, ?, ?)",
+      ["alpha", rotated.control_key, rotated.wg_key, fixtures.rotation("alpha-1")?, 3000],
+    )?
+  }
+  with db = reg.open(path)? {
+    assert reg.rotation_proof(db, "alpha", rotated.control_key, rotated.wg_key)? == fixtures.rotation("alpha-1")?
+    let chain_opt = reg.rotation_chain(db, "alpha", alpha.control_key, alpha.wg_key, rotated.control_key, rotated.wg_key)?
+    guard let chain = chain_opt else { fail "missing migrated rotation chain" }
+    assert chain.len() == 1
+    assert chain[0].old_control_key == alpha.control_key and chain[0].old_wg_key == alpha.wg_key
+    assert chain[0].old_binding == bytes.zero(64)?
+    assert chain[0].control_key == rotated.control_key and chain[0].wg_key == rotated.wg_key
+    assert reg.load_served_map(db, "alpha", 1)? == null
+  }
+}}

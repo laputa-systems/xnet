@@ -1,0 +1,65 @@
+{
+  "schema": "xnet-n5-bench-summary-v1",
+  "case": "N5-E-BENCH-001",
+  "kind": "benchmark-summary",
+  "qualification_claim": false,
+  "status": "contended",
+  "generated_at": "2026-12-28T16:41:05Z",
+  "source_commit": "d923a5593de5c013faf0c6f291d5f6bd591dfea5",
+  "origin_main": "d923a5593de5c013faf0c6f291d5f6bd591dfea5",
+  "worktree_dirty": false,
+  "smoke": false,
+  "samples": 200,
+  "uncontended": false,
+  "uncontended_rule": "1-min load <= 1.0 per 4 CPUs (load1 <= cpus / 4.0) on every measurement host before and after; values below",
+  "contended_reason": "sentry load1=11.30 exceeds 4.50 (cpus=18); sentry load1=8.57 after measurement exceeds 4.50 (cpus=18); threadripper load1=9.77 after measurement exceeds 8.00 (cpus=32)",
+  "host_load": {
+    "sentry": {
+      "selected": true,
+      "cpus": 18,
+      "threshold_load1": 4.50,
+      "uptime_before": "8:39  up 12:43, 3 users, load averages: 11.30 12.54 13.82",
+      "uptime_after": "8:41  up 12:45, 3 users, load averages: 8.57 11.79 13.43",
+      "load_before": {"load1": 11.30, "load5": 12.54, "load15": 13.82},
+      "load_after": {"load1": 8.57, "load5": 11.79, "load15": 13.43},
+      "uncontended": false
+    },
+    "threadripper": {
+      "host": "threadripper",
+      "selected": true,
+      "cpus": 32,
+      "threshold_load1": 8.00,
+      "uptime_before": "16:39:36 up 8 days, 20:24,  0 users,  load average: 6.46, 10.35, 16.16",
+      "uptime_after": "16:41:05 up 8 days, 20:25,  0 users,  load average: 9.77, 10.45, 15.65",
+      "load_before": {"load1": 6.46, "load5": 10.35, "load15": 16.16},
+      "load_after": {"load1": 9.77, "load5": 10.45, "load15": 15.65},
+      "uncontended": false
+    },
+    "local_aarch64_docker": {
+      "engine": "unix:///Users/josh/.local/share/ctrs/run/docker.sock",
+      "selected": false,
+      "arch": "unknown",
+      "os": "unknown",
+      "cpus": 0,
+      "threshold_load1": 0,
+      "load_before": {"load1": 0, "load5": 0, "load15": 0},
+      "load_after": {"load1": 0, "load5": 0, "load15": 0},
+      "uncontended": false
+    }
+  },
+  "native_driver_selftests": {
+    "note": "loopback-udp receipts are driver sanity self-tests (kind=selftest, qualification_claim=false), not product performance claims",
+    "sentry_macos_arm64": null,
+    "local_alpine_aarch64": null,
+    "threadripper_alpine_x86_64": null
+  },
+  "matched_mtu_comparison": {"available":true,"receipt_md":"dev/bench/receipts/n3-derp-tailscale-mtu-matched.md","receipt_json":"dev/bench/receipts/n3-derp-tailscale-mtu-matched.json","status":"ok","qualification_claim":false,"derp_environment":{"hostname":"14161234d704","load1":9.32},"mtu":{"workload_mtu":1420,"tsnet_requested":1420,"tsnet_effective_client":1420},"derp_rtt_p50_us":183.0,"xnet_rtt_p50_us":503.2,"derp_offered_mbps":168.2924757038914,"xnet_offered_mbps":168.747384909911,"derp_sink_mbps":173.65208403393356,"xnet_sink_mbps":107.74646741159226},
+  "xnet_relay_measurement": {"kind":"measurement","source":"fresh same-session tests/netns/n3.sh n3-bench run recorded in the matched receipt xnet_comparison","xnet_environment":{"hostname":"6e978de8c3dd","load1":6.90,"conditions":"isolated netns a/b/svc over veth bridge, kernel WireGuard MTU 1420, relay TLS 443."},"xnet_relay_rtt_line":"client sent=500 received=500 failed=0 bytes_tx=32000 rtt_us_min=286.1 rtt_us_p50=503.2 rtt_us_p95=1784.2 rtt_us_max=4515.8 rtt_us_mean=684.4105559999999","xnet_relay_goodput_line":"blast 1200B x2000 one-way: blast sent=2000 bytes=2400000 elapsed_ms=113 offered_mbps=168.747384909911","xnet_relay_sink_line":"sink received=842 requested=2000 bytes=1010400 elapsed_ms=75 mbps=107.74646741159226"},
+  "exploratory_relay_queue_probe": {"available":true,"kind":"exploratory","receipt":"dev/n5/bench/receipts/n3-derp-tailscale-mtu-matched-relay-queue-probe.txt","note":"loopback TLS relay queue/backpressure probe; attributes the sink-delivery shortfall to the bounded outbound queue; not a parity claim","lines":"probe name=unpaced-2000 payload_bytes=1200 count=2000 pace_batch=0 pace_ms=0 queue_limit_bytes=1048576 server forwarded_frames=2000 forwarded_bytes=2432000 rejections=0 backpressure=0\nprobe name=unpaced-2000 sender sent=2000 requested=2000 bytes=2400000 elapsed_ms=79 error=none\nprobe name=unpaced-2000 receiver received=2000 requested=2000 bytes=2400000 elapsed_ms=248\nprobe name=unpaced-200 payload_bytes=1200 count=200 pace_batch=0 pace_ms=0 queue_limit_bytes=1048576 server forwarded_frames=200 forwarded_bytes=243200 rejections=0 backpressure=0\nprobe name=unpaced-200 sender sent=200 requested=200 bytes=240000 elapsed_ms=7 error=none\nprobe name=unpaced-200 receiver received=200 requested=200 bytes=240000 elapsed_ms=23\nprobe name=paced-b1-1ms-200 payload_bytes=1200 count=200 pace_batch=1 pace_ms=1 queue_limit_bytes=1048576 server forwarded_frames=200 forwarded_bytes=243200 rejections=0 backpressure=0\nprobe name=paced-b1-1ms-200 sender sent=200 requested=200 bytes=240000 elapsed_ms=220 error=none\nprobe name=paced-b1-1ms-200 receiver received=200 requested=200 bytes=240000 elapsed_ms=219\nprobe name=paced-b1-2ms-2000 payload_bytes=1200 count=2000 pace_batch=1 pace_ms=2 queue_limit_bytes=1048576 server forwarded_frames=2000 forwarded_bytes=2432000 rejections=0 backpressure=0\nprobe name=paced-b1-2ms-2000 sender sent=2000 requested=2000 bytes=2400000 elapsed_ms=4229 error=none\nprobe name=paced-b1-2ms-2000 receiver received=2000 requested=2000 bytes=2400000 elapsed_ms=4228\n"},
+  "caveats": [
+    "native driver selftests are loopback-udp sanity measurements, not product performance claims",
+    "matched-MTU DERP/Tailscale comparison is a local single-host loopback measurement with distinct transport stacks (kernel WireGuard vs gVisor netstack/WireGuard-go); qualification_claim=false",
+    "exploratory relay queue probe is a loopback TLS relay queue/backpressure diagnostic, not a parity claim",
+    "xnet relay RTT/goodput numbers come from the fresh same-session tests/netns/n3.sh n3-bench run recorded in the matched receipt"
+  ]
+}

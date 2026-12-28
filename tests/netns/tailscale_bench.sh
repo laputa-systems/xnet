@@ -9,8 +9,16 @@
 # routes) and measures the xnet net_bench UDP workload over forced DERP relay.
 #
 # Env:
-#   BENCH_BIN_DIR  directory with tailscale, tailscaled, headscale, derper, tsudp
-#   BENCH_OUT_DIR  receipt/output directory (default /out)
+#   BENCH_BIN_DIR        directory with tailscale, tailscaled, headscale, derper, tsudp
+#   BENCH_OUT_DIR        receipt/output directory (default /out)
+#   XNET_RECEIPT_PREFIX  receipt base name in BENCH_OUT_DIR (default n3-derp-tailscale)
+#   XNET_TSNET_MTU       tsnet userspace netstack MTU passed to tsudp --mtu
+#                        (default 1420, matched to xnet kernel WireGuard MTU;
+#                        0 keeps the Tailscale default 1280)
+#   XNET_ECHO_SAMPLES    echo samples (default 500);  XNET_ECHO_WARMUP (default 5)
+#   XNET_BLAST_PAYLOAD   blast payload bytes (default 1200); XNET_BLAST_COUNT (default 2000)
+#   XNET_TS_BLAST_BATCH  blast pacing batch (default 20); XNET_TS_BLAST_SPACING_US (default 1000)
+#   XNET_EXPLORATORY     1 to run the exploratory narrow/paced tsnet blasts (default 0)
 set -eu
 umask 077
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
@@ -23,6 +31,27 @@ HS_COMMIT=${XNET_HEADSCALE_COMMIT:-unknown}
 IMAGE_ID=${XNET_IMAGE_ID:-unknown}
 GO_VERSION=${XNET_GO_VERSION:-unknown}
 XNET_COMPARISON_MD=${XNET_COMPARISON_MD:-/bench/xnet-n3-bench.md}
+RECEIPT_PREFIX=${XNET_RECEIPT_PREFIX:-n3-derp-tailscale}
+TS_MTU=${XNET_TSNET_MTU:-1420}
+ECHO_SAMPLES=${XNET_ECHO_SAMPLES:-500}
+ECHO_WARMUP=${XNET_ECHO_WARMUP:-5}
+BLAST_PAYLOAD=${XNET_BLAST_PAYLOAD:-1200}
+BLAST_COUNT=${XNET_BLAST_COUNT:-2000}
+TS_BLAST_BATCH=${XNET_TS_BLAST_BATCH:-20}
+TS_BLAST_SPACING_US=${XNET_TS_BLAST_SPACING_US:-1000}
+EXPLORATORY=${XNET_EXPLORATORY:-0}
+EXPL_NARROW_COUNT=${XNET_EXPL_NARROW_COUNT:-200}
+EXPL_PACED_COUNT=${XNET_EXPL_PACED_COUNT:-2000}
+EXPL_PACED_BATCH=${XNET_EXPL_PACED_BATCH:-5}
+EXPL_PACED_SPACING_US=${XNET_EXPL_PACED_SPACING_US:-1000}
+EXPLORATORY_ENABLED_V=false
+EXPL_NARROW_BLAST_LINE="skipped"
+EXPL_NARROW_SINK_LINE="skipped"
+EXPL_PACED_BLAST_LINE="skipped"
+EXPL_PACED_SINK_LINE="skipped"
+RELAY_PROBE_LINES=""
+TSNET_MTU_CLIENT=""
+TSNET_MTU_SERVER=""
 
 WORK=$(mktemp -d /tmp/n3-derp.XXXXXX)
 NETNS_LIST=""
@@ -31,6 +60,25 @@ VETH_COUNTER=0
 
 log() { printf '%s\n' "$*"; }
 fail() { printf 'FAIL: %s\n' "$*" >&2; exit 1; }
+
+is_uint() {
+  case "$1" in
+    ''|*[!0-9]*) return 1 ;;
+  esac
+  return 0
+}
+
+for numeric in "$TS_MTU" "$ECHO_SAMPLES" "$ECHO_WARMUP" "$BLAST_PAYLOAD" "$BLAST_COUNT" \
+  "$TS_BLAST_BATCH" "$TS_BLAST_SPACING_US" "$EXPLORATORY" "$EXPL_NARROW_COUNT" \
+  "$EXPL_PACED_COUNT" "$EXPL_PACED_BATCH" "$EXPL_PACED_SPACING_US"; do
+  is_uint "$numeric" || fail "benchmark parameters must be unsigned integers, got: $numeric"
+done
+[ "$ECHO_SAMPLES" -ge 1 ] || fail "XNET_ECHO_SAMPLES must be positive"
+[ "$BLAST_PAYLOAD" -ge 1 ] && [ "$BLAST_PAYLOAD" -le 65000 ] || fail "XNET_BLAST_PAYLOAD must be 1..65000"
+[ "$BLAST_COUNT" -ge 1 ] || fail "XNET_BLAST_COUNT must be positive"
+[ "$EXPLORATORY" -le 1 ] || fail "XNET_EXPLORATORY must be 0 or 1"
+EFFECTIVE_MTU=$TS_MTU
+if [ "$TS_MTU" -eq 0 ]; then EFFECTIVE_MTU=1280; fi
 
 cleanup() {
   status=$?
@@ -409,6 +457,7 @@ run_tsnet_echo() {
     --count 100000 \
     --idle-timeout-ms 3000 \
     --payload-bytes 64 \
+    --mtu "$TS_MTU" \
     --peer-host alpha-bench \
     --status-out "$OUT/tsnet-beta-echo-status.json" \
     > "$ECHO_SRV_LOG" 2>&1 &
@@ -416,7 +465,7 @@ run_tsnet_echo() {
   BG_PIDS="$BG_PIDS $ECHO_SRV_PID"
   wait_file_line "$ECHO_SRV_LOG" '^ready ' "$ECHO_SRV_PID"
   TARGET=$(sed -n 's/^ready //p' "$ECHO_SRV_LOG" | tail -1)
-  log "tsnet-echo-server: ready target=$TARGET warmup=5 samples=500 server exits after 3000ms idle"
+  log "tsnet-echo-server: ready target=$TARGET warmup=$ECHO_WARMUP samples=$ECHO_SAMPLES server exits after 3000ms idle"
   ECHO_CLI_LOG="$WORK/tsnet-echo-client.log"
   ip netns exec a env SSL_CERT_FILE="$CA" "$BIN/tsudp" \
     --mode echo-client \
@@ -427,9 +476,10 @@ run_tsnet_echo() {
     --peer "$TARGET" \
     --peer-host beta-bench \
     --payload-bytes 64 \
-    --count 500 \
+    --mtu "$TS_MTU" \
+    --count "$ECHO_SAMPLES" \
     --interval-us 1000 \
-    --warmup 5 \
+    --warmup "$ECHO_WARMUP" \
     --status-out "$OUT/tsnet-alpha-echo-status.json" \
     > "$ECHO_CLI_LOG" 2>&1 ||
     { cat "$ECHO_CLI_LOG" >&2; fail "tsnet echo-client failed"; }
@@ -440,6 +490,13 @@ run_tsnet_echo() {
   RTT_SAMPLES=$(sed -n 's/^samples_ns=//p' "$ECHO_CLI_LOG" | tail -1)
   ECHO_SRV_LINE=$(grep '^server received=' "$ECHO_SRV_LOG" | tail -1)
   [ -n "$RTT_LINE" ] || fail "missing tsnet echo client line"
+  TSNET_MTU_CLIENT=$(sed -n 's/^mtu effective=\([0-9]*\) requested=.*/\1/p' "$ECHO_CLI_LOG" | tail -1)
+  TSNET_MTU_SERVER=$(sed -n 's/^mtu effective=\([0-9]*\) requested=.*/\1/p' "$ECHO_SRV_LOG" | tail -1)
+  [ -n "$TSNET_MTU_CLIENT" ] || fail "tsudp echo client did not report its effective MTU"
+  if [ "$TS_MTU" -gt 0 ] && [ "$TSNET_MTU_CLIENT" != "$TS_MTU" ]; then
+    fail "tsnet MTU knob did not take effect: requested=$TS_MTU effective=$TSNET_MTU_CLIENT"
+  fi
+  log "tsnet-mtu: requested=$TS_MTU effective_client=$TSNET_MTU_CLIENT effective_server=${TSNET_MTU_SERVER:-unknown}"
   CLIENT_META=$(grep '^client-meta:' "$ECHO_CLI_LOG" | tail -1)
   ECHO_CLI_STATUS=$(grep '^status peer=beta-bench' "$ECHO_CLI_LOG" | tail -1)
   ECHO_SRV_STATUS=$(grep '^status peer=alpha-bench' "$ECHO_SRV_LOG" | tail -1)
@@ -448,46 +505,77 @@ run_tsnet_echo() {
   log "tsnet-derp-client-meta: $CLIENT_META"
 }
 
-run_tsnet_goodput() {
-  SINK_LOG="$WORK/tsnet-sink.log"
+run_blast_pair() {
+  bp_label=$1
+  bp_port=$2
+  bp_count=$3
+  bp_batch=$4
+  bp_spacing=$5
+  bp_tag=$6
+  bp_sink_log="$WORK/tsnet-sink-$bp_tag.log"
   ip netns exec b env SSL_CERT_FILE="$CA" "$BIN/tsudp" \
     --mode sink \
     --dir "$WORK/tsnet-beta" \
     --hostname beta-bench \
     --control-url "https://headscale.test:50443" \
     --authkey "$AUTHKEY" \
-    --port 9901 \
-    --count 2000 \
-    --payload-bytes 1200 \
-    --status-out "$OUT/tsnet-beta-blast-status.json" \
-    > "$SINK_LOG" 2>&1 &
-  SINK_PID=$!
-  BG_PIDS="$BG_PIDS $SINK_PID"
-  wait_file_line "$SINK_LOG" '^ready ' "$SINK_PID"
-  SINK_TARGET=$(sed -n 's/^ready //p' "$SINK_LOG" | tail -1)
-  log "tsnet-sink: ready target=$SINK_TARGET requested=2000 payload=1200"
-  BLAST_LOG="$WORK/tsnet-blast.log"
+    --port "$bp_port" \
+    --mtu "$TS_MTU" \
+    --count "$bp_count" \
+    --payload-bytes "$BLAST_PAYLOAD" \
+    --status-out "$OUT/tsnet-beta-$bp_tag-status.json" \
+    > "$bp_sink_log" 2>&1 &
+  bp_sink_pid=$!
+  BG_PIDS="$BG_PIDS $bp_sink_pid"
+  wait_file_line "$bp_sink_log" '^ready ' "$bp_sink_pid"
+  bp_target=$(sed -n 's/^ready //p' "$bp_sink_log" | tail -1)
+  log "tsnet-$bp_label-sink: ready target=$bp_target requested=$bp_count payload=$BLAST_PAYLOAD batch=$bp_batch spacing_us=$bp_spacing"
+  bp_blast_log="$WORK/tsnet-blast-$bp_tag.log"
   ip netns exec a env SSL_CERT_FILE="$CA" "$BIN/tsudp" \
     --mode blast \
     --dir "$WORK/tsnet-alpha" \
     --hostname alpha-bench \
     --control-url "https://headscale.test:50443" \
     --authkey "$AUTHKEY" \
-    --peer "$SINK_TARGET" \
+    --peer "$bp_target" \
     --peer-host beta-bench \
-    --payload-bytes 1200 \
-    --count 2000 \
-    --status-out "$OUT/tsnet-alpha-blast-status.json" \
-    > "$BLAST_LOG" 2>&1 ||
-    { cat "$BLAST_LOG" >&2; fail "tsnet blast failed"; }
-  wait "$SINK_PID" || { cat "$SINK_LOG" >&2; fail "tsnet sink failed"; }
-  cp "$SINK_LOG" "$OUT/tsnet-sink.log"
-  cp "$BLAST_LOG" "$OUT/tsnet-blast.log"
-  BLAST_LINE=$(grep '^blast ' "$BLAST_LOG" | tail -1)
-  SINK_LINE=$(grep '^sink ' "$SINK_LOG" | tail -1)
-  [ -n "$BLAST_LINE" ] || fail "missing tsnet blast line"
-  log "tsnet-derp-goodput: $BLAST_LINE"
-  log "tsnet-derp-sink: $SINK_LINE"
+    --mtu "$TS_MTU" \
+    --payload-bytes "$BLAST_PAYLOAD" \
+    --count "$bp_count" \
+    --blast-batch "$bp_batch" \
+    --blast-spacing-us "$bp_spacing" \
+    --status-out "$OUT/tsnet-alpha-$bp_tag-status.json" \
+    > "$bp_blast_log" 2>&1 ||
+    { cat "$bp_blast_log" >&2; fail "tsnet $bp_label blast failed"; }
+  wait "$bp_sink_pid" || { cat "$bp_sink_log" >&2; fail "tsnet $bp_label sink failed"; }
+  cp "$bp_sink_log" "$OUT/tsnet-sink-$bp_tag.log"
+  cp "$bp_blast_log" "$OUT/tsnet-blast-$bp_tag.log"
+  BP_BLAST_LINE=$(grep '^blast ' "$bp_blast_log" | tail -1)
+  BP_SINK_LINE=$(grep '^sink ' "$bp_sink_log" | tail -1)
+  [ -n "$BP_BLAST_LINE" ] || fail "missing tsnet $bp_label blast line"
+  log "tsnet-$bp_label-goodput: $BP_BLAST_LINE"
+  log "tsnet-$bp_label-sink: $BP_SINK_LINE"
+}
+
+run_tsnet_goodput() {
+  run_blast_pair derp 9901 "$BLAST_COUNT" "$TS_BLAST_BATCH" "$TS_BLAST_SPACING_US" main
+  BLAST_LINE=$BP_BLAST_LINE
+  SINK_LINE=$BP_SINK_LINE
+}
+
+run_tsnet_exploratory() {
+  if [ "$EXPLORATORY" != 1 ]; then
+    log "tsnet-exploratory: skipped (set XNET_EXPLORATORY=1 to run burst/queue probes)"
+    return 0
+  fi
+  EXPLORATORY_ENABLED_V=true
+  log "tsnet-exploratory: narrow unpaced burst and paced sends (exploratory, no parity claim)"
+  run_blast_pair exploratory-narrow-unpaced 9902 "$EXPL_NARROW_COUNT" 0 0 narrow
+  EXPL_NARROW_BLAST_LINE=$BP_BLAST_LINE
+  EXPL_NARROW_SINK_LINE=$BP_SINK_LINE
+  run_blast_pair exploratory-paced 9903 "$EXPL_PACED_COUNT" "$EXPL_PACED_BATCH" "$EXPL_PACED_SPACING_US" paced
+  EXPL_PACED_BLAST_LINE=$BP_BLAST_LINE
+  EXPL_PACED_SINK_LINE=$BP_SINK_LINE
 }
 
 capture_evidence() {
@@ -505,7 +593,9 @@ capture_evidence() {
 }
 
 json_escape() {
-  printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g'
+  printf '%s' "$1" | sed 's/\\/\\\\/g; s/"/\\"/g' |
+    awk 'BEGIN { ORS = "" }
+      { if (NR > 1) printf "\\n"; printf "%s", $0 }'
 }
 
 write_receipt() {
@@ -548,7 +638,6 @@ write_receipt() {
   if [ "$RECEIVED_V" -gt 0 ] && [ "$FAILED_V" = "0" ] && [ -n "$BLAST_LINE" ] && [ -n "$SINK_LINE" ]; then STATUS_V="ok"; fi
   [ "$RECEIVED_V" -gt 0 ] || fail "DERP RTT benchmark received no echoes"
 
-  BLAST_SENT_V=$(printf '%s\n' "$BLAST_LINE" | sed -n 's/^blast sent=\([0-9][0-9]*\).*/\1/p')
   BLAST_ELAPSED_V=$(printf '%s\n' "$BLAST_LINE" | sed -n 's/.*elapsed_ms=\([0-9][0-9]*\).*/\1/p')
   BLAST_MBPS_V=$(printf '%s\n' "$BLAST_LINE" | sed -n 's/.*offered_mbps=\([0-9.][0-9.]*\).*/\1/p')
   SINK_RECV_V=$(printf '%s\n' "$SINK_LINE" | sed -n 's/^sink received=\([0-9][0-9]*\).*/\1/p')
@@ -588,8 +677,18 @@ write_receipt() {
   TS_VER=$("$BIN/tailscale" --version 2>&1 | head -1 | sed 's/"/\\"/g')
   HS_VER=$("$BIN/headscale" version 2>&1 | head -1 | sed 's/"/\\"/g')
   DERPER_VER=$("$BIN/derper" --version 2>&1 | head -1 | sed 's/"/\\"/g')
+  if [ "$TS_MTU" -eq 1420 ]; then
+    MTU_CAVEAT="MTU matched at 1420 for the measured workload: xnet kernel WireGuard MTU 1420 and Tailscale userspace netstack MTU 1420 set through TS_DEBUG_MTU and observed in tsudp as tstun.DefaultTUNMTU=$TSNET_MTU_CLIENT; stacks still differ (kernel WireGuard vs gVisor netstack/WireGuard-go)"
+  elif [ "$TS_MTU" -gt 0 ]; then
+    MTU_CAVEAT="MTU differs: xnet kernel WireGuard MTU 1420 vs Tailscale userspace netstack MTU $TS_MTU (TS_DEBUG_MTU observed as $TSNET_MTU_CLIENT)"
+  else
+    MTU_CAVEAT="MTU differs: xnet kernel WireGuard MTU 1420 vs Tailscale userspace netstack default MTU 1280 (tstun.DefaultTUNMTU)"
+  fi
+  if [ -f "$OUT/relay-queue-probe.txt" ]; then
+    RELAY_PROBE_LINES=$(grep '^probe ' "$OUT/relay-queue-probe.txt" || true)
+  fi
 
-  cat <<EOF > "$OUT/n3-derp-tailscale.json"
+  cat <<EOF > "$OUT/$RECEIPT_PREFIX.json"
 {
   "schema": "xnet-bench-receipt-v1",
   "kind": "benchmark",
@@ -615,9 +714,9 @@ write_receipt() {
   "workload": {
     "scenario": "tailscale-derp-udp-echo",
     "payload_bytes": 64,
-    "mtu": 1280,
+    "mtu": $EFFECTIVE_MTU,
     "concurrency": 1,
-    "samples": 500
+    "samples": $ECHO_SAMPLES
   },
   "measurements": {
     "completed": $RECEIVED_V,
@@ -630,8 +729,10 @@ write_receipt() {
     "sample_ns": [$SAMPLES_JSON]
   },
   "goodput": {
-    "payload_bytes": 1200,
-    "count": 2000,
+    "payload_bytes": $BLAST_PAYLOAD,
+    "count": $BLAST_COUNT,
+    "batch": $TS_BLAST_BATCH,
+    "spacing_us": $TS_BLAST_SPACING_US,
     "blast_line": "$(json_escape "$BLAST_LINE")",
     "sink_line": "$(json_escape "$SINK_LINE")",
     "offered_mbps": ${BLAST_MBPS_V:-0},
@@ -673,7 +774,24 @@ write_receipt() {
     "cli_status_summary": "$(json_escape "$CLI_STATUS_SUMMARY")",
     "tsnet_alpha_status_peer_beta": "$(json_escape "$ECHO_CLI_STATUS")",
     "tsnet_beta_status_peer_alpha": "$(json_escape "$ECHO_SRV_STATUS")",
+    "tsnet_mtu_requested": $TS_MTU,
+    "tsnet_mtu_effective_client": ${TSNET_MTU_CLIENT:-0},
+    "tsnet_mtu_effective_server": ${TSNET_MTU_SERVER:-0},
+    "ts_echo_warmup": $ECHO_WARMUP,
     "headscale_nodes": "$(json_escape "$NODES_SUMMARY")"
+  },
+  "exploratory": {
+    "enabled": $EXPLORATORY_ENABLED_V,
+    "note": "exploratory burst/queue measurements only; no parity claim and not qualification data",
+    "ts_narrow_unpaced_count": $EXPL_NARROW_COUNT,
+    "ts_narrow_unpaced_blast_line": "$(json_escape "$EXPL_NARROW_BLAST_LINE")",
+    "ts_narrow_unpaced_sink_line": "$(json_escape "$EXPL_NARROW_SINK_LINE")",
+    "ts_paced_count": $EXPL_PACED_COUNT,
+    "ts_paced_batch": $EXPL_PACED_BATCH,
+    "ts_paced_spacing_us": $EXPL_PACED_SPACING_US,
+    "ts_paced_blast_line": "$(json_escape "$EXPL_PACED_BLAST_LINE")",
+    "ts_paced_sink_line": "$(json_escape "$EXPL_PACED_SINK_LINE")",
+    "relay_queue_probe_lines": "$(json_escape "$RELAY_PROBE_LINES")"
   },
   "xnet_comparison": {
     "source": "$(json_escape "$XNET_SRC")",
@@ -695,20 +813,21 @@ write_receipt() {
     "local single-host loopback topology (namespaces a/b/svc over veth bridge), not a WAN or cross-network comparison",
     "Tailscale measurement uses userspace networking: tsnet embedded nodes (gVisor netstack) for UDP echo/blast and CLI tailscaled userspace-networking nodes for control/DERP path verification; xnet uses kernel WireGuard plus userspace adapter and XSH TLS relay, so stacks and framing differ",
     "inner UDP payloads carry an 8-byte sequence number so client RTT matches the echo of the same packet and discards stale path-setup echoes; payload size remains 64 bytes",
-    "echo warmup retries can produce extra warmup packets (echo server received=507), counted as warmup and not part of the 500 measured samples",
+    "$(json_escape "echo warmup retries (warmup=$ECHO_WARMUP) may produce extra warmup packets; samples=$ECHO_SAMPLES excludes warmup and is not a qualification sample set")",
     "xnet comparison numbers are from a fresh same-session run on the same host/container image/workload where available; workload shapes match but the transport stacks differ, so this is a reference comparison, not a parity claim",
     "local Headscale/derper lab configuration uses generated local CA certs and --verify-clients=false; no public Tailscale control plane or DERP map was contacted",
     "load and contention are recorded per receipt; host load at measurement may differ between the xnet and DERP runs",
-    "MTU differs: xnet kernel WireGuard MTU 1420 vs Tailscale userspace netstack default MTU 1280 (tstun.DefaultTUNMTU)"
+    "$(json_escape "$MTU_CAVEAT")"
   ]
 }
 EOF
 
   {
     cat <<EOF
-# N3 DERP/Tailscale relay benchmark receipt (N3-E-BENCH-001)
+# DERP/Tailscale relay benchmark receipt (N3-E-BENCH-001; N5-E-BENCH-001 matched-MTU rerun)
 
 status: $STATUS_V (measured by tests/netns/tailscale_bench.sh; qualification_claim=false)
+receipt-prefix: $RECEIPT_PREFIX
 xnet_commit: ${XNET_COMMIT:-unknown}
 xnet_source_commit: ${XNET_SOURCE_COMMIT:-unknown}
 container_image_id: ${IMAGE_ID:-unknown}
@@ -727,7 +846,8 @@ tailscale-cli-clients: alpha-cli (ns a) and beta-cli (ns b), tailscaled --tun=us
 tailscale-cli-ping: $CLI_PING_LINE
 tailscale-cli-status: $CLI_STATUS_SUMMARY
 measurement-clients: alpha-bench (ns a) and beta-bench (ns b), pinned tsnet embedded userspace nodes from the same tailscale commit (tsnet userspace netstack ListenPacket/Dial UDP), because plain userspace-networking tailscaled exposes no inbound UDP listener.
-workload: inner UDP echo 64B 500 samples 1ms spacing with sequence-tagged payload matched per sample; UDP blast 1200B x2000 one-way paced 1ms per 20 packets.
+workload: inner UDP echo 64B $ECHO_SAMPLES samples 1ms spacing with sequence-tagged payload matched per sample; UDP blast ${BLAST_PAYLOAD}B x$BLAST_COUNT one-way paced ${TS_BLAST_SPACING_US}us per $TS_BLAST_BATCH packets.
+tsnet-mtu: requested=$TS_MTU effective_client=${TSNET_MTU_CLIENT:-unknown} effective_server=${TSNET_MTU_SERVER:-unknown} knob=TS_DEBUG_MTU read via tstun.DefaultTUNMTU()
 tailscale-derp-rtt: $RTT_LINE
 tailscale-derp-echo-server: $ECHO_SRV_LINE
 tailscale-derp-client-meta: $CLIENT_META
@@ -735,6 +855,11 @@ tailscale-derp-rtt-status-alpha: $ECHO_CLI_STATUS
 tailscale-derp-rtt-status-beta: $ECHO_SRV_STATUS
 tailscale-derp-goodput: $BLAST_LINE
 tailscale-derp-sink: $SINK_LINE
+exploratory-enabled: $EXPLORATORY_ENABLED_V (burst/queue probes only; no parity claim, not qualification data)
+exploratory-ts-narrow-unpaced-goodput: $EXPL_NARROW_BLAST_LINE
+exploratory-ts-narrow-unpaced-sink: $EXPL_NARROW_SINK_LINE
+exploratory-ts-paced-goodput: $EXPL_PACED_BLAST_LINE
+exploratory-ts-paced-sink: $EXPL_PACED_SINK_LINE
 headscale-nodes: $NODES_SUMMARY
 xnet-comparison-source: $XNET_SRC
 xnet-comparison-host: $XNET_HOST
@@ -747,13 +872,16 @@ comparison-goodput: derp_offered_mbps=${BLAST_MBPS_V:-unavailable} xnet_offered_
 caveat-topology: local single-host loopback namespaces, not WAN/cross-network.
 caveat-stacks: Tailscale userspace networking (tsnet/gVisor netstack, WireGuard-go, DERP TLS framing) vs xnet kernel WireGuard + userspace adapter + XSH TLS relay; matched workload shape only, not a parity claim.
 caveat-payload: 8-byte sequence number embedded in 64B echo payloads (payload size unchanged); stale warmup echoes are discarded.
-caveat-warmup: pre-timing warmup exchanges may produce extra echoed warmup packets (echo-server received=507 includes 2 retry duplicates); samples=500 excludes warmup.
+caveat-warmup: pre-timing warmup exchanges (warmup=$ECHO_WARMUP) may produce extra echoed warmup packets; samples=$ECHO_SAMPLES excludes warmup.
 caveat-load: host load recorded above; xnet comparison load recorded in its own receipt.
-caveat-mtu: xnet kernel WireGuard MTU 1420 vs Tailscale userspace netstack default MTU 1280 (tstun.DefaultTUNMTU).
+caveat-mtu: $MTU_CAVEAT
 caveat-lab: local Headscale/derper lab with generated CA and derper --verify-clients=false; no public Tailscale service contacted.
 EOF
-  } > "$OUT/n3-derp-tailscale.md"
-  log "bench-receipt: $OUT/n3-derp-tailscale.md and .json"
+    if [ -n "$RELAY_PROBE_LINES" ]; then
+      printf '%s\n' "$RELAY_PROBE_LINES" | sed 's/^/exploratory-relay-queue-probe: /'
+    fi
+  } > "$OUT/$RECEIPT_PREFIX.md"
+  log "bench-receipt: $OUT/$RECEIPT_PREFIX.md and .json"
 }
 
 # -- end helpers --
@@ -771,6 +899,7 @@ main() {
   start_cli_clients
   run_tsnet_echo
   run_tsnet_goodput
+  run_tsnet_exploratory
   capture_evidence
   write_receipt
   log "bench-done"

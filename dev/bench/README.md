@@ -118,6 +118,31 @@ uncontended and the note should say so.
 Text receipts (`--format text`) print the same fields as `key=value` lines,
 one record per line; `sample_ns` is available in the JSON receipt.
 
+## N5-E-BENCH-001 driver and matched-MTU rerun
+
+`dev/n5/bench/run.sh` is the N5-E-BENCH-001 uncontended performance driver. It
+runs from sentry (macOS arm64), snapshots host load before and after
+measurement, refuses to start unless load1 is at most 1.0 per 4 CPUs on every
+measured host (`load1 <= cpus / 4.0`; `--allow-contended` proceeds with a
+recorded caveat), and writes:
+
+- `dev/bench/receipts/n5-native-performance.{json,md}`: summary with host load
+  values, per-target `loopback-udp` driver self-test receipts (`kind=selftest`,
+  `qualification_claim=false`) for sentry macOS arm64, local ctrs Alpine
+  aarch64 and threadripper Alpine x86_64, the matched-MTU DERP/Tailscale
+  comparison and the same-session xnet relay RTT/goodput lines.
+- `dev/bench/receipts/n3-derp-tailscale-mtu-matched.{md,json}`: the
+  `tests/netns/tailscale_bench_host.sh` rerun with `XNET_REMEASURE_XNET=1`,
+  `XNET_TSNET_MTU=1420` (matched to xnet kernel WireGuard MTU) and exploratory
+  narrow/paced tsnet blasts; the receipt records the observed tsnet MTU and
+  never claims parity (`qualification_claim=false`).
+- `dev/n5/bench/receipts/n3-derp-tailscale-mtu-matched-relay-queue-probe.txt`:
+  the exploratory loopback TLS relay queue/backpressure probe output.
+
+`dev/bench/run.xsh --scenario loopback-udp` remains a driver self-test; it is
+not a product performance claim. See `dev/n5/bench/README.md` for the quiet
+window commands, expected runtime and smoke instructions.
+
 ## Committed self-test receipt
 
 `dev/bench/receipts/selftest-loopback-udp.json` is one real run of the

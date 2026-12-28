@@ -2,14 +2,13 @@
   "entrypoints": [
     "src/control/controller.xsh",
     "src/node/agent.xsh",
+    "src/node/daemon.xsh",
     "src/node/node.xsh",
     "src/path/agent.xsh",
     "src/relay/relay.xsh"
   ],
   "generator": "dev/n6/native-compile/closure.xsh",
-  "pending_entrypoints": [
-    "src/node/daemon.xsh"
-  ],
+  "pending_entrypoints": [],
   "reachable_modules": [
     {
       "bytes": 20175,
@@ -37,8 +36,8 @@
       "path": "src/contracts/identity.xsh"
     },
     {
-      "bytes": 14655,
-      "lines": 295,
+      "bytes": 19080,
+      "lines": 400,
       "path": "src/contracts/node.xsh"
     },
     {
@@ -112,14 +111,34 @@
       "path": "src/discovery/probe.xsh"
     },
     {
-      "bytes": 53487,
-      "lines": 1389,
+      "bytes": 8185,
+      "lines": 216,
+      "path": "src/discovery/stun.xsh"
+    },
+    {
+      "bytes": 4803,
+      "lines": 134,
       "path": "src/node/agent.xsh"
     },
     {
-      "bytes": 19931,
-      "lines": 527,
+      "bytes": 53045,
+      "lines": 1363,
+      "path": "src/node/agentlib.xsh"
+    },
+    {
+      "bytes": 20075,
+      "lines": 531,
       "path": "src/node/apply.xsh"
+    },
+    {
+      "bytes": 49574,
+      "lines": 1286,
+      "path": "src/node/daemon.xsh"
+    },
+    {
+      "bytes": 19034,
+      "lines": 590,
+      "path": "src/node/daemonlib.xsh"
     },
     {
       "bytes": 11590,
@@ -205,19 +224,19 @@
   "schema_version": 1,
   "totals": {
     "all": {
-      "bytes": 618958,
-      "lines": 15804,
-      "modules": 48
+      "bytes": 696496,
+      "lines": 17897,
+      "modules": 51
     },
     "reachable": {
-      "bytes": 566231,
-      "lines": 14346,
-      "modules": 38
+      "bytes": 651954,
+      "lines": 16655,
+      "modules": 42
     },
     "unreachable": {
-      "bytes": 52727,
-      "lines": 1458,
-      "modules": 10
+      "bytes": 44542,
+      "lines": 1242,
+      "modules": 9
     }
   },
   "unreachable_modules": [
@@ -225,11 +244,6 @@
       "bytes": 4479,
       "lines": 105,
       "path": "src/contracts/packet.xsh"
-    },
-    {
-      "bytes": 8185,
-      "lines": 216,
-      "path": "src/discovery/stun.xsh"
     },
     {
       "bytes": 2127,
@@ -336,6 +350,8 @@
       "name": "recv_from",
       "used_by": [
         "src/discovery/probe.xsh",
+        "src/discovery/stun.xsh",
+        "src/node/daemon.xsh",
         "src/path/agentlib.xsh"
       ]
     },
@@ -357,6 +373,8 @@
       "name": "send_to",
       "used_by": [
         "src/discovery/probe.xsh",
+        "src/discovery/stun.xsh",
+        "src/node/daemon.xsh",
         "src/path/agentlib.xsh"
       ]
     },
@@ -421,8 +439,11 @@
         "src/control/protocol.xsh",
         "src/control/server.xsh",
         "src/discovery/probe.xsh",
-        "src/node/agent.xsh",
+        "src/discovery/stun.xsh",
+        "src/node/agentlib.xsh",
         "src/node/apply.xsh",
+        "src/node/daemon.xsh",
+        "src/node/daemonlib.xsh",
         "src/node/lib.xsh",
         "src/path/agentlib.xsh",
         "src/platform/linux/rtnetlink.xsh",
@@ -487,6 +508,7 @@
         "io.flush_stdout"
       ],
       "used_by": [
+        "src/node/daemon.xsh",
         "src/path/agent.xsh",
         "src/path/agentlib.xsh",
         "src/relay/relay.xsh"
@@ -504,7 +526,8 @@
         "src/control/config.xsh",
         "src/control/controller.xsh",
         "src/control/protocol.xsh",
-        "src/node/agent.xsh",
+        "src/node/agentlib.xsh",
+        "src/node/daemon.xsh",
         "src/node/node.xsh",
         "src/path/agentlib.xsh",
         "src/relay/config.xsh"
@@ -544,6 +567,8 @@
         "src/control/protocol.xsh",
         "src/control/server.xsh",
         "src/discovery/probe.xsh",
+        "src/discovery/stun.xsh",
+        "src/node/daemon.xsh",
         "src/path/agent.xsh",
         "src/path/agentlib.xsh",
         "src/relay/relay.xsh",
@@ -554,12 +579,14 @@
       "name": "process",
       "symbols": [
         "process.command_argv",
+        "process.current_pid",
         "process.kill",
         "process.list",
         "process.spawn"
       ],
       "used_by": [
-        "src/node/agent.xsh",
+        "src/node/agentlib.xsh",
+        "src/node/daemon.xsh",
         "src/node/lib.xsh",
         "src/node/node.xsh",
         "src/path/agentlib.xsh"
@@ -575,6 +602,8 @@
         "src/control/controller.xsh",
         "src/control/keys.xsh",
         "src/control/server.xsh",
+        "src/discovery/stun.xsh",
+        "src/node/daemon.xsh",
         "src/path/agentlib.xsh"
       ]
     },
@@ -603,7 +632,10 @@
       "used_by": [
         "src/control/controller.xsh",
         "src/control/server.xsh",
+        "src/discovery/stun.xsh",
         "src/node/agent.xsh",
+        "src/node/agentlib.xsh",
+        "src/node/daemon.xsh",
         "src/node/lib.xsh",
         "src/node/node.xsh",
         "src/path/agentlib.xsh",
@@ -625,6 +657,8 @@
       "used_by": [
         "src/control/config.xsh",
         "src/control/server.xsh",
+        "src/discovery/stun.xsh",
+        "src/node/daemon.xsh",
         "src/node/lib.xsh",
         "src/node/node.xsh",
         "src/path/agent.xsh",

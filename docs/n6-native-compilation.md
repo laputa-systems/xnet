@@ -152,15 +152,15 @@ D=.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565
 ```
 
 - Run from the repository root. It statically walks column-0 `use` statements
-  across `src/**/*.xsh` (48 modules), resolves dotted xnet names to
+  across `src/**/*.xsh` (51 modules), resolves dotted xnet names to
   `src/<path>.xsh`, and reports every non-xnet module as an XSH capability.
   Tests, `dev/`, `integrations/` are excluded (not shipped).
 - The default entrypoint set is `src/node/daemon.xsh`, `src/node/agent.xsh`,
   `src/node/node.xsh`, `src/path/agent.xsh`, `src/control/controller.xsh`,
-  `src/relay/relay.xsh`. `src/node/daemon.xsh` is absent while the daemon lane
-  writes it; it is listed in `pending_entrypoints` and the other five are the
-  reachable set. When `daemon.xsh` lands, `--check` fails until `closure.json`
-  is regenerated and reviewed.
+  `src/relay/relay.xsh`. All six entrypoints are present (`pending_entrypoints`
+  is empty since the unified daemon landed on main `f20a5cd`). When an entry or
+  a reachable module changes, `--check` fails until `closure.json` is
+  regenerated and reviewed.
 - Output is deterministic: keys and lists sorted, `json.encode(..., pretty:
   true)` sorts object keys; module lines are newline counts (matching
   `wc -l`), bytes are file sizes on disk. Manifest fields: `schema_version`
@@ -178,93 +178,90 @@ D=.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565
   (regenerate with `... closure.xsh > dev/n6/native-compile/closure.json`).
 - Cross-check: the pinned `xsht module-graph --root src --entry node/agent.xsh
   --entry node/node.xsh --entry path/agent.xsh --entry control/controller.xsh
-  --entry relay/relay.xsh` returns the same 38 modules (exact set equality) and
-  resolves all 13 non-file imports as `standard` modules.
+  --entry relay/relay.xsh` matched the five-entry manifest (38 modules at the
+  time of recording; the six-entry manifest adds `src/node/daemon.xsh`,
+  `src/node/daemonlib.xsh`, `src/node/agentlib.xsh`, `src/discovery/probe.xsh`
+  and resolves all 13 non-file imports as `standard` modules).
 
 ### 3.1 Current manifest summary
 
-- Total `src/` universe: **48 modules, 15,754 lines, 616,804 B**.
-- Reachable from the default entrypoints: **38 modules, 14,346 lines,
-  566,231 B** (91.5% of source bytes; regenerated after the N6 relay queue fix added 50 lines to `src/relay/{queue,server}.xsh`).
-- Unreachable from the default entrypoints: **10 modules, 1,458 lines,
-  52,727 B**.
+- Total `src/` universe: **51 modules, 17,897 lines, 696,496 B**.
+- Reachable from the default entrypoints: **42 modules, 16,655 lines,
+  651,954 B** (93.6% of source bytes; regenerated after the daemon and relay changes).
+- Unreachable from the default entrypoints: **9 modules, 1,242 lines,
+  44,542 B**.
 - XSH capabilities: **13 standard modules**, **17 receiver method names**
   discovered textually (see section 4).
 
 ### 3.2 Entrypoints, shipped binaries and reachable sets
 
-Per-entrypoint closure (from `closure.xsh --entry <path>`): the unified node
-daemon (plan section 4b) will fold the node agent CLI, node static CLI and path
-agent logic into one process; today they are three entrypoints. The controller
-and relay remain separate services. `src/policy/apply_firewall.xsh`,
-`src/dns/server.xsh`, `src/discovery/stun_service.xsh` are harness/dev
-services, not shipped binaries, and are not default entrypoints.
+Per-entrypoint closure (from `closure.xsh --entry <path>`). The unified node
+daemon (`src/node/daemon.xsh`) folds the node agent CLI, node static CLI and path
+agent logic into one process; the controller and relay remain separate services.
+`src/policy/apply_firewall.xsh`, `src/dns/server.xsh`, `src/discovery/stun_service.xsh` are
+harness/dev services, not shipped binaries, and are not default entrypoints.
 
 | Entrypoint | Binary role | Reachable modules | Lines | Bytes | XSH modules (manifest) |
 | --- | --- | ---: | ---: | ---: | --- |
-| `src/node/agent.xsh` | node agent CLI (enroll/sync/rotate/status); folds into daemon | 19 | 8,012 | 314,964 | bytes, crypto, fs, hash, json, linux, net, process, random, time, unix |
-| `src/node/node.xsh` | static node CLI (up/down/status); folds into daemon | 8 | 3,353 | 136,034 | bytes, crypto, fs, json, linux, process, time, unix |
-| `src/path/agent.xsh` | path agent CLI; folds into daemon | 9 | 2,483 | 105,079 | bytes, crypto, fs, io, json, net, process, random, time, unix |
-| `src/node/agent.xsh` + `node.xsh` + `path/agent.xsh` | **daemon-equivalent subset** (pending `src/node/daemon.xsh`) | 25 | 10,132 | 394,408 | bytes, crypto, fs, hash, io, json, linux, net, process, random, time, unix |
+| `src/node/daemon.xsh` | **node daemon** (continuous supervisor: sync, rotation, relay, path discovery, adapters) | 26 | 11,328 | 441,673 | bytes, crypto, fs, hash, io, json, linux, net, process, random, time, unix |
+| `src/node/agent.xsh` | node agent CLI (enroll/sync/rotate/status) | 20 | 8,229 | 323,894 | bytes, crypto, fs, hash, json, linux, net, process, random, time, unix |
+| `src/node/node.xsh` | static node CLI (up/down/status) | 8 | 3,458 | 140,459 | bytes, crypto, fs, json, linux, process, time, unix |
+| `src/path/agent.xsh` | path agent CLI | 9 | 2,483 | 105,079 | bytes, crypto, fs, io, json, net, process, random, time, unix |
 | `src/control/controller.xsh` | controller admin + serve service | 17 | 6,327 | 259,102 | bytes, crypto, fs, hash, json, net, random, sqlite, time, unix |
 | `src/relay/relay.xsh` | relay service | 12 | 2,858 | 127,441 | bytes, crypto, fs, io, json, net, time, unix |
-| **Default union (all five)** | all shipped binaries from one manifest | **38** | **14,346** | **566,231** | 13 modules (union) |
+| **Default union (all six)** | all shipped binaries from one manifest | **42** | **16,655** | **651,954** | 13 modules (union) |
 
 Notes:
-- `src/node/daemon.xsh` is pending (`pending_entrypoints`). The manifest union
-  is the compiler input for all shipped entrypoints; each binary's closure is
-  the subset reachable from its own entry set.
-- The 10 currently unreachable modules are `src/contracts/packet.xsh`,
-  `src/discovery/stun.xsh`, `src/discovery/stun_service.xsh`,
-  `src/dns/{resolver,server,udp,zone}.xsh`, `src/policy/{apply_firewall,engine}.xsh`,
-  `src/relay/client.xsh`. A specialized build must omit them; when the daemon
-  lands and imports relay client maintenance/STUN/DNS paths, regenerate the
-  manifest and review the new reachable set.
+- All six entrypoints are present; `pending_entrypoints` is empty.
+- The 9 currently unreachable modules are `src/contracts/packet.xsh`, `src/discovery/stun_service.xsh`, `src/dns/resolver.xsh`, `src/dns/server.xsh`, `src/dns/udp.xsh`, `src/dns/zone.xsh`, `src/policy/apply_firewall.xsh`, `src/policy/engine.xsh`, `src/relay/client.xsh`.
+  A specialized build must omit them.
 
 ### 3.3 Per-module reachable set (lines, bytes, entrypoints)
 
-Entries: `agent` = `src/node/agent.xsh`, `node` = `src/node/node.xsh`,
-`path` = `src/path/agent.xsh`, `controller` = `src/control/controller.xsh`,
-`relay` = `src/relay/relay.xsh`.
+Entries: `daemon` = `src/node/daemon.xsh`, `agent` = `src/node/agent.xsh`, `node` = `src/node/node.xsh`, `path` = `src/path/agent.xsh`, `controller` = `src/control/controller.xsh`, `relay` = `src/relay/relay.xsh`.
 
 | Module | Lines | Bytes | Reached by |
 | --- | ---: | ---: | --- |
-| `src/contracts/codec.xsh` | 485 | 20,175 | agent, controller |
-| `src/contracts/control.xsh` | 824 | 40,277 | agent, node, path, controller, relay |
-| `src/contracts/dns.xsh` | 167 | 7,158 | agent, controller |
-| `src/contracts/error.xsh` | 8 | 530 | agent, node, path, controller, relay |
-| `src/contracts/identity.xsh` | 311 | 11,243 | agent, node, path, controller, relay |
-| `src/contracts/node.xsh` | 295 | 14,655 | agent, node |
-| `src/contracts/path.xsh` | 146 | 6,772 | path |
-| `src/contracts/payloads.xsh` | 81 | 3,038 | agent, controller |
-| `src/contracts/policy.xsh` | 192 | 8,207 | agent, controller |
+| `src/contracts/codec.xsh` | 485 | 20,175 | daemon, agent, controller |
+| `src/contracts/control.xsh` | 824 | 40,277 | daemon, agent, node, path, controller, relay |
+| `src/contracts/dns.xsh` | 167 | 7,158 | daemon, agent, controller |
+| `src/contracts/error.xsh` | 8 | 530 | daemon, agent, node, path, controller, relay |
+| `src/contracts/identity.xsh` | 311 | 11,243 | daemon, agent, node, path, controller, relay |
+| `src/contracts/node.xsh` | 400 | 19,080 | daemon, agent, node |
+| `src/contracts/path.xsh` | 146 | 6,772 | daemon, path |
+| `src/contracts/payloads.xsh` | 81 | 3,038 | daemon, agent, controller |
+| `src/contracts/policy.xsh` | 192 | 8,207 | daemon, agent, controller |
 | `src/contracts/relay.xsh` | 223 | 12,374 | controller, relay |
-| `src/contracts/routes.xsh` | 146 | 5,937 | agent, node, controller |
-| `src/contracts/wire.xsh` | 218 | 8,993 | agent, controller, relay |
-| `src/control/client.xsh` | 266 | 9,274 | agent |
+| `src/contracts/routes.xsh` | 146 | 5,937 | daemon, agent, node, controller |
+| `src/contracts/wire.xsh` | 218 | 8,993 | daemon, agent, controller, relay |
+| `src/control/client.xsh` | 266 | 9,274 | daemon, agent |
 | `src/control/config.xsh` | 252 | 9,600 | controller |
 | `src/control/controller.xsh` | 326 | 10,973 | controller |
 | `src/control/enroll.xsh` | 456 | 16,398 | controller |
-| `src/control/keys.xsh` | 88 | 3,581 | agent, path, controller |
-| `src/control/protocol.xsh` | 867 | 32,164 | agent, controller |
+| `src/control/keys.xsh` | 88 | 3,581 | daemon, agent, path, controller |
+| `src/control/protocol.xsh` | 867 | 32,164 | daemon, agent, controller |
 | `src/control/server.xsh` | 595 | 20,797 | controller |
-| `src/discovery/probe.xsh` | 279 | 12,069 | path |
-| `src/node/agent.xsh` | 1,389 | 53,487 | agent |
-| `src/node/apply.xsh` | 527 | 19,931 | agent |
-| `src/node/lib.xsh` | 339 | 11,590 | agent |
+| `src/discovery/probe.xsh` | 279 | 12,069 | daemon, path |
+| `src/discovery/stun.xsh` | 216 | 8,185 | daemon |
+| `src/node/agent.xsh` | 134 | 4,803 | agent |
+| `src/node/agentlib.xsh` | 1,363 | 53,045 | daemon, agent |
+| `src/node/apply.xsh` | 531 | 20,075 | daemon, agent |
+| `src/node/daemon.xsh` | 1,286 | 49,574 | daemon |
+| `src/node/daemonlib.xsh` | 590 | 19,034 | daemon |
+| `src/node/lib.xsh` | 339 | 11,590 | daemon, agent |
 | `src/node/node.xsh` | 868 | 29,996 | node |
 | `src/path/agent.xsh` | 111 | 3,659 | path |
-| `src/path/agentlib.xsh` | 597 | 22,628 | path |
-| `src/path/machine.xsh` | 119 | 4,320 | path |
-| `src/platform/linux/rtnetlink.xsh` | 430 | 15,493 | agent, node |
-| `src/platform/linux/wg.xsh` | 471 | 17,903 | agent, node |
-| `src/policy/firewall.xsh` | 908 | 31,328 | agent |
+| `src/path/agentlib.xsh` | 597 | 22,628 | daemon, path |
+| `src/path/machine.xsh` | 119 | 4,320 | daemon, path |
+| `src/platform/linux/rtnetlink.xsh` | 430 | 15,493 | daemon, agent, node |
+| `src/platform/linux/wg.xsh` | 471 | 17,903 | daemon, agent, node |
+| `src/policy/firewall.xsh` | 908 | 31,328 | daemon, agent |
 | `src/relay/config.xsh` | 261 | 10,355 | relay |
 | `src/relay/engine.xsh` | 58 | 3,583 | relay |
 | `src/relay/frames.xsh` | 66 | 2,761 | relay |
-| `src/relay/queue.xsh` | 52 | 2,054 | relay |
+| `src/relay/queue.xsh` | 79 | 3,234 | relay |
 | `src/relay/relay.xsh` | 93 | 3,023 | relay |
-| `src/relay/server.xsh` | 598 | 26,147 | relay |
+| `src/relay/server.xsh` | 621 | 27,121 | relay |
 | `src/relay/session.xsh` | 96 | 3,947 | relay |
 | `src/store/registry.xsh` | 1,088 | 47,657 | controller |
 
@@ -273,7 +270,6 @@ Unreachable (omitted from specialized binaries):
 | Module | Lines | Bytes |
 | --- | ---: | ---: |
 | `src/contracts/packet.xsh` | 105 | 4,479 |
-| `src/discovery/stun.xsh` | 216 | 8,185 |
 | `src/discovery/stun_service.xsh` | 64 | 2,127 |
 | `src/dns/resolver.xsh` | 308 | 10,403 |
 | `src/dns/server.xsh` | 134 | 4,698 |
@@ -343,7 +339,7 @@ agent); `Path` methods perform filesystem operations in modules that never
 | Language/runtime semantics | records, ordered maps, lists, UTF-8 `Str` and `Bytes` methods (`hex`, `base64_decode`, `pack_*`, `unpack_*`, `slice`, `find`, …), `Result`/error families, `defer` cleanup, checked arithmetic, deadlines/signals, `sort-by`, formatting, file-relative error text | all reachable modules |
 
 Capabilities by binary:
-- **Node daemon (daemon-equivalent subset: agent+node+path agent)**: all of
+- **Node daemon (`src/node/daemon.xsh`, 26 modules, 11,328 lines, 441,673 B)**: all of
   the above except `sqlite`, `tls_accept`, and `accept`/`listen`/`shutdown`/
   `write` (`write` appears only in `src/control/server.xsh`); it needs
   `tls_connect`, `process.*` for adapter supervision,
@@ -506,7 +502,7 @@ drivers are the starting point and are reused where applicable:
 Acceptance checklist for `N6-B-UNIT-002`:
 
 - [ ] `closure.xsh --check` green in the tree used to build (manifest matches
-      committed `closure.json`; pending daemon entry resolved or still recorded).
+      committed `closure.json`; all six entrypoints including the daemon present).
 - [ ] XSH release/pin provides the compiler + specialization; XSH commit,
       toolchain, and build command recorded.
 - [ ] `xnet-node` (daemon), `xnet-controller`, `xnet-relay` compiled from the
@@ -537,11 +533,11 @@ Acceptance checklist for `N6-B-UNIT-002`:
 | No XSH edits; asks relayed through the CoS | No xnet edits; coordinates through the CoS |
 
 **First milestone (M0) — size measurement:** a compiled
-hello/daemon-equivalent binary of the reachable closure to measure size. XSH
+hello/daemon binary of the reachable closure to measure size. XSH
 builds a static `x86_64-unknown-linux-musl` executable from the committed
-manifest entry set (default union: 38 modules, 14,346 lines, 566,231 B source;
-daemon-equivalent subset: 25 modules, 10,132 lines, 394,408 B) that at least
-loads/runs a minimal daemon-equivalent entry (for example `xnet-node --help`
+manifest entry set (default union: 42 modules, 16,655 lines, 651,954 B source;
+node daemon entry: 26 modules, 11,328 lines, 441,673 B) that at least
+loads/runs a minimal daemon entry (for example `xnet-node --help`
 or a daemon status/idle entry), reports its byte size against the 31,262,568 B
 generic runtime and the 2,097,152 B gate, its size breakdown (runtime/stdlib/
 compiled code/data), and the list of reachable functions left interpreted or
@@ -549,7 +545,7 @@ refused by the translator. This is a measurement-only receipt
 (`qualification_claim=false`); current `cargo dev native` can already produce
 a ~runtime-sized static binary with pure functions compilable, so M0 measures
 how far closure pruning and effectful compilation move the size. M1 = fully
-compiled daemon-equivalent + controller + relay with functional parity and
+compiled daemon + controller + relay with functional parity and
 size gate; M2 = idle-memory gate; M3 = paced and unpaced throughput gate.
 
 ## XSH asks to relay
@@ -612,6 +608,6 @@ Concrete asks for the XSH captain, with references to what exists today:
    need TUN; macOS userspace WireGuard/utun remains the XSH-719/separate-native
    path.
 8. **Close the contract — first milestone M0.** Produce the compiled
-   daemon-equivalent size-measurement binary from the current manifest and
+   daemon size-measurement binary from the current manifest and
    report size/breakdown/coverage (section 8) so xnet can verify manifest
    matching and record the first `compile-<target>.txt` receipt.

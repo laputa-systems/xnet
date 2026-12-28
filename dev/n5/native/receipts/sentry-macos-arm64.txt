@@ -1,481 +1,414 @@
 == xnet N5-B-UNIT-001 native qualification: sentry macOS arm64 ==
 case=N5-B-UNIT-001
-date=2026-12-28T10:05:21Z
-source_commit=813f14286ef26f55ca896ff736b9cd704ff83cd8
-worktree=/Users/josh/repos/laputa-systems/xnet/.work/wt/final
+date=2026-12-28T13:42:40Z
+source_commit=87648f9c914dd98b9c643fea5f76a80f25b987a7
+worktree=/Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator
 host=sentry
 sw_vers_ProductName:		macOS
 sw_vers_ProductVersion:		27.3.1
 sw_vers_BuildVersion:		26C91
 uname=Darwin sentry 27.3.0 Darwin Kernel Version 27.3.0: Sat Nov 14 16:59:30 PST 2026; root:xnu-13432.61.2~6/RELEASE_ARM64_T6050 arm64
-loadavg={ 5.27 4.91 5.36 }
-xsh_release=12ec751eb459b63b7dc98f3336f4f07507a530ba
-xsh_tool=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba/xsh -> xsh-release-12ec751eb459b63b7dc98f3336f4f07507a530ba-aarch64-apple-darwin
-xsht_tool=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba/xsht -> xsht-release-12ec751eb459b63b7dc98f3336f4f07507a530ba-aarch64-apple-darwin
-xsh_sha256=e8b9e337bd7b75e2fe2e7a88faad4620fb7ffe444a32af971cbd27a743ea70a7
-xsht_sha256=4cbf6c90eb7f52387f64d04b65e798ab46dfdb820b69b569ef727bce8151b2ef
-expected_xsh_sha256=e8b9e337bd7b75e2fe2e7a88faad4620fb7ffe444a32af971cbd27a743ea70a7
-expected_xsht_sha256=4cbf6c90eb7f52387f64d04b65e798ab46dfdb820b69b569ef727bce8151b2ef
-xsh_version=xsh 0.0.1 (12ec751eb459b63b7dc98f3336f4f07507a530ba)
-xsht_version=xsht 0.0.1 (12ec751eb459b63b7dc98f3336f4f07507a530ba)
+loadavg={ 6.95 4.42 4.37 }
+xsh_release=34d13701b43f9850420efc98e68b0f87bec74565
+xsh_tool=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565/xsh -> xsh-release-34d13701b43f9850420efc98e68b0f87bec74565-aarch64-apple-darwin
+xsht_tool=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565/xsht -> xsht-release-34d13701b43f9850420efc98e68b0f87bec74565-aarch64-apple-darwin
+xsh_sha256=6148778b1df3a326fc38a6336c5702f77cec4c6a7bb23266597d41084ca49e92
+xsht_sha256=296f4d247a2f4b15ccadc71f280694f5309389248518f1b549d63a8e7ff622d1
+expected_xsh_sha256=6148778b1df3a326fc38a6336c5702f77cec4c6a7bb23266597d41084ca49e92
+expected_xsht_sha256=296f4d247a2f4b15ccadc71f280694f5309389248518f1b549d63a8e7ff622d1
+xsh_version=xsh 0.0.1 (34d13701b43f9850420efc98e68b0f87bec74565)
+xsht_version=xsht 0.0.1 (34d13701b43f9850420efc98e68b0f87bec74565)
 xd_commit=bc72b4ba6e2b842d1fdd7fd5672104277c23b642 xd_files=63
 compiler=Apple clang version 21.0.0 (clang-2100.4.1.1)
 --- gate check_lock ---
-command=env XDG_CACHE_HOME=/Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-native/xdg-macos /Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba/xsh dev/check-lock.xsh
+command=env XDG_CACHE_HOME=/Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-native/xdg-macos /Users/josh/repos/laputa-systems/xnet/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565/xsh dev/check-lock.xsh
 exit=0 elapsed_s=0
 lock-ok inputs=7 references=9 devtools=1
 GATE check_lock=PASS
 --- gate check_runtime ---
-command=env XDG_CACHE_HOME=/Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-native/xdg-macos /Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba/xsh dev/check-runtime.xsh
+command=env XDG_CACHE_HOME=/Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-native/xdg-macos /Users/josh/repos/laputa-systems/xnet/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565/xsh dev/check-runtime.xsh
 exit=0 elapsed_s=0
 GATE check_runtime=PASS
 --- gate check_full_raw ---
-command=env -u XSH_MODULE_PATH XDG_CACHE_HOME=/Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-native/xdg-macos /Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba/xsht check .
+command=env -u XSH_MODULE_PATH XDG_CACHE_HOME=/Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-native/xdg-macos /Users/josh/repos/laputa-systems/xnet/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565/xsht check .
 exit=0 elapsed_s=1
-xsht check: 152 files in 0.77s (thread time by stage: discover 0.03s, load 0.31s, check 2.50s, lower 3.26s)
+xsht check: 153 files in 0.93s (thread time by stage: discover 0.05s, load 0.41s, check 2.77s, lower 3.43s)
 GATE check_full_raw=PASS
 --- gate check_full_with_xd ---
-command=env XSH_MODULE_PATH=/Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-native/xd XDG_CACHE_HOME=/Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-native/xdg-macos /Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba/xsht check .
-exit=0 elapsed_s=0
-xsht check: 152 files in 0.77s (thread time by stage: discover 0.03s, load 0.31s, check 2.53s, lower 3.22s)
+command=env XSH_MODULE_PATH=/Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-native/xd XDG_CACHE_HOME=/Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-native/xdg-macos /Users/josh/repos/laputa-systems/xnet/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565/xsht check .
+exit=0 elapsed_s=1
+xsht check: 153 files in 0.94s (thread time by stage: discover 0.03s, load 0.44s, check 2.86s, lower 3.28s)
 GATE check_full_with_xd=PASS
 --- gate xsht_test ---
-command=env -u XSH_MODULE_PATH XDG_CACHE_HOME=/Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-native/xdg-macos /Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba/xsht test
-exit=0 elapsed_s=6
-running 351 tests
-tests/contracts/codec.xsh::anchor_round_trip ... ok 2ms
-tests/bootstrap/lock.xsh::lock_covers_three_targets_and_exact_revisions ... ok 2ms
+command=env -u XSH_MODULE_PATH XDG_CACHE_HOME=/Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-native/xdg-macos /Users/josh/repos/laputa-systems/xnet/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565/xsht test
+exit=0 elapsed_s=5
+running 350 tests
+tests/contracts/identity.xsh::device_names_are_canonical ... ok 2ms
 tests/contracts/routes.xsh::ipv6_prefix_bytes_expand_elision ... ok 2ms
-tests/contracts/identity.xsh::device_names_are_canonical ... ok 3ms
-tests/contracts/payloads.xsh::dns_and_split_payload_round_trip ... ok 3ms
+tests/contracts/path.xsh::direct_falls_back_to_relay_or_none ... ok 2ms
+tests/contracts/packet.xsh::handshake_lengths_are_exact ... ok 2ms
+tests/contracts/wire.xsh::control_kinds_round_trip ... ok 2ms
+tests/contracts/codec.xsh::anchor_round_trip ... ok 3ms
 tests/contracts/relay.xsh::bind_requires_a_fresh_grant_and_bounds_lifetime ... ok 3ms
-tests/contracts/policy.xsh::addresses_owned_by_two_devices_are_refused ... ok 3ms
-tests/contracts/packet.xsh::handshake_lengths_are_exact ... ok 3ms
-tests/contracts/path.xsh::direct_falls_back_to_relay_or_none ... ok 3ms
-tests/control/client.xsh::connect_refuses_ca_file_digest_mismatch ... ok 3ms
-tests/contracts/wire.xsh::control_kinds_round_trip ... ok 9ms
-tests/contracts/dns.xsh::overlapping_split_rules_and_zone_overlap_are_refused ... ok 10ms
-tests/contracts/node.xsh::adapter_and_path_validation ... ok 10ms
-tests/control/protocol.xsh::auth_message_vector_and_acknowledge_codec ... ok 10ms
-tests/contracts/control.xsh::active_peers_honours_peer_and_map_expiry_and_clock_rollback ... ok 10ms
-tests/dns/server.xsh::handle_udp_answers_mesh_and_refuses_oversize ... ok 11ms
-tests/integrations/n4_admission.xsh::admission_refusals_map_to_69_75_78 ... ok 11ms
-tests/discovery/stun.xsh::decoding_refuses_bad_magic_size_nonce_and_family ... ok 11ms
-tests/discovery/probe.xsh::encoding_refuses_bad_messages ... ok 12ms
-tests/integrations/n4b_owner_parse.xsh::finish_decisions ... ok 4ms
-tests/integrations/n4_stream.xsh::file_payload_codecs ... ok 5ms
-tests/integrations/n4b_host.xsh::one_session_conflict_message ... ok 4ms
-tests/integrations/n4b_admit.xsh::argv_construction ... ok 5ms
-tests/dns/resolver.xsh::mesh_answers_nxdomain_nodata_and_mixed_case ... ok 15ms
-tests/model/conformance_test.xsh::matrix_is_frozen_and_consistent ... ok 12ms
-tests/model/acl_dns_routes_test.xsh::acl_default_deny_and_first_match_order ... ok 16ms
-tests/model/path_properties_test.xsh::direct_without_relay_falls_back_to_none ... ok 15ms
-tests/node/agent_logic.xsh::invitation_anchor_matches_controller_config ... ok 15ms
-tests/model/sim_test.xsh::bandwidth_serializes_queued_packets ... ok 15ms
-tests/model/expiry_properties_test.xsh::clock_skew_and_expiry_boundaries_in_virtual_time ... ok 16ms
-tests/control/config.xsh::config_and_tls_files_require_owner_only_mode ... ok 37ms
-tests/path/machine.xsh::endpoint_rebinds_only_on_answered_probe ... ok 10ms
-tests/node/apply.xsh::desired_peers_caps_active_peers_at_adapter_range ... ok 19ms
-tests/platform/linux/rtnetlink.xsh::attribute_encoding_and_parse ... ok 8ms
-tests/path/agent.xsh::config_validation_accepts_valid_and_refuses_bad_fields ... ok 11ms
-tests/platform/linux/wg.xsh::add_peer_payload_encoding ... ok 14ms
-tests/integrations/n4_continuation.xsh::corrupt_state_and_bounds ... ok 41ms
-tests/policy/firewall.xsh::batch_encoding_structure_and_rule_semantics ... ok 14ms
-tests/relay/frames.xsh::bind_and_ack_frames_round_trip ... ok 8ms
+tests/control/keys.xsh::ed_public_sign_and_keygen_match_rfc8032_vector ... ok 3ms
+tests/control/client.xsh::connect_refuses_ca_file_digest_mismatch ... ok 4ms
+tests/control/protocol.xsh::auth_message_vector_and_acknowledge_codec ... ok 4ms
+tests/bootstrap/lock.xsh::lock_covers_three_targets_and_exact_revisions ... ok 4ms
+tests/contracts/payloads.xsh::dns_and_split_payload_round_trip ... ok 4ms
+tests/contracts/policy.xsh::addresses_owned_by_two_devices_are_refused ... ok 4ms
+tests/discovery/stun.xsh::decoding_refuses_bad_magic_size_nonce_and_family ... ok 2ms
+tests/discovery/probe.xsh::encoding_refuses_bad_messages ... ok 2ms
+tests/dns/server.xsh::handle_udp_answers_mesh_and_refuses_oversize ... ok 2ms
+tests/integrations/n4_admission.xsh::admission_refusals_map_to_69_75_78 ... ok 2ms
+tests/contracts/dns.xsh::overlapping_split_rules_and_zone_overlap_are_refused ... ok 6ms
+tests/integrations/n4b_host.xsh::one_session_conflict_message ... ok 2ms
+tests/integrations/n4b_admit.xsh::argv_construction ... ok 2ms
+tests/integrations/n4b_owner_parse.xsh::finish_decisions ... ok 5ms
+tests/contracts/node.xsh::adapter_and_path_validation ... ok 11ms
+tests/dns/resolver.xsh::mesh_answers_nxdomain_nodata_and_mixed_case ... ok 8ms
+tests/integrations/n4_stream.xsh::file_payload_codecs ... ok 7ms
+tests/contracts/control.xsh::active_peers_honours_peer_and_map_expiry_and_clock_rollback ... ok 11ms
+tests/model/conformance_test.xsh::matrix_is_frozen_and_consistent ... ok 6ms
+tests/model/expiry_properties_test.xsh::clock_skew_and_expiry_boundaries_in_virtual_time ... ok 26ms
+tests/model/path_properties_test.xsh::direct_without_relay_falls_back_to_none ... ok 25ms
+tests/model/acl_dns_routes_test.xsh::acl_default_deny_and_first_match_order ... ok 27ms
+tests/model/sim_test.xsh::bandwidth_serializes_queued_packets ... ok 21ms
+tests/node/agent_logic.xsh::invitation_anchor_matches_controller_config ... ok 21ms
+tests/node/apply.xsh::desired_peers_caps_active_peers_at_adapter_range ... ok 21ms
+tests/path/agent.xsh::config_validation_accepts_valid_and_refuses_bad_fields ... ok 21ms
+tests/path/machine.xsh::endpoint_rebinds_only_on_answered_probe ... ok 23ms
+tests/platform/linux/wg.xsh::add_peer_payload_encoding ... ok 7ms
+tests/platform/linux/rtnetlink.xsh::attribute_encoding_and_parse ... ok 7ms
+tests/relay/frames.xsh::bind_and_ack_frames_round_trip ... ok 7ms
+tests/relay/service.xsh::config_validates_relay_settings_and_endpoints ... ok 7ms
+tests/integrations/n4_continuation.xsh::corrupt_state_and_bounds ... ok 42ms
 tests/relay/session.xsh::admission_and_binding_lifetimes ... ok 13ms
-tests/relay/tls_relay.xsh::tls_relay_backpressure_drops_consume_quota ... ok 16ms
-tests/relay/service.xsh::config_validates_relay_settings_and_endpoints ... ok 16ms
-tests/contracts/control.xsh::binding_format_and_verification ... ok 10ms
-tests/contracts/codec.xsh::delta_and_update_round_trip ... ok 10ms
-tests/contracts/node.xsh::agent_config_validation ... ok 5ms
-tests/contracts/dns.xsh::scope_separates_mesh_split_and_system ... ok 8ms
-tests/contracts/path.xsh::nat_observation_preserves_path ... ok 5ms
-tests/contracts/packet.xsh::indices_and_counter_offsets ... ok 5ms
+tests/policy/firewall.xsh::batch_encoding_structure_and_rule_semantics ... ok 15ms
+tests/relay/tls_relay.xsh::tls_relay_backpressure_drops_consume_quota ... ok 12ms
+tests/contracts/control.xsh::binding_format_and_verification ... ok 6ms
+tests/control/config.xsh::config_and_tls_files_require_owner_only_mode ... ok 53ms
+tests/contracts/dns.xsh::scope_separates_mesh_split_and_system ... ok 5ms
 tests/contracts/identity.xsh::ipv4_syntax_and_canonical_form ... ok 5ms
-tests/contracts/payloads.xsh::policy_payload_round_trip_and_validation ... ok 3ms
-tests/contracts/relay.xsh::grants_verify_and_expire ... ok 3ms
-tests/contracts/routes.xsh::overlaps_and_contains_with_malformed_prefixes ... ok 3ms
-tests/contracts/wire.xsh::control_refuses_bad_frames ... ok 3ms
-tests/contracts/policy.xsh::decide_checks_the_same_rules_without_revalidating ... ok 4ms
-tests/control/config.xsh::invalid_config_fields_are_refused ... ok 8ms
-tests/control/keys.xsh::parse_fields_accepts_keytool_lines_and_refuses_malformed ... ok 13ms
-tests/control/protocol.xsh::enroll_enroll_result_and_rotate_codecs ... ok 13ms
-tests/discovery/probe.xsh::encoding_round_trip_is_deterministic ... ok 13ms
-tests/discovery/stun.xsh::encoding_round_trips_and_validates_observed_endpoints ... ok 19ms
-tests/dns/resolver.xsh::parse_query_accepts_standard_wire_and_refuses_malformed ... ok 19ms
-tests/relay/hardening.xsh::bind_denials_use_one_uniform_text ... ok 61ms
-tests/dns/server.xsh::handle_udp_forwards_system_query_to_upstream ... ok 17ms
-tests/integrations/n4_admission.xsh::admit_commit_release_and_renew ... ok 6ms
-tests/policy/engine.xsh::default_deny_and_deterministic_first_match ... ok 159ms
-tests/model/soak.xsh::soak_contract_lifecycle_cycles ... ok 184ms
-tests/dns/zone.xsh::build_mesh_zone_lookup_and_lease_visibility ... ok 196ms
-tests/integrations/n4_stream.xsh::frame_round_trip_and_refusals ... ok 25ms
+tests/contracts/codec.xsh::delta_and_update_round_trip ... ok 12ms
+tests/contracts/node.xsh::agent_config_validation ... ok 7ms
+tests/contracts/packet.xsh::indices_and_counter_offsets ... ok 13ms
+tests/contracts/path.xsh::nat_observation_preserves_path ... ok 14ms
+tests/contracts/relay.xsh::grants_verify_and_expire ... ok 13ms
+tests/contracts/payloads.xsh::policy_payload_round_trip_and_validation ... ok 13ms
+tests/contracts/policy.xsh::decide_checks_the_same_rules_without_revalidating ... ok 19ms
+tests/contracts/routes.xsh::overlaps_and_contains_with_malformed_prefixes ... ok 13ms
+tests/control/config.xsh::invalid_config_fields_are_refused ... ok 6ms
+tests/contracts/wire.xsh::control_refuses_bad_frames ... ok 9ms
+tests/control/keys.xsh::verify_ed25519_rfc8032_vector_and_refusals ... ok 8ms
+tests/discovery/probe.xsh::encoding_round_trip_is_deterministic ... ok 5ms
+tests/control/protocol.xsh::enroll_enroll_result_and_rotate_codecs ... ok 6ms
+tests/dns/resolver.xsh::parse_query_accepts_standard_wire_and_refuses_malformed ... ok 4ms
+tests/discovery/stun.xsh::encoding_round_trips_and_validates_observed_endpoints ... ok 4ms
+tests/dns/server.xsh::handle_udp_forwards_system_query_to_upstream ... ok 6ms
+tests/integrations/n4_admission.xsh::admit_commit_release_and_renew ... ok 13ms
+tests/relay/hardening.xsh::bind_denials_use_one_uniform_text ... ok 64ms
+tests/integrations/n4_stream.xsh::frame_round_trip_and_refusals ... ok 12ms
 tests/integrations/n4b_admit.xsh::diagnostic_and_error_mapping ... ok 15ms
-tests/integrations/n4b_host.xsh::phase_codes_and_text ... ok 19ms
-tests/integrations/n4b_owner_parse.xsh::input_validation ... ok 10ms
-tests/model/fuzz.xsh::campaign_covers_every_decoder_and_crosses_ok_and_refused ... ok 215ms
-tests/model/acl_dns_routes_test.xsh::acl_source_spoofing_and_inactive_devices_refused ... ok 14ms
-tests/control/enroll.xsh::cache_loss_older_generation_uses_persisted_served_map ... ok 235ms
-tests/model/path_properties_test.xsh::endpoint_migration_adopted_only_on_answered_probe_and_injection_ignored ... ok 15ms
-tests/model/sim_test.xsh::duplicate_and_reorder_are_deterministic_and_deduped ... ok 10ms
-tests/node/agent_logic.xsh::pure_path_and_permission_helpers ... ok 9ms
-tests/integrations/n4_pairing.xsh::clock_rollback_cannot_revive_expired_authority ... ok 153ms
-tests/node/apply.xsh::desired_peers_sort_ports_and_underlay_lookup ... ok 10ms
-tests/model/expiry_properties_test.xsh::controller_outage_drops_updates_and_bounds_revocation ... ok 46ms
-tests/control/keys.xsh::file_based_wrappers_write_private_temp_files_and_clean_up ... ok 276ms
-tests/platform/linux/rtnetlink.xsh::link_and_address_payloads ... ok 14ms
-tests/path/machine.xsh::fixed_scenario_is_deterministic ... ok 14ms
-tests/control/server.xsh::cache_loss_same_generation_returns_uptodate ... ok 221ms
-tests/platform/linux/wg.xsh::decode_device_from_kernel_reply ... ok 10ms
-tests/control/server.xsh::cache_loss_older_generation_with_rotation_converges ... ok 288ms
-tests/policy/firewall.xsh::clear_batch_and_reply_parser ... ok 17ms
+tests/integrations/n4b_host.xsh::phase_codes_and_text ... ok 23ms
+tests/integrations/n4b_owner_parse.xsh::input_validation ... ok 19ms
+tests/model/acl_dns_routes_test.xsh::acl_source_spoofing_and_inactive_devices_refused ... ok 10ms
+tests/model/soak.xsh::soak_contract_lifecycle_cycles ... ok 174ms
+tests/dns/zone.xsh::build_mesh_zone_lookup_and_lease_visibility ... ok 210ms
+tests/model/expiry_properties_test.xsh::controller_outage_drops_updates_and_bounds_revocation ... ok 39ms
+tests/policy/engine.xsh::default_deny_and_deterministic_first_match ... ok 192ms
+tests/model/fuzz.xsh::campaign_covers_every_decoder_and_crosses_ok_and_refused ... ok 225ms
+tests/model/path_properties_test.xsh::endpoint_migration_adopted_only_on_answered_probe_and_injection_ignored ... ok 16ms
+tests/model/sim_test.xsh::duplicate_and_reorder_are_deterministic_and_deduped ... ok 15ms
+tests/integrations/n4_pairing.xsh::clock_rollback_cannot_revive_expired_authority ... ok 161ms
+tests/node/agent_logic.xsh::pure_path_and_permission_helpers ... ok 12ms
+tests/node/apply.xsh::desired_peers_sort_ports_and_underlay_lookup ... ok 19ms
+tests/path/machine.xsh::fixed_scenario_is_deterministic ... ok 20ms
+tests/platform/linux/rtnetlink.xsh::link_and_address_payloads ... ok 16ms
+tests/control/enroll.xsh::cache_loss_older_generation_uses_persisted_served_map ... ok 281ms
+tests/platform/linux/wg.xsh::decode_device_from_kernel_reply ... ok 15ms
+tests/control/server.xsh::cache_loss_same_generation_returns_uptodate ... ok 215ms
+tests/dns/zone.xsh::split_dns_overlap_refusal_and_scoping ... ok 214ms
+tests/policy/firewall.xsh::clear_batch_and_reply_parser ... ok 14ms
 tests/relay/frames.xsh::frame_helpers_refuse_bad_shapes ... ok 17ms
-tests/dns/zone.xsh::split_dns_overlap_refusal_and_scoping ... ok 207ms
-tests/relay/session.xsh::bounded_queue_refuses_backpressure ... ok 9ms
-tests/relay/hardening.xsh::connection_cap_sheds_excess_connections ... ok 22ms
-tests/contracts/codec.xsh::invitation_round_trip_and_malformed_input ... ok 7ms
-tests/relay/tls_relay.xsh::tls_relay_enforces_backpressure ... ok 11ms
-tests/contracts/identity.xsh::ipv6_syntax_and_canonical_form ... ok 8ms
-tests/contracts/dns.xsh::zone_records_validate_and_lookup ... ok 8ms
-tests/contracts/control.xsh::delta_applies_only_at_exact_base ... ok 16ms
-tests/contracts/node.xsh::host_port_parsing ... ok 11ms
-tests/contracts/packet.xsh::malformed_headers_are_refused ... ok 16ms
-tests/contracts/path.xsh::nothing_is_direct_before_proven_answers_and_relay_ready ... ok 19ms
-tests/contracts/payloads.xsh::routes_payload_round_trip_and_validation ... ok 10ms
-tests/contracts/policy.xsh::first_matching_rule_wins ... ok 4ms
-tests/store/registry.xsh::address_allocation_conflict_and_rollback ... ok 304ms
-tests/contracts/relay.xsh::quota_refills_and_refuses_overspend ... ok 10ms
-tests/contracts/wire.xsh::control_refuses_oversized_body ... ok 15ms
-tests/model/fuzz_campaign.xsh::fuzz_campaign_summary ... ok 135ms
-tests/contracts/routes.xsh::prefix_parsing_accepts_canonical_cidrs ... ok 19ms
-tests/control/keys.xsh::verify_ed25519_rfc8032_vector_and_refusals ... ok 16ms
-tests/control/protocol.xsh::fixed_auth_signature_vectors_verify ... ok 12ms
-tests/control/enroll.xsh::controller_state_persists_across_reopen ... ok 314ms
-tests/discovery/stun.xsh::loopback_udp_service_and_observe_agree ... ok 13ms
-tests/discovery/probe.xsh::loopback_udp_echo_observes_endpoint ... ok 14ms
-tests/dns/resolver.xsh::response_bounds_and_truncation ... ok 14ms
-tests/model/fuzz.xsh::campaign_is_deterministic_and_bounded ... ok 168ms
-tests/dns/server.xsh::handle_udp_rejects_mismatched_upstream_reply_as_servfail ... ok 4ms
-tests/integrations/n4_continuation.xsh::doubt_scoped_per_task ... ok 299ms
-tests/integrations/n4_admission.xsh::class_mismatch_and_commit_budget_checks ... ok 4ms
-tests/control/config.xsh::read_config_and_anchor_use_ca_bytes ... ok 54ms
-tests/integrations/n4_pairing.xsh::ops_and_id_helpers ... ok 7ms
-tests/integrations/n4_stream.xsh::invalid_utf8_and_malformed_text_fields_are_refused ... ok 20ms
-tests/integrations/n4b_admit.xsh::exit_attribution ... ok 14ms
-tests/store/registry.xsh::database_constraints_refuse_duplicate_device_and_addresses ... ok 130ms
-tests/integrations/n4b_host.xsh::report_to_phase_mapping ... ok 30ms
-tests/model/acl_dns_routes_test.xsh::acl_wildcard_port_range_and_icmp_semantics ... ok 23ms
-tests/integrations/n4b_owner_parse.xsh::marker_names_and_contents ... ok 23ms
+tests/store/registry.xsh::address_allocation_conflict_and_rollback ... ok 262ms
+tests/relay/session.xsh::bounded_queue_refuses_backpressure ... ok 7ms
+tests/relay/hardening.xsh::connection_cap_sheds_excess_connections ... ok 20ms
+tests/control/server.xsh::cache_loss_older_generation_with_rotation_converges ... ok 314ms
+tests/contracts/codec.xsh::invitation_round_trip_and_malformed_input ... ok 17ms
+tests/relay/tls_relay.xsh::tls_relay_enforces_backpressure ... ok 18ms
+tests/contracts/control.xsh::delta_applies_only_at_exact_base ... ok 15ms
+tests/contracts/dns.xsh::zone_records_validate_and_lookup ... ok 11ms
+tests/contracts/identity.xsh::ipv6_syntax_and_canonical_form ... ok 14ms
+tests/contracts/node.xsh::host_port_parsing ... ok 18ms
+tests/model/fuzz_campaign.xsh::fuzz_campaign_summary ... ok 125ms
+tests/contracts/packet.xsh::malformed_headers_are_refused ... ok 14ms
+tests/contracts/path.xsh::nothing_is_direct_before_proven_answers_and_relay_ready ... ok 20ms
+tests/contracts/payloads.xsh::routes_payload_round_trip_and_validation ... ok 13ms
+tests/model/fuzz.xsh::campaign_is_deterministic_and_bounded ... ok 163ms
+tests/contracts/policy.xsh::first_matching_rule_wins ... ok 10ms
+tests/contracts/routes.xsh::prefix_parsing_accepts_canonical_cidrs ... ok 15ms
+tests/contracts/relay.xsh::quota_refills_and_refuses_overspend ... ok 15ms
+tests/contracts/wire.xsh::control_refuses_oversized_body ... ok 10ms
+tests/control/protocol.xsh::fixed_auth_signature_vectors_verify ... ok 13ms
+tests/control/keys.xsh::x25519_rfc7748_vector_and_wg_keygen ... ok 19ms
+tests/discovery/probe.xsh::loopback_udp_echo_observes_endpoint ... ok 18ms
+tests/discovery/stun.xsh::loopback_udp_service_and_observe_agree ... ok 10ms
+tests/dns/resolver.xsh::response_bounds_and_truncation ... ok 15ms
+tests/dns/server.xsh::handle_udp_rejects_mismatched_upstream_reply_as_servfail ... ok 5ms
+tests/control/enroll.xsh::controller_state_persists_across_reopen ... ok 316ms
+tests/integrations/n4_continuation.xsh::doubt_scoped_per_task ... ok 310ms
+tests/integrations/n4_admission.xsh::class_mismatch_and_commit_budget_checks ... ok 8ms
+tests/integrations/n4_pairing.xsh::ops_and_id_helpers ... ok 13ms
+tests/store/registry.xsh::database_constraints_refuse_duplicate_device_and_addresses ... ok 99ms
+tests/integrations/n4_stream.xsh::invalid_utf8_and_malformed_text_fields_are_refused ... ok 23ms
+tests/integrations/n4b_admit.xsh::exit_attribution ... ok 17ms
+tests/control/config.xsh::read_config_and_anchor_use_ca_bytes ... ok 66ms
+tests/integrations/n4b_host.xsh::report_to_phase_mapping ... ok 25ms
+tests/integrations/n4b_owner_parse.xsh::marker_names_and_contents ... ok 12ms
+tests/model/acl_dns_routes_test.xsh::acl_wildcard_port_range_and_icmp_semantics ... ok 22ms
+tests/model/expiry_properties_test.xsh::map_and_peer_lease_expiry_under_virtual_clock ... ok 22ms
+tests/integrations/n4_session.xsh::client_state_and_record_validation ... ok 53ms
 tests/model/fuzz.xsh::decoders_accept_their_valid_forms_under_mutation ... ok 16ms
 tests/model/path_properties_test.xsh::migration_on_relay_does_not_change_path ... ok 16ms
-tests/model/sim_test.xsh::link_latency_and_rtt_are_modeled_in_virtual_time ... ok 16ms
-tests/model/expiry_properties_test.xsh::map_and_peer_lease_expiry_under_virtual_clock ... ok 22ms
-tests/integrations/n4_session.xsh::client_state_and_record_validation ... ok 64ms
-tests/node/agent_logic.xsh::relay_record_validation_and_adapter_args ... ok 11ms
-tests/path/machine.xsh::nat_observation_preserves_path ... ok 7ms
-tests/model/soak.xsh::soak_invariant_mutations_are_detected ... ok 18ms
-tests/node/apply.xsh::lease_expiry_excludes_peer_and_expired_map_yields_none ... ok 12ms
-tests/platform/linux/rtnetlink.xsh::link_up_flag ... ok 12ms
-tests/platform/linux/wg.xsh::remove_peer_payload_encoding ... ok 12ms
-tests/policy/firewall.xsh::destinations_filter_rules_and_preserve_order ... ok 12ms
-tests/relay/frames.xsh::routed_frames_preserve_opaque_payload ... ok 8ms
+tests/model/sim_test.xsh::link_latency_and_rtt_are_modeled_in_virtual_time ... ok 12ms
+tests/node/agent_logic.xsh::relay_record_validation_and_adapter_args ... ok 17ms
+tests/node/apply.xsh::lease_expiry_excludes_peer_and_expired_map_yields_none ... ok 17ms
+tests/model/soak.xsh::soak_invariant_mutations_are_detected ... ok 24ms
+tests/path/machine.xsh::nat_observation_preserves_path ... ok 18ms
+tests/integrations/n4_pairing.xsh::authorize_token_flow_and_refusals ... ok 468ms
+tests/platform/linux/wg.xsh::remove_peer_payload_encoding ... ok 16ms
+tests/platform/linux/rtnetlink.xsh::link_up_flag ... ok 16ms
+tests/policy/firewall.xsh::destinations_filter_rules_and_preserve_order ... ok 17ms
+tests/relay/frames.xsh::routed_frames_preserve_opaque_payload ... ok 19ms
 tests/relay/session.xsh::engine_bind_and_send_effects ... ok 13ms
-tests/policy/engine.xsh::revoked_and_lease_expired_devices_denied ... ok 229ms
-tests/integrations/n4_continuation.xsh::durable_crash_recovery_and_settle ... ok 121ms
-tests/integrations/n4_pairing.xsh::authorize_token_flow_and_refusals ... ok 512ms
-tests/relay/tls_relay.xsh::tls_relay_enforces_quota ... ok 18ms
-tests/contracts/dns.xsh::zone_validation_refuses_bad_records ... ok 4ms
-tests/contracts/control.xsh::delta_removes_changes_and_refuses_unknown_or_duplicate ... ok 16ms
-tests/contracts/identity.xsh::key_lengths_and_text ... ok 6ms
-tests/contracts/codec.xsh::peer_map_and_update_round_trip ... ok 17ms
-tests/contracts/path.xsh::only_answered_probes_rebind_direct_paths ... ok 4ms
-tests/contracts/packet.xsh::transport_data_bounds_and_block_alignment ... ok 4ms
-tests/control/server.xsh::enroll_sync_refusals_and_lease_expiry ... ok 172ms
+tests/relay/tls_relay.xsh::tls_relay_enforces_quota ... ok 12ms
+tests/contracts/codec.xsh::peer_map_and_update_round_trip ... ok 11ms
+tests/contracts/control.xsh::delta_removes_changes_and_refuses_unknown_or_duplicate ... ok 8ms
+tests/path/agent.xsh::load_config_reads_regular_json_file ... ok 86ms
+tests/integrations/n4_continuation.xsh::durable_crash_recovery_and_settle ... ok 147ms
+tests/contracts/dns.xsh::zone_validation_refuses_bad_records ... ok 8ms
+tests/control/server.xsh::enroll_sync_refusals_and_lease_expiry ... ok 181ms
+tests/contracts/identity.xsh::key_lengths_and_text ... ok 5ms
 tests/contracts/node.xsh::node_config_refuses_bad_fields ... ok 6ms
-tests/contracts/policy.xsh::icmp_and_wildcards ... ok 7ms
-tests/contracts/relay.xsh::routing_is_opaque_and_requires_both_bindings ... ok 11ms
-tests/control/config.xsh::relay_config_all_or_none_and_anchor ... ok 4ms
-tests/contracts/wire.xsh::envelope_round_trip ... ok 11ms
-tests/contracts/routes.xsh::route_validation_refuses_overlap_defaults_unknown_devices_and_shadowing ... ok 12ms
-tests/relay/service.xsh::tls_files_and_config_file_policy ... ok 71ms
-tests/relay/hardening.xsh::duplicate_bind_is_rejected_and_owner_keeps_binding ... ok 72ms
-tests/control/protocol.xsh::hello_refused_and_reason_mapping ... ok 8ms
-tests/discovery/probe.xsh::signing_bytes_and_auth_vectors ... ok 8ms
-tests/discovery/stun.xsh::loopback_udp_service_ignores_malformed_and_answers_valid_request ... ok 11ms
-tests/store/registry.xsh::enrollment_persists_across_reopen ... ok 55ms
+tests/contracts/packet.xsh::transport_data_bounds_and_block_alignment ... ok 11ms
+tests/policy/engine.xsh::revoked_and_lease_expired_devices_denied ... ok 266ms
+tests/contracts/path.xsh::only_answered_probes_rebind_direct_paths ... ok 13ms
+tests/contracts/relay.xsh::routing_is_opaque_and_requires_both_bindings ... ok 13ms
+tests/contracts/policy.xsh::icmp_and_wildcards ... ok 15ms
+tests/contracts/routes.xsh::route_validation_refuses_overlap_defaults_unknown_devices_and_shadowing ... ok 8ms
+tests/contracts/wire.xsh::envelope_round_trip ... ok 8ms
+tests/control/config.xsh::relay_config_all_or_none_and_anchor ... ok 8ms
+tests/relay/hardening.xsh::duplicate_bind_is_rejected_and_owner_keeps_binding ... ok 80ms
+tests/discovery/probe.xsh::signing_bytes_and_auth_vectors ... ok 11ms
+tests/control/protocol.xsh::hello_refused_and_reason_mapping ... ok 11ms
+tests/dns/resolver.xsh::split_system_forwarding_and_overlap_refusal ... ok 5ms
+tests/discovery/stun.xsh::loopback_udp_service_ignores_malformed_and_answers_valid_request ... ok 5ms
+tests/store/registry.xsh::enrollment_persists_across_reopen ... ok 65ms
+tests/relay/service.xsh::tls_files_and_config_file_policy ... ok 92ms
 tests/dns/server.xsh::handle_udp_rejects_non_response_bits_as_servfail ... ok 8ms
-tests/dns/resolver.xsh::split_system_forwarding_and_overlap_refusal ... ok 12ms
-tests/integrations/n4_admission.xsh::commit_and_limits ... ok 13ms
-tests/integrations/n4_stream.xsh::pair_request_and_response_codecs ... ok 13ms
-tests/integrations/n4b_admit.xsh::exit_classification ... ok 8ms
-tests/integrations/n4b_host.xsh::session_record_make_validate_and_roundtrip ... ok 15ms
-tests/relay/service.xsh::live_service_expires_bindings_over_tls ... ok 332ms
-tests/integrations/n4b_owner_parse.xsh::payload_and_effect_key ... ok 20ms
-tests/integrations/n4_pairing.xsh::pruning_drops_expired_ticket_state_entries ... ok 73ms
-tests/policy/engine.xsh::source_spoof_and_unbound_addresses_refused ... ok 179ms
-tests/model/acl_dns_routes_test.xsh::dns_scoping_canonicalization_and_no_leak ... ok 26ms
-tests/model/expiry_properties_test.xsh::relay_binding_expiry_and_eviction_under_virtual_time ... ok 25ms
-tests/model/path_properties_test.xsh::mutant_direct_on_first_answer_fails_property ... ok 15ms
-tests/model/sim_test.xsh::nat_open_and_cone_upgrade_to_direct ... ok 25ms
-tests/node/apply.xsh::missing_underlay_without_relay_is_refused ... ok 14ms
-tests/path/agent.xsh::keytool_file_form_refusal_fails_closed_without_argv_seed ... ok 228ms
-tests/platform/linux/rtnetlink.xsh::nested_attribute_encoding ... ok 17ms
-tests/path/machine.xsh::relay_first_then_upgrades_after_good_answers ... ok 24ms
-tests/dns/zone.xsh::subnet_routes_overlap_and_shadow_refusal ... ok 323ms
-tests/platform/linux/wg.xsh::set_device_payload_encoding ... ok 19ms
-tests/policy/firewall.xsh::first_match_order_wildcard_and_inactive_self ... ok 15ms
+tests/integrations/n4_admission.xsh::commit_and_limits ... ok 17ms
+tests/integrations/n4_stream.xsh::pair_request_and_response_codecs ... ok 18ms
+tests/integrations/n4b_admit.xsh::exit_classification ... ok 12ms
+tests/integrations/n4b_host.xsh::session_record_make_validate_and_roundtrip ... ok 18ms
+tests/relay/service.xsh::live_service_expires_bindings_over_tls ... ok 340ms
+tests/integrations/n4_pairing.xsh::pruning_drops_expired_ticket_state_entries ... ok 70ms
+tests/integrations/n4b_owner_parse.xsh::payload_and_effect_key ... ok 54ms
+tests/model/acl_dns_routes_test.xsh::dns_scoping_canonicalization_and_no_leak ... ok 46ms
+tests/model/expiry_properties_test.xsh::relay_binding_expiry_and_eviction_under_virtual_time ... ok 20ms
+tests/model/path_properties_test.xsh::mutant_direct_on_first_answer_fails_property ... ok 10ms
+tests/model/sim_test.xsh::nat_open_and_cone_upgrade_to_direct ... ok 13ms
+tests/node/apply.xsh::missing_underlay_without_relay_is_refused ... ok 18ms
+tests/path/machine.xsh::relay_first_then_upgrades_after_good_answers ... ok 16ms
+tests/platform/linux/rtnetlink.xsh::nested_attribute_encoding ... ok 6ms
+tests/platform/linux/wg.xsh::set_device_payload_encoding ... ok 11ms
+tests/policy/engine.xsh::source_spoof_and_unbound_addresses_refused ... ok 255ms
+tests/policy/firewall.xsh::first_match_order_wildcard_and_inactive_self ... ok 26ms
+tests/dns/zone.xsh::subnet_routes_overlap_and_shadow_refusal ... ok 396ms
 tests/relay/session.xsh::routing_is_opaque_bounded_and_charges_quota ... ok 9ms
-tests/relay/tls_relay.xsh::tls_relay_keepalive_is_accepted_for_bound_device ... ok 14ms
-tests/control/enroll.xsh::enrollment_issuance_and_delta_progression ... ok 417ms
-tests/contracts/codec.xsh::snapshot_continuity_codec_round_trip_and_bounds ... ok 18ms
-tests/contracts/control.xsh::enrollment_consumes_one_use_invitation ... ok 6ms
-tests/contracts/identity.xsh::mesh_and_host_addresses ... ok 17ms
-tests/path/agent.xsh::load_config_reads_regular_json_file ... ok 147ms
-tests/contracts/node.xsh::node_config_validates ... ok 16ms
-tests/contracts/path.xsh::relay_is_never_downgraded_by_probe_failures_and_answers_reset_failures ... ok 15ms
-tests/contracts/policy.xsh::invalid_policies_and_requests_are_refused ... ok 11ms
-tests/integrations/n4_continuation.xsh::next_step_for_task_advances_only_named_task ... ok 278ms
-tests/control/config.xsh::validate_and_anchor_valid_config ... ok 12ms
-tests/contracts/wire.xsh::relay_round_trip_and_bounds ... ok 12ms
-tests/control/enroll.xsh::fixture_vectors_verify ... ok 11ms
-tests/contracts/relay.xsh::used_nonce_cap_refuses_new_binds_and_prunes_expired ... ok 30ms
-tests/dns/zone.xsh::zone_split_routes_persist_across_reopen ... ok 310ms
-tests/control/protocol.xsh::map_response_snapshot_delta_uptodate_round_trip ... ok 24ms
-tests/integrations/n4_admission.xsh::lease_live_and_parse_size ... ok 5ms
-tests/policy/engine.xsh::stored_policy_persists_and_validates ... ok 272ms
-tests/dns/server.xsh::handle_udp_upstream_timeout_returns_servfail ... ok 113ms
-tests/relay/hardening.xsh::stalled_handshake_does_not_block_other_clients ... ok 285ms
-tests/integrations/n4_stream.xsh::ping_bye_and_error_codecs ... ok 11ms
+tests/relay/tls_relay.xsh::tls_relay_keepalive_is_accepted_for_bound_device ... ok 9ms
+tests/control/enroll.xsh::enrollment_issuance_and_delta_progression ... ok 477ms
+tests/contracts/codec.xsh::snapshot_continuity_codec_round_trip_and_bounds ... ok 14ms
+tests/contracts/control.xsh::enrollment_consumes_one_use_invitation ... ok 9ms
+tests/integrations/n4_continuation.xsh::next_step_for_task_advances_only_named_task ... ok 286ms
+tests/contracts/identity.xsh::mesh_and_host_addresses ... ok 6ms
+tests/contracts/node.xsh::node_config_validates ... ok 12ms
+tests/contracts/path.xsh::relay_is_never_downgraded_by_probe_failures_and_answers_reset_failures ... ok 16ms
+tests/contracts/policy.xsh::invalid_policies_and_requests_are_refused ... ok 16ms
+tests/contracts/wire.xsh::relay_round_trip_and_bounds ... ok 4ms
+tests/dns/zone.xsh::zone_split_routes_persist_across_reopen ... ok 322ms
+tests/control/config.xsh::validate_and_anchor_valid_config ... ok 11ms
+tests/control/enroll.xsh::fixture_vectors_verify ... ok 10ms
+tests/contracts/relay.xsh::used_nonce_cap_refuses_new_binds_and_prunes_expired ... ok 32ms
+tests/control/protocol.xsh::map_response_snapshot_delta_uptodate_round_trip ... ok 15ms
+tests/policy/engine.xsh::stored_policy_persists_and_validates ... ok 248ms
+tests/integrations/n4_admission.xsh::lease_live_and_parse_size ... ok 8ms
+tests/path/agent.xsh::forged_challenge_is_ignored_and_authenticated_challenge_answered ... ok 742ms
+tests/dns/server.xsh::handle_udp_upstream_timeout_returns_servfail ... ok 111ms
+tests/relay/hardening.xsh::stalled_handshake_does_not_block_other_clients ... ok 279ms
+tests/integrations/n4_stream.xsh::ping_bye_and_error_codecs ... ok 10ms
+tests/integrations/n4b_host.xsh::session_record_refusals ... ok 12ms
+tests/integrations/n4b_owner_parse.xsh::report_parsing ... ok 12ms
 tests/discovery/stun.xsh::observe_times_out_without_reply ... ok 161ms
-tests/integrations/n4b_host.xsh::session_record_refusals ... ok 14ms
-tests/integrations/n4b_owner_parse.xsh::report_parsing ... ok 22ms
 tests/model/expiry_properties_test.xsh::relay_grants_are_single_use_and_relay_bound ... ok 7ms
-tests/model/path_properties_test.xsh::mutant_silence_never_falls_back_fails_property ... ok 14ms
-tests/model/sim_test.xsh::nat_symmetric_cgnat_and_blocked_stay_on_relay ... ok 21ms
-tests/model/fuzz.xsh::mutation_corpus_is_deterministic_and_bounded ... ok 467ms
-tests/node/apply.xsh::port_bases_are_deterministic_across_orders ... ok 8ms
-tests/control/server.xsh::relay_offer_is_issued_per_sync ... ok 308ms
-tests/path/machine.xsh::silence_falls_back_after_silence_window ... ok 5ms
+tests/model/path_properties_test.xsh::mutant_silence_never_falls_back_fails_property ... ok 10ms
+tests/model/sim_test.xsh::nat_symmetric_cgnat_and_blocked_stay_on_relay ... ok 18ms
+tests/model/fuzz.xsh::mutation_corpus_is_deterministic_and_bounded ... ok 475ms
+tests/node/apply.xsh::port_bases_are_deterministic_across_orders ... ok 19ms
+tests/path/agent.xsh::path_file_text_maps_decisions_and_refuses_partial_direct ... ok 21ms
+tests/control/server.xsh::relay_offer_is_issued_per_sync ... ok 262ms
+tests/path/machine.xsh::silence_falls_back_after_silence_window ... ok 14ms
+tests/platform/linux/rtnetlink.xsh::netlink_struct_encoders ... ok 13ms
+tests/platform/linux/wg.xsh::sockaddr_and_request_encoding ... ok 12ms
+tests/policy/firewall.xsh::icmp_and_all_protocol_expansion_and_inactive_sources ... ok 15ms
 tests/integrations/n4_session.xsh::attach_detach_resume_and_task_once ... ok 1.2s
-tests/platform/linux/rtnetlink.xsh::netlink_struct_encoders ... ok 21ms
-tests/model/soak.xsh::soak_simulator_path_relay_cycles ... ok 109ms
-tests/platform/linux/wg.xsh::sockaddr_and_request_encoding ... ok 22ms
-tests/model/acl_dns_routes_test.xsh::negative_control_mutated_dns_scope_and_validator_fails ... ok 186ms
-tests/policy/firewall.xsh::icmp_and_all_protocol_expansion_and_inactive_sources ... ok 17ms
-tests/integrations/n4_continuation.xsh::outcomes_retry_reject_and_doubt ... ok 341ms
-tests/relay/tls_relay.xsh::tls_relay_rejects_endpoint_outside_bound ... ok 16ms
-tests/contracts/codec.xsh::snapshot_round_trip_and_trailing_bytes_refused ... ok 11ms
-tests/contracts/control.xsh::key_changes_require_continuity_proof_and_retired_keys_stay_retired ... ok 13ms
-tests/contracts/identity.xsh::ports_and_endpoints ... ok 10ms
-tests/contracts/node.xsh::route_isolation_and_allowed_ip_bounds ... ok 10ms
-tests/contracts/path.xsh::relay_loss_stops_relay_traffic_and_leaves_direct_alone ... ok 12ms
-tests/store/registry.xsh::enrollment_refuses_at_active_device_cap ... ok 500ms
-tests/contracts/wire.xsh::relay_shapes_are_enforced ... ok 17ms
-tests/contracts/policy.xsh::ipv6_addresses_bind_canonically ... ok 18ms
-tests/control/server.xsh::payload_propagation_rotation_delta_and_stale_snapshot ... ok 711ms
-tests/control/protocol.xsh::payload_budget_helper_accepts_small_and_refuses_oversized ... ok 15ms
-tests/discovery/stun.xsh::respond_handles_ipv4_only_and_rejects_malformed ... ok 13ms
-tests/integrations/n4_admission.xsh::refusal_helpers_and_determinism ... ok 9ms
+tests/relay/tls_relay.xsh::tls_relay_rejects_endpoint_outside_bound ... ok 9ms
+tests/model/soak.xsh::soak_simulator_path_relay_cycles ... ok 108ms
+tests/contracts/control.xsh::key_changes_require_continuity_proof_and_retired_keys_stay_retired ... ok 8ms
+tests/contracts/codec.xsh::snapshot_round_trip_and_trailing_bytes_refused ... ok 30ms
+tests/control/server.xsh::payload_propagation_rotation_delta_and_stale_snapshot ... ok 675ms
+tests/contracts/identity.xsh::ports_and_endpoints ... ok 12ms
+tests/contracts/node.xsh::route_isolation_and_allowed_ip_bounds ... ok 19ms
+tests/model/acl_dns_routes_test.xsh::negative_control_mutated_dns_scope_and_validator_fails ... ok 188ms
+tests/contracts/path.xsh::relay_loss_stops_relay_traffic_and_leaves_direct_alone ... ok 19ms
+tests/contracts/wire.xsh::relay_shapes_are_enforced ... ok 4ms
+tests/contracts/policy.xsh::ipv6_addresses_bind_canonically ... ok 24ms
+tests/control/protocol.xsh::payload_budget_helper_accepts_small_and_refuses_oversized ... ok 11ms
+tests/discovery/stun.xsh::respond_handles_ipv4_only_and_rejects_malformed ... ok 12ms
 tests/dns/server.xsh::validate_config_refuses_self_forwarding_and_non_unicast ... ok 19ms
-tests/path/agent.xsh::forged_challenge_is_ignored_and_authenticated_challenge_answered ... ok 1.1s
-tests/integrations/n4_stream.xsh::session_payload_codecs ... ok 9ms
-tests/integrations/n4b_host.xsh::state_layout_paths ... ok 10ms
-tests/integrations/n4_continuation.xsh::pure_state_validation_and_submit ... ok 77ms
-tests/integrations/n4b_owner_parse.xsh::store_identity_and_secrets ... ok 15ms
-tests/model/expiry_properties_test.xsh::relay_quota_refills_under_virtual_time ... ok 10ms
-tests/model/path_properties_test.xsh::path_events_older_than_changed_ms_are_ignored ... ok 9ms
-tests/model/sim_test.xsh::relay_disabled_initially_allows_direct_but_not_relay_only ... ok 11ms
-tests/node/apply.xsh::route_diff_adds_removes_and_canonicalizes ... ok 4ms
-tests/path/agent.xsh::path_file_text_maps_decisions_and_refuses_partial_direct ... ok 7ms
-tests/path/machine.xsh::slow_answers_reset_progress_and_failures_keep_hysteresis ... ok 11ms
-tests/platform/linux/rtnetlink.xsh::parse_attrs_refuses_malformed ... ok 6ms
-tests/policy/firewall.xsh::invalid_policies_devices_and_interfaces_are_refused ... ok 8ms
-tests/integrations/n4_pairing.xsh::replayed_pair_request_is_refused_on_another_connection ... ok 155ms
-tests/relay/tls_relay.xsh::tls_relay_rejects_expired_grant ... ok 10ms
-tests/store/registry.xsh::fixture_vectors_verify ... ok 16ms
-tests/contracts/control.xsh::non_canonical_ipv6_and_duplicate_keys_are_refused ... ok 11ms
-tests/contracts/identity.xsh::small_order_and_non_canonical_ed25519_keys_are_rejected ... ok 16ms
-tests/contracts/policy.xsh::source_spoofing_is_refused_not_evaluated ... ok 6ms
-tests/contracts/path.xsh::timestamps_must_move_forward ... ok 18ms
-tests/control/protocol.xsh::relay_offer_codec_and_route_validation_context ... ok 17ms
-tests/control/server.xsh::renewal_bumps_generation_and_extends_lease ... ok 262ms
-tests/model/acl_dns_routes_test.xsh::negative_control_mutated_policy_evaluator_fails ... ok 196ms
-tests/store/registry.xsh::fixed_seed_registry_invariants ... ok 328ms
-tests/integrations/n4_session.xsh::cross_session_doubt_does_not_block_other_session ... ok 635ms
-tests/integrations/n4_stream.xsh::terminal_payload_codecs ... ok 4ms
-tests/integrations/n4_session.xsh::high_water_clock_rollback_and_misc ... ok 89ms
-tests/model/expiry_properties_test.xsh::stale_map_update_is_refused_without_state_change ... ok 15ms
-tests/integrations/n4_pairing.xsh::redeem_ticket_flow_and_refusals ... ok 694ms
-tests/model/sim_test.xsh::relay_outage_blocks_relay_only_traffic ... ok 5ms
-tests/control/enroll.xsh::full_snapshot_continuity_multiple_and_missing_proof_refused ... ok 420ms
-tests/node/apply.xsh::route_filtering_drops_absent_inactive_and_invalid_routes ... ok 5ms
-tests/platform/linux/rtnetlink.xsh::route_payloads ... ok 5ms
-tests/model/acl_dns_routes_test.xsh::negative_control_mutated_route_validator_fails ... ok 68ms
-tests/integrations/n4_pairing.xsh::session_revoke_persists_and_refuses ... ok 150ms
-tests/relay/tls_relay.xsh::tls_relay_rejects_oversized_declared_frame ... ok 17ms
-tests/model/path_properties_test.xsh::path_properties_hold_across_fixed_seeds ... ok 54ms
-tests/contracts/control.xsh::revocation_is_permanent_and_key_rotation_changes_both ... ok 9ms
-tests/control/server.xsh::rotate_without_cache_carries_self_continuity ... ok 225ms
-tests/contracts/policy.xsh::unmatched_requests_are_denied_by_default ... ok 10ms
+tests/integrations/n4_admission.xsh::refusal_helpers_and_determinism ... ok 15ms
+tests/integrations/n4_continuation.xsh::outcomes_retry_reject_and_doubt ... ok 319ms
+tests/store/registry.xsh::enrollment_refuses_at_active_device_cap ... ok 525ms
+tests/integrations/n4_stream.xsh::session_payload_codecs ... ok 10ms
+tests/integrations/n4b_host.xsh::state_layout_paths ... ok 11ms
+tests/integrations/n4b_owner_parse.xsh::store_identity_and_secrets ... ok 11ms
+tests/integrations/n4_continuation.xsh::pure_state_validation_and_submit ... ok 85ms
+tests/model/expiry_properties_test.xsh::relay_quota_refills_under_virtual_time ... ok 15ms
+tests/model/path_properties_test.xsh::path_events_older_than_changed_ms_are_ignored ... ok 6ms
+tests/model/sim_test.xsh::relay_disabled_initially_allows_direct_but_not_relay_only ... ok 5ms
+tests/node/apply.xsh::route_diff_adds_removes_and_canonicalizes ... ok 12ms
+tests/integrations/n4_pairing.xsh::replayed_pair_request_is_refused_on_another_connection ... ok 184ms
+tests/path/machine.xsh::slow_answers_reset_progress_and_failures_keep_hysteresis ... ok 15ms
+tests/platform/linux/rtnetlink.xsh::parse_attrs_refuses_malformed ... ok 5ms
+tests/policy/firewall.xsh::invalid_policies_devices_and_interfaces_are_refused ... ok 18ms
+tests/model/acl_dns_routes_test.xsh::negative_control_mutated_policy_evaluator_fails ... ok 162ms
+tests/relay/tls_relay.xsh::tls_relay_rejects_expired_grant ... ok 11ms
+tests/store/registry.xsh::fixture_vectors_verify ... ok 15ms
+tests/contracts/control.xsh::non_canonical_ipv6_and_duplicate_keys_are_refused ... ok 10ms
+tests/contracts/identity.xsh::small_order_and_non_canonical_ed25519_keys_are_rejected ... ok 15ms
+tests/contracts/path.xsh::timestamps_must_move_forward ... ok 28ms
+tests/contracts/policy.xsh::source_spoofing_is_refused_not_evaluated ... ok 21ms
+tests/control/protocol.xsh::relay_offer_codec_and_route_validation_context ... ok 19ms
+tests/control/server.xsh::renewal_bumps_generation_and_extends_lease ... ok 337ms
+tests/path/agent.xsh::path_file_write_is_atomic_mode_0600_and_never_follows_symlinks ... ok 201ms
+tests/store/registry.xsh::fixed_seed_registry_invariants ... ok 488ms
+tests/integrations/n4_session.xsh::cross_session_doubt_does_not_block_other_session ... ok 680ms
+tests/integrations/n4_stream.xsh::terminal_payload_codecs ... ok 13ms
+tests/integrations/n4_session.xsh::high_water_clock_rollback_and_misc ... ok 63ms
+tests/model/expiry_properties_test.xsh::stale_map_update_is_refused_without_state_change ... ok 6ms
+tests/control/enroll.xsh::full_snapshot_continuity_multiple_and_missing_proof_refused ... ok 508ms
+tests/model/sim_test.xsh::relay_outage_blocks_relay_only_traffic ... ok 6ms
+tests/node/apply.xsh::route_filtering_drops_absent_inactive_and_invalid_routes ... ok 6ms
+tests/integrations/n4_pairing.xsh::session_revoke_persists_and_refuses ... ok 162ms
 tests/integrations/n4_session.xsh::continuation_doubt_recovery_in_session ... ok 1.2s
+tests/integrations/n4_pairing.xsh::redeem_ticket_flow_and_refusals ... ok 779ms
+tests/platform/linux/rtnetlink.xsh::route_payloads ... ok 6ms
+tests/path/agent.xsh::signed_probe_messages_verify_in_process ... ok 11ms
+tests/model/acl_dns_routes_test.xsh::negative_control_mutated_route_validator_fails ... ok 64ms
+tests/relay/tls_relay.xsh::tls_relay_rejects_oversized_declared_frame ... ok 17ms
+tests/contracts/policy.xsh::unmatched_requests_are_denied_by_default ... ok 8ms
+tests/model/path_properties_test.xsh::path_properties_hold_across_fixed_seeds ... ok 41ms
+tests/contracts/control.xsh::revocation_is_permanent_and_key_rotation_changes_both ... ok 15ms
+tests/control/server.xsh::rotate_without_cache_carries_self_continuity ... ok 208ms
 tests/integrations/n4_pairing.xsh::ticket_codec_and_fixed_signature_vectors ... ok 8ms
-tests/path/agent.xsh::path_file_write_is_atomic_mode_0600_and_never_follows_symlinks ... ok 120ms
-tests/integrations/n4_continuation.xsh::replay_kinds_keyed_once_and_repeatable ... ok 287ms
-tests/model/path_properties_test.xsh::probe_failures_fall_back_after_downgrade_threshold ... ok 11ms
 tests/model/fuzz_campaign.xsh::corruption_corpus_refuses_corrupt_store_inputs ... ok 1.8s
-tests/control/enroll.xsh::invitation_rejections_leave_state_unchanged ... ok 355ms
-tests/integrations/n4_continuation.xsh::scripted_task_writes_one_marker ... ok 115ms
-tests/node/apply.xsh::self_keys_match_binds_map_self_to_local_keys ... ok 8ms
-tests/model/sim_test.xsh::same_seed_produces_identical_trace_and_state ... ok 24ms
-tests/policy/firewall.xsh::node_ingress_allows_absent_devices_and_drops_absent_only_rules ... ok 16ms
-tests/relay/tls_relay.xsh::tls_relay_rejects_reused_grant ... ok 17ms
-tests/contracts/control.xsh::small_order_control_keys_are_refused ... ok 13ms
-tests/store/registry.xsh::invitation_one_use_expiry_and_bounds ... ok 166ms
-tests/integrations/n4_pairing.xsh::ticket_state_persistence_and_revoke ... ok 98ms
-tests/store/registry.xsh::lease_renewal_requires_live_lease ... ok 142ms
-tests/integrations/n4_session.xsh::host_limits_admission_refusals ... ok 249ms
-tests/control/server.xsh::routes_payload_filters_expired_lease_owners ... ok 296ms
-tests/model/path_properties_test.xsh::relay_loss_leaves_direct_path_authorized_until_fallback_needs_relay ... ok 13ms
-tests/control/enroll.xsh::lease_expiry_bounds_authority_after_outage ... ok 311ms
-tests/model/sim_test.xsh::total_loss_drops_probes_without_upgrading ... ok 13ms
-tests/node/apply.xsh::stale_self_addresses_and_port_ranges ... ok 13ms
-tests/relay/tls_relay.xsh::tls_relay_rejects_tampered_grant ... ok 9ms
+tests/model/path_properties_test.xsh::probe_failures_fall_back_after_downgrade_threshold ... ok 10ms
+tests/integrations/n4_continuation.xsh::replay_kinds_keyed_once_and_repeatable ... ok 272ms
+tests/node/apply.xsh::self_keys_match_binds_map_self_to_local_keys ... ok 11ms
+tests/model/sim_test.xsh::same_seed_produces_identical_trace_and_state ... ok 40ms
+tests/policy/firewall.xsh::node_ingress_allows_absent_devices_and_drops_absent_only_rules ... ok 8ms
+tests/relay/tls_relay.xsh::tls_relay_rejects_reused_grant ... ok 9ms
+tests/integrations/n4_continuation.xsh::scripted_task_writes_one_marker ... ok 122ms
+tests/contracts/control.xsh::small_order_control_keys_are_refused ... ok 7ms
+tests/control/enroll.xsh::invitation_rejections_leave_state_unchanged ... ok 361ms
+tests/store/registry.xsh::invitation_one_use_expiry_and_bounds ... ok 179ms
+tests/integrations/n4_session.xsh::host_limits_admission_refusals ... ok 253ms
+tests/integrations/n4_pairing.xsh::ticket_state_persistence_and_revoke ... ok 110ms
+tests/store/registry.xsh::lease_renewal_requires_live_lease ... ok 175ms
+tests/model/path_properties_test.xsh::relay_loss_leaves_direct_path_authorized_until_fallback_needs_relay ... ok 12ms
+tests/model/sim_test.xsh::total_loss_drops_probes_without_upgrading ... ok 4ms
+tests/node/apply.xsh::stale_self_addresses_and_port_ranges ... ok 10ms
 tests/integrations/n4_session.xsh::challenge_handshake_and_oversize_response ... ok 2.0s
-tests/integrations/n4_session.xsh::file_operations_and_path_jail ... ok 841ms
-tests/integrations/n4_continuation.xsh::settle_transition_guards ... ok 263ms
-tests/integrations/n4_pairing.xsh::token_codec_and_auth_messages ... ok 13ms
-tests/contracts/control.xsh::snapshot_continuity_key_changes_and_retired_keys ... ok 19ms
-tests/store/registry.xsh::legacy_registry_migrates_rotation_proof_and_served_map ... ok 122ms
+tests/relay/tls_relay.xsh::tls_relay_rejects_tampered_grant ... ok 5ms
+tests/control/server.xsh::routes_payload_filters_expired_lease_owners ... ok 335ms
+tests/control/enroll.xsh::lease_expiry_bounds_authority_after_outage ... ok 349ms
+tests/contracts/control.xsh::snapshot_continuity_key_changes_and_retired_keys ... ok 18ms
+tests/integrations/n4_pairing.xsh::token_codec_and_auth_messages ... ok 5ms
+tests/path/agent.xsh::unauthenticated_answer_does_not_upgrade ... ok 324ms
+tests/integrations/n4_continuation.xsh::settle_transition_guards ... ok 292ms
+tests/integrations/n4_session.xsh::file_operations_and_path_jail ... ok 925ms
 tests/model/path_properties_test.xsh::relay_lost_from_answered_relay_resets_counters_per_contract ... ok 9ms
-tests/model/sim_test.xsh::virtual_clock_is_virtual_milliseconds ... ok 8ms
-tests/node/apply.xsh::subnet_routes_attach_to_owner_and_desired_routes ... ok 4ms
-tests/policy/firewall.xsh::unknown_device_names_are_refused ... ok 15ms
-tests/model/acl_dns_routes_test.xsh::randomized_route_properties_fixed_seeds ... ok 78ms
-tests/relay/tls_relay.xsh::tls_relay_rejects_trailing_bytes ... ok 17ms
-tests/control/enroll.xsh::offline_peer_reenroll_returns_recoverable_error ... ok 366ms
-tests/contracts/control.xsh::snapshot_refuses_expired_future_and_bad_records ... ok 8ms
-tests/model/acl_dns_routes_test.xsh::randomized_dns_properties_fixed_seeds ... ok 448ms
-tests/model/acl_dns_routes_test.xsh::route_overlap_default_shadow_unknown_refused ... ok 4ms
-tests/model/path_properties_test.xsh::relay_ready_and_lost_without_kind_change_keep_counters ... ok 8ms
-tests/path/agent.xsh::signed_probe_messages_verify_with_keytool ... ok 428ms
-tests/relay/tls_relay.xsh::tls_relay_rejects_unbound_sender ... ok 11ms
-tests/node/apply.xsh::wg_specs_and_firewall_devices ... ok 19ms
-tests/contracts/control.xsh::snapshot_replaces_state_and_requires_newer_generation ... ok 12ms
-tests/model/acl_dns_routes_test.xsh::randomized_policy_properties_fixed_seeds ... ok 324ms
-tests/policy/firewall.xsh::large_policy_encodes_within_contract_limits ... ok 713ms
-tests/model/soak.xsh::soak_deterministic_replay_matches ... ok 2.2s
-tests/model/path_properties_test.xsh::silence_falls_back_at_exact_virtual_boundary ... ok 22ms
-tests/relay/tls_relay.xsh::tls_relay_requires_verified_server_certificate ... ok 25ms
-tests/contracts/control.xsh::snapshot_self_key_change_and_structural_continuity_checks ... ok 24ms
-tests/store/registry.xsh::replace_dns_is_atomic_and_refuses_overlap ... ok 290ms
-tests/path/agent.xsh::unauthenticated_answer_does_not_upgrade ... ok 650ms
-tests/model/path_properties_test.xsh::simulator_relay_outage_during_answered_relay_probes_has_no_violations ... ok 17ms
-tests/store/registry.xsh::policy_zone_split_routes_roundtrip_and_refusal ... ok 488ms
-tests/relay/tls_relay.xsh::tls_relay_round_trips_opaque_payloads ... ok 20ms
-tests/contracts/control.xsh::trust_anchor_and_enrollment_proof ... ok 11ms
-tests/integrations/n4_session.xsh::pending_other_session_task_does_not_block_attach ... ok 658ms
-tests/model/path_properties_test.xsh::upgrade_needs_consecutive_answered_probes ... ok 11ms
-tests/integrations/n4_session.xsh::tcp_loopback_framing ... ok 6ms
-tests/control/enroll.xsh::revoke_and_rotate_update_maps ... ok 739ms
-tests/integrations/n4_session.xsh::terminal_emulator_behavior ... ok 166ms
-tests/control/enroll.xsh::revoked_keys_retire_and_reenroll_delta_converges ... ok 808ms
-tests/store/registry.xsh::rotation_persists_retires_key_and_refuses_reuse ... ok 449ms
-tests/control/enroll.xsh::two_rotation_behind_converges_with_continuity_chain ... ok 708ms
-tests/integrations/n4_session.xsh::session_create_list_and_bounds ... ok 618ms
-tests/store/registry.xsh::revocation_is_permanent_until_fresh_enrollment ... ok 800ms
-tests/integrations/n4_session.xsh::pending_partial_resume_and_from_seq ... ok 1.1s
-tests/control/enroll.xsh::fixed_seed_map_updates_track_registry ... ok 2.8s
-tests/control/enroll.xsh::snapshot_continuity_rotations_and_missing_proof_refusal ... ok 1.1s
-tests/integrations/n4_session.xsh::prune_sessions_ended_and_expired ... ok 1.3s
-tests/relay/hardening.xsh::unauthenticated_and_idle_connections_time_out ... ok 2.5s
-tests/integrations/n4_session.xsh::session_host_wide_bound ... ok 1.1s
+tests/model/acl_dns_routes_test.xsh::randomized_dns_properties_fixed_seeds ... ok 423ms
+tests/node/apply.xsh::subnet_routes_attach_to_owner_and_desired_routes ... ok 6ms
+tests/model/sim_test.xsh::virtual_clock_is_virtual_milliseconds ... ok 21ms
+tests/policy/firewall.xsh::unknown_device_names_are_refused ... ok 17ms
+tests/relay/tls_relay.xsh::tls_relay_rejects_trailing_bytes ... ok 21ms
+tests/contracts/control.xsh::snapshot_refuses_expired_future_and_bad_records ... ok 18ms
+tests/model/acl_dns_routes_test.xsh::randomized_route_properties_fixed_seeds ... ok 83ms
+tests/model/acl_dns_routes_test.xsh::route_overlap_default_shadow_unknown_refused ... ok 9ms
+tests/model/path_properties_test.xsh::relay_ready_and_lost_without_kind_change_keep_counters ... ok 6ms
+tests/node/apply.xsh::wg_specs_and_firewall_devices ... ok 10ms
+tests/relay/tls_relay.xsh::tls_relay_rejects_unbound_sender ... ok 16ms
+tests/model/acl_dns_routes_test.xsh::randomized_policy_properties_fixed_seeds ... ok 286ms
+tests/store/registry.xsh::legacy_registry_migrates_rotation_proof_and_served_map ... ok 238ms
+tests/contracts/control.xsh::snapshot_replaces_state_and_requires_newer_generation ... ok 19ms
+tests/policy/firewall.xsh::large_policy_encodes_within_contract_limits ... ok 700ms
+tests/model/path_properties_test.xsh::silence_falls_back_at_exact_virtual_boundary ... ok 15ms
+tests/relay/tls_relay.xsh::tls_relay_requires_verified_server_certificate ... ok 11ms
+tests/control/enroll.xsh::offline_peer_reenroll_returns_recoverable_error ... ok 604ms
+tests/contracts/control.xsh::snapshot_self_key_change_and_structural_continuity_checks ... ok 17ms
+tests/store/registry.xsh::replace_dns_is_atomic_and_refuses_overlap ... ok 241ms
+tests/store/registry.xsh::policy_zone_split_routes_roundtrip_and_refusal ... ok 529ms
+tests/integrations/n4_session.xsh::pending_other_session_task_does_not_block_attach ... ok 636ms
+tests/model/path_properties_test.xsh::simulator_relay_outage_during_answered_relay_probes_has_no_violations ... ok 27ms
+tests/relay/tls_relay.xsh::tls_relay_round_trips_opaque_payloads ... ok 22ms
+tests/contracts/control.xsh::trust_anchor_and_enrollment_proof ... ok 14ms
+tests/control/enroll.xsh::revoke_and_rotate_update_maps ... ok 844ms
+tests/model/path_properties_test.xsh::upgrade_needs_consecutive_answered_probes ... ok 16ms
+tests/model/soak.xsh::soak_deterministic_replay_matches ... ok 2.8s
+tests/integrations/n4_session.xsh::tcp_loopback_framing ... ok 27ms
+tests/control/enroll.xsh::revoked_keys_retire_and_reenroll_delta_converges ... ok 794ms
+tests/integrations/n4_session.xsh::terminal_emulator_behavior ... ok 145ms
+tests/integrations/n4_session.xsh::session_create_list_and_bounds ... ok 625ms
+tests/control/enroll.xsh::two_rotation_behind_converges_with_continuity_chain ... ok 662ms
+tests/store/registry.xsh::revocation_is_permanent_until_fresh_enrollment ... ok 705ms
+tests/store/registry.xsh::rotation_persists_retires_key_and_refuses_reuse ... ok 425ms
+tests/control/enroll.xsh::snapshot_continuity_rotations_and_missing_proof_refusal ... ok 1.0s
+tests/integrations/n4_session.xsh::pending_partial_resume_and_from_seq ... ok 1.2s
+tests/relay/hardening.xsh::unauthenticated_and_idle_connections_time_out ... ok 2.4s
+tests/control/enroll.xsh::fixed_seed_map_updates_track_registry ... ok 3.1s
+tests/integrations/n4_session.xsh::prune_sessions_ended_and_expired ... ok 1.4s
+tests/path/agent.xsh::loopback_two_agents_exchange_authenticated_probes ... ok 3.3s
 tests/policy/firewall.xsh::oversized_policy_splits_into_ordered_batches ... ok 1.9s
-tests/integrations/n4_session.xsh::idempotent_mutating_request_cache ... ok 1.9s
-tests/store/crash.xsh::kill_child_writer_and_reopen_integrity ... ok 3.9s
-tests/model/soak.xsh::soak_registry_lifecycle_and_sustained ... ok 3.4s
-tests/path/agent.xsh::loopback_two_agents_exchange_authenticated_probes ... ok 3.7s
-test result: ok. 351 passed; 0 failed; 0 skipped
+tests/integrations/n4_session.xsh::session_host_wide_bound ... ok 1.2s
+tests/integrations/n4_session.xsh::idempotent_mutating_request_cache ... ok 2.0s
+tests/store/crash.xsh::kill_child_writer_and_reopen_integrity ... ok 4.1s
+tests/model/soak.xsh::soak_registry_lifecycle_and_sustained ... ok 3.6s
+test result: ok. 350 passed; 0 failed; 0 skipped
 GATE xsht_test=PASS
 --- xsht test result ---
-test result: ok. 351 passed; 0 failed; 0 skipped
---- gate keytool_selftest ---
-command=sh /Users/josh/repos/laputa-systems/xnet/.work/wt/final/dev/native/keytool-checks.sh /Users/josh/repos/laputa-systems/xnet/.work/wt/final /Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-native/keytool-macos
-exit=0 elapsed_s=1
-platform=Darwin arm64 kernel=27.3.0
-gcc_version=Apple clang version 21.0.0 (clang-2100.4.1.1)
-keytool_sha256_build1=c2b9452c759e6121277b2228426f807e62ffb115e40ae9d0e26de7af4cbc6614
-keytool_sha256_build2=c2b9452c759e6121277b2228426f807e62ffb115e40ae9d0e26de7af4cbc6614
-PASS build_twice_identical
-keytool_size=35056
-SKIP keytool_static_link reason=no_readelf
-SKIP keytool_stack_protector reason=no_readelf
-PASS base64_roundtrip_lengths_0_to_64
-PASS base64_exact_capacity_roundtrip_all_lengths
-PASS base64_encode_rejects_short_capacity
-PASS base64_reject_empty
-PASS base64_reject_short
-PASS base64_reject_non_multiple_of_4
-PASS base64_reject_invalid_char
-PASS base64_reject_padding_middle
-PASS base64_reject_bad_padding_count
-PASS base64_reject_noncanonical_1
-PASS base64_reject_noncanonical_2
-PASS base64_reject_whitespace
-PASS base64_reject_small_output
-PASS base64_accept_valid_padding
-PASS base64_accept_valid_two_char_padding
-base64_checks=PASS
-PASS base64_checks_overall
-PASS rfc8032_vector1_ed_public
-PASS rfc8032_vector1_ed_public_without_trailing_newline
-PASS rfc8032_vector1_empty_signature
-PASS rfc7748_x25519_vector
-PASS reject_symlink_secret_file
-PASS reject_missing_secret_file
-PASS reject_old_wg_public_argv_secret
-PASS reject_old_ed_public_argv_secret
-PASS reject_wrong_length_base64
-PASS reject_invalid_base64_char
-PASS reject_noncanonical_base64_padding
-PASS reject_empty_secret_file
-PASS reject_oversized_secret_file
-PASS reject_extra_secret_line
-PASS reject_directory_secret_file
-PASS usage_wg_public_missing_argument
-PASS usage_wg_public_extra_argument
-PASS usage_unknown_command
-PASS usage_no_command
-PASS ed_keygen_fields_present
-PASS ed_keygen_public_matches_seed
-PASS ed_sign_base64_length_88
-PASS ed_sign_deterministic
-PASS reject_old_ed_sign_argv_secret
-PASS ed_sign_missing_message_file
-PASS ed_sign_symlink_message_file
-PASS ed_sign_directory_message_file
-PASS usage_ed_sign_missing_argument
-openssl_cli=OpenSSL 4.1.1 1 Dec 2026 (Library: OpenSSL 4.1.1 1 Dec 2026)
-PASS openssl_verify_generated_signature
-PASS openssl_reject_wrong_message
-PASS wg_keygen_fields_present
-PASS wg_keygen_public_matches_private
-PASS wg_keygen_base64_length_44
-SKIP wg_pubkey_crosscheck reason=no_wg_tool
-PASS_COUNT=35 FAIL_COUNT=0
-keytool_checks=PASS
-GATE keytool_selftest=PASS
+test result: ok. 350 passed; 0 failed; 0 skipped
 --- gate adapter_build_help ---
-command=sh /Users/josh/repos/laputa-systems/xnet/.work/wt/final/native/adapter/build.sh /Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-native/xnet-adapter-macos
+command=sh /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/native/adapter/build.sh /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-native/xnet-adapter-macos
 build_exit=0 elapsed_s=1
 adapter_sha256=9b6fbb5ecdde98d3d9c1f5a8f171a47174715865370106ea40def71ab20f09b0
 adapter_size=37360
-adapter_file=/Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-native/xnet-adapter-macos: Mach-O 64-bit executable arm64
+adapter_file=/Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-native/xnet-adapter-macos: Mach-O 64-bit executable arm64
 adapter_libs:
-  /Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-native/xnet-adapter-macos:
+  /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-native/xnet-adapter-macos:
   	/opt/homebrew/opt/openssl@4/lib/libssl.4.dylib (compatibility version 4.0.0, current version 4.0.0)
   	/opt/homebrew/opt/openssl@4/lib/libcrypto.4.dylib (compatibility version 4.0.0, current version 4.0.0)
   	/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1359.40.3)
-command=/Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-native/xnet-adapter-macos --help
+command=/Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-native/xnet-adapter-macos --help
 help_exit=0
   usage: xnet-adapter --wg-bind HOST:PORT --wg-upstream HOST:PORT --underlay-bind HOST:PORT --underlay-peer HOST:PORT --state PATH [--peer-device NAME --relay HOST:PORT --relay-ca PEM --relay-name NAME --relay-device NAME --grant-file PATH] [--mode direct|relay] [--path-file PATH]
 GATE adapter_build_help=PASS
@@ -483,10 +416,9 @@ GATE adapter_build_help=PASS
 - macOS userspace WireGuard/utun dataplane: xnet has no Darwin adapter/TUN runtime; src/platform is Linux-only. The macOS adapter build+help is verified; the Linux kernel WireGuard adapter/dataplane is qualified on the Linux targets.
 - tests/netns/*.sh namespace/NAT harnesses: require a privileged Linux container with kernel WireGuard; threadripper only (separate netns receipts).
 - dev/native/adapter-selftest-inner.sh full relay/path selftest (117 checks): Linux-only script assumptions (ELF readelf static-link checks, static OpenSSL link, Linux gcc); macOS native qualification covers adapter build + --help (build_verified), not the runtime relay/path phases.
-- wg_pubkey_crosscheck SKIP: no wg tool on macOS (keytool selftest reports 35 PASS, 1 SKIP, 0 FAIL).
-- XSH-719/720/722 (tun_open, Ed25519 sign, TLS client certs) remain pending upstream; native xnet-keytool and the in-session Ed25519 challenge stay in use.
+- XSH-719/722 (tun_open, TLS client certs) remain pending upstream; the in-session Ed25519 challenge stays in use.
 --- target summary ---
 target=sentry-macos-arm64
-target_gates_total=7
-target_gates_passed=7
+target_gates_total=6
+target_gates_passed=6
 target_gates_failed=0

@@ -48,3 +48,13 @@ Contract and evidence map: `docs/n5-implementation.md`. Candidate starts at main
 CoS relay: keep `N5-E-BENCH-001` (bench window pending threadripper load) which feeds #3, then fold these three into the N5→N6 plan/roadmap (installed-VM integration and keytool convergence are new workstreams; closure targets are qualification gates). XSH-719/720/721/722/723 are all still open in XSH `TODO.md` on origin/master; the CoS asked the XSH captain to move 720/721 up. Until those ship, the OpenSSL keytool stays but is marked transitional in the docs.
 
 Plan: [docs/n5-n6-plan.md](n5-n6-plan.md). New planned cases: `N5-E-BENCH-002`, `N6-B-UNIT-001`, `N6-F-UNIT-003`.
+
+## Owner steering (2026-12-28, decision `2f2e5944`, relayed through the Chief of Staff; binding direction)
+
+Owner review relay (CoS 13:44Z): *"very happy with progress; not yet ready for production"*; N5 closed formally, N6 begun, keytool elimination praised. Two strong steering directions:
+
+1. **Make xnet a flagship XSH native-compilation consumer.** "The ~30 MiB general-purpose runtime is fundamentally incompatible with the 2 MiB standalone target — don't waste time locally shaving hundreds of kilobytes. Coordinate with the XSH compiler and dependency-closure work to produce **specialized native executables with only reachable functionality** (i.e. the native-compilation path producing a specialized binary for xnet's reachable code, not a generic runtime)." The same direction is being sent to the XSH captain. Recorded as planned case `N6-B-UNIT-002`.
+2. **Prioritize the unified, continuously running node daemon and installed Laputa qualification.** "Today significant functionality lives behind short-lived CLIs and harness-driven orchestration. I want an actual self-maintaining mesh node supervised by Laputa, not merely individually correct components." Include **relay recovery and the symmetric-NAT flake** in this qualification. Relay perf gap is confirmed genuine — **79.61 vs 170.44 Mbps = ~47% of DERP burst goodput** (the bounded relay outbound queue finding is the lead) — so relay performance/recovery belongs in the daemon work. Recorded as planned case `N6-F-UNIT-004`; `N6-F-004` and the installed-VM workstream converge on one milestone: *an installed Laputa VM maintaining an encrypted connection autonomously, without tailscaled* (still blocked on laputa#282 + build window, owner's).
+
+Also noted: fresh footprint measurement after the keytool migration (the earlier ~49.8 MiB figure was pre-migration excluding keytool); throughput result caveat (paced ~170 Mbps, not line-rate). Plan update: [docs/n5-n6-plan.md](n5-n6-plan.md) section 4. New planned cases: `N6-B-UNIT-002`, `N6-F-UNIT-004`.
+

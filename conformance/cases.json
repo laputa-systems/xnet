@@ -1234,7 +1234,7 @@
         "dev/n5/closure/direct-throughput.sh"
       ],
       "status": "planned",
-      "notes": "Status planned (targets not met; measured). Direct throughput (refreshed on review-fixed tree at 44f5ebc/8c5ccb0, receipt dev/n5/closure/receipts/direct-throughput.txt, uncontended load1 8.00/7.81 <= 8.00, image b8111068): 1200B x2000 median sink 166.57 -> 168.34 Mbps = 101.06%; 1200B x20000 167.57 -> 167.97 Mbps = 100.24%; RTT p50 87.60 -> 119.20 us, p95 2705.70 -> 2875.60 us; all packets delivered; GATE direct_throughput=PASS (first run at 5f6a178: 98.28%/100.64%, RTT p50 42.30 vs 58.10 us). Closure size (refreshed at 7b15a8b): x86_64-linux-musl deployable 68,388,224 B = 32.61x the 2,097,152 B target with keytool (XSH runtime + src closure 628,672 B + keytool + adapter + 0 runtime libs), 52,262,344 B = 24.92x without; aarch64 60,415,760 / 45,015,664; macOS ref 24,515,968 + OpenSSL dylibs. Idle memory (refreshed at 19808fe, Pss): x86 adapter 2,027,520 B PASS; XSH idle 21,114,880; relay 28,016,640; controller 33,619,968; arm64 adapter 1,763,328 PASS. Only the adapter proxy passes 5 MiB; XSH processes are 4-6.4x over; no unified daemon. Tradeoff options for 2 MiB (A status quo / B lean XSH build / C native client / D owner relaxes target) in docs/n5-n6-plan.md; none relaxed. Caveats: single-host in-container veth, net_bench blast paced (~170 Mbps offered), kernel memory and unpaced/line-rate unmeasured, relay sink gap separate."
+      "notes": "Status planned (targets not met; measured). Direct throughput (refreshed on review-fixed tree at 44f5ebc/8c5ccb0, receipt dev/n5/closure/receipts/direct-throughput.txt, uncontended load1 8.00/7.81 <= 8.00, image b8111068): 1200B x2000 median sink 166.57 -> 168.34 Mbps = 101.06%; 1200B x20000 167.57 -> 167.97 Mbps = 100.24%; RTT p50 87.60 -> 119.20 us, p95 2705.70 -> 2875.60 us; all packets delivered; GATE direct_throughput=PASS (first run at 5f6a178: 98.28%/100.64%, RTT p50 42.30 vs 58.10 us). Closure size (refreshed at 7b15a8b): x86_64-linux-musl deployable 68,388,224 B = 32.61x the 2,097,152 B target with keytool (XSH runtime + src closure 628,672 B + keytool + adapter + 0 runtime libs), 52,262,344 B = 24.92x without; aarch64 60,415,760 / 45,015,664; macOS ref 24,515,968 + OpenSSL dylibs. Idle memory (refreshed at 19808fe, Pss): x86 adapter 2,027,520 B PASS; XSH idle 21,114,880; relay 28,016,640; controller 33,619,968; arm64 adapter 1,763,328 PASS. Only the adapter proxy passes 5 MiB; XSH processes are 4-6.4x over; no unified daemon. Tradeoff options for 2 MiB (A status quo / B lean XSH build / C native client / D owner relaxes target) in docs/n5-n6-plan.md; none relaxed. Caveats: single-host in-container veth, net_bench blast paced (~170 Mbps offered), kernel memory and unpaced/line-rate unmeasured, relay sink gap separate. POST-MIGRATION FOOTPRINT (2026-12-28, 34d13701, keytool removed; receipt dev/n5/closure/receipts/closure-size.txt, source 1de4374c): x86_64 deployable 52,277,612 B (24.93x target; gap 50,180,460 B; runtime 31,262,568 + adapter 20,398,240 + src 616,804), incremental 21,015,044 B (10.02x); arm64 deployable 45,041,428 B (21.48x); macOS 24,502,068 B (11.68x; 30,455,140 B incl. dylibs). The ~49.8 MiB pre-migration figure excluded keytool; post-migration deployable is 52.28 MB and the gap is the generic XSH runtime + static adapter. Owner steering 2f2e5944 (2026-12-28): the <=2 MiB target stays unrelaxed and is pursued via XSH specialized native compilation (N6-B-UNIT-002), not local shaving; daemon memory gate re-measured on the continuous node daemon (N6-F-UNIT-004). Throughput caveat unchanged: paced ~170 Mbps offered UDP goodput, not line-rate."
     },
     {
       "id": "N6-B-UNIT-001",
@@ -1263,7 +1263,33 @@
         "dev/n6/vm/pending (placeholder)"
       ],
       "status": "planned",
-      "notes": "New workstream in docs/n5-n6-plan.md: real installed VM (Laputa installer/QEMU harness; workstation desktop profile where available) with installed xnet client; checks SSH, Git over xnet, private DNS without leaks, roaming, suspend/resume, reconnect, zero-plaintext on the underlay; receipts under dev/n6/vm/receipts/. Lab-only, scripted, no production defaults."
+      "notes": "New workstream in docs/n5-n6-plan.md: real installed VM (Laputa installer/QEMU harness; workstation desktop profile where available) with installed xnet client; checks SSH, Git over xnet, private DNS without leaks, roaming, suspend/resume, reconnect, zero-plaintext on the underlay; receipts under dev/n6/vm/receipts/. Lab-only, scripted, no production defaults. Owner steering 2f2e5944 (2026-12-28): qualification now targets the unified continuous node daemon (N6-F-UNIT-004) supervised by Laputa; the next milestone is an installed Laputa VM maintaining an encrypted connection autonomously without tailscaled. Still blocked on laputa#282 (CONFIG_WIREGUARD=y; owner merges) and the image build window (owner)."
+    },
+    {
+      "id": "N6-B-UNIT-002",
+      "milestone": "N6",
+      "lane": "B",
+      "title": "Specialized XSH native-compiled xnet client from the reachable dependency closure meeting the <=2 MiB standalone Linux client gate",
+      "requirement": "owner steering 2f2e5944: make xnet a flagship XSH native-compilation consumer; the ~30 MiB general-purpose runtime cannot meet the 2 MiB standalone target; XSH native compilation produces specialized native executables with only reachable functionality for xnet's reachable code",
+      "method": "xsht contract/unit",
+      "evidence": [
+        "dev/n6/native-compile/pending (placeholder)"
+      ],
+      "status": "planned",
+      "notes": "Skeleton only; direction recorded in docs/owner-decisions.md and docs/n5-n6-plan.md section 4a. Owner direction: do not shave hundreds of kilobytes from the generic runtime; coordinate with XSH compiler/dependency-closure work (CoS relays the same to the XSH captain). xnet side first deliverable: reachable-closure spec for the node daemon entrypoints/modules and XSH capabilities (sockets/TLS/UDP, fs state, crypto.ed25519_public/sign + crypto.x25519_public + random.secure_bytes, timers, Netlink/TUN XSH-719, TLS server XSH-722). Gates are the N5-E-BENCH-002 numbers, not relaxed: compiled standalone Linux client <=2 MiB, idle private memory <=5 MiB, >=95% native WireGuard direct throughput (with line-rate/unpaced measurement added). Post-migration interpreted closure measured at 52,277,612 B x86_64 (24.93x the target; runtime 31,262,568 + adapter 20,398,240 + src 616,804). Interpreted XSH runtime remains for tests/tooling only."
+    },
+    {
+      "id": "N6-F-UNIT-004",
+      "milestone": "N6",
+      "lane": "F",
+      "title": "Unified continuously running self-maintaining xnet node daemon supervised by Laputa (sync/rotation/reconnect/path discovery/adapter supervision/stats; relay recovery and symmetric-NAT flake; relay queue performance)",
+      "requirement": "owner steering 2f2e5944: an actual self-maintaining mesh node supervised by Laputa, not individually correct components behind short-lived CLIs and harness orchestration; include relay recovery and the symmetric-NAT flake in the qualification; relay performance/recovery belongs in the daemon work (79.61 vs 170.44 Mbps relay sink = ~47% of DERP burst goodput; bounded relay outbound queue 262144 B is the lead)",
+      "method": "netns real-kernel",
+      "evidence": [
+        "tests/netns/pending-n6-daemon (placeholder)"
+      ],
+      "status": "planned",
+      "notes": "Skeleton only; workstream in docs/n5-n6-plan.md section 4b. Fold into one long-running xnet-node process: controller sync with generation/continuity recovery and backoff, online key rotation, relay session reconnect/backoff/failover, in-process path discovery/probing/upgrade with relay fallback, adapter spawn/restart/path-file supervision, stats/health, stop/reload, structured logs; systemd/Laputa supervision unit (state dir 0700/0600). Relay recovery + symmetric-NAT probe-timeout flake (recorded residual, observed once in N5 soak) must be deterministic or fixed; relay queue redesign re-measured with matched-MTU bench dev/bench/receipts/n3-derp-tailscale-mtu-matched.md and queue probe dev/n5/bench/receipts/n3-derp-tailscale-mtu-matched-relay-queue-probe.txt. Gates: daemon soak on netns harness incl. restart/reconnect section, zero plaintext, no manual orchestration, idle PSS/RSS measured on the running daemon (<=5 MiB target), installed-VM receipt from N6-F-UNIT-003. Next owner milestone: an installed Laputa VM maintaining an encrypted connection autonomously without tailscaled (blocked on laputa-systems/laputa#282 and the build window)."
     }
   ]
 }

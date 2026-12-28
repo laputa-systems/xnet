@@ -1,0 +1,512 @@
+== xnet N5-E-BENCH-002 deployed-closure size measurement ==
+case=N5-E-BENCH-002
+qualification_claim=false
+measurement_only=true
+date=2026-12-28T05:18:30Z
+source_commit=1555321b9b1aecd52db6d8e6daff8acd414dff20
+worktree=/Users/josh/repos/laputa-systems/xnet/.work/wt/closure
+driver_host=sentry
+driver_uname=Darwin sentry 27.3.0 Darwin Kernel Version 27.3.0: Sat Nov 14 16:59:30 PST 2026; root:xnu-13432.61.2~6/RELEASE_ARM64_T6050 arm64
+driver_loadavg={ 37.03 28.55 26.66 }
+xsh_release=12ec751eb459b63b7dc98f3336f4f07507a530ba
+target_bytes=2097152 target_definition=2*1024*1024
+macos_tools=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba
+arm64_tools=/Users/josh/repos/laputa-systems/xnet/.work/tools-12ec-arm64
+x86_64_tools=/home/josh/repos/boss/.work/tmp/xnet-n4b-tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba
+src_bundle_command=git -C REPO ls-files src | LC_ALL=C sort; git -C REPO archive --format=tar HEAD src
+src_bundle_files=48
+src_bundle_tar_bytes=665600
+src_bundle_tar_sha256=267285a67b0d657297026ba62d4a509d40e9ec8a8cc9d4b074db6cc84d110e91
+receipt_legend=gap_bytes is bytes - 2097152 (positive is over target, negative is headroom); ratio_to_target is bytes / 2097152; over_target_percent is ((bytes - target)/target)*100
+scope_note=XSHT is test tooling and is excluded from the shipped closure; keytool is transitional (N6-B-UNIT-001) and shown both with and without; target is the roadmap standalone Linux client <=2 MiB; macOS arm64 is a reference target
+
+----- target macos-arm64 -----
+target_section_status=complete
+date=2026-12-28T05:17:39Z
+host=sentry
+driver_host_loadavg={ 33.85 26.27 25.78 }
+command=sh /Users/josh/repos/laputa-systems/xnet/.work/wt/closure/dev/n5/closure/inside-size-macos.sh
+xsh_source=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba/xsh
+xsht_source=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba/xsht
+src_bundle_tar=git archive --format=tar HEAD src
+exit=0
+--- target macos-arm64 (macOS host, native) ---
+target=macos-arm64
+uname=Darwin sentry 27.3.0 Darwin Kernel Version 27.3.0: Sat Nov 14 16:59:30 PST 2026; root:xnu-13432.61.2~6/RELEASE_ARM64_T6050 arm64
+sw_vers=ProductName:		macOS ProductVersion:		27.3.1 BuildVersion:		26C91 
+compiler=Apple clang version 21.0.0 (clang-2100.4.1.1)
+loadavg={ 33.85 26.27 25.78 }
+target_bytes=2097152 target_definition=2*1024*1024
+qualification_claim=false
+note=roadmap 2 MiB target names the standalone Linux client; macOS arm64 numbers are a reference and include dynamic OpenSSL runtime libraries
+--- runtime ---
+xsh_digest_verified=PASS sha256=e8b9e337bd7b75e2fe2e7a88faad4620fb7ffe444a32af971cbd27a743ea70a7
+xsh_bytes=23814880
+xsh_file=Mach-O 64-bit executable arm64
+xsh_otool_L:
+  /Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba/xsh:
+  	/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1359.40.3)
+  	/System/Library/Frameworks/Security.framework/Versions/A/Security (compatibility version 1.0.0, current version 62460.40.78)
+  	/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation (compatibility version 150.0.0, current version 5027.1.8)
+  	/usr/lib/libiconv.2.dylib (compatibility version 7.0.0, current version 7.0.0)
+xsht_digest_verified=PASS sha256=4cbf6c90eb7f52387f64d04b65e798ab46dfdb820b69b569ef727bce8151b2ef
+xsht_bytes=35261616 xsht_role=test_tooling_excluded_from_shipped_closure
+xsht_sha256=4cbf6c90eb7f52387f64d04b65e798ab46dfdb820b69b569ef727bce8151b2ef
+--- builds (keytool transitional, adapter) ---
+keytool_build_command=sh /Users/josh/repos/laputa-systems/xnet/.work/wt/closure/native/keytool/build.sh /Users/josh/repos/laputa-systems/xnet/.work/wt/closure/.work/tmp/n5-closure-size/macos/xnet-keytool (twice to the same output path)
+keytool_build_elapsed_s=2
+keytool_sha256=c2b9452c759e6121277b2228426f807e62ffb115e40ae9d0e26de7af4cbc6614
+keytool_sha256_build2=c2b9452c759e6121277b2228426f807e62ffb115e40ae9d0e26de7af4cbc6614
+keytool_bytes=35056
+keytool_build_twice_identical=PASS
+macos_digest_note=Mach-O build digest depends on the output basename (linker UUID/ad-hoc signature identifier); building twice to the same basename is byte-identical, and /Users/josh/repos/laputa-systems/xnet/.work/wt/closure/.work/tmp/n5-closure-size/macos/xnet-keytool / xnet-adapter-macos are named to match the N5-B native receipts; byte size is invariant
+keytool_digest_matches_native_receipt=yes (c2b9452c759e6121277b2228426f807e62ffb115e40ae9d0e26de7af4cbc6614)
+keytool_file=Mach-O 64-bit executable arm64
+keytool_otool_L:
+  /Users/josh/repos/laputa-systems/xnet/.work/wt/closure/.work/tmp/n5-closure-size/macos/xnet-keytool:
+  	/opt/homebrew/opt/openssl@4/lib/libcrypto.4.dylib (compatibility version 4.0.0, current version 4.0.0)
+  	/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1359.40.3)
+adapter_build_command=sh /Users/josh/repos/laputa-systems/xnet/.work/wt/closure/native/adapter/build.sh /Users/josh/repos/laputa-systems/xnet/.work/wt/closure/.work/tmp/n5-closure-size/macos/xnet-adapter-macos (twice to the same output path)
+adapter_build_elapsed_s=2
+adapter_sha256=9b6fbb5ecdde98d3d9c1f5a8f171a47174715865370106ea40def71ab20f09b0
+adapter_sha256_build2=9b6fbb5ecdde98d3d9c1f5a8f171a47174715865370106ea40def71ab20f09b0
+adapter_bytes=37360
+adapter_build_twice_identical=PASS
+adapter_digest_matches_native_receipt=yes (9b6fbb5ecdde98d3d9c1f5a8f171a47174715865370106ea40def71ab20f09b0)
+adapter_file=Mach-O 64-bit executable arm64
+adapter_otool_L:
+  /Users/josh/repos/laputa-systems/xnet/.work/wt/closure/.work/tmp/n5-closure-size/macos/xnet-adapter-macos:
+  	/opt/homebrew/opt/openssl@4/lib/libssl.4.dylib (compatibility version 4.0.0, current version 4.0.0)
+  	/opt/homebrew/opt/openssl@4/lib/libcrypto.4.dylib (compatibility version 4.0.0, current version 4.0.0)
+  	/usr/lib/libSystem.B.dylib (compatibility version 1.0.0, current version 1359.40.3)
+--- runtime libraries (macOS dynamic libraries beyond OS-provided) ---
+runtime_lib path=/opt/homebrew/opt/openssl@4/lib/libcrypto.4.dylib bytes=4956112 sha256=dea290d26de900fbd9b7c5c22009c4da50d98a692a976cebe4da72780d3e6d47
+runtime_lib path=/opt/homebrew/opt/openssl@4/lib/libssl.4.dylib bytes=996960 sha256=ac2c0b80a770471b3d6961ec36f962888ade922291558ff3e57eaa8392651681
+runtime_libs_macos_bytes=5953072
+runtime_libs_note=libSystem/libiconv/Security/CoreFoundation belong to macOS and are not counted; Homebrew OpenSSL libssl/libcrypto are runtime dependencies of the dynamically linked macOS keytool and adapter
+--- xnet source closure (git ls-files src) ---
+src_tar_matches_git_ls_files=PASS tar_entries=60 file_entries=48
+src_files_count=48
+src_file bytes=20175 path=src/contracts/codec.xsh
+src_file bytes=36922 path=src/contracts/control.xsh
+src_file bytes=7158 path=src/contracts/dns.xsh
+src_file bytes=530 path=src/contracts/error.xsh
+src_file bytes=11243 path=src/contracts/identity.xsh
+src_file bytes=14589 path=src/contracts/node.xsh
+src_file bytes=4479 path=src/contracts/packet.xsh
+src_file bytes=6772 path=src/contracts/path.xsh
+src_file bytes=3038 path=src/contracts/payloads.xsh
+src_file bytes=8207 path=src/contracts/policy.xsh
+src_file bytes=12374 path=src/contracts/relay.xsh
+src_file bytes=5937 path=src/contracts/routes.xsh
+src_file bytes=8993 path=src/contracts/wire.xsh
+src_file bytes=9792 path=src/control/client.xsh
+src_file bytes=7466 path=src/control/config.xsh
+src_file bytes=10973 path=src/control/controller.xsh
+src_file bytes=13236 path=src/control/enroll.xsh
+src_file bytes=7812 path=src/control/keys.xsh
+src_file bytes=32165 path=src/control/protocol.xsh
+src_file bytes=20598 path=src/control/server.xsh
+src_file bytes=12069 path=src/discovery/probe.xsh
+src_file bytes=8185 path=src/discovery/stun.xsh
+src_file bytes=2127 path=src/discovery/stun_service.xsh
+src_file bytes=10403 path=src/dns/resolver.xsh
+src_file bytes=4698 path=src/dns/server.xsh
+src_file bytes=8645 path=src/dns/udp.xsh
+src_file bytes=3809 path=src/dns/zone.xsh
+src_file bytes=54354 path=src/node/agent.xsh
+src_file bytes=19667 path=src/node/apply.xsh
+src_file bytes=11642 path=src/node/lib.xsh
+src_file bytes=29996 path=src/node/node.xsh
+src_file bytes=4230 path=src/path/agent.xsh
+src_file bytes=29000 path=src/path/agentlib.xsh
+src_file bytes=4320 path=src/path/machine.xsh
+src_file bytes=15493 path=src/platform/linux/rtnetlink.xsh
+src_file bytes=17903 path=src/platform/linux/wg.xsh
+src_file bytes=3427 path=src/policy/apply_firewall.xsh
+src_file bytes=2286 path=src/policy/engine.xsh
+src_file bytes=31328 path=src/policy/firewall.xsh
+src_file bytes=4668 path=src/relay/client.xsh
+src_file bytes=10355 path=src/relay/config.xsh
+src_file bytes=3583 path=src/relay/engine.xsh
+src_file bytes=2761 path=src/relay/frames.xsh
+src_file bytes=2054 path=src/relay/queue.xsh
+src_file bytes=3023 path=src/relay/relay.xsh
+src_file bytes=25834 path=src/relay/server.xsh
+src_file bytes=3947 path=src/relay/session.xsh
+src_file bytes=40691 path=src/store/registry.xsh
+src_uncompressed_bytes=612957
+src_tar_gz_deterministic=PASS
+src_tar_command=git archive --format=tar HEAD src (host, deterministic metadata) | gzip -9n
+src_tar_bytes=665600
+src_tar_sha256=267285a67b0d657297026ba62d4a509d40e9ec8a8cc9d4b074db6cc84d110e91
+src_tar_gz_bytes=134489
+src_tar_gz_sha256=59b3d35293eaeaf46f71f6c3a403440ee1d6fe67d93e8c6ed0b2c7d707433e2b
+--- deployable file set ---
+deployable_set item=xsh_runtime deployed_as=bin/xsh bytes=23814880 sha256=e8b9e337bd7b75e2fe2e7a88faad4620fb7ffe444a32af971cbd27a743ea70a7
+deployable_set item=src_tree deployed_as=share/xnet/src bytes=612957 files=48 entrypoints=src/node/agent.xsh,src/node/node.xsh,src/relay/relay.xsh,src/control/controller.xsh
+deployable_set item=xnet-keytool deployed_as=bin/xnet-keytool bytes=35056 transitional=yes
+deployable_set item=xnet-adapter deployed_as=bin/xnet-adapter bytes=37360
+deployable_set item=runtime_libs_macos bytes=5953072 note=Homebrew OpenSSL dylibs required by the dynamic keytool/adapter
+--- composition vs 2 MiB target (reference) ---
+piece xsh_runtime bytes=23814880 ratio_to_target=11.36x percent_of_target=1135.6 over_target_percent=1035.6 gap_bytes=21717728 status=OVER-TARGET note=pinned XSH runtime binary (Mach-O arm64)
+piece xnet_source_uncompressed bytes=612957 ratio_to_target=0.29x percent_of_target=29.2 over_target_percent=-70.8 gap_bytes=-1484195 status=PASS note=tracked src files as installed
+piece keytool_transitional bytes=35056 ratio_to_target=0.02x percent_of_target=1.7 over_target_percent=-98.3 gap_bytes=-2062096 status=PASS note=dynamic OpenSSL keytool; transitional
+piece adapter bytes=37360 ratio_to_target=0.02x percent_of_target=1.8 over_target_percent=-98.2 gap_bytes=-2059792 status=PASS note=dynamic OpenSSL adapter (macOS build+help only; no Darwin TUN dataplane)
+piece runtime_libs_macos bytes=5953072 ratio_to_target=2.84x percent_of_target=283.9 over_target_percent=183.9 gap_bytes=3855920 status=OVER-TARGET note=Homebrew OpenSSL dylibs required by keytool/adapter on macOS
+excluded_row xsht_test_tooling bytes=35261616 note=dev/test tooling only; excluded from the shipped closure
+info_row xnet_source_tar bytes=665600 sha256=267285a67b0d657297026ba62d4a509d40e9ec8a8cc9d4b074db6cc84d110e91
+info_row xnet_source_tar_gz bytes=134489 sha256=59b3d35293eaeaf46f71f6c3a403440ee1d6fe67d93e8c6ed0b2c7d707433e2b
+--- totals ---
+total deployable_with_keytool bytes=24500253 target_bytes=2097152 ratio_to_target=11.68x percent_of_target=1168.3 over_target_percent=1068.3 gap_bytes=22403101 status=OVER-TARGET
+GATE closure_deployable_with_keytool=OVER-TARGET bytes=24500253 gap_bytes=22403101
+total deployable_with_keytool_including_macos_libs bytes=30453325 target_bytes=2097152 ratio_to_target=14.52x percent_of_target=1452.1 over_target_percent=1352.1 gap_bytes=28356173 status=OVER-TARGET
+GATE closure_deployable_with_keytool_including_macos_libs=OVER-TARGET bytes=30453325 gap_bytes=28356173
+total deployable_without_keytool bytes=24465197 target_bytes=2097152 ratio_to_target=11.67x percent_of_target=1166.6 over_target_percent=1066.6 gap_bytes=22368045 status=OVER-TARGET
+GATE closure_deployable_without_keytool=OVER-TARGET bytes=24465197 gap_bytes=22368045
+total incremental_with_keytool bytes=685373 target_bytes=2097152 ratio_to_target=0.33x percent_of_target=32.7 over_target_percent=-67.3 gap_bytes=-1411779 status=PASS
+GATE closure_incremental_with_keytool=PASS bytes=685373 gap_bytes=-1411779
+total incremental_without_keytool bytes=650317 target_bytes=2097152 ratio_to_target=0.31x percent_of_target=31.0 over_target_percent=-69.0 gap_bytes=-1446835 status=PASS
+GATE closure_incremental_without_keytool=PASS bytes=650317 gap_bytes=-1446835
+--- item gate summary ---
+GATE closure_item_xsh_runtime=OVER-TARGET bytes=23814880 gap_bytes=21717728 ratio_to_target=11.36x over_target_percent=1035.6
+GATE closure_item_xnet_source_uncompressed=PASS bytes=612957 gap_bytes=0
+GATE closure_item_keytool_transitional=PASS bytes=35056 gap_bytes=0
+GATE closure_item_adapter=PASS bytes=37360 gap_bytes=0
+GATE closure_item_runtime_libs_macos=OVER-TARGET bytes=5953072 gap_bytes=3855920 ratio_to_target=2.84x over_target_percent=183.9
+GATE closure_item_deployable_with_keytool=OVER-TARGET bytes=24500253 gap_bytes=22403101 ratio_to_target=11.68x over_target_percent=1068.3
+GATE closure_item_deployable_with_keytool_including_macos_libs=OVER-TARGET bytes=30453325 gap_bytes=28356173 ratio_to_target=14.52x over_target_percent=1352.1
+GATE closure_item_deployable_without_keytool=OVER-TARGET bytes=24465197 gap_bytes=22368045 ratio_to_target=11.67x over_target_percent=1066.6
+GATE closure_item_incremental_with_keytool=PASS bytes=685373 gap_bytes=0
+GATE closure_item_incremental_without_keytool=PASS bytes=650317 gap_bytes=0
+target_status=complete
+
+----- target arm64-linux-musl -----
+target_section_status=complete
+date=2026-12-28T05:17:55Z
+host=sentry
+driver_host_loadavg={ 37.46 27.46 26.21 }
+image_name=xnet-netns:alpine3.25-n3-arm64
+image_inspect=sha256:01e298fc0fac9b1f9a53660fc2f981bff48a0bc45554a1da5e54da10b4c8aec8 arm64 linux
+tools_source=/Users/josh/repos/laputa-systems/xnet/.work/tools-12ec-arm64 (staged 0755 copies at /Users/josh/repos/laputa-systems/xnet/.work/wt/closure/.work/tmp/n5-closure-size/tools-arm64, mounted read-only at /tools)
+staged_repo_snapshot=/Users/josh/repos/laputa-systems/xnet/.work/wt/closure/.work/tmp/n5-closure-size/repo-arm64 (excludes .work and .git)
+docker_command=docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --platform linux/arm64 -e XNET_TARGET=arm64-linux-musl -v /Users/josh/repos/laputa-systems/xnet/.work/wt/closure/.work/tmp/n5-closure-size/repo-arm64:/xnet:ro -v /Users/josh/repos/laputa-systems/xnet/.work/wt/closure/.work/tmp/n5-closure-size/tools-arm64:/tools:ro -v /Users/josh/repos/laputa-systems/xnet/.work/wt/closure/.work/tmp/n5-closure-size/bundle:/input:ro xnet-netns:alpine3.25-n3-arm64 sh /xnet/dev/n5/closure/inside-size-linux.sh
+exit=0
+--- target arm64-linux-musl (inside pinned container) ---
+target=arm64-linux-musl
+uname=Linux c50e170578fd 7.3.7 #1 SMP PREEMPT Sat Dec 26 14:42:56 UTC 2026 aarch64 Linux
+alpine_release=3.25.1
+image_name=xnet-netns:alpine3.25-n3-arm64
+image_id=sha256:01e298fc0fac9b1f9a53660fc2f981bff48a0bc45554a1da5e54da10b4c8aec8
+container_flags=--network none --cap-drop ALL --security-opt no-new-privileges
+compiler=cc (Alpine 15.2.0) 15.2.0
+readelf=GNU readelf (GNU Binutils) 2.45.1
+file=file-5.48
+tar=tar (busybox) 1.38.0
+gzip=gzip from /bin/gzip (busybox; -9n)
+loadavg_start=0.00 0.00 0.00 1/168 19
+work=/work
+target_bytes=2097152 target_definition=2*1024*1024
+qualification_claim=false
+--- runtime ---
+xsh_digest_verified=PASS sha256=bdf6f05f73173a90b2373b4a9ed38139b482fdeca7a2f023bfbc199a81f71fc4
+xsh_realpath=/tools/xsh
+xsh_bytes=24582216
+xsh_file=ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), static-pie linked, BuildID[sha1]=2ec146fb2edced7754f3a997777e381870ea6117, stripped
+xsh_interp=absent
+xsh_dt_needed_count=0
+ldd_note=Alpine ldd is the musl loader with --list and prints the loader path even for static-pie binaries; the runtime-library check uses readelf INTERP/DT_NEEDED above
+xsh_ldd_raw=	/lib/ld-musl-aarch64.so.1 (0xffffa9bd0000)
+xsht_digest_verified=PASS sha256=bb43e7e602e778744f8db3bfb1c8f7b28a3a670013f89e9556f4528820ff29c9
+xsht_bytes=36051912 xsht_role=test_tooling_excluded_from_shipped_closure
+xsht_sha256=bb43e7e602e778744f8db3bfb1c8f7b28a3a670013f89e9556f4528820ff29c9
+--- builds (keytool transitional, adapter) ---
+keytool_build_command=sh /xnet/native/keytool/build.sh /work/xnet-keytool (twice to the same output path)
+keytool_build_elapsed_s=1
+keytool_sha256=969859b8cb3ab36cea8ecdf692ec798ee8483180fc2029529a22f796d9e96967
+keytool_sha256_build2=969859b8cb3ab36cea8ecdf692ec798ee8483180fc2029529a22f796d9e96967
+keytool_bytes=15400096
+keytool_build_twice_identical=PASS
+keytool_digest_matches_native_receipt=yes (969859b8cb3ab36cea8ecdf692ec798ee8483180fc2029529a22f796d9e96967)
+keytool_file=ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), static-pie linked, BuildID[sha1]=30fea6c77172f7cbd83585c39b293f4b0c9f7532, with debug_info, not stripped
+keytool_interp=absent
+keytool_dt_needed_count=0
+keytool_ldd_raw=	/lib/ld-musl-aarch64.so.1 (0xffffbac70000)
+adapter_build_command=sh /xnet/native/adapter/build.sh /work/xnet-adapter (twice to the same output path)
+adapter_build_elapsed_s=2
+adapter_sha256=6f093ade18f60b2eac0ba977c0c716e6b190d1e8c5b1af6884215d5c09806c97
+adapter_sha256_build2=6f093ade18f60b2eac0ba977c0c716e6b190d1e8c5b1af6884215d5c09806c97
+adapter_bytes=19804776
+adapter_build_twice_identical=PASS
+adapter_digest_matches_native_receipt=yes (6f093ade18f60b2eac0ba977c0c716e6b190d1e8c5b1af6884215d5c09806c97)
+adapter_file=ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), static-pie linked, BuildID[sha1]=c59f5800c0c20e7754d7e15fb3a384aace9bbbd9, with debug_info, not stripped
+adapter_interp=absent
+adapter_dt_needed_count=0
+adapter_ldd_raw=	/lib/ld-musl-aarch64.so.1 (0xffff97b40000)
+--- xnet source closure (git ls-files src) ---
+src_tar_matches_git_ls_files=PASS tar_entries=60 file_entries=48
+src_files_count=48
+src_file bytes=20175 path=src/contracts/codec.xsh
+src_file bytes=36922 path=src/contracts/control.xsh
+src_file bytes=7158 path=src/contracts/dns.xsh
+src_file bytes=530 path=src/contracts/error.xsh
+src_file bytes=11243 path=src/contracts/identity.xsh
+src_file bytes=14589 path=src/contracts/node.xsh
+src_file bytes=4479 path=src/contracts/packet.xsh
+src_file bytes=6772 path=src/contracts/path.xsh
+src_file bytes=3038 path=src/contracts/payloads.xsh
+src_file bytes=8207 path=src/contracts/policy.xsh
+src_file bytes=12374 path=src/contracts/relay.xsh
+src_file bytes=5937 path=src/contracts/routes.xsh
+src_file bytes=8993 path=src/contracts/wire.xsh
+src_file bytes=9792 path=src/control/client.xsh
+src_file bytes=7466 path=src/control/config.xsh
+src_file bytes=10973 path=src/control/controller.xsh
+src_file bytes=13236 path=src/control/enroll.xsh
+src_file bytes=7812 path=src/control/keys.xsh
+src_file bytes=32165 path=src/control/protocol.xsh
+src_file bytes=20598 path=src/control/server.xsh
+src_file bytes=12069 path=src/discovery/probe.xsh
+src_file bytes=8185 path=src/discovery/stun.xsh
+src_file bytes=2127 path=src/discovery/stun_service.xsh
+src_file bytes=10403 path=src/dns/resolver.xsh
+src_file bytes=4698 path=src/dns/server.xsh
+src_file bytes=8645 path=src/dns/udp.xsh
+src_file bytes=3809 path=src/dns/zone.xsh
+src_file bytes=54354 path=src/node/agent.xsh
+src_file bytes=19667 path=src/node/apply.xsh
+src_file bytes=11642 path=src/node/lib.xsh
+src_file bytes=29996 path=src/node/node.xsh
+src_file bytes=4230 path=src/path/agent.xsh
+src_file bytes=29000 path=src/path/agentlib.xsh
+src_file bytes=4320 path=src/path/machine.xsh
+src_file bytes=15493 path=src/platform/linux/rtnetlink.xsh
+src_file bytes=17903 path=src/platform/linux/wg.xsh
+src_file bytes=3427 path=src/policy/apply_firewall.xsh
+src_file bytes=2286 path=src/policy/engine.xsh
+src_file bytes=31328 path=src/policy/firewall.xsh
+src_file bytes=4668 path=src/relay/client.xsh
+src_file bytes=10355 path=src/relay/config.xsh
+src_file bytes=3583 path=src/relay/engine.xsh
+src_file bytes=2761 path=src/relay/frames.xsh
+src_file bytes=2054 path=src/relay/queue.xsh
+src_file bytes=3023 path=src/relay/relay.xsh
+src_file bytes=25834 path=src/relay/server.xsh
+src_file bytes=3947 path=src/relay/session.xsh
+src_file bytes=40691 path=src/store/registry.xsh
+src_uncompressed_bytes=612957
+src_tar_gz_deterministic=PASS
+src_tar_command=git archive --format=tar HEAD src (host, deterministic metadata) | gzip -9n
+src_tar_bytes=665600
+src_tar_sha256=267285a67b0d657297026ba62d4a509d40e9ec8a8cc9d4b074db6cc84d110e91
+src_tar_gz_bytes=134424
+src_tar_gz_sha256=306fe09dc4d89cad9b002f407727cef2b3c22392c64e2ac03a971ee32245191b
+--- runtime libraries ---
+runtime_libs=0 (xsh runtime, keytool and adapter are static-pie musl binaries with no INTERP and no DT_NEEDED entries; no shared runtime libraries enter the Linux closure)
+runtime_libs_bytes=0
+--- deployable file set ---
+deployable_set item=xsh_runtime deployed_as=/usr/local/libexec/xsh bytes=24582216 sha256=bdf6f05f73173a90b2373b4a9ed38139b482fdeca7a2f023bfbc199a81f71fc4
+deployable_set item=src_tree deployed_as=/usr/local/share/xnet/src bytes=612957 files=48 entrypoints=src/node/agent.xsh,src/node/node.xsh,src/relay/relay.xsh,src/control/controller.xsh
+deployable_set item=xnet-keytool deployed_as=/usr/local/libexec/xnet-keytool bytes=15400096 transitional=yes
+deployable_set item=xnet-adapter deployed_as=/usr/local/libexec/xnet-adapter bytes=19804776
+deployable_set item=launcher_wrapper bytes=0 note=no extra launcher script required; the XSH entry scripts in src_tree are invoked as xsh src/...; installed paths are illustrative only
+--- composition vs 2 MiB target ---
+piece xsh_runtime bytes=24582216 ratio_to_target=11.72x percent_of_target=1172.2 over_target_percent=1072.2 gap_bytes=22485064 status=OVER-TARGET note=pinned XSH runtime binary
+piece xnet_source_uncompressed bytes=612957 ratio_to_target=0.29x percent_of_target=29.2 over_target_percent=-70.8 gap_bytes=-1484195 status=PASS note=48 tracked src files as installed (scripts are executed from files; tar.gz is distribution only)
+piece keytool_transitional bytes=15400096 ratio_to_target=7.34x percent_of_target=734.3 over_target_percent=634.3 gap_bytes=13302944 status=OVER-TARGET note=OpenSSL Ed25519/X25519 keytool; removal condition tracked as N6-B-UNIT-001
+piece adapter bytes=19804776 ratio_to_target=9.44x percent_of_target=944.4 over_target_percent=844.4 gap_bytes=17707624 status=OVER-TARGET note=native xnet-adapter (static OpenSSL)
+piece runtime_libs bytes=0 ratio_to_target=0.00x percent_of_target=0.0 over_target_percent=-100.0 gap_bytes=-2097152 status=PASS note=musl static PIE xsh/keytool/adapter; no shared libraries
+excluded_row xsht_test_tooling bytes=36051912 note=dev/test tooling only; excluded from the shipped closure
+info_row xnet_source_tar bytes=665600 sha256=267285a67b0d657297026ba62d4a509d40e9ec8a8cc9d4b074db6cc84d110e91
+info_row xnet_source_tar_gz bytes=134424 sha256=306fe09dc4d89cad9b002f407727cef2b3c22392c64e2ac03a971ee32245191b
+--- totals ---
+total deployable_with_keytool bytes=60400045 target_bytes=2097152 ratio_to_target=28.80x percent_of_target=2880.1 over_target_percent=2780.1 gap_bytes=58302893 status=OVER-TARGET
+GATE closure_deployable_with_keytool=OVER-TARGET bytes=60400045 gap_bytes=58302893
+total deployable_without_keytool bytes=44999949 target_bytes=2097152 ratio_to_target=21.46x percent_of_target=2145.8 over_target_percent=2045.8 gap_bytes=42902797 status=OVER-TARGET
+GATE closure_deployable_without_keytool=OVER-TARGET bytes=44999949 gap_bytes=42902797
+total incremental_with_keytool bytes=35817829 target_bytes=2097152 ratio_to_target=17.08x percent_of_target=1707.9 over_target_percent=1607.9 gap_bytes=33720677 status=OVER-TARGET
+GATE closure_incremental_with_keytool=OVER-TARGET bytes=35817829 gap_bytes=33720677
+total incremental_without_keytool bytes=20417733 target_bytes=2097152 ratio_to_target=9.74x percent_of_target=973.6 over_target_percent=873.6 gap_bytes=18320581 status=OVER-TARGET
+GATE closure_incremental_without_keytool=OVER-TARGET bytes=20417733 gap_bytes=18320581
+--- item gate summary ---
+GATE closure_item_xsh_runtime=OVER-TARGET bytes=24582216 gap_bytes=22485064 ratio_to_target=11.72x over_target_percent=1072.2
+GATE closure_item_xnet_source_uncompressed=PASS bytes=612957 gap_bytes=0
+GATE closure_item_keytool_transitional=OVER-TARGET bytes=15400096 gap_bytes=13302944 ratio_to_target=7.34x over_target_percent=634.3
+GATE closure_item_adapter=OVER-TARGET bytes=19804776 gap_bytes=17707624 ratio_to_target=9.44x over_target_percent=844.4
+GATE closure_item_runtime_libs=PASS bytes=0 gap_bytes=0
+GATE closure_item_deployable_with_keytool=OVER-TARGET bytes=60400045 gap_bytes=58302893 ratio_to_target=28.80x over_target_percent=2780.1
+GATE closure_item_deployable_without_keytool=OVER-TARGET bytes=44999949 gap_bytes=42902797 ratio_to_target=21.46x over_target_percent=2045.8
+GATE closure_item_incremental_with_keytool=OVER-TARGET bytes=35817829 gap_bytes=33720677 ratio_to_target=17.08x over_target_percent=1607.9
+GATE closure_item_incremental_without_keytool=OVER-TARGET bytes=20417733 gap_bytes=18320581 ratio_to_target=9.74x over_target_percent=873.6
+loadavg_end=0.16 0.03 0.01 1/186 329
+target_status=complete
+
+----- target x86_64-linux-musl -----
+target_section_status=complete
+date=2026-12-28T05:18:11Z
+remote_host=threadripper
+remote_uname=Linux threadripper 7.3.9-0-stable #1-Alpine SMP PREEMPT_DYNAMIC 2026-12-17 08:40:30 x86_64 Linux
+remote_loadavg_before=56.12 45.35 47.55 77/2395 1284129
+image_name=xnet-netns:alpine3.25-n3
+image_inspect=sha256:292ebc82cd5a74cbf524b52089836b2a1686a3ce5f8e8767a75abc3b5c65d30b amd64 linux
+tools_source=/home/josh/repos/boss/.work/tmp/xnet-n4b-tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba (mounted read-only at /tools)
+remote_stage=/home/josh/repos/boss/.work/tmp/xnet-closure
+staged_repo_snapshot=/home/josh/repos/boss/.work/tmp/xnet-closure/repo (excludes .work and .git)
+docker_command=ssh threadripper sudo -n docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges -v /home/josh/repos/boss/.work/tmp/xnet-closure/repo:/xnet:ro -v /home/josh/repos/boss/.work/tmp/xnet-n4b-tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba:/tools:ro -v /home/josh/repos/boss/.work/tmp/xnet-closure/input:/input:ro xnet-netns:alpine3.25-n3 sh /xnet/dev/n5/closure/inside-size-linux.sh
+remote_loadavg_after=61.88 47.37 48.16 74/2441 1290070
+exit=0
+--- target x86_64-linux-musl (inside pinned container) ---
+target=x86_64-linux-musl
+uname=Linux acf67ba9841b 7.3.9-0-stable #1-Alpine SMP PREEMPT_DYNAMIC 2026-12-17 08:40:30 x86_64 Linux
+alpine_release=3.25.1
+image_name=xnet-netns:alpine3.25-n3
+image_id=sha256:292ebc82cd5a74cbf524b52089836b2a1686a3ce5f8e8767a75abc3b5c65d30b
+container_flags=--network none --cap-drop ALL --security-opt no-new-privileges
+compiler=cc (Alpine 15.2.0) 15.2.0
+readelf=GNU readelf (GNU Binutils) 2.45.1
+file=file-5.48
+tar=tar (busybox) 1.38.0
+gzip=gzip from /bin/gzip (busybox; -9n)
+loadavg_start=59.49 46.42 47.87 79/2396 19
+work=/work
+target_bytes=2097152 target_definition=2*1024*1024
+qualification_claim=false
+--- runtime ---
+xsh_digest_verified=PASS sha256=b45f096f9ef065e94fb0ab8650437fc42a529ec2dfc43b5434a0268946285dfa
+xsh_realpath=/tools/xsh-release-12ec751eb459b63b7dc98f3336f4f07507a530ba-x86_64-linux-musl
+xsh_bytes=31235432
+xsh_file=ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), static-pie linked, BuildID[sha1]=4aad008d635cd8114bb35ac433f585fb1bc734bf, stripped
+xsh_interp=absent
+xsh_dt_needed_count=0
+ldd_note=Alpine ldd is the musl loader with --list and prints the loader path even for static-pie binaries; the runtime-library check uses readelf INTERP/DT_NEEDED above
+xsh_ldd_raw=	/lib/ld-musl-x86_64.so.1 (0x7f027babc000)
+xsht_digest_verified=PASS sha256=611766bed8f86dac0ed4cc156fe37b1f6f015eb1e4c4c3ead9c1824285f7f807
+xsht_bytes=44678504 xsht_role=test_tooling_excluded_from_shipped_closure
+xsht_sha256=611766bed8f86dac0ed4cc156fe37b1f6f015eb1e4c4c3ead9c1824285f7f807
+--- builds (keytool transitional, adapter) ---
+keytool_build_command=sh /xnet/native/keytool/build.sh /work/xnet-keytool (twice to the same output path)
+keytool_build_elapsed_s=3
+keytool_sha256=2c8930406771775cb215cb4c869db5fffb7d8c8b0e8f9c50630a1713aa5f6a77
+keytool_sha256_build2=2c8930406771775cb215cb4c869db5fffb7d8c8b0e8f9c50630a1713aa5f6a77
+keytool_bytes=16125880
+keytool_build_twice_identical=PASS
+keytool_digest_matches_native_receipt=yes (2c8930406771775cb215cb4c869db5fffb7d8c8b0e8f9c50630a1713aa5f6a77)
+keytool_file=ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), static-pie linked, BuildID[sha1]=15a400f00102099455a4025e5becf0bd9e9c910f, with debug_info, not stripped
+keytool_interp=absent
+keytool_dt_needed_count=0
+keytool_ldd_raw=	/lib/ld-musl-x86_64.so.1 (0x7f17661d9000)
+adapter_build_command=sh /xnet/native/adapter/build.sh /work/xnet-adapter (twice to the same output path)
+adapter_build_elapsed_s=4
+adapter_sha256=967ed89f50763cbf2a01746942b9286e636e9a47953b424de6103ae4cba1f81b
+adapter_sha256_build2=967ed89f50763cbf2a01746942b9286e636e9a47953b424de6103ae4cba1f81b
+adapter_bytes=20398240
+adapter_build_twice_identical=PASS
+adapter_digest_matches_native_receipt=yes (967ed89f50763cbf2a01746942b9286e636e9a47953b424de6103ae4cba1f81b)
+adapter_file=ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), static-pie linked, BuildID[sha1]=a959f108f9fad3795655569421fbff99c0734c9f, with debug_info, not stripped
+adapter_interp=absent
+adapter_dt_needed_count=0
+adapter_ldd_raw=	/lib/ld-musl-x86_64.so.1 (0x7f37cc538000)
+--- xnet source closure (git ls-files src) ---
+src_tar_matches_git_ls_files=PASS tar_entries=60 file_entries=48
+src_files_count=48
+src_file bytes=20175 path=src/contracts/codec.xsh
+src_file bytes=36922 path=src/contracts/control.xsh
+src_file bytes=7158 path=src/contracts/dns.xsh
+src_file bytes=530 path=src/contracts/error.xsh
+src_file bytes=11243 path=src/contracts/identity.xsh
+src_file bytes=14589 path=src/contracts/node.xsh
+src_file bytes=4479 path=src/contracts/packet.xsh
+src_file bytes=6772 path=src/contracts/path.xsh
+src_file bytes=3038 path=src/contracts/payloads.xsh
+src_file bytes=8207 path=src/contracts/policy.xsh
+src_file bytes=12374 path=src/contracts/relay.xsh
+src_file bytes=5937 path=src/contracts/routes.xsh
+src_file bytes=8993 path=src/contracts/wire.xsh
+src_file bytes=9792 path=src/control/client.xsh
+src_file bytes=7466 path=src/control/config.xsh
+src_file bytes=10973 path=src/control/controller.xsh
+src_file bytes=13236 path=src/control/enroll.xsh
+src_file bytes=7812 path=src/control/keys.xsh
+src_file bytes=32165 path=src/control/protocol.xsh
+src_file bytes=20598 path=src/control/server.xsh
+src_file bytes=12069 path=src/discovery/probe.xsh
+src_file bytes=8185 path=src/discovery/stun.xsh
+src_file bytes=2127 path=src/discovery/stun_service.xsh
+src_file bytes=10403 path=src/dns/resolver.xsh
+src_file bytes=4698 path=src/dns/server.xsh
+src_file bytes=8645 path=src/dns/udp.xsh
+src_file bytes=3809 path=src/dns/zone.xsh
+src_file bytes=54354 path=src/node/agent.xsh
+src_file bytes=19667 path=src/node/apply.xsh
+src_file bytes=11642 path=src/node/lib.xsh
+src_file bytes=29996 path=src/node/node.xsh
+src_file bytes=4230 path=src/path/agent.xsh
+src_file bytes=29000 path=src/path/agentlib.xsh
+src_file bytes=4320 path=src/path/machine.xsh
+src_file bytes=15493 path=src/platform/linux/rtnetlink.xsh
+src_file bytes=17903 path=src/platform/linux/wg.xsh
+src_file bytes=3427 path=src/policy/apply_firewall.xsh
+src_file bytes=2286 path=src/policy/engine.xsh
+src_file bytes=31328 path=src/policy/firewall.xsh
+src_file bytes=4668 path=src/relay/client.xsh
+src_file bytes=10355 path=src/relay/config.xsh
+src_file bytes=3583 path=src/relay/engine.xsh
+src_file bytes=2761 path=src/relay/frames.xsh
+src_file bytes=2054 path=src/relay/queue.xsh
+src_file bytes=3023 path=src/relay/relay.xsh
+src_file bytes=25834 path=src/relay/server.xsh
+src_file bytes=3947 path=src/relay/session.xsh
+src_file bytes=40691 path=src/store/registry.xsh
+src_uncompressed_bytes=612957
+src_tar_gz_deterministic=PASS
+src_tar_command=git archive --format=tar HEAD src (host, deterministic metadata) | gzip -9n
+src_tar_bytes=665600
+src_tar_sha256=267285a67b0d657297026ba62d4a509d40e9ec8a8cc9d4b074db6cc84d110e91
+src_tar_gz_bytes=134424
+src_tar_gz_sha256=306fe09dc4d89cad9b002f407727cef2b3c22392c64e2ac03a971ee32245191b
+--- runtime libraries ---
+runtime_libs=0 (xsh runtime, keytool and adapter are static-pie musl binaries with no INTERP and no DT_NEEDED entries; no shared runtime libraries enter the Linux closure)
+runtime_libs_bytes=0
+--- deployable file set ---
+deployable_set item=xsh_runtime deployed_as=/usr/local/libexec/xsh bytes=31235432 sha256=b45f096f9ef065e94fb0ab8650437fc42a529ec2dfc43b5434a0268946285dfa
+deployable_set item=src_tree deployed_as=/usr/local/share/xnet/src bytes=612957 files=48 entrypoints=src/node/agent.xsh,src/node/node.xsh,src/relay/relay.xsh,src/control/controller.xsh
+deployable_set item=xnet-keytool deployed_as=/usr/local/libexec/xnet-keytool bytes=16125880 transitional=yes
+deployable_set item=xnet-adapter deployed_as=/usr/local/libexec/xnet-adapter bytes=20398240
+deployable_set item=launcher_wrapper bytes=0 note=no extra launcher script required; the XSH entry scripts in src_tree are invoked as xsh src/...; installed paths are illustrative only
+--- composition vs 2 MiB target ---
+piece xsh_runtime bytes=31235432 ratio_to_target=14.89x percent_of_target=1489.4 over_target_percent=1389.4 gap_bytes=29138280 status=OVER-TARGET note=pinned XSH runtime binary
+piece xnet_source_uncompressed bytes=612957 ratio_to_target=0.29x percent_of_target=29.2 over_target_percent=-70.8 gap_bytes=-1484195 status=PASS note=48 tracked src files as installed (scripts are executed from files; tar.gz is distribution only)
+piece keytool_transitional bytes=16125880 ratio_to_target=7.69x percent_of_target=768.9 over_target_percent=668.9 gap_bytes=14028728 status=OVER-TARGET note=OpenSSL Ed25519/X25519 keytool; removal condition tracked as N6-B-UNIT-001
+piece adapter bytes=20398240 ratio_to_target=9.73x percent_of_target=972.7 over_target_percent=872.7 gap_bytes=18301088 status=OVER-TARGET note=native xnet-adapter (static OpenSSL)
+piece runtime_libs bytes=0 ratio_to_target=0.00x percent_of_target=0.0 over_target_percent=-100.0 gap_bytes=-2097152 status=PASS note=musl static PIE xsh/keytool/adapter; no shared libraries
+excluded_row xsht_test_tooling bytes=44678504 note=dev/test tooling only; excluded from the shipped closure
+info_row xnet_source_tar bytes=665600 sha256=267285a67b0d657297026ba62d4a509d40e9ec8a8cc9d4b074db6cc84d110e91
+info_row xnet_source_tar_gz bytes=134424 sha256=306fe09dc4d89cad9b002f407727cef2b3c22392c64e2ac03a971ee32245191b
+--- totals ---
+total deployable_with_keytool bytes=68372509 target_bytes=2097152 ratio_to_target=32.60x percent_of_target=3260.3 over_target_percent=3160.3 gap_bytes=66275357 status=OVER-TARGET
+GATE closure_deployable_with_keytool=OVER-TARGET bytes=68372509 gap_bytes=66275357
+total deployable_without_keytool bytes=52246629 target_bytes=2097152 ratio_to_target=24.91x percent_of_target=2491.3 over_target_percent=2391.3 gap_bytes=50149477 status=OVER-TARGET
+GATE closure_deployable_without_keytool=OVER-TARGET bytes=52246629 gap_bytes=50149477
+total incremental_with_keytool bytes=37137077 target_bytes=2097152 ratio_to_target=17.71x percent_of_target=1770.8 over_target_percent=1670.8 gap_bytes=35039925 status=OVER-TARGET
+GATE closure_incremental_with_keytool=OVER-TARGET bytes=37137077 gap_bytes=35039925
+total incremental_without_keytool bytes=21011197 target_bytes=2097152 ratio_to_target=10.02x percent_of_target=1001.9 over_target_percent=901.9 gap_bytes=18914045 status=OVER-TARGET
+GATE closure_incremental_without_keytool=OVER-TARGET bytes=21011197 gap_bytes=18914045
+--- item gate summary ---
+GATE closure_item_xsh_runtime=OVER-TARGET bytes=31235432 gap_bytes=29138280 ratio_to_target=14.89x over_target_percent=1389.4
+GATE closure_item_xnet_source_uncompressed=PASS bytes=612957 gap_bytes=0
+GATE closure_item_keytool_transitional=OVER-TARGET bytes=16125880 gap_bytes=14028728 ratio_to_target=7.69x over_target_percent=668.9
+GATE closure_item_adapter=OVER-TARGET bytes=20398240 gap_bytes=18301088 ratio_to_target=9.73x over_target_percent=872.7
+GATE closure_item_runtime_libs=PASS bytes=0 gap_bytes=0
+GATE closure_item_deployable_with_keytool=OVER-TARGET bytes=68372509 gap_bytes=66275357 ratio_to_target=32.60x over_target_percent=3160.3
+GATE closure_item_deployable_without_keytool=OVER-TARGET bytes=52246629 gap_bytes=50149477 ratio_to_target=24.91x over_target_percent=2391.3
+GATE closure_item_incremental_with_keytool=OVER-TARGET bytes=37137077 gap_bytes=35039925 ratio_to_target=17.71x over_target_percent=1670.8
+GATE closure_item_incremental_without_keytool=OVER-TARGET bytes=21011197 gap_bytes=18914045 ratio_to_target=10.02x over_target_percent=901.9
+loadavg_end=60.73 46.90 48.02 80/2459 329
+target_status=complete
+
+----- overall -----
+targets_total=3
+targets_complete=3
+targets_failed=0
+qualification_claim=false
+overall=complete

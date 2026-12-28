@@ -317,21 +317,12 @@ echo "adapter_size=$adapter_size"
 echo "== unit checks =="
 gcc -O2 -Wall -Wextra -I"$root/native/adapter" -o "$w/frame_checks" \
     "$root/dev/native/frame_checks.c"
-gcc -O2 -Wall -Wextra -I"$root/native/keytool" -o "$w/base64_checks" \
-    "$root/dev/native/base64_checks.c" -lcrypto
 "$w/frame_checks" >"$w/frame_checks.txt" 2>&1
 cat "$w/frame_checks.txt"
 if grep -q '^frame_checks=PASS$' "$w/frame_checks.txt"; then
     pass "frame_checks_overall"
 else
     fail "frame_checks_overall"
-fi
-"$w/base64_checks" >"$w/base64_checks.txt" 2>&1
-cat "$w/base64_checks.txt"
-if grep -q '^base64_checks=PASS$' "$w/base64_checks.txt"; then
-    pass "base64_checks_overall"
-else
-    fail "base64_checks_overall"
 fi
 
 echo "== dev tools and certs =="

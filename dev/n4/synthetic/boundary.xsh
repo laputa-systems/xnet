@@ -26,8 +26,6 @@ type Ctx = {
   state_dir: Path,
   device: Str,
   seed: Str,
-  keytool: Path,
-  tmp_dir: Path,
   host: Str,
   port: Int,
   ticket_path: Path,
@@ -38,7 +36,7 @@ type Opened = {token: pairing.SessionToken, token_bytes: Bytes}
 type Remote = {code: Int, text: Str}
 
 proc usage() {
-  eprint "usage: xsh boundary.xsh file-bounds|preplant-marker|pending-reconnect --state DIR --device NAME --seed-file PATH --keytool PATH --host-addr HOST:PORT --ticket FILE"
+  eprint "usage: xsh boundary.xsh file-bounds|preplant-marker|pending-reconnect --state DIR --device NAME --seed-file PATH --host-addr HOST:PORT --ticket FILE"
   exit 2
 }
 
@@ -105,7 +103,7 @@ proc auth_payload(
   nonce: Bytes,
 ) -> Result[Bytes, Error] {
   let message = pairing.auth_message(kind, blob, now_ms, nonce)?
-  let signature = keys.sign(ctx.keytool, ctx.seed, message, ctx.tmp_dir)?
+  let signature = keys.sign(ctx.seed, message)?
   strm.encode_pair_request(strm.PairRequestPayload(kind:, blob:, now_ms:, signature:))
 }
 
@@ -443,7 +441,6 @@ proc run_cli() -> Result[Unit, Error] {
   var state_text = ""
   var device = ""
   var seed_text = ""
-  var keytool_text = ""
   var host_addr = ""
   var ticket_text = ""
   var arg_index = 0
@@ -454,13 +451,12 @@ proc run_cli() -> Result[Unit, Error] {
       command = argument
       arg_index += 1
     } else if argument == "--state" or argument == "--device" or argument == "--seed-file"
-      or argument == "--keytool" or argument == "--host-addr" or argument == "--ticket" {
+      or argument == "--host-addr" or argument == "--ticket" {
       if arg_index + 1 >= args.len() { usage() }
       let value = args[arg_index + 1]
       if argument == "--state" { state_text = value }
       if argument == "--device" { device = value }
       if argument == "--seed-file" { seed_text = value }
-      if argument == "--keytool" { keytool_text = value }
       if argument == "--host-addr" { host_addr = value }
       if argument == "--ticket" { ticket_text = value }
       arg_index += 2
@@ -472,15 +468,14 @@ proc run_cli() -> Result[Unit, Error] {
     }
   }
   if command.is_empty() or state_text.is_empty() or device.is_empty() or seed_text.is_empty()
-    or keytool_text.is_empty() or host_addr.is_empty() or ticket_text.is_empty() {
+    or host_addr.is_empty() or ticket_text.is_empty() {
     usage()
   }
   let state_dir = ensure_dir(fp"{state_text}")?
-  let tmp_dir = ensure_dir(state_dir / "tmp")?
   let addr = parse_addr(host_addr)?
   let ctx = Ctx(
-    state_dir:, device:, seed: load_seed(seed_text)?, keytool: fp"{keytool_text}",
-    tmp_dir:, host: addr.host, port: addr.port, ticket_path: fp"{ticket_text}",
+    state_dir:, device:, seed: load_seed(seed_text)?,
+    host: addr.host, port: addr.port, ticket_path: fp"{ticket_text}",
   )
   match command {
     "file-bounds" => file_bounds(ctx)

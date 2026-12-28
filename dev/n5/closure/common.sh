@@ -17,11 +17,8 @@ xsht_x86_64_sha=611766bed8f86dac0ed4cc156fe37b1f6f015eb1e4c4c3ead9c1824285f7f807
 
 # Digests recorded in dev/n5/native/receipts/ for the same source and image
 # tags; checked and reported (never assumed) by the inside scripts.
-native_keytool_sha_darwin=c2b9452c759e6121277b2228426f807e62ffb115e40ae9d0e26de7af4cbc6614
 native_adapter_sha_darwin=9b6fbb5ecdde98d3d9c1f5a8f171a47174715865370106ea40def71ab20f09b0
-native_keytool_sha_arm64=969859b8cb3ab36cea8ecdf692ec798ee8483180fc2029529a22f796d9e96967
 native_adapter_sha_arm64=6f093ade18f60b2eac0ba977c0c716e6b190d1e8c5b1af6884215d5c09806c97
-native_keytool_sha_x86_64=2c8930406771775cb215cb4c869db5fffb7d8c8b0e8f9c50630a1713aa5f6a77
 native_adapter_sha_x86_64=967ed89f50763cbf2a01746942b9286e636e9a47953b424de6103ae4cba1f81b
 
 host=${XNET_HOST:-threadripper}
@@ -180,7 +177,6 @@ run_arm64_container() {
         -e XNET_SRC_FILES=/input/src-files.txt -e XNET_SRC_TAR=/input/src.tar \
         -e XNET_EXPECT_XSH_SHA256="$xsh_arm64_sha" \
         -e XNET_EXPECT_XSHT_SHA256="$xsht_arm64_sha" \
-        -e XNET_EXPECT_KEYTOOL_SHA256="$native_keytool_sha_arm64" \
         -e XNET_EXPECT_ADAPTER_SHA256="$native_adapter_sha_arm64" \
         -v "$scratch/repo-arm64:/xnet:ro" -v "$scratch/tools-arm64:/tools:ro" -v "$input_dir:/input:ro" \
         "$arm64_image" sh "/xnet/dev/n5/closure/$inside" >"$body" 2>&1
@@ -201,7 +197,6 @@ run_x86_64_container() {
         -e XNET_SRC_FILES=/input/src-files.txt -e XNET_SRC_TAR=/input/src.tar \
         -e XNET_EXPECT_XSH_SHA256='$xsh_x86_64_sha' \
         -e XNET_EXPECT_XSHT_SHA256='$xsht_x86_64_sha' \
-        -e XNET_EXPECT_KEYTOOL_SHA256='$native_keytool_sha_x86_64' \
         -e XNET_EXPECT_ADAPTER_SHA256='$native_adapter_sha_x86_64' \
         -v '$remote_stage/repo:/xnet:ro' -v '$x86_64_tools:/tools:ro' -v '$input_dir_remote:/input:ro' \
         '$x86_64_image' sh '/xnet/dev/n5/closure/$inside'" >"$body" 2>&1

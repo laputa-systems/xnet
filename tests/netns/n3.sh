@@ -46,7 +46,6 @@ VETH_COUNTER=0
 RUN_OUT=""
 RUN_STATUS=0
 ADAPTER_BIN=""
-KEYTOOL_BIN=""
 CERTS_DIR=""
 CA_SHA256=""
 CTRL_CONF=""
@@ -134,7 +133,6 @@ require_tools_base() {
 require_n3_relay() {
   require_tools_base
   require_compiler
-  require_file "$ROOT/native/keytool/build.sh"
   require_file "$ROOT/native/adapter/build.sh"
   require_file "$ROOT/src/control/controller.xsh"
   require_file "$ROOT/src/control/server.xsh"
@@ -309,7 +307,6 @@ run_section() {
     VETH_COUNTER=0
     WORK=""
     ADAPTER_BIN=""
-    KEYTOOL_BIN=""
     CERTS_DIR=""
     CA_SHA256=""
     CTRL_CONF=""
@@ -463,34 +460,6 @@ build_native_tools() {
   mkdir -p "$BUILD_REPO"
   log "staging repository copy for native builds: $ROOT -> $BUILD_REPO"
   cp -R "$ROOT/." "$BUILD_REPO/"
-  set +e
-  ( cd "$BUILD_REPO" && sh native/keytool/build.sh ) >"$WORK/keytool-build.log" 2>&1
-  kt_status=$?
-  set -e
-  cat "$WORK/keytool-build.log"
-  if [ "$kt_status" -ne 0 ]; then
-    set +e
-    ( cd "$BUILD_REPO/native/keytool" && sh ./build.sh ) >"$WORK/keytool-build2.log" 2>&1
-    kt_status=$?
-    set -e
-    cat "$WORK/keytool-build2.log"
-    [ "$kt_status" -eq 0 ] || fail "native/keytool/build.sh failed (exit $kt_status)"
-  fi
-  KEYTOOL_BIN=""
-  for kt_cand in \
-    "$BUILD_REPO/native/keytool/xnet-keytool" \
-    "$BUILD_REPO/native/keytool/bin/xnet-keytool" \
-    "$BUILD_REPO/bin/xnet-keytool" \
-    "$BUILD_REPO/xnet-keytool"; do
-    if [ -f "$kt_cand" ]; then KEYTOOL_BIN=$kt_cand; break; fi
-  done
-  if [ -z "$KEYTOOL_BIN" ]; then
-    KEYTOOL_BIN=$(find "$BUILD_REPO" -type f -name xnet-keytool 2>/dev/null | head -1 || true)
-  fi
-  [ -n "$KEYTOOL_BIN" ] || fail "native/keytool/build.sh did not produce xnet-keytool"
-  [ -x "$KEYTOOL_BIN" ] || fail "xnet-keytool is not executable: $KEYTOOL_BIN"
-  log "keytool-binary: $KEYTOOL_BIN bytes=$(wc -c < "$KEYTOOL_BIN")"
-
   set +e
   ( cd "$BUILD_REPO" && sh native/adapter/build.sh ) >"$WORK/adapter-build.log" 2>&1
   ad_status=$?
@@ -797,7 +766,6 @@ write_agent_config() {
     "ca_sha256": "$CA_SHA256"
   },
   "adapter_binary": "$ADAPTER_BIN",
-  "keytool_binary": "$KEYTOOL_BIN",
   "state_dir": "$wac_state",
   "wg_bind_base": $wac_wg_base,
   "underlay_bind_base": $wac_underlay_base,
@@ -1376,7 +1344,6 @@ start_path_agent() {
   "probe_interval_ms": $spa_probe_ms,
   "control_seed": "$spa_control_seed",
   "peer_control_key": "$spa_peer_control_key",
-  "keytool_binary": "$KEYTOOL_BIN",
   "fallback_mode": "relay",
   "direct_peer": "$spa_direct_peer"
 }

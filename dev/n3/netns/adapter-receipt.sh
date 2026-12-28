@@ -12,7 +12,6 @@ N3=${N3:-/n3}
 OUT=${N3_OUT:-$N3/out}
 N3_SOURCE_COMMIT=${N3_SOURCE_COMMIT:-unknown}
 ADAPTER_SOURCE=${1:-/run/n3net/xnet-adapter}
-KEYTOOL_SOURCE=${2:-/run/n3net/xnet-keytool}
 export N3 OUT N3_SOURCE_COMMIT
 export XSH="$N3/bin/xsh"
 export XSH_MODULE_PATH="$N3/src"
@@ -28,20 +27,6 @@ CAP_PID=""
 VETH_COUNTER=30
 mkdir -p "$AWORK" "$CERT_DIR"
 chmod 700 "$AWORK"
-
-cp "$ADAPTER_SOURCE" "$AWORK/xnet-adapter"
-cp "$KEYTOOL_SOURCE" "$AWORK/xnet-keytool"
-chmod 755 "$AWORK/xnet-adapter" "$AWORK/xnet-keytool"
-ADAPTER=$AWORK/xnet-adapter
-KEYTOOL=$AWORK/xnet-keytool
-"$KEYTOOL" ed-keygen > "$AWORK/ed-alpha.txt"
-"$KEYTOOL" ed-keygen > "$AWORK/ed-beta.txt"
-ALPHA_SEED=$(sed -n 's/^ed_seed=//p' "$AWORK/ed-alpha.txt")
-ALPHA_ED_PUB=$(sed -n 's/^ed_public=//p' "$AWORK/ed-alpha.txt")
-BETA_SEED=$(sed -n 's/^ed_seed=//p' "$AWORK/ed-beta.txt")
-BETA_ED_PUB=$(sed -n 's/^ed_public=//p' "$AWORK/ed-beta.txt")
-[ -n "$ALPHA_SEED" ] && [ -n "$BETA_SEED" ] || fail "keytool produced no ed25519 seeds"
-[ -n "$ALPHA_ED_PUB" ] && [ -n "$BETA_ED_PUB" ] || fail "keytool produced no ed25519 public keys"
 
 fail() {
   printf 'FAIL adapter-receipt: %s\n' "$*" >&2
@@ -61,6 +46,19 @@ fail() {
   done
   exit 1
 }
+
+cp "$ADAPTER_SOURCE" "$AWORK/xnet-adapter"
+chmod 755 "$AWORK/xnet-adapter"
+ADAPTER=$AWORK/xnet-adapter
+KEYGEN="$N3/dev/n3/netns/keygen.xsh"
+"$XSH" "$KEYGEN" ed-keygen > "$AWORK/ed-alpha.txt"
+"$XSH" "$KEYGEN" ed-keygen > "$AWORK/ed-beta.txt"
+ALPHA_SEED=$(sed -n 's/^ed_seed=//p' "$AWORK/ed-alpha.txt")
+ALPHA_ED_PUB=$(sed -n 's/^ed_public=//p' "$AWORK/ed-alpha.txt")
+BETA_SEED=$(sed -n 's/^ed_seed=//p' "$AWORK/ed-beta.txt")
+BETA_ED_PUB=$(sed -n 's/^ed_public=//p' "$AWORK/ed-beta.txt")
+[ -n "$ALPHA_SEED" ] && [ -n "$BETA_SEED" ] || fail "keygen produced no ed25519 seeds"
+[ -n "$ALPHA_ED_PUB" ] && [ -n "$BETA_ED_PUB" ] || fail "keygen produced no ed25519 public keys"
 
 cleanup() {
   for p in $PIDS; do kill "$p" 2>/dev/null || true; done
@@ -251,7 +249,6 @@ GRANT_KEY=$(openssl rand -base64 32 | tr -d '\n')
 CERT_INFO=$(openssl x509 -in "$CERT_DIR/server.pem" -noout -subject -issuer -fingerprint -sha256 2>&1)
 ADAPTER_HELP=$("$ADAPTER" --help 2>&1 || true)
 ADAPTER_SHA=$(sha256sum "$ADAPTER" | cut -d' ' -f1)
-KEYTOOL_SHA=$(sha256sum "$KEYTOOL" | cut -d' ' -f1)
 
 {
   echo "case=N3-D-NETNS-001"
@@ -269,17 +266,16 @@ KEYTOOL_SHA=$(sha256sum "$KEYTOOL" | cut -d' ' -f1)
   echo "ip_version=$(ip -V 2>&1)"
   echo "tcpdump_version=$( (tcpdump --version 2>&1 || true) | head -1 )"
   echo "adapter_sha256=$ADAPTER_SHA"
-  echo "keytool_sha256=$KEYTOOL_SHA"
   echo "adapter_help=$ADAPTER_HELP"
   echo "marker=$MARKER"
   echo "certificate=$CERT_INFO"
   echo "related_evidence=n3-netns-stun-path.txt stun_observed_through_masquerade_nat=$STUN_OBSERVED"
 } > "$RECEIPT"
-echo "PASS netns-adapter build adapter_sha256=$ADAPTER_SHA keytool_sha256=$KEYTOOL_SHA" >> "$RECEIPT"
+echo "PASS netns-adapter build adapter_sha256=$ADAPTER_SHA" >> "$RECEIPT"
 
-# WireGuard keys from the reviewed keytool, cross-checked with stock wg pubkey.
-"$KEYTOOL" wg-keygen > "$AWORK/alpha-keygen.txt"
-"$KEYTOOL" wg-keygen > "$AWORK/beta-keygen.txt"
+# WireGuard keys from the in-process XSH keygen, cross-checked with stock wg pubkey.
+"$XSH" "$KEYGEN" wg-keygen > "$AWORK/alpha-keygen.txt"
+"$XSH" "$KEYGEN" wg-keygen > "$AWORK/beta-keygen.txt"
 sed -n 's/^wg_private=//p' "$AWORK/alpha-keygen.txt" > "$AWORK/alpha.key"
 sed -n 's/^wg_public=//p' "$AWORK/alpha-keygen.txt" > "$AWORK/alpha.pub"
 sed -n 's/^wg_private=//p' "$AWORK/beta-keygen.txt" > "$AWORK/beta.key"
@@ -287,10 +283,10 @@ sed -n 's/^wg_public=//p' "$AWORK/beta-keygen.txt" > "$AWORK/beta.pub"
 chmod 600 "$AWORK/alpha.key" "$AWORK/beta.key" "$AWORK/alpha.pub" "$AWORK/beta.pub"
 ALPHA_PUB=$(cat "$AWORK/alpha.pub")
 BETA_PUB=$(cat "$AWORK/beta.pub")
-[ -n "$ALPHA_PUB" ] && [ -n "$BETA_PUB" ] || fail "keytool produced no public keys"
-[ "$(wg pubkey < "$AWORK/alpha.key")" = "$ALPHA_PUB" ] || fail "keytool alpha public key does not match wg pubkey"
-[ "$(wg pubkey < "$AWORK/beta.key")" = "$BETA_PUB" ] || fail "keytool beta public key does not match wg pubkey"
-echo "PASS netns-adapter keytool wg-keygen cross-check public_keys_match_wg_pubkey=yes" >> "$RECEIPT"
+[ -n "$ALPHA_PUB" ] && [ -n "$BETA_PUB" ] || fail "keygen produced no public keys"
+[ "$(wg pubkey < "$AWORK/alpha.key")" = "$ALPHA_PUB" ] || fail "keygen alpha public key does not match wg pubkey"
+[ "$(wg pubkey < "$AWORK/beta.key")" = "$BETA_PUB" ] || fail "keygen beta public key does not match wg pubkey"
+echo "PASS netns-adapter keygen wg-keygen cross-check public_keys_match_wg_pubkey=yes" >> "$RECEIPT"
 
 # Namespaces: na <-> nb direct veth, both <-> nr (relay service).
 ns_add na
@@ -370,10 +366,10 @@ ip netns exec nb sleep 300 &
 ANCHOR_B_PID=$!
 PIDS="$PIDS $ANCHOR_B_PID"
 cat > "$AWORK/path-a.json" <<EOF
-{"device":"alpha","peer":"beta","adapter_pid":$ANCHOR_A_PID,"path_file":"$AWORK/path-a","candidates":["10.90.0.2:52900"],"relay_ready":true,"probe_interval_ms":300,"control_seed":"$ALPHA_SEED","peer_control_key":"$BETA_ED_PUB","keytool_binary":"$KEYTOOL","fallback_mode":"relay","direct_peer":"10.90.0.2:51900"}
+{"device":"alpha","peer":"beta","adapter_pid":$ANCHOR_A_PID,"path_file":"$AWORK/path-a","candidates":["10.90.0.2:52900"],"relay_ready":true,"probe_interval_ms":300,"control_seed":"$ALPHA_SEED","peer_control_key":"$BETA_ED_PUB","fallback_mode":"relay","direct_peer":"10.90.0.2:51900"}
 EOF
 cat > "$AWORK/path-b.json" <<EOF
-{"device":"beta","peer":"alpha","adapter_pid":$ANCHOR_B_PID,"path_file":"$AWORK/path-b","candidates":["10.90.0.1:52900"],"relay_ready":true,"probe_interval_ms":300,"control_seed":"$BETA_SEED","peer_control_key":"$ALPHA_ED_PUB","keytool_binary":"$KEYTOOL","fallback_mode":"relay","direct_peer":"10.90.0.1:51900"}
+{"device":"beta","peer":"alpha","adapter_pid":$ANCHOR_B_PID,"path_file":"$AWORK/path-b","candidates":["10.90.0.1:52900"],"relay_ready":true,"probe_interval_ms":300,"control_seed":"$BETA_SEED","peer_control_key":"$ALPHA_ED_PUB","fallback_mode":"relay","direct_peer":"10.90.0.1:51900"}
 EOF
 chmod 600 "$AWORK/path-a.json" "$AWORK/path-b.json"
 rm -f "$AWORK/pa.stop" "$AWORK/pb.stop" "$AWORK/path-a" "$AWORK/path-b"
@@ -591,7 +587,6 @@ echo "PASS netns-adapter relay-log marker_hits=$relay_marker forwarded_frames=$R
 {
   echo "relay_summary=$relay_summary"
   echo "adapter_sha256=$ADAPTER_SHA"
-  echo "keytool_sha256=$KEYTOOL_SHA"
   echo "adapter_help=$ADAPTER_HELP"
   echo "--- relay log (frame headers only) ---"
   grep '^relay ' "$AWORK/relay.log"
@@ -612,7 +607,7 @@ echo "PASS netns-adapter relay-log marker_hits=$relay_marker forwarded_frames=$R
   cat "$AWORK/pa.log"
   echo "--- path agent pb log ---"
   cat "$AWORK/pb.log"
-  echo "--- keytool public keys ---"
+  echo "--- WireGuard public keys ---"
   echo "alpha_public=$ALPHA_PUB"
   echo "beta_public=$BETA_PUB"
   echo "--- relay TLS capture packet sample ---"

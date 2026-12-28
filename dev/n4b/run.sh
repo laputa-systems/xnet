@@ -18,7 +18,7 @@ for rel in integrations/n4b/owner.xsh integrations/n4b/admit.xsh \
   integrations/n4b/host.xsh integrations/n4b/client.xsh \
   integrations/n4/pairing.xsh integrations/n4/stream.xsh integrations/n4/framing.xsh \
   integrations/n4/admission.xsh integrations/n4/continuation.xsh integrations/n4/session.xsh \
-  integrations/n4/consumer.xsh native/keytool/build.sh dev/n4/synthetic/mkregistry.xsh \
+  integrations/n4/consumer.xsh dev/n4/synthetic/mkregistry.xsh \
   dev/n4b/inside.sh dev/n4b/host-admission.sh dev/n4b/host-tree.sh dev/n4b/fingerprint.sh \
   dev/n4b/probe.xsh dev/n4b/wire_probe.xsh; do
   if [ ! -s "$root/$rel" ]; then
@@ -82,8 +82,8 @@ test "$(sha256sum "$tools/xsht" | cut -d' ' -f1)" = "$xsht_sha"
 printf 'remote-xsh: %s\n' "$("$tools/xsh" --version 2>&1 | head -1)"
 printf 'remote-xsht: %s\n' "$("$tools/xsht" --version 2>&1 | head -1)"
 sudo -n rm -rf "$stage/out" 2>/dev/null || rm -rf "$stage/out"
-rm -rf "$stage/repo" "$stage/xd" "$stage/usr" "$stage/scratch-host" "$stage/bin" "$stage/fp.before" "$stage/fp.after"
-mkdir -p "$stage/repo" "$stage/xd" "$stage/usr" "$stage/out" "$stage/scratch-host" "$stage/bin"
+rm -rf "$stage/repo" "$stage/xd" "$stage/usr" "$stage/scratch-host" "$stage/fp.before" "$stage/fp.after"
+mkdir -p "$stage/repo" "$stage/xd" "$stage/usr" "$stage/out" "$stage/scratch-host"
 chmod 777 "$stage/out"
 REMOTE
 
@@ -153,16 +153,6 @@ container_status=$?
 set -e
 log "container-exit: $container_status"
 
-ssh -o BatchMode=yes "$host" "sh -s -- '$stage'" <<'REMOTE'
-set -eu
-stage=$1
-if [ -f "$stage/out/.tools/xnet-keytool" ]; then
-  cp "$stage/out/.tools/xnet-keytool" "$stage/bin/xnet-keytool"
-  chmod 755 "$stage/bin/xnet-keytool"
-fi
-sudo -n rm -rf "$stage/out/.tools"
-REMOTE
-
 set +e
 ssh -o BatchMode=yes "$host" "sh '$stage/repo/dev/n4b/host-admission.sh' '$stage/scratch-host/n4b-host-admission.txt' '$stage/usr' '$stage/scratch-host/xdg'"
 host_status=$?
@@ -170,7 +160,7 @@ set -e
 log "host-admission-exit: $host_status"
 
 set +e
-ssh -o BatchMode=yes "$host" "sh '$stage/repo/dev/n4b/host-tree.sh' '$stage/scratch-host/n4b-host-tree.txt' '$stage/repo' '$stage/xd' '$stage/usr' '$tools' '$stage/bin/xnet-keytool' '$stage/scratch-host/tree'"
+ssh -o BatchMode=yes "$host" "sh '$stage/repo/dev/n4b/host-tree.sh' '$stage/scratch-host/n4b-host-tree.txt' '$stage/repo' '$stage/xd' '$stage/usr' '$tools' '$stage/scratch-host/tree'"
 tree_status=$?
 set -e
 log "host-tree-exit: $tree_status"

@@ -6,13 +6,12 @@
 set -eu
 umask 077
 
-out_file=${1:?usage: host-tree.sh OUT_FILE REPO XD USR TOOLS KEYTOOL SCRATCH}
-repo=${2:?usage: host-tree.sh OUT_FILE REPO XD USR TOOLS KEYTOOL SCRATCH}
-xd=${3:?usage: host-tree.sh OUT_FILE REPO XD USR TOOLS KEYTOOL SCRATCH}
-usr=${4:?usage: host-tree.sh OUT_FILE REPO XD USR TOOLS KEYTOOL SCRATCH}
-tools=${5:?usage: host-tree.sh OUT_FILE REPO XD USR TOOLS KEYTOOL SCRATCH}
-keytool=${6:?usage: host-tree.sh OUT_FILE REPO XD USR TOOLS KEYTOOL SCRATCH}
-scratch=${7:?usage: host-tree.sh OUT_FILE REPO XD USR TOOLS KEYTOOL SCRATCH}
+out_file=${1:?usage: host-tree.sh OUT_FILE REPO XD USR TOOLS SCRATCH}
+repo=${2:?usage: host-tree.sh OUT_FILE REPO XD USR TOOLS SCRATCH}
+xd=${3:?usage: host-tree.sh OUT_FILE REPO XD USR TOOLS SCRATCH}
+usr=${4:?usage: host-tree.sh OUT_FILE REPO XD USR TOOLS SCRATCH}
+tools=${5:?usage: host-tree.sh OUT_FILE REPO XD USR TOOLS SCRATCH}
+scratch=${6:?usage: host-tree.sh OUT_FILE REPO XD USR TOOLS SCRATCH}
 
 admit="$usr/dotfiles/base/.local/bin/agent-admit"
 registry="$usr/tools/sync/hosts.json"
@@ -87,7 +86,6 @@ finish() {
   printf 'xsh_version: %s\n' "$("$xsh" --version 2>&1 | head -1)"
   printf 'xd_root: %s\n' "$xd"
   printf 'usr_agent_admit_sha256: %s\n' "$(sha256sum "$admit" 2>/dev/null | cut -d' ' -f1)"
-  printf 'keytool_sha256: %s\n' "$(sha256sum "$keytool" 2>/dev/null | cut -d' ' -f1)"
   printf 'registry: %s\n' "$registry"
   printf 'memory_max: %s\n' "$memory_max"
   printf 'cgroup_tree: %s\n' "$tree"
@@ -108,29 +106,25 @@ if [ ! -d "$tree" ]; then
   fail "host cgroup tree is missing at $tree; cannot run host-tree exercise"
   finish
 fi
-if [ ! -x "$keytool" ]; then
-  fail "keytool is missing at $keytool"
-  finish
-fi
 if [ ! -f "$repo/integrations/n4b/host.xsh" ] || [ ! -f "$repo/integrations/n4b/client.xsh" ] || [ ! -f "$repo/integrations/n4b/owner.xsh" ]; then
   fail "staged repo is missing integrations/n4b files"
   finish
 fi
-pass "host-tree prerequisites present: staged repo host/client/owner, usr agent-admit, cgroup tree, keytool"
+pass "host-tree prerequisites present: staged repo host/client/owner, usr agent-admit, cgroup tree"
 
 mkdir -p "$scratch/fixture-state" "$scratch/client-state" "$scratch/xdg" "$scratch/runtime"
 chmod 700 "$scratch/fixture-state" "$scratch/client-state" "$scratch/xdg" "$scratch/runtime"
 if ! "$xsh" "$repo/dev/n4/synthetic/mkregistry.xsh" setup --registry "$scratch/registry.sqlite" \
-  --state "$scratch/fixture-state" --keytool "$keytool" --devices svc,alpha,beta \
+  --state "$scratch/fixture-state" --devices svc,alpha,beta \
   --leases svc=1800000,alpha=1800000,beta=1800000 >> "$out_file" 2>&1; then
   fail "mkregistry setup failed"
   finish
 fi
-pass "host-tree fixture registry enrolled svc/alpha/beta with the container-built keytool"
+pass "host-tree fixture registry enrolled svc/alpha/beta with in-process XSH keys"
 
 set +e
 ticket_output=$("$xsh" "$repo/integrations/n4/consumer.xsh" ticket-create --state "$scratch/fixture-state" \
-  --registry "$scratch/registry.sqlite" --host-device svc --host-keytool "$keytool" \
+  --registry "$scratch/registry.sqlite" --host-device svc \
   --host-seed-file "$scratch/fixture-state/keys/svc.ed_seed" --subject alpha \
   --ops 1,2,3,4,5,6,7,8,9,10,11,12,13,14,15 --out "$scratch/t-alpha.bin" 2>&1)
 ticket_status=$?
@@ -148,7 +142,7 @@ pass "ticket-create alpha succeeded for the host-tree fixture"
   export USR_ADMISSION_REGISTRY="$registry"
   exec "$xsh" "$repo/integrations/n4b/host.xsh" --enable-n4b --state "$scratch/host-state" \
     --registry "$scratch/registry.sqlite" --host-device svc \
-    --host-seed-file "$scratch/fixture-state/keys/svc.ed_seed" --keytool "$keytool" \
+    --host-seed-file "$scratch/fixture-state/keys/svc.ed_seed" \
     --admit-script "$admit" --xd-root "$xd" --xsh-runtime "$xsh" \
     --listen 127.0.0.1:0 --ready-file "$scratch/host.ready" --stop-file "$scratch/host.stop" \
     --memory-max "$memory_max"
@@ -186,7 +180,7 @@ pass "host.xsh started on the threadripper host with real usr agent-admit and wr
 set +e
 attach_output=$("$xsh" "$repo/integrations/n4b/client.xsh" attach --state "$scratch/client-state" \
   --registry "$scratch/registry.sqlite" --device alpha \
-  --seed-file "$scratch/fixture-state/keys/alpha.ed_seed" --keytool "$keytool" \
+  --seed-file "$scratch/fixture-state/keys/alpha.ed_seed" \
   --host-addr "$HOST_ADDR" --ticket "$scratch/t-alpha.bin" 2>&1)
 attach_status=$?
 set -e

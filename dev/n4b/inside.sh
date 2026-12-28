@@ -1,8 +1,8 @@
 #!/bin/sh
 # In-container driver for the xnet N4-B qualification harness. Runs in the
-# pinned Alpine image with --network none (no privileges), builds xnet-keytool,
-# drives the N4-B fixture against the pinned XD checkout and staged usr
-# agent-admit, and writes two receipts under $OUT:
+# pinned Alpine image with --network none (no privileges), drives the N4-B
+# fixture with in-process XSH keys against the pinned XD checkout and staged
+# usr agent-admit, and writes two receipts under $OUT:
 #   n4b-xd-session.txt  (N4-F-UNIT-003)
 #   n4b-invariants.txt  (N4-F-NEG-002)
 set -eu
@@ -24,7 +24,6 @@ HOST="$REPO/integrations/n4b/host.xsh"
 CLIENT="$REPO/integrations/n4b/client.xsh"
 PROBE="$REPO/dev/n4b/probe.xsh"
 WIRE="$REPO/dev/n4b/wire_probe.xsh"
-KEYTOOL="$WORK/bin/xnet-keytool"
 AGENT_ADMIT="$USR/dotfiles/base/.local/bin/agent-admit"
 ALL_OPS="1,2,3,4,5,6,7,8,9,10,11,12,13,14,15"
 
@@ -41,10 +40,6 @@ done
 if [ -n "$missing" ]; then
   printf 'inside.sh: missing N4-B integration files:%s\n' "$missing" >&2
   printf 'inside.sh: lane F integrations/n4b is not merged into this worktree; refusing to run receipts (fail closed)\n' >&2
-  exit 3
-fi
-if [ ! -f "$REPO/native/keytool/build.sh" ]; then
-  printf 'inside.sh: native/keytool/build.sh is missing; cannot build xnet-keytool\n' >&2
   exit 3
 fi
 if [ ! -x "$XSH" ]; then
@@ -81,41 +76,16 @@ case "$resolved_xsht" in
     ;;
 esac
 
-mkdir -p "$OUT" "$WORK/bin" "$WORK/tmp" "$WORK/evidence" "$WORK/secrets" "$WORK/xdg" "$WORK/registry" "$WORK/xsh-cache"
-chmod 700 "$WORK" "$WORK/bin" "$WORK/tmp" "$WORK/evidence" "$WORK/secrets" "$WORK/xdg" "$WORK/registry" "$WORK/xsh-cache"
+mkdir -p "$OUT" "$WORK/tmp" "$WORK/evidence" "$WORK/secrets" "$WORK/xdg" "$WORK/registry" "$WORK/xsh-cache"
+chmod 700 "$WORK" "$WORK/tmp" "$WORK/evidence" "$WORK/secrets" "$WORK/xdg" "$WORK/registry" "$WORK/xsh-cache"
 XDG_CACHE_HOME="$WORK/xsh-cache"
 export XDG_CACHE_HOME
 TMPDIR="$WORK/tmp"
 export TMPDIR
 : > "$WORK/tickets.txt"
 
-if ! apk info -e openssl-dev >/dev/null 2>&1 || ! apk info -e openssl-libs-static >/dev/null 2>&1; then
-  printf 'inside.sh: pinned image lacks openssl-dev/openssl-libs-static required to build xnet-keytool\n' >&2
-  exit 3
-fi
-if ! sh "$REPO/native/keytool/build.sh" "$KEYTOOL" > "$WORK/keytool-build.log" 2>&1; then
-  cat "$WORK/keytool-build.log" >&2
-  printf 'inside.sh: xnet-keytool build failed\n' >&2
-  exit 3
-fi
-if [ ! -x "$KEYTOOL" ]; then
-  cat "$WORK/keytool-build.log" >&2
-  printf 'inside.sh: xnet-keytool binary was not produced\n' >&2
-  exit 3
-fi
-chmod 755 "$KEYTOOL"
-mkdir -p "$OUT/.tools"
-chmod 755 "$OUT/.tools"
-cp "$KEYTOOL" "$OUT/.tools/xnet-keytool"
-chmod 755 "$OUT/.tools/xnet-keytool"
-KEYTOOL_SHA=$(sha256sum "$KEYTOOL" | cut -d' ' -f1)
 XSH_SHA=$(sha256sum "$XSH" | cut -d' ' -f1)
 XSHT_SHA=$(sha256sum "$XSHT" | cut -d' ' -f1)
-"$KEYTOOL" wg-keygen > "$WORK/keygen-wg.txt"
-"$KEYTOOL" ed-keygen > "$WORK/keygen-ed.txt"
-grep -q '^wg_public=' "$WORK/keygen-wg.txt" || { printf 'inside.sh: keytool wg-keygen smoke check failed\n' >&2; exit 3; }
-grep -q '^ed_public=' "$WORK/keygen-ed.txt" || { printf 'inside.sh: keytool ed-keygen smoke check failed\n' >&2; exit 3; }
-rm -f "$WORK/keygen-wg.txt" "$WORK/keygen-ed.txt"
 
 tree_digest() {
   find "$1" -type f -exec sha256sum {} + 2>/dev/null | LC_ALL=C sort | sha256sum | cut -d' ' -f1
@@ -266,7 +236,6 @@ write_env_header() {
     printf 'xsh_expected_sha256: %s\n' "${XNET_XSH_SHA256_EXPECTED:-unknown}"
     printf 'xsht_version: %s\n' "$("$XSHT" --version 2>&1 | head -1)"
     printf 'xsht_sha256: %s\n' "$XSHT_SHA"
-    printf 'keytool_sha256: %s\n' "$KEYTOOL_SHA"
     printf 'openssl_version: %s\n' "$(openssl version)"
     printf 'cc_version: %s\n' "$(cc --version 2>&1 | head -1)"
     printf 'xd_commit: %s\n' "$xd_commit"
@@ -320,7 +289,7 @@ setup_registry() {
   mkdir -p "$sdir/state" "$sdir/work"
   chmod 700 "$sdir/state" "$sdir/work"
   run_logged "$XSH" "$MKREG" setup --registry "$sdir/registry.sqlite" --state "$sdir/state" \
-    --keytool "$KEYTOOL" --devices svc,alpha,beta --leases "$sleases"
+    --devices svc,alpha,beta --leases "$sleases"
   if [ "$CMD_STATUS" -ne 0 ]; then
     fail "mkregistry setup failed for $sdir"
   fi
@@ -340,7 +309,7 @@ create_ticket() {
   ctops=${5:-$ALL_OPS}
   ctttl=${6:-}
   set -- "$XSH" "$CONSUMER" ticket-create --state "$ctprefix/state" \
-    --registry "$ctprefix/registry.sqlite" --host-device svc --host-keytool "$KEYTOOL" \
+    --registry "$ctprefix/registry.sqlite" --host-device svc \
     --host-seed-file "$ctprefix/state/keys/svc.ed_seed" --subject "$ctsubject" \
     --ops "$ctops" --out "$ctout"
   if [ -n "$ctttl" ]; then set -- "$@" --ttl-ms "$ctttl"; fi
@@ -375,7 +344,7 @@ host_start() {
     fi
     set -- "$XSH" "$HOST" --enable-n4b --state "$hprefix/host-state" \
       --registry "$hprefix/registry.sqlite" --host-device svc \
-      --host-seed-file "$hprefix/state/keys/svc.ed_seed" --keytool "$KEYTOOL" \
+      --host-seed-file "$hprefix/state/keys/svc.ed_seed" \
       --admit-script "${N4B_ADMIT_SCRIPT:-$AGENT_ADMIT}" --xd-root "$XD" --xsh-runtime "$XSH" \
       --listen 127.0.0.1:0 --ready-file "$hprefix/host.ready" --stop-file "$hprefix/host.stop" \
       --memory-max "${N4B_HOST_MEMORY_MAX:-64M}"
@@ -452,7 +421,7 @@ client_wire() {
   chmod 700 "$cw_prefix/state"
   run_logged "$XSH" "$CLIENT" "$cw_cmd" --state "$cw_prefix/state" \
     --registry "$cw_prefix/registry.sqlite" --device "$cw_device" \
-    --seed-file "$cw_prefix/state/keys/$cw_device.ed_seed" --keytool "$KEYTOOL" \
+    --seed-file "$cw_prefix/state/keys/$cw_device.ed_seed" \
     --host-addr "$HOST_ADDR" --ticket "$cw_ticket" "$@"
 }
 
@@ -694,8 +663,6 @@ section_xd_session() {
   SDIR="$WORK/xd-session"
   mkdir -p "$SDIR/work"
   chmod 700 "$SDIR" "$SDIR/work"
-  pass "keytool built and smoke-checked under pinned image (sha256=$KEYTOOL_SHA)"
-
   run_logged env XSH_MODULE_PATH="$XD" XDG_CACHE_HOME="$XDG_CACHE_HOME" "$XSHT" check --summary "$REPO/integrations/n4b"
   if [ "$CMD_STATUS" -ne 0 ]; then
     fail "pinned xsht check integrations/n4b failed with status $CMD_STATUS"
@@ -989,7 +956,7 @@ run_negatives() {
   neg_listen_state="$NEG/listen-state"
   run_logged "$XSH" "$HOST" --enable-n4b --state "$neg_listen_state" \
     --registry "$NEG/registry.sqlite" --host-device svc \
-    --host-seed-file "$NEG/state/keys/svc.ed_seed" --keytool "$KEYTOOL" \
+    --host-seed-file "$NEG/state/keys/svc.ed_seed" \
     --admit-script "$AGENT_ADMIT" --xd-root "$XD" --xsh-runtime "$XSH" \
     --listen 0.0.0.0:0 --ready-file "$NEG/listen.ready" --stop-file "$NEG/listen.stop"
   if [ "$CMD_STATUS" -ne 2 ]; then
@@ -1116,7 +1083,7 @@ run_negatives() {
   sed "s|\"token_b64\":\"[^\"]*\"|\"token_b64\":\"$neg_flipped\"|" "$NEG/state/client-state.json" > "$neg_forged/client-state.json"
   chmod 600 "$neg_forged/client-state.json"
   run_logged "$XSH" "$CLIENT" attach --state "$neg_forged" --registry "$NEG/registry.sqlite" \
-    --device alpha --seed-file "$NEG/state/keys/alpha.ed_seed" --keytool "$KEYTOOL" \
+    --device alpha --seed-file "$NEG/state/keys/alpha.ed_seed" \
     --host-addr "$HOST_ADDR" --ticket "$NEG/t-second.bin" --resume
   if [ "$CMD_STATUS" -eq 0 ]; then
     fail "forged session token attach unexpectedly succeeded"
@@ -1157,7 +1124,7 @@ run_wire_negatives() {
   setup_registry "$WN"
   host_start "$WN" 0
   run_logged "$XSH" "$WIRE" unauthenticated --state "$WN/probe-state" --device alpha \
-    --seed-file "$WN/state/keys/alpha.ed_seed" --keytool "$KEYTOOL" \
+    --seed-file "$WN/state/keys/alpha.ed_seed" \
     --host-addr "$HOST_ADDR" --ticket "$WN/t-alpha.bin"
   if [ "$CMD_STATUS" -ne 0 ]; then
     fail "unauthenticated wire probe failed with status $CMD_STATUS"
@@ -1171,7 +1138,7 @@ run_wire_negatives() {
 
   create_ticket "$WN" "ticket-create alpha for the mismatched-id probe" alpha "$WN/t-alpha.bin"
   run_logged "$XSH" "$WIRE" mismatched-id --state "$WN/probe-state" --device alpha \
-    --seed-file "$WN/state/keys/alpha.ed_seed" --keytool "$KEYTOOL" \
+    --seed-file "$WN/state/keys/alpha.ed_seed" \
     --host-addr "$HOST_ADDR" --ticket "$WN/t-alpha.bin"
   if [ "$CMD_STATUS" -ne 0 ]; then
     fail "mismatched-id wire probe failed with status $CMD_STATUS"
@@ -1327,7 +1294,7 @@ section_invariants() {
   mkdir -p "$DEFOFF"
   chmod 700 "$DEFOFF"
   run_logged "$XSH" "$HOST" --state "$DEFOFF/state" --registry "$DEFOFF/missing.sqlite" \
-    --host-device svc --host-seed-file "$DEFOFF/missing.seed" --keytool "$KEYTOOL" \
+    --host-device svc --host-seed-file "$DEFOFF/missing.seed" \
     --admit-script "$AGENT_ADMIT" --xd-root "$XD" --xsh-runtime "$XSH" \
     --listen 127.0.0.1:0 --ready-file "$DEFOFF/host.ready" --stop-file "$DEFOFF/host.stop"
   if [ "$CMD_STATUS" -ne 2 ]; then

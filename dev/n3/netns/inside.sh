@@ -142,18 +142,16 @@ openssl verify -CAfile "$CERT_DIR/ca.pem" -verify_hostname relay.xnet.test "$CER
 GRANT_KEY=$(openssl rand -base64 32 | tr -d '\n')
 CERT_INFO=$(openssl x509 -in "$CERT_DIR/server.pem" -noout -subject -issuer -fingerprint -sha256 2>&1)
 ADAPTER="$WORK/xnet-adapter"
-KEYTOOL="$WORK/xnet-keytool"
+KEYGEN="$N3/dev/n3/netns/keygen.xsh"
 sh "$N3/native/adapter/build.sh" "$ADAPTER" > "$WORK/adapter-build.log" 2>&1 || fail "adapter build failed"
-sh "$N3/native/keytool/build.sh" "$KEYTOOL" > "$WORK/keytool-build.log" 2>&1 || fail "keytool build failed"
 [ -x "$ADAPTER" ] || fail "adapter build produced no executable"
-[ -x "$KEYTOOL" ] || fail "keytool build produced no executable"
-"$KEYTOOL" ed-keygen > "$WORK/ed-alpha.txt"
-"$KEYTOOL" ed-keygen > "$WORK/ed-beta.txt"
+"$XSH" "$KEYGEN" ed-keygen > "$WORK/ed-alpha.txt"
+"$XSH" "$KEYGEN" ed-keygen > "$WORK/ed-beta.txt"
 ALPHA_SEED=$(sed -n 's/^ed_seed=//p' "$WORK/ed-alpha.txt")
 ALPHA_ED_PUB=$(sed -n 's/^ed_public=//p' "$WORK/ed-alpha.txt")
 BETA_SEED=$(sed -n 's/^ed_seed=//p' "$WORK/ed-beta.txt")
 BETA_ED_PUB=$(sed -n 's/^ed_public=//p' "$WORK/ed-beta.txt")
-[ -n "$ALPHA_SEED" ] && [ -n "$BETA_SEED" ] || fail "keytool produced no ed25519 seeds"
+[ -n "$ALPHA_SEED" ] && [ -n "$BETA_SEED" ] || fail "keygen produced no ed25519 seeds"
 
 # ============================================================================
 # N3-D-NETNS-002: STUN observation across a masquerading NAT and path agents
@@ -229,10 +227,10 @@ ip netns exec pb sleep 300 &
 ADAPTER_B_PID=$!
 PIDS="$PIDS $ADAPTER_B_PID"
 cat > "$WORK/path-a.json" <<EOF
-{"device":"alpha","peer":"beta","adapter_pid":$ADAPTER_A_PID,"path_file":"$WORK/pa.path","candidates":["10.70.0.2:52900"],"relay_ready":true,"probe_interval_ms":300,"control_seed":"$ALPHA_SEED","peer_control_key":"$BETA_ED_PUB","keytool_binary":"$KEYTOOL","fallback_mode":"relay","direct_peer":"10.70.0.2:51900"}
+{"device":"alpha","peer":"beta","adapter_pid":$ADAPTER_A_PID,"path_file":"$WORK/pa.path","candidates":["10.70.0.2:52900"],"relay_ready":true,"probe_interval_ms":300,"control_seed":"$ALPHA_SEED","peer_control_key":"$BETA_ED_PUB","fallback_mode":"relay","direct_peer":"10.70.0.2:51900"}
 EOF
 cat > "$WORK/path-b.json" <<EOF
-{"device":"beta","peer":"alpha","adapter_pid":$ADAPTER_B_PID,"path_file":"$WORK/pb.path","candidates":["10.70.0.1:52900"],"relay_ready":true,"probe_interval_ms":300,"control_seed":"$BETA_SEED","peer_control_key":"$ALPHA_ED_PUB","keytool_binary":"$KEYTOOL","fallback_mode":"relay","direct_peer":"10.70.0.1:51900"}
+{"device":"beta","peer":"alpha","adapter_pid":$ADAPTER_B_PID,"path_file":"$WORK/pb.path","candidates":["10.70.0.1:52900"],"relay_ready":true,"probe_interval_ms":300,"control_seed":"$BETA_SEED","peer_control_key":"$ALPHA_ED_PUB","fallback_mode":"relay","direct_peer":"10.70.0.1:51900"}
 EOF
 chmod 600 "$WORK/path-a.json" "$WORK/path-b.json"
 rm -f "$WORK/pa.stop" "$WORK/pb.stop" "$WORK/pa.path" "$WORK/pb.path"
@@ -427,10 +425,9 @@ echo "total_pass=$relay_passes" >> "$RELAY_RECEIPT"
 # forced relay mode, then path-file migration to direct.
 # ============================================================================
 [ -x "$ADAPTER" ] || fail "adapter build produced no executable"
-[ -x "$KEYTOOL" ] || fail "keytool build produced no executable"
 ADAPTER_HELP=$("$ADAPTER" --help 2>&1 || true)
 printf '%s' "$ADAPTER_HELP" | grep -q -- '--relay' || fail "built adapter lacks relay flags"
-N3_STUN_OBSERVED="$observed" WORK="$WORK" AWORK="$WORK/adapter" sh "$N3/dev/n3/netns/adapter-receipt.sh" "$ADAPTER" "$KEYTOOL"
+N3_STUN_OBSERVED="$observed" WORK="$WORK" AWORK="$WORK/adapter" sh "$N3/dev/n3/netns/adapter-receipt.sh" "$ADAPTER"
 adapter_rc=$?
 [ "$adapter_rc" -eq 0 ] || fail "adapter receipt script exited $adapter_rc"
 adapter_receipt="$OUT/n3-netns-adapter-relay.txt"

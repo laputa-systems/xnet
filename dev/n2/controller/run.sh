@@ -14,23 +14,17 @@ image="alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf
 sections=${SECTIONS:-enrollment map-versions registry-crash dns routes acl}
 source_commit=$(git -C "$repo" rev-parse HEAD 2>/dev/null || printf unknown)
 
-if [ ! -f "$repo/native/keytool/build.sh" ]; then
-  printf 'run.sh: native/keytool/build.sh is absent; merge lane B1 keytool into this branch before running N2 controller receipts\n' >&2
-  exit 3
-fi
-
 case "$sections" in
   *[!a-z0-9\ -]*) printf 'run.sh: invalid SECTIONS value\n' >&2; exit 2 ;;
 esac
 
 ssh -o BatchMode=yes "$host" "set -eu
   rm -rf '$stage'
-  mkdir -p '$stage/src' '$stage/bin' '$stage/out' '$stage/dev/n2/controller' '$stage/tests/store' '$stage/native/keytool'
+  mkdir -p '$stage/src' '$stage/bin' '$stage/out' '$stage/dev/n2/controller' '$stage/tests/store'
 "
 tar --no-xattrs -cf - -C "$here" . | ssh -o BatchMode=yes "$host" "tar xf - -C '$stage/dev/n2/controller'"
 tar --no-xattrs -cf - -C "$repo/src" . | ssh -o BatchMode=yes "$host" "tar xf - -C '$stage/src'"
 tar --no-xattrs -cf - -C "$repo/tests/store" . | ssh -o BatchMode=yes "$host" "tar xf - -C '$stage/tests/store'"
-tar --no-xattrs -cf - -C "$repo/native/keytool" . | ssh -o BatchMode=yes "$host" "tar xf - -C '$stage/native/keytool'"
 tar --no-xattrs -cf - -C "$repo" xsht-config.ini | ssh -o BatchMode=yes "$host" "tar xf - -C '$stage'"
 
 ssh -o BatchMode=yes "$host" "set -eu

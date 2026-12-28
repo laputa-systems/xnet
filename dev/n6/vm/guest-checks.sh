@@ -37,7 +37,6 @@ fi
 LAB=${XNET_LAB_DIR:-${TMPDIR:-/tmp}/xnet-lab}
 XSH=${XNET_XSH:-$LAB/bin/xsh}
 SRC=${XNET_SRC:-$LAB/src}
-KEYTOOL=${XNET_KEYTOOL:-$LAB/bin/xnet-keytool}
 ADAPTER=${XNET_ADAPTER:-$LAB/bin/xnet-adapter}
 AGENT_CFG=${XNET_AGENT_CFG:-$LAB/agent.json}
 DNS_CLIENT=${XNET_DNS_CLIENT:-$LAB/tools/dns_client}
@@ -51,7 +50,6 @@ PEER_PORT=${XNET_PEER_SSH_PORT:-22}
 DNS_NAME=${XNET_DNS_NAME:-}
 DNS_UPSTREAM=${XNET_UPSTREAM:-127.0.0.1:5300}
 XNET_XSH_SHA256=${XNET_XSH_SHA256:-unknown}
-XNET_KEYTOOL_SHA256=${XNET_KEYTOOL_SHA256:-unknown}
 XNET_ADAPTER_SHA256=${XNET_ADAPTER_SHA256:-unknown}
 WD_FAILED=0
 WD_RECOVERED=0
@@ -213,7 +211,7 @@ check_boot_wireguard() {
 
 check_boot_env() {
   missing=""
-  for item in "$XSH:$XNET_XSH_SHA256" "$KEYTOOL:$XNET_KEYTOOL_SHA256" "$ADAPTER:$XNET_ADAPTER_SHA256"; do
+  for item in "$XSH:$XNET_XSH_SHA256" "$ADAPTER:$XNET_ADAPTER_SHA256"; do
     path=${item%%:*}
     want=${item##*:}
     [ -f "$path" ] || { missing="$missing missing-file:${path##*/}"; continue; }

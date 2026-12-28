@@ -4,7 +4,7 @@
 ##! 2 without changing anything.
 ##!
 ##!   xsh integrations/n4b/host.xsh --enable-n4b --state DIR --registry DB
-##!     --host-device NAME --host-seed-file FILE --keytool PATH
+##!     --host-device NAME --host-seed-file FILE
 ##!     --admit-script PATH --xd-root DIR --xsh-runtime PATH
 ##!     --listen 127.0.0.1:0 --ready-file FILE [--memory-max SIZE]
 ##!     [--crash-once] [--stop-file PATH] [--idle-ms N]
@@ -63,7 +63,6 @@ type HostConfig = {
   registry: Path,
   host_device: Str,
   host_control_key: Bytes,
-  keytool: Path,
   admit_script: Str,
   xd_root: Str,
   xsh_runtime: Str,
@@ -93,7 +92,6 @@ type Cli = {
   registry_text: Str,
   host_device: Str,
   host_seed_text: Str,
-  keytool_text: Str,
   admit_script_text: Str,
   xd_root_text: Str,
   xsh_runtime_text: Str,
@@ -117,7 +115,7 @@ type StoreInit = {
 }
 
 proc usage() {
-  eprint "usage: xsh integrations/n4b/host.xsh --enable-n4b --state DIR --registry DB --host-device NAME --host-seed-file FILE --keytool PATH --admit-script PATH --xd-root DIR --xsh-runtime PATH --listen 127.0.0.1:0 --ready-file FILE [--memory-max SIZE] [--crash-once] [--stop-file PATH] [--idle-ms N]"
+  eprint "usage: xsh integrations/n4b/host.xsh --enable-n4b --state DIR --registry DB --host-device NAME --host-seed-file FILE --admit-script PATH --xd-root DIR --xsh-runtime PATH --listen 127.0.0.1:0 --ready-file FILE [--memory-max SIZE] [--crash-once] [--stop-file PATH] [--idle-ms N]"
   exit 2
 }
 
@@ -167,8 +165,8 @@ proc host_control_key(db: SqliteDb, device: Str) -> Result[Bytes, Error] {
   Ok(found.control_key)
 }
 
-proc check_seed_matches(keytool: Path, seed: Str, expected: Bytes) -> Result[Unit, Error] {
-  let public_text = keys.ed_public(keytool, seed)?
+proc check_seed_matches(seed: Str, expected: Bytes) -> Result[Unit, Error] {
+  let public_text = keys.ed_public(seed)?
   let public = id.key_from_text(public_text)?
   if public != expected {
     fail "host seed does not match the registered control key"
@@ -956,7 +954,6 @@ var state_text = ""
 var registry_text = ""
 var host_device = ""
 var host_seed_text = ""
-var keytool_text = ""
 var admit_script_text = ""
 var xd_root_text = ""
 var xsh_runtime_text = ""
@@ -975,7 +972,7 @@ while arg_index < args.len() {
     crash_once = true
     arg_index += 1
   } else if argument == "--state" or argument == "--registry" or argument == "--host-device"
-    or argument == "--host-seed-file" or argument == "--keytool" or argument == "--admit-script"
+    or argument == "--host-seed-file" or argument == "--admit-script"
     or argument == "--xd-root" or argument == "--xsh-runtime" or argument == "--listen"
     or argument == "--ready-file" or argument == "--stop-file" or argument == "--memory-max"
     or argument == "--idle-ms" {
@@ -985,7 +982,6 @@ while arg_index < args.len() {
     if argument == "--registry" { registry_text = value }
     if argument == "--host-device" { host_device = value }
     if argument == "--host-seed-file" { host_seed_text = value }
-    if argument == "--keytool" { keytool_text = value }
     if argument == "--admit-script" { admit_script_text = value }
     if argument == "--xd-root" { xd_root_text = value }
     if argument == "--xsh-runtime" { xsh_runtime_text = value }
@@ -1013,11 +1009,10 @@ proc run_host(cli: Cli) -> Result[Unit, Error] {
   let _ = ensure_dir(hm.pairing_state_dir(state_dir), true)?
   let _ = ensure_dir(hm.tmp_dir(state_dir), true)?
   let _ = ensure_dir(state_dir / "n4b" / "host", true)?
-  let keytool = fp"{cli.keytool_text}"
   let seed = load_seed(cli.host_seed_text)?
   let db = reg.open(fp"{cli.registry_text}")?
   let control_key = host_control_key(db, cli.host_device)?
-  check_seed_matches(keytool, seed, control_key)?
+  check_seed_matches(seed, control_key)?
   let self_path = path.absolute(process.script_path()?)?
   let owner_script = self_path.parent() / "owner.xsh"
   let owner_kind = owner_script.kind()?
@@ -1039,7 +1034,6 @@ proc run_host(cli: Cli) -> Result[Unit, Error] {
     registry: fp"{cli.registry_text}",
     host_device: cli.host_device,
     host_control_key: control_key,
-    keytool:,
     admit_script: cli.admit_script_text,
     xd_root: cli.xd_root_text,
     xsh_runtime: cli.xsh_runtime_text,
@@ -1058,7 +1052,7 @@ proc run_host(cli: Cli) -> Result[Unit, Error] {
 }
 
 if state_text.is_empty() or registry_text.is_empty() or host_device.is_empty()
-  or host_seed_text.is_empty() or keytool_text.is_empty() or admit_script_text.is_empty()
+  or host_seed_text.is_empty() or admit_script_text.is_empty()
   or xd_root_text.is_empty() or xsh_runtime_text.is_empty() {
   eprint "host missing required arguments"
   exit 2
@@ -1091,7 +1085,7 @@ if !idle_ms_text.is_empty() {
   idle_ms = parsed_idle
 }
 match run_host(Cli(
-  state_text:, registry_text:, host_device:, host_seed_text:, keytool_text:,
+  state_text:, registry_text:, host_device:, host_seed_text:,
   admit_script_text:, xd_root_text:, xsh_runtime_text:, ready_text:, stop_text:,
   memory_max_text:, crash_once:, listen_host: addr.host, listen_port: addr.port,
   idle_ms:,

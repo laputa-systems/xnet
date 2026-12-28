@@ -41,7 +41,6 @@ VETH_COUNTER=0
 RUN_OUT=""
 RUN_STATUS=0
 ADAPTER_BIN=""
-KEYTOOL_BIN=""
 CERTS_DIR=""
 CA_SHA256=""
 CTRL_CONF=""
@@ -483,26 +482,6 @@ build_native_tools() {
   mkdir -p "$BUILD_REPO"
   cp -R "$repo/." "$BUILD_REPO/"
   set +e
-  ( cd "$BUILD_REPO" && timeout 120 sh native/keytool/build.sh ) >"$WORK/keytool-build.log" 2>&1
-  kt_status=$?
-  set -e
-  if [ "$kt_status" -ne 0 ]; then
-    ( cd "$BUILD_REPO/native/keytool" && timeout 120 sh ./build.sh ) >"$WORK/keytool-build2.log" 2>&1
-    kt_status=$?
-    [ "$kt_status" -eq 0 ] || { cat "$WORK/keytool-build.log" "$WORK/keytool-build2.log" >&2; fail "native/keytool/build.sh failed"; }
-  fi
-  KEYTOOL_BIN=""
-  for kt_cand in \
-    "$BUILD_REPO/native/keytool/xnet-keytool" \
-    "$BUILD_REPO/native/keytool/bin/xnet-keytool" \
-    "$BUILD_REPO/bin/xnet-keytool" \
-    "$BUILD_REPO/xnet-keytool"; do
-    if [ -f "$kt_cand" ]; then KEYTOOL_BIN=$kt_cand; break; fi
-  done
-  [ -n "$KEYTOOL_BIN" ] || KEYTOOL_BIN=$(find "$BUILD_REPO" -type f -name xnet-keytool 2>/dev/null | head -1 || true)
-  [ -n "$KEYTOOL_BIN" ] && [ -x "$KEYTOOL_BIN" ] || fail "xnet-keytool was not built"
-  log "keytool-binary: $KEYTOOL_BIN bytes=$(wc -c <"$KEYTOOL_BIN" | tr -d ' ')"
-  set +e
   ( cd "$BUILD_REPO" && timeout 120 sh native/adapter/build.sh ) >"$WORK/adapter-build.log" 2>&1
   ad_status=$?
   set -e
@@ -637,7 +616,6 @@ write_agent_config() {
     "ca_sha256": "$CA_SHA256"
   },
   "adapter_binary": "$ADAPTER_BIN",
-  "keytool_binary": "$KEYTOOL_BIN",
   "state_dir": "$wac_state",
   "wg_bind_base": $wac_wg_base,
   "underlay_bind_base": $wac_underlay_base,
@@ -970,7 +948,6 @@ done
 [ -f "$NET_BENCH" ] || fail "missing net_bench: $NET_BENCH"
 [ -f "$AGENT_SET_UNDERLAY" ] || fail "missing agent_set_underlay: $AGENT_SET_UNDERLAY"
 [ -f "$VALIDATE_AGENT" ] || fail "missing validate_agent: $VALIDATE_AGENT"
-[ -f "$repo/native/keytool/build.sh" ] || fail "missing native/keytool/build.sh"
 [ -f "$repo/native/adapter/build.sh" ] || fail "missing native/adapter/build.sh"
 test -d /sys/module/wireguard || fail "kernel WireGuard module is not loaded (/sys/module/wireguard absent)"
 actual_xsh_sha=$(sha256_file "$xsh")

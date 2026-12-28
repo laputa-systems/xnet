@@ -1,7 +1,7 @@
 #!/bin/sh
 # In-container driver for the xnet N4-A synthetic consumer qualification
 # harness. Runs in the pinned Alpine image with --network none (no privileges);
-# builds xnet-keytool, creates the registry fixture, drives the documented
+# creates the registry fixture with in-process XSH keys, drives the documented
 # consumer.xsh CLI scenarios and writes receipts under $OUT.
 set -eu
 umask 077
@@ -16,7 +16,6 @@ WORK=${XNET_WORK:-/run/n4}
 CONSUMER="$REPO/integrations/n4/consumer.xsh"
 MKREG="$REPO/dev/n4/synthetic/mkregistry.xsh"
 BOUNDARY="$REPO/dev/n4/synthetic/boundary.xsh"
-KEYTOOL="$WORK/bin/xnet-keytool"
 ALL_OPS="1,2,3,4,5,6,7,8,9,10,11,12,13,14,15"
 RESUME_SCENARIO=${XNET_N4_RESUME_SCENARIO:-continuation-resume}
 
@@ -33,10 +32,6 @@ if [ -n "$missing" ]; then
   printf 'inside.sh: lane F integrations/n4 is not merged into this worktree; refusing to run receipts (fail closed)\n' >&2
   exit 3
 fi
-if [ ! -f "$REPO/native/keytool/build.sh" ]; then
-  printf 'inside.sh: native/keytool/build.sh is missing; cannot build xnet-keytool\n' >&2
-  exit 3
-fi
 if [ ! -x "$XSH" ]; then
   printf 'inside.sh: pinned xsh is missing at %s\n' "$XSH" >&2
   exit 3
@@ -46,32 +41,10 @@ if [ ! -x "$XSHT" ]; then
   exit 3
 fi
 
-mkdir -p "$OUT" "$WORK/bin" "$WORK/tmp"
-chmod 700 "$WORK" "$WORK/bin" "$WORK/tmp"
-
-if ! apk info -e openssl-dev >/dev/null 2>&1 || ! apk info -e openssl-libs-static >/dev/null 2>&1; then
-  printf 'inside.sh: pinned image lacks openssl-dev/openssl-libs-static required to build xnet-keytool\n' >&2
-  exit 3
-fi
-if ! sh "$REPO/native/keytool/build.sh" "$KEYTOOL" > "$WORK/keytool-build.log" 2>&1; then
-  cat "$WORK/keytool-build.log" >&2
-  printf 'inside.sh: xnet-keytool build failed\n' >&2
-  exit 3
-fi
-if [ ! -x "$KEYTOOL" ]; then
-  cat "$WORK/keytool-build.log" >&2
-  printf 'inside.sh: xnet-keytool binary was not produced\n' >&2
-  exit 3
-fi
-chmod 755 "$KEYTOOL"
-KEYTOOL_SHA=$(sha256sum "$KEYTOOL" | cut -d' ' -f1)
+mkdir -p "$OUT" "$WORK/tmp"
+chmod 700 "$WORK" "$WORK/tmp"
 XSH_SHA=$(sha256sum "$XSH" | cut -d' ' -f1)
 XSHT_SHA=$(sha256sum "$XSHT" | cut -d' ' -f1)
-"$KEYTOOL" wg-keygen > "$WORK/keygen-wg.txt"
-"$KEYTOOL" ed-keygen > "$WORK/keygen-ed.txt"
-grep -q '^wg_public=' "$WORK/keygen-wg.txt" || { printf 'inside.sh: keytool wg-keygen smoke check failed\n' >&2; exit 3; }
-grep -q '^ed_public=' "$WORK/keygen-ed.txt" || { printf 'inside.sh: keytool ed-keygen smoke check failed\n' >&2; exit 3; }
-rm -f "$WORK/keygen-wg.txt" "$WORK/keygen-ed.txt"
 
 HOST_PID=""
 HOST_ADDR=""
@@ -149,7 +122,6 @@ write_env_header() {
     printf 'xsh_sha256: %s\n' "$XSH_SHA"
     printf 'xsht_version: %s\n' "$("$XSHT" --version 2>&1 | head -1)"
     printf 'xsht_sha256: %s\n' "$XSHT_SHA"
-    printf 'keytool_sha256: %s\n' "$KEYTOOL_SHA"
     printf 'openssl_version: %s\n' "$(openssl version)"
     printf 'cc_version: %s\n' "$(cc --version 2>&1 | head -1)"
     printf 'container_uid: %s\n' "$(id -u)"
@@ -251,7 +223,7 @@ ticket_create_cmd() {
   tttl=$5
   tout=$6
   set -- "$XSH" "$CONSUMER" ticket-create --state "$tstate" --registry "$tregistry" \
-    --host-device svc --host-keytool "$KEYTOOL" \
+    --host-device svc \
     --host-seed-file "$tstate/keys/svc.ed_seed" --subject "$tsubject" --out "$tout"
   if [ -n "$tops" ]; then set -- "$@" --ops "$tops"; fi
   if [ -n "$tttl" ]; then set -- "$@" --ttl-ms "$tttl"; fi
@@ -287,7 +259,7 @@ setup_registry() {
   mkdir -p "$sdir/state" "$sdir/work"
   chmod 700 "$sdir/state" "$sdir/work"
   run_logged "$XSH" "$MKREG" setup --registry "$sdir/registry.sqlite" --state "$sdir/state" \
-    --keytool "$KEYTOOL" --devices svc,alpha,beta --leases "$sleases"
+    --devices svc,alpha,beta --leases "$sleases"
   if [ "$CMD_STATUS" -ne 0 ]; then
     fail "mkregistry setup failed for $sdir"
   fi
@@ -297,7 +269,7 @@ setup_registry() {
     smode=$(stat -c %a "$sseed")
     [ "$smode" = 600 ] || fail "seed $sseed mode $smode, expected 600"
   done
-  pass "fixture: keytool ed-keygen/wg-keygen wrote svc/alpha/beta seeds mode 0600 under --state"
+  pass "fixture: in-process keygen wrote svc/alpha/beta seeds mode 0600 under --state"
 }
 
 host_start() {
@@ -310,13 +282,13 @@ host_start() {
   if [ "$hcrash" = 1 ]; then
     XNET_N4_CRASH_AFTER_MARKER=1 "$XSH" "$CONSUMER" host --state "$hdir/state" \
       --registry "$hdir/registry.sqlite" --host-device svc \
-      --host-seed-file "$hdir/state/keys/svc.ed_seed" --keytool "$KEYTOOL" \
+      --host-seed-file "$hdir/state/keys/svc.ed_seed" \
       --listen 127.0.0.1:0 --ready-file "$hdir/host.ready" --stop-file "$hdir/host.stop" "$@" \
       >> "$hlog" 2>&1 &
   else
     "$XSH" "$CONSUMER" host --state "$hdir/state" \
       --registry "$hdir/registry.sqlite" --host-device svc \
-      --host-seed-file "$hdir/state/keys/svc.ed_seed" --keytool "$KEYTOOL" \
+      --host-seed-file "$hdir/state/keys/svc.ed_seed" \
       --listen 127.0.0.1:0 --ready-file "$hdir/host.ready" --stop-file "$hdir/host.stop" "$@" \
       >> "$hlog" 2>&1 &
   fi
@@ -414,7 +386,7 @@ client_run() {
   mkdir -p "$cworkdir"
   chmod 700 "$cworkdir"
   set -- "$XSH" "$CONSUMER" client --state "$cdir/state" --registry "$cdir/registry.sqlite" \
-    --device "$cdevice" --seed-file "$cdir/state/keys/$cdevice.ed_seed" --keytool "$KEYTOOL" \
+    --device "$cdevice" --seed-file "$cdir/state/keys/$cdevice.ed_seed" \
     --host-addr "$HOST_ADDR" --ticket "$cticket" --scenario "$cscenario" --workdir "$cworkdir" "$@"
   run_logged "$@"
 }
@@ -425,7 +397,7 @@ boundary_run() {
   bdevice=$3
   bticket=$4
   set -- "$XSH" "$BOUNDARY" "$bmode" --state "$bdir/state" --device "$bdevice" \
-    --seed-file "$bdir/state/keys/$bdevice.ed_seed" --keytool "$KEYTOOL" \
+    --seed-file "$bdir/state/keys/$bdevice.ed_seed" \
     --host-addr "$HOST_ADDR" --ticket "$bticket"
   run_logged "$@"
 }
@@ -942,7 +914,7 @@ section_privileges() {
   setup_registry "$ADMX" "svc=600000,alpha=600000,beta=600000"
   run_logged "$XSH" "$CONSUMER" host --state "$ADMX/state" \
     --registry "$ADMX/registry.sqlite" --host-device svc \
-    --host-seed-file "$ADMX/state/keys/svc.ed_seed" --keytool "$KEYTOOL" \
+    --host-seed-file "$ADMX/state/keys/svc.ed_seed" \
     --listen 127.0.0.1:0 --memory-max 0
   if [ "$CMD_STATUS" -ne 78 ]; then
     fail "host with --memory-max 0 exited $CMD_STATUS, expected 78"
@@ -953,7 +925,7 @@ section_privileges() {
   pass "host with invalid --memory-max 0 exits 78 with diagnostic"
   run_logged "$XSH" "$CONSUMER" host --state "$ADMX/state" \
     --registry "$ADMX/registry.sqlite" --host-device svc \
-    --host-seed-file "$ADMX/state/keys/svc.ed_seed" --keytool "$KEYTOOL" \
+    --host-seed-file "$ADMX/state/keys/svc.ed_seed" \
     --listen 127.0.0.1:0 --pids-max 0
   if [ "$CMD_STATUS" -ne 78 ]; then
     fail "host with --pids-max 0 exited $CMD_STATUS, expected 78"
@@ -961,7 +933,7 @@ section_privileges() {
   pass "host with invalid --pids-max 0 exits 78"
   run_logged "$XSH" "$CONSUMER" host --state "$ADMX/state" \
     --registry "$ADMX/registry.sqlite" --host-device svc \
-    --host-seed-file "$ADMX/state/keys/svc.ed_seed" --keytool "$KEYTOOL" \
+    --host-seed-file "$ADMX/state/keys/svc.ed_seed" \
     --listen 0.0.0.0:0
   if [ "$CMD_STATUS" -ne 2 ]; then
     fail "host with non-loopback --listen exited $CMD_STATUS, expected 2"

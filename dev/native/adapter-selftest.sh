@@ -31,18 +31,15 @@ if [ "${SKIP_LINUX:-0}" = 1 ]; then
     : >"$linux_out"
 else
     adapter_tar="$work/adapter.tar"
-    keytool_tar="$work/keytool.tar"
     dev_tar="$work/adapter-dev.tar"
     tar --no-xattrs -cf "$adapter_tar" -C "$repo/native/adapter" .
-    tar --no-xattrs -cf "$keytool_tar" -C "$repo/native/keytool" .
     tar --no-xattrs -cf "$dev_tar" -C "$here" adapter-selftest-inner.sh frame_checks.c \
-        base64_checks.c relay_stub.c udp_probe.c
+        relay_stub.c udp_probe.c
     ssh -o BatchMode=yes "$host" "set -eu
       rm -rf '$stage'
-      mkdir -p '$stage/native/adapter' '$stage/native/keytool' '$stage/dev/native' '$stage/work'
+      mkdir -p '$stage/native/adapter' '$stage/dev/native' '$stage/work'
     "
     ssh -o BatchMode=yes "$host" "tar xf - -C '$stage/native/adapter'" <"$adapter_tar"
-    ssh -o BatchMode=yes "$host" "tar xf - -C '$stage/native/keytool'" <"$keytool_tar"
     ssh -o BatchMode=yes "$host" "tar xf - -C '$stage/dev/native'" <"$dev_tar"
     set +e
     ssh -o BatchMode=yes "$host" "sudo -n docker run --rm --privileged -v '$stage:/native' -w /native $image sh -c 'apk add --no-cache openssl-dev openssl-libs-static openssl gcc musl-dev wireguard-tools iproute2 tcpdump >/dev/null && sh /native/dev/native/adapter-selftest-inner.sh /native /run/adapter-selftest'" >"$linux_out" 2>&1

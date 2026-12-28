@@ -13,7 +13,7 @@ xd_commit=${XNET_XD_COMMIT:-unknown}
 test_jobs=${XNET_TEST_JOBS:-default}
 work=${XNET_WORK:-/tmp/xnet-n5}
 rm -rf "$work"
-mkdir -p "$work/home" "$work/cache" "$work/tmp" "$work/keytool" "$work/adapter"
+mkdir -p "$work/home" "$work/cache" "$work/tmp" "$work/adapter"
 export HOME="$work/home"
 export XDG_CACHE_HOME="$work/cache"
 export TMPDIR="$work/tmp"
@@ -77,7 +77,6 @@ if [ "$test_jobs" = default ]; then
 else
     run_gate xsht_test /tools/xsht test -j "$test_jobs"
 fi
-run_gate keytool_selftest sh /xnet/dev/native/keytool-checks.sh /xnet "$work/keytool"
 run_gate adapter_selftest sh /xnet/dev/native/adapter-selftest-inner.sh /xnet "$work/adapter"
 
 echo "--- xsht test result summary ---"

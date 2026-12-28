@@ -17,6 +17,6 @@ if path == "" {
 let raw = json.read(fp"{path}")?
 let config = raw.require(node.AgentConfig)?
 let checked = node.validate_agent_keys(config)?
-let public = keys.ed_public(fp"{checked.keytool_binary}", checked.control_seed)?
+let public = keys.ed_public(checked.control_seed)?
 print f"control_seed={checked.control_seed}"
 print f"control_public={public}"

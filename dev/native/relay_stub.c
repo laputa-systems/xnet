@@ -57,6 +57,7 @@ static int g_binds_seen = 0;
 static int g_reset_binds_remaining = 0;
 static int g_close_binds_remaining = 0;
 static int g_reset_on_send_remaining = 0;
+static int g_reject_on_send_remaining = 0;
 static const char *g_grant_path = NULL;
 
 static void on_stop(int signal_number) {
@@ -407,6 +408,12 @@ static void process_rx(Client *clients, Client *client) {
         } else if (frame.kind == KIND_SEND) {
             if (client->state != STATE_BOUND || strcmp(client->device, frame.device) != 0) {
                 printf("drop reason=send_unbound device=%s\n", frame.device);
+            } else if (g_reject_on_send_remaining > 0) {
+                g_reject_on_send_remaining--;
+                const char *reason = "relay outbound queue is full";
+                printf("inject reject-on-send device=%s\n", frame.device);
+                (void)queue_frame(client, KIND_REJECTED, frame.device, NULL,
+                                  (const unsigned char *)reason, strlen(reason));
             } else if (g_reset_on_send_remaining > 0) {
                 g_reset_on_send_remaining--;
                 reset_client(client, "on_send");
@@ -536,12 +543,14 @@ int main(int argc, char **argv) {
             g_close_binds_remaining = (int)strtol(argv[++index], NULL, 10);
         } else if (strcmp(argv[index], "--reset-on-send") == 0 && index + 1 < argc) {
             g_reset_on_send_remaining = (int)strtol(argv[++index], NULL, 10);
+        } else if (strcmp(argv[index], "--reject-on-send") == 0 && index + 1 < argc) {
+            g_reject_on_send_remaining = (int)strtol(argv[++index], NULL, 10);
         } else {
             fprintf(stderr,
                     "usage: relay_stub --listen HOST:PORT --cert PEM --key PEM --grant-file "
                     "PATH [--inject-bad-frame] [--inject-forged-deliver] "
                     "[--reject-binds N] [--reset-binds N] [--close-binds N] "
-                    "[--reset-on-send N]\n");
+                    "[--reset-on-send N] [--reject-on-send N]\n");
             return 2;
         }
     }

@@ -995,6 +995,68 @@ check_state_ge "sigpipe_frames_tx" "$w/a9.state" relay_frames_tx 2
 stop_all
 sleep 0.2
 
+echo "== phase 10: non-closing Rejected while bound keeps the relay session =="
+start_stub "$w/stub10.log" --listen 127.0.0.1:0 --cert "$w/certs/relay.pem" \
+    --key "$w/certs/relay.key" --grant-file "$grant_file" --reject-on-send 1
+relay_port10=$stub_port
+start_adapter "$w/a10.log" "$w/a10.state" \
+    --wg-bind "127.0.0.1:$BIND_A" --wg-upstream "127.0.0.1:$UP_A" \
+    --underlay-bind "127.0.0.1:$UB_A" --underlay-peer "127.0.0.1:$UNUSED_PEER" \
+    --mode relay --peer-device b --relay "127.0.0.1:$relay_port10" \
+    --relay-ca "$w/certs/ca.pem" --relay-name relay.xnet.test --relay-device a \
+    --grant-file "$grant_file"
+adapter_a10=$LAST_PID
+start_adapter "$w/b10.log" "$w/b10.state" \
+    --wg-bind "127.0.0.1:$BIND_B" --wg-upstream "127.0.0.1:$UP_B" \
+    --underlay-bind "127.0.0.1:$UB_B" --underlay-peer "127.0.0.1:$UNUSED_PEER" \
+    --mode relay --peer-device a --relay "127.0.0.1:$relay_port10" \
+    --relay-ca "$w/certs/ca.pem" --relay-name relay.xnet.test --relay-device b \
+    --grant-file "$grant_file"
+adapter_b10=$LAST_PID
+if wait_file_pattern "$w/stub10.log" 'frame tx kind=bind-ack device=a' 100 \
+    && wait_file_pattern "$w/stub10.log" 'frame tx kind=bind-ack device=b' 100; then
+    pass "queue_reject_both_bound"
+else
+    fail "queue_reject_both_bound"
+fi
+if wait_state_ge "$adapter_a10" "$w/a10.state" relay_connects 1 100 \
+    && wait_state_ge "$adapter_b10" "$w/b10.state" relay_connects 1 100; then
+    pass "queue_reject_adapters_connected"
+else
+    fail "queue_reject_adapters_connected"
+fi
+"$w/udp_probe" send --bind "127.0.0.1:$UP_A" --to "127.0.0.1:$BIND_A" \
+    --file "$w/marker_a.bin" >"$w/send_queue_reject.log" 2>&1
+if wait_file_pattern "$w/stub10.log" 'inject reject-on-send device=a' 100; then
+    pass "queue_reject_injected"
+else
+    fail "queue_reject_injected"
+fi
+sleep 0.4
+refresh_state "$adapter_a10" "$w/a10.state"
+refresh_state "$adapter_b10" "$w/b10.state"
+check_state_eq "queue_reject_mode_relay" "$w/a10.state" mode relay
+check_state_eq "queue_reject_single_connect" "$w/a10.state" relay_connects 1
+check_state_eq "queue_reject_no_relay_error" "$w/a10.state" relay_errors 0
+check_state_ge "queue_reject_drop_counted" "$w/a10.state" drops 1
+check_state_ge "queue_reject_frames_tx" "$w/a10.state" relay_frames_tx 2
+check_state_ge "queue_reject_frames_rx" "$w/a10.state" relay_frames_rx 2
+"$w/udp_probe" expect --bind "127.0.0.1:$UP_B" --file "$w/marker_a.bin" \
+    --timeout-ms 4000 >"$w/recv_queue_reject_resume.log" 2>&1 &
+recv_pid=$!
+PIDS="$PIDS $recv_pid"
+sleep 0.2
+"$w/udp_probe" send --bind "127.0.0.1:$UP_A" --to "127.0.0.1:$BIND_A" \
+    --file "$w/marker_a.bin" >"$w/send_queue_reject_resume.log" 2>&1
+if wait "$recv_pid"; then
+    pass "queue_reject_packets_resume_without_reconnect"
+else
+    cat "$w/recv_queue_reject_resume.log" >&2 || true
+    fail "queue_reject_packets_resume_without_reconnect"
+fi
+stop_all
+sleep 0.2
+
 echo "PASS_COUNT=$passes FAIL_COUNT=$failures"
 if [ "$failures" -eq 0 ]; then
     echo "adapter_selftest=PASS"

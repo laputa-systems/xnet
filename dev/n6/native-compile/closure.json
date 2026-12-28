@@ -177,8 +177,8 @@
       "path": "src/relay/frames.xsh"
     },
     {
-      "bytes": 2054,
-      "lines": 52,
+      "bytes": 3234,
+      "lines": 79,
       "path": "src/relay/queue.xsh"
     },
     {
@@ -187,8 +187,8 @@
       "path": "src/relay/relay.xsh"
     },
     {
-      "bytes": 26147,
-      "lines": 598,
+      "bytes": 27121,
+      "lines": 621,
       "path": "src/relay/server.xsh"
     },
     {
@@ -205,13 +205,13 @@
   "schema_version": 1,
   "totals": {
     "all": {
-      "bytes": 616804,
-      "lines": 15754,
+      "bytes": 618958,
+      "lines": 15804,
       "modules": 48
     },
     "reachable": {
-      "bytes": 564077,
-      "lines": 14296,
+      "bytes": 566231,
+      "lines": 14346,
       "modules": 38
     },
     "unreachable": {
@@ -430,6 +430,7 @@
         "src/policy/firewall.xsh",
         "src/relay/config.xsh",
         "src/relay/frames.xsh",
+        "src/relay/queue.xsh",
         "src/relay/server.xsh",
         "src/store/registry.xsh"
       ]

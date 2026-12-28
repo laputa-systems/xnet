@@ -184,8 +184,8 @@ D=.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565
 ### 3.1 Current manifest summary
 
 - Total `src/` universe: **48 modules, 15,754 lines, 616,804 B**.
-- Reachable from the default entrypoints: **38 modules, 14,296 lines,
-  564,077 B** (91.5% of source bytes).
+- Reachable from the default entrypoints: **38 modules, 14,346 lines,
+  566,231 B** (91.5% of source bytes; regenerated after the N6 relay queue fix added 50 lines to `src/relay/{queue,server}.xsh`).
 - Unreachable from the default entrypoints: **10 modules, 1,458 lines,
   52,727 B**.
 - XSH capabilities: **13 standard modules**, **17 receiver method names**
@@ -207,8 +207,8 @@ services, not shipped binaries, and are not default entrypoints.
 | `src/path/agent.xsh` | path agent CLI; folds into daemon | 9 | 2,483 | 105,079 | bytes, crypto, fs, io, json, net, process, random, time, unix |
 | `src/node/agent.xsh` + `node.xsh` + `path/agent.xsh` | **daemon-equivalent subset** (pending `src/node/daemon.xsh`) | 25 | 10,132 | 394,408 | bytes, crypto, fs, hash, io, json, linux, net, process, random, time, unix |
 | `src/control/controller.xsh` | controller admin + serve service | 17 | 6,327 | 259,102 | bytes, crypto, fs, hash, json, net, random, sqlite, time, unix |
-| `src/relay/relay.xsh` | relay service | 12 | 2,808 | 125,287 | bytes, crypto, fs, io, json, net, time, unix |
-| **Default union (all five)** | all shipped binaries from one manifest | **38** | **14,296** | **564,077** | 13 modules (union) |
+| `src/relay/relay.xsh` | relay service | 12 | 2,858 | 127,441 | bytes, crypto, fs, io, json, net, time, unix |
+| **Default union (all five)** | all shipped binaries from one manifest | **38** | **14,346** | **566,231** | 13 modules (union) |
 
 Notes:
 - `src/node/daemon.xsh` is pending (`pending_entrypoints`). The manifest union
@@ -539,7 +539,7 @@ Acceptance checklist for `N6-B-UNIT-002`:
 **First milestone (M0) — size measurement:** a compiled
 hello/daemon-equivalent binary of the reachable closure to measure size. XSH
 builds a static `x86_64-unknown-linux-musl` executable from the committed
-manifest entry set (default union: 38 modules, 14,296 lines, 564,077 B source;
+manifest entry set (default union: 38 modules, 14,346 lines, 566,231 B source;
 daemon-equivalent subset: 25 modules, 10,132 lines, 394,408 B) that at least
 loads/runs a minimal daemon-equivalent entry (for example `xnet-node --help`
 or a daemon status/idle entry), reports its byte size against the 31,262,568 B

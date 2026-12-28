@@ -654,3 +654,200 @@ test full_snapshot_continuity_multiple_and_missing_proof_refused { |ctx| {
     assert ctrl.rotated_snapshot_for(db, "alpha", 4000, 900000, 4000) is Err(_)
   }
 }}
+
+test cache_loss_older_generation_uses_persisted_served_map { |ctx| {
+  let path = fp"{ctx.temp_root}/served-map.db"
+  with db = reg.open(path)? {
+    issue(db, "inv-1", 1000, 9000000)?
+    issue(db, "inv-2", 1000, 9000000)?
+    let enrolled_a = enroll_using(db, "inv-1", 2000, 900000)?
+    let map_a1 = ctl.apply(null, .Full(enrolled_a.map), 2000)?
+    let _ = enroll_using(db, "inv-2", 2500, 900000)?
+    let update_a2 = must_update(db, "alpha", map_a1, 2500, 900000, 2500)?
+    let map_a2 = ctl.apply(map_a1, update_a2, 2500)?
+    assert map_a2.generation == 2
+    let rotated_beta = fixtures.material("beta-rotated")?
+    let original_beta = fixtures.material("beta")?
+    let _ = ctrl.rotate(
+      db, "beta", rotated_beta.control_key, rotated_beta.wg_key, rotated_beta.binding,
+      fixtures.rotation("beta-1")?, 3000,
+    )?
+    assert reg.generation(db)? == 3
+
+    let stale = must_update(db, "alpha", null, 3100, 900000, 3100)?
+    match stale {
+      ctl.Full(snapshot) => assert snapshot.generation == 3 and snapshot.continuity.len() == 0
+      ctl.Incremental(_) => fail "expected full snapshot without a base"
+    }
+    assert ctl.apply(map_a2, stale, 3100) is Err(_)
+
+    let loaded = reg.load_served_map(db, "alpha", 2)?
+    guard let persisted = loaded else { fail "missing persisted served map for alpha gen 2" }
+    assert persisted.generation == 2 and persisted.self.device == "alpha"
+    assert persisted.peers.get("beta")?.wg_key == original_beta.wg_key
+    let update = must_update(db, "alpha", persisted, 3100, 900000, 3100)?
+    let recovered = ctl.apply(map_a2, update, 3100)?
+    assert recovered.generation == 3
+    assert recovered.peers.get("beta")?.wg_key == rotated_beta.wg_key
+    assert reg.load_served_map(db, "alpha", 0)? == null
+    assert reg.load_served_map(db, "ghost", 2)? == null
+  }
+}}
+
+test two_rotation_behind_converges_with_continuity_chain { |ctx| {
+  let path = fp"{ctx.temp_root}/chain.db"
+  with db = reg.open(path)? {
+    issue(db, "inv-1", 1000, 9000000)?
+    issue(db, "inv-2", 1000, 9000000)?
+    let _ = enroll_using(db, "inv-1", 2000, 900000)?
+    let enrolled_b = enroll_using(db, "inv-2", 2500, 900000)?
+    let base_beta = ctl.apply(null, .Full(enrolled_b.map), 2500)?
+    assert base_beta.generation == 2
+
+    let rotated_alpha = fixtures.material("alpha-rotated")?
+    let next_alpha = fixtures.material("alpha-next")?
+    let original_alpha = fixtures.material("alpha")?
+    let _ = ctrl.rotate(
+      db, "alpha", rotated_alpha.control_key, rotated_alpha.wg_key, rotated_alpha.binding,
+      fixtures.rotation("alpha-1")?, 3000,
+    )?
+    let _ = ctrl.rotate(
+      db, "alpha", next_alpha.control_key, next_alpha.wg_key, next_alpha.binding,
+      fixtures.rotation("alpha-2")?, 4000,
+    )?
+    assert reg.generation(db)? == 4
+
+    let stale = must_update(db, "beta", null, 4100, 900000, 4100)?
+    match stale {
+      ctl.Full(snapshot) => assert snapshot.generation == 4 and snapshot.continuity.len() == 0
+      ctl.Incremental(_) => fail "expected full snapshot without a base"
+    }
+    assert ctl.apply(base_beta, stale, 4100) is Err(_)
+
+    let loaded = reg.load_served_map(db, "beta", 2)?
+    guard let persisted = loaded else { fail "missing persisted served map for beta gen 2" }
+    let update = must_update(db, "beta", persisted, 4100, 900000, 4100)?
+    match update {
+      ctl.Full(snapshot) => {
+        assert snapshot.generation == 4
+        assert snapshot.continuity.len() == 2
+        assert snapshot.continuity[0].peer.device == "alpha"
+        assert snapshot.continuity[0].peer.control_key == rotated_alpha.control_key
+        assert snapshot.continuity[0].peer.wg_key == rotated_alpha.wg_key
+        assert snapshot.continuity[0].continuity == fixtures.rotation("alpha-1")?
+        assert snapshot.continuity[1].peer.device == "alpha"
+        assert snapshot.continuity[1].peer.control_key == next_alpha.control_key
+        assert snapshot.continuity[1].peer.wg_key == next_alpha.wg_key
+        assert snapshot.continuity[1].continuity == fixtures.rotation("alpha-2")?
+      }
+      ctl.Incremental(_) => fail "expected full snapshot carrying the continuity chain"
+    }
+    let recovered = ctl.apply(base_beta, update, 4100)?
+    assert recovered.peers.get("alpha")?.control_key == next_alpha.control_key
+    assert recovered.peers.get("alpha")?.wg_key == next_alpha.wg_key
+    assert original_alpha.control_key.hex() in recovered.retired_control
+    assert original_alpha.wg_key.hex() in recovered.retired_wg
+    assert rotated_alpha.control_key.hex() in recovered.retired_control
+    assert rotated_alpha.wg_key.hex() in recovered.retired_wg
+    assert !(next_alpha.control_key.hex() in recovered.retired_control)
+    assert !(next_alpha.wg_key.hex() in recovered.retired_wg)
+
+    let cached_update = must_update(db, "beta", base_beta, 4100, 900000, 4100)?
+    let cached_map = ctl.apply(base_beta, cached_update, 4100)?
+    assert cached_map.peers.get("alpha")?.wg_key == next_alpha.wg_key
+  }
+}}
+
+test offline_peer_reenroll_returns_recoverable_error { |ctx| {
+  let path = fp"{ctx.temp_root}/reenroll-offline.db"
+  with db = reg.open(path)? {
+    issue(db, "inv-1", 1000, 9000000)?
+    issue(db, "inv-2", 1000, 9000000)?
+    issue(db, "inv-5", 1000, 9000000)?
+    issue(db, "inv-7", 1000, 9000000)?
+    let enrolled_a = enroll_using(db, "inv-1", 2000, 900000)?
+    let map_a1 = ctl.apply(null, .Full(enrolled_a.map), 2000)?
+    let _ = enroll_using(db, "inv-2", 2500, 900000)?
+    let map_a2 = ctl.apply(map_a1, must_update(db, "alpha", map_a1, 2500, 900000, 2500)?, 2500)?
+    let _ = ctrl.revoke(db, "beta", 3000)?
+    let _ = enroll_using(db, "inv-7", 3500, 900000)?
+
+    match ctrl.update_for(db, "alpha", map_a2, 3600, 900000, 3600) {
+      Ok(_) => fail "expected recoverable re-enrollment refusal",
+      Err(xerr.XnetError.Denied { reason }) => {
+        assert reason.find("requires re-enrollment") != null
+      }
+      Err(_) => fail "expected Denied recoverable refusal",
+    }
+
+    let _ = ctrl.revoke(db, "alpha", 3700)?
+    let recovered = enroll_using(db, "inv-5", 3800, 900000)?
+    let fresh = ctl.apply(null, .Full(recovered.map), 3800)?
+    assert fresh.self.device == "alpha" and fresh.peers.len() == 1
+    assert fresh.peers.get("beta")?.wg_key == fixtures.material("beta-rotated")?.wg_key
+  }
+}}
+
+test revoked_keys_retire_and_reenroll_delta_converges { |ctx| {
+  let path = fp"{ctx.temp_root}/reenroll-delta.db"
+  with db = reg.open(path)? {
+    issue(db, "inv-1", 1000, 9000000)?
+    issue(db, "inv-2", 1000, 9000000)?
+    issue(db, "inv-4", 1000, 9000000)?
+    issue(db, "inv-7", 1000, 9000000)?
+    let beta = fixtures.material("beta")?
+    let beta_rotated = fixtures.material("beta-rotated")?
+    let ghost = fixtures.material("ghost")?
+    let enrolled_a = enroll_using(db, "inv-1", 2000, 900000)?
+    let map_a1 = ctl.apply(null, .Full(enrolled_a.map), 2000)?
+    let _ = enroll_using(db, "inv-2", 2500, 900000)?
+    let map_a2 = ctl.apply(map_a1, must_update(db, "alpha", map_a1, 2500, 900000, 2500)?, 2500)?
+    assert map_a2.generation == 2 and "beta" in map_a2.peers
+
+    let _ = ctrl.revoke(db, "beta", 3000)?
+    assert reg.generation(db)? == 3
+    assert reg.enroll_device(
+      db, "inv-4", "ghost", beta.control_key, ghost.wg_key, ghost.binding,
+      fixtures.proof("inv-4")?, 3100, 900000,
+    ) is Err(_)
+    assert must_invitation(db, "inv-4").used_by == null
+    assert reg.enroll_device(
+      db, "inv-4", "ghost", ghost.control_key, beta.wg_key, ghost.binding,
+      fixtures.proof("inv-4")?, 3100, 900000,
+    ) is Err(_)
+    assert must_invitation(db, "inv-4").used_by == null
+    assert reg.generation(db)? == 3
+
+    match ctrl.enroll(
+      db, "inv-7", "beta", beta.control_key, beta_rotated.wg_key,
+      beta_rotated.binding, fixtures.proof("inv-7")?, 3200, 900000,
+    ) {
+      Ok(_) => fail "expected revoked control key refusal",
+      Err(xerr.XnetError.Invalid { message }) => {
+        assert message.find("reuses the revoked control key") != null
+      }
+      Err(_) => fail "expected Invalid revoked control key refusal",
+    }
+    assert must_invitation(db, "inv-7").used_by == null
+    assert reg.generation(db)? == 3
+
+    let update_removed = must_update(db, "alpha", map_a2, 3300, 900000, 3300)?
+    let map_a3 = ctl.apply(map_a2, update_removed, 3300)?
+    assert map_a3.generation == 3 and !("beta" in map_a3.peers)
+    assert beta.control_key.hex() in map_a3.retired_control
+    assert beta.wg_key.hex() in map_a3.retired_wg
+
+    let enrolled_b2 = enroll_using(db, "inv-7", 3500, 900000)?
+    assert enrolled_b2.enrollment.device.wg_key == beta_rotated.wg_key
+    assert enrolled_b2.enrollment.device.control_key == beta_rotated.control_key
+    assert reg.generation(db)? == 4
+    let update_added = must_update(db, "alpha", map_a3, 3600, 900000, 3600)?
+    let map_a4 = ctl.apply(map_a3, update_added, 3600)?
+    assert map_a4.generation == 4
+    assert map_a4.peers.get("beta")?.control_key == beta_rotated.control_key
+    assert map_a4.peers.get("beta")?.wg_key == beta_rotated.wg_key
+    assert beta.control_key.hex() in map_a4.retired_control and beta.wg_key.hex() in map_a4.retired_wg
+    assert !(beta_rotated.control_key.hex() in map_a4.retired_control)
+    assert !(beta_rotated.wg_key.hex() in map_a4.retired_wg)
+  }
+}}

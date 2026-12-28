@@ -12,9 +12,13 @@ use contracts.error as xerr
 use contracts.identity as id
 use hash
 use json
+use unix
 
 ## Longest accepted controller config file in bytes.
 export const MAX_CONFIG_BYTES = 65536
+
+## Longest accepted controller TLS file in bytes.
+export const MAX_TLS_FILE_BYTES = 1048576
 
 ## Controller service configuration.
 export type ControllerConfig = {
@@ -132,16 +136,43 @@ export pure relay_enabled(config: ControllerConfig) -> Bool {
 }
 
 ## Reads and validates a controller config file. The file must be a regular,
-## non-symlink file of bounded size.
+## non-symlink file of bounded size, owned by the effective user or root and
+## with no group or world permission bits (the relay key is a shared secret).
 export proc read_config(path: Path) -> Result[ControllerConfig, Error] {
-  let meta = path.metadata()?
+  let fd = unix.open_fd(path, flags: ["nofollow", "nonblock"])?
+  defer unix.close_fd(fd)
+  let meta = unix.fd_stat(fd)?
   if meta.kind != "file" {
     return Err(xerr.XnetError.Invalid(f"config {path.display()} is a {meta.kind}, not a regular file"))
+  }
+  let euid = (unix.id()?).euid
+  if meta.uid != euid and meta.uid != 0 {
+    return Err(xerr.XnetError.Invalid(f"config {path.display()} is owned by uid {meta.uid}"))
+  }
+  if meta.mode % 64 != 0 {
+    return Err(xerr.XnetError.Invalid(f"config {path.display()} is group or world accessible; use mode 0600"))
   }
   if meta.size < 0 or meta.size > MAX_CONFIG_BYTES {
     return Err(xerr.XnetError.Bounds(limit: MAX_CONFIG_BYTES, received: meta.size))
   }
-  let document = json.read(path)?
+  var chunks: List[Bytes] = []
+  var total = 0
+  var running = true
+  while running {
+    let want = MAX_CONFIG_BYTES + 1 - total
+    let chunk = unix.read_fd(fd, if want > 65536 { 65536 } else { want })?
+    if chunk.len() == 0 {
+      running = false
+    } else {
+      total += chunk.len()
+      if total > MAX_CONFIG_BYTES {
+        return Err(xerr.XnetError.Bounds(limit: MAX_CONFIG_BYTES, received: total))
+      }
+      chunks = [@chunks, chunk]
+    }
+  }
+  let raw = if chunks.is_empty() { bytes.zero(0)? } else { bytes.concat(chunks) }
+  let document = json.decode(raw.utf8()?)?
   let config = document.require(ControllerConfig)?
   validate_config(config)
 }
@@ -154,6 +185,28 @@ export proc require_regular_file(path: Path, label: Str) -> Result[Path, Error] 
   }
   if found != "file" {
     return Err(xerr.XnetError.Invalid(f"{label} {path.display()} is a {found}, not a regular file"))
+  }
+  Ok(path)
+}
+
+## Requires a private TLS file to be regular, owned by the effective user or
+## root, with no group or world permission bits and bounded size.
+export proc require_private_file(path: Path, label: Str) -> Result[Path, Error] {
+  let fd = unix.open_fd(path, flags: ["nofollow", "nonblock"])?
+  defer unix.close_fd(fd)
+  let meta = unix.fd_stat(fd)?
+  if meta.kind != "file" {
+    return Err(xerr.XnetError.Invalid(f"{label} {path.display()} is a {meta.kind}, not a regular file"))
+  }
+  let euid = (unix.id()?).euid
+  if meta.uid != euid and meta.uid != 0 {
+    return Err(xerr.XnetError.Invalid(f"{label} {path.display()} is owned by uid {meta.uid}"))
+  }
+  if meta.mode % 64 != 0 {
+    return Err(xerr.XnetError.Invalid(f"{label} {path.display()} is group or world accessible; use mode 0600"))
+  }
+  if meta.size < 1 or meta.size > MAX_TLS_FILE_BYTES {
+    return Err(xerr.XnetError.Bounds(limit: MAX_TLS_FILE_BYTES, received: meta.size))
   }
   Ok(path)
 }

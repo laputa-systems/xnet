@@ -224,6 +224,11 @@ proc persist_map(config: node.AgentConfig, current: ctl.PeerMap) -> Result[Unit,
   lib.write_atomic_private(apply.map_path(config.state_dir), encoded)
 }
 
+# Recovery contract: when a map update cannot bridge key continuity (a peer
+# revoked and re-enrolled while this node was offline, or a chain longer than
+# MAX_CONTINUITY_CHAIN) the controller refuses with a "map update requires
+# re-enrollment" error; the operator recovers by revoking and re-enrolling this
+# node, which installs fresh keys and applies an initial snapshot from null.
 proc acquire_map(
   config: node.AgentConfig,
   anchor: ctl.TrustAnchor,

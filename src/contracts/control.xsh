@@ -20,6 +20,9 @@ export const MAX_PEERS = 4096
 ## Most endpoints one peer may advertise.
 export const MAX_ENDPOINTS = 8
 
+## Most continuity entries one device may carry in one snapshot rotation chain.
+export const MAX_CONTINUITY_CHAIN = 64
+
 ## Longest time between issue and expiry of a map, delta or lease, in milliseconds.
 export const MAX_LEASE_MS = 86400000
 
@@ -80,9 +83,11 @@ export type Peer = {
 export type PeerUpdate = {peer: Peer, continuity: Bytes?}
 
 ## A complete map for one device, including its own record. `continuity`
-## carries a `PeerUpdate` proof for every device (including self) whose keys
-## differ from the map the node currently holds; it must be empty for an
-## initial snapshot with no current map.
+## carries `PeerUpdate` proofs for every device (including self) whose keys
+## differ from the map the node currently holds; a device more than one
+## rotation behind carries an ordered chain of entries ending at its snapshot
+## record, each proof signed by the preceding control key. It must be empty for
+## an initial snapshot with no current map.
 export type Snapshot = {
   generation: Int,
   issued_ms: Int,
@@ -378,11 +383,71 @@ pure peer_equal(left: Peer, right: Peer) -> Bool {
   true
 }
 
+pure validate_continuity(
+  self: Peer,
+  peers: Map[Peer],
+  continuity: List[PeerUpdate],
+) -> Result[Unit, Error] {
+  var chains: Map[List[PeerUpdate]] = {}
+  var names: List[Str] = []
+  for update in continuity {
+    let checked = validate_peer(update.peer)?
+    guard let proof = update.continuity else {
+      return Err(xerr.XnetError.Invalid(f"continuity entry for {checked.device} has no proof"))
+    }
+    if proof.len() != BINDING_BYTES {
+      return Err(xerr.XnetError.Invalid("continuity proof must be 64 bytes"))
+    }
+    if checked.device != self.device {
+      guard let snapshot_peer = peers.get(checked.device) else {
+        return Err(xerr.XnetError.Invalid(f"continuity entry names unknown device {checked.device}"))
+      }
+      let _ = snapshot_peer
+    }
+    let entry = PeerUpdate(peer: checked, continuity: proof)
+    if checked.device in chains {
+      let existing = chains.get(checked.device) ?? []
+      chains[checked.device] = [@existing, entry]
+    } else {
+      let fresh: List[PeerUpdate] = [entry]
+      chains[checked.device] = fresh
+      names = [@names, checked.device]
+    }
+  }
+  for device in names {
+    let chain = chains.get(device) ?? []
+    if chain.len() > MAX_CONTINUITY_CHAIN {
+      return Err(xerr.XnetError.Bounds(limit: MAX_CONTINUITY_CHAIN, received: chain.len()))
+    }
+    let final = chain[chain.len() - 1].peer
+    var expected = self
+    if device != self.device {
+      guard let snapshot_peer = peers.get(device) else {
+        return Err(xerr.XnetError.Invalid(f"continuity entry names unknown device {device}"))
+      }
+      expected = snapshot_peer
+    }
+    if !peer_equal(final, expected) {
+      return Err(xerr.XnetError.Invalid(f"continuity entry for {device} does not match its snapshot record"))
+    }
+    var index = 1
+    while index < chain.len() {
+      let previous = chain[index - 1].peer
+      let next = chain[index].peer
+      if next.control_key == previous.control_key or next.wg_key == previous.wg_key {
+        return Err(xerr.XnetError.Invalid(f"continuity chain for {device} does not rotate both keys"))
+      }
+      index += 1
+    }
+  }
+  Ok(())
+}
+
 ## Checks a snapshot: bounds, canonical addresses, unique names, addresses and
 ## keys, bounded expiry, a self lease that matches the map lease, and
-## structurally valid continuity entries (unique devices, matching snapshot
-## records, present 64-byte proofs). Proof cryptography is verified by `apply`
-## against the previous map's keys.
+## structurally valid continuity entries (a bounded rotation chain per device
+## ending at its snapshot record with present 64-byte proofs). Proof
+## cryptography is verified by `apply` against the previous map's keys.
 export pure validate_snapshot(snap: Snapshot) -> Result[Snapshot, Error] {
   if snap.generation < 1 { return Err(xerr.XnetError.Invalid("a map generation is at least 1")) }
   if snap.peers.len() > MAX_PEERS { return Err(xerr.XnetError.Bounds(limit: MAX_PEERS, received: snap.peers.len())) }
@@ -403,32 +468,7 @@ export pure validate_snapshot(snap: Snapshot) -> Result[Snapshot, Error] {
   if snap.continuity.len() > MAX_PEERS + 1 {
     return Err(xerr.XnetError.Bounds(limit: MAX_PEERS + 1, received: snap.continuity.len()))
   }
-  var seen_continuity: Map[Bool] = {}
-  for update in snap.continuity {
-    let checked = validate_peer(update.peer)?
-    if checked.device in seen_continuity {
-      return Err(xerr.XnetError.Invalid(f"duplicate continuity entry for {checked.device}"))
-    }
-    seen_continuity[checked.device] = true
-    var expected = self
-    if checked.device == self.device {
-      expected = self
-    } else {
-      guard let snapshot_peer = peers.get(checked.device) else {
-        return Err(xerr.XnetError.Invalid(f"continuity entry names unknown device {checked.device}"))
-      }
-      expected = snapshot_peer
-    }
-    if !peer_equal(checked, expected) {
-      return Err(xerr.XnetError.Invalid(f"continuity entry for {checked.device} does not match its snapshot record"))
-    }
-    guard let proof = update.continuity else {
-      return Err(xerr.XnetError.Invalid(f"continuity entry for {checked.device} has no proof"))
-    }
-    if proof.len() != BINDING_BYTES {
-      return Err(xerr.XnetError.Invalid("continuity proof must be 64 bytes"))
-    }
-  }
+  let _ = validate_continuity(self, peers, snap.continuity)?
   Ok(snap)
 }
 
@@ -442,12 +482,14 @@ pure in_list(names: List[Str], name: Str) -> Bool {
 
 ## Applies a map update to the current map (or none). A snapshot replaces state
 ## and requires a strictly newer generation and issue time; a delta applies only
-## to its exact base generation and yields the next one. `highlight`: expiry is
-## judged against the greater of `now_ms` and the map's high-water time, so a
-## backwards clock never revives an expired lease. Key changes in a snapshot or
-## delta require a continuity proof from the previous control key, keys of
-## removed peers and replaced keys are retired, and retired keys are refused if
-## reintroduced. Nothing changes unless the whole update validates.
+## to its exact base generation and yields the next one. Expiry is judged
+## against the greater of `now_ms` and the map's high-water time, so a backwards
+## clock never revives an expired lease. Key changes in a snapshot or delta
+## require a continuity proof chain from the previous control key (a snapshot
+## may chain one entry per rotation to the final record), keys of removed peers
+## and replaced keys are retired, and retired keys are refused if reintroduced.
+## A key change with no stored chain is refused with an explicit re-enrollment
+## recovery error. Nothing changes unless the whole update validates.
 export pure apply(current: PeerMap?, update: Update, now_ms: Int) -> Result[PeerMap, Error] {
   match update {
     Full(snap) => {
@@ -455,15 +497,11 @@ export pure apply(current: PeerMap?, update: Update, now_ms: Int) -> Result[Peer
       var high = now_ms
       var retired_control: Map[Bool] = {}
       var retired_wg: Map[Bool] = {}
-      var proofs: Map[PeerUpdate] = {}
-      if snap.continuity.len() > 0 {
-        for entry in snap.continuity {
-          guard let proof = entry.continuity else {
-            return Err(xerr.XnetError.Invalid(f"continuity entry for {entry.peer.device} has no proof"))
-          }
-          let _ = proof
-          proofs[entry.peer.device] = entry
-        }
+      var chains: Map[List[PeerUpdate]] = {}
+      for entry in snap.continuity {
+        let device = entry.peer.device
+        let existing = chains.get(device) ?? []
+        chains[device] = [@existing, entry]
       }
       if current != null {
         let old = current
@@ -489,48 +527,74 @@ export pure apply(current: PeerMap?, update: Update, now_ms: Int) -> Result[Peer
         }
         var used_proofs: Map[Bool] = {}
         if snap.self.control_key != old.self.control_key or snap.self.wg_key != old.self.wg_key {
-          guard let entry = proofs.get(snap.self.device) else {
-            return Err(xerr.XnetError.Denied("snapshot changes self keys without a continuity proof"))
+          guard let chain = chains.get(snap.self.device) else {
+            return Err(xerr.XnetError.Denied("map update requires re-enrollment: snapshot changes self keys without a continuity proof"))
           }
-          guard let proof = entry.continuity else {
-            return Err(xerr.XnetError.Denied("snapshot self continuity entry has no proof"))
+          var current_self = old.self
+          for entry in chain {
+            guard let proof = entry.continuity else {
+              return Err(xerr.XnetError.Denied("snapshot self continuity entry has no proof"))
+            }
+            if entry.peer.control_key.hex() in retired_control or entry.peer.wg_key.hex() in retired_wg {
+              return Err(xerr.XnetError.Denied("snapshot reuses a retired key for self"))
+            }
+            if entry.peer.control_key == current_self.control_key and entry.peer.wg_key == current_self.wg_key {
+              return Err(xerr.XnetError.Denied("snapshot self continuity chain does not change keys"))
+            }
+            guard verify_rotation(
+              current_self.control_key, current_self.device, current_self.wg_key,
+              entry.peer.control_key, entry.peer.wg_key, proof,
+            )? else {
+              return Err(xerr.XnetError.Denied("snapshot self continuity proof does not verify"))
+            }
+            if current_self.control_key != entry.peer.control_key {
+              retired_control[current_self.control_key.hex()] = true
+            }
+            if current_self.wg_key != entry.peer.wg_key {
+              retired_wg[current_self.wg_key.hex()] = true
+            }
+            current_self = entry.peer
           }
-          guard verify_rotation(
-            old.self.control_key, old.self.device, old.self.wg_key,
-            snap.self.control_key, snap.self.wg_key, proof,
-          )? else {
-            return Err(xerr.XnetError.Denied("snapshot self continuity proof does not verify"))
+          if current_self.control_key != snap.self.control_key or current_self.wg_key != snap.self.wg_key {
+            return Err(xerr.XnetError.Denied("snapshot self continuity chain does not reach the snapshot keys"))
           }
           used_proofs[snap.self.device] = true
-          if snap.self.control_key != old.self.control_key {
-            retired_control[old.self.control_key.hex()] = true
-          }
-          if snap.self.wg_key != old.self.wg_key {
-            retired_wg[old.self.wg_key.hex()] = true
-          }
         }
         for peer in snap.peers {
           guard let previous = old.peers.get(peer.device) else { continue }
           if peer.control_key != previous.control_key or peer.wg_key != previous.wg_key {
-            guard let entry = proofs.get(peer.device) else {
-              return Err(xerr.XnetError.Denied(f"snapshot changes keys for {peer.device} without a continuity proof"))
+            guard let chain = chains.get(peer.device) else {
+              return Err(xerr.XnetError.Denied(f"map update requires re-enrollment: snapshot changes keys for {peer.device} without a continuity proof"))
             }
-            guard let proof = entry.continuity else {
-              return Err(xerr.XnetError.Denied(f"snapshot continuity entry for {peer.device} has no proof"))
+            var current_peer = previous
+            for entry in chain {
+              guard let proof = entry.continuity else {
+                return Err(xerr.XnetError.Denied(f"snapshot continuity entry for {peer.device} has no proof"))
+              }
+              if entry.peer.control_key.hex() in retired_control or entry.peer.wg_key.hex() in retired_wg {
+                return Err(xerr.XnetError.Denied(f"snapshot reuses a retired key for {peer.device}"))
+              }
+              if entry.peer.control_key == current_peer.control_key and entry.peer.wg_key == current_peer.wg_key {
+                return Err(xerr.XnetError.Denied(f"snapshot continuity chain for {peer.device} does not change keys"))
+              }
+              guard verify_rotation(
+                current_peer.control_key, current_peer.device, current_peer.wg_key,
+                entry.peer.control_key, entry.peer.wg_key, proof,
+              )? else {
+                return Err(xerr.XnetError.Denied(f"snapshot continuity proof for {peer.device} does not verify"))
+              }
+              if current_peer.control_key != entry.peer.control_key {
+                retired_control[current_peer.control_key.hex()] = true
+              }
+              if current_peer.wg_key != entry.peer.wg_key {
+                retired_wg[current_peer.wg_key.hex()] = true
+              }
+              current_peer = entry.peer
             }
-            guard verify_rotation(
-              previous.control_key, previous.device, previous.wg_key,
-              peer.control_key, peer.wg_key, proof,
-            )? else {
-              return Err(xerr.XnetError.Denied(f"snapshot continuity proof for {peer.device} does not verify"))
+            if current_peer.control_key != peer.control_key or current_peer.wg_key != peer.wg_key {
+              return Err(xerr.XnetError.Denied(f"snapshot continuity chain for {peer.device} does not reach the snapshot keys"))
             }
             used_proofs[peer.device] = true
-            if peer.control_key != previous.control_key {
-              retired_control[previous.control_key.hex()] = true
-            }
-            if peer.wg_key != previous.wg_key {
-              retired_wg[previous.wg_key.hex()] = true
-            }
           }
         }
         for entry in snap.continuity {
@@ -622,7 +686,7 @@ export pure apply(current: PeerMap?, update: Update, now_ms: Int) -> Result[Peer
             return Err(xerr.XnetError.Denied(f"delta reuses a retired key for {checked.device}"))
           }
           guard let proof = change.continuity else {
-            return Err(xerr.XnetError.Denied(f"a key change for {checked.device} needs a continuity proof"))
+            return Err(xerr.XnetError.Denied(f"map update requires re-enrollment: a key change for {checked.device} needs a continuity proof"))
           }
           guard verify_rotation(old.control_key, old.device, old.wg_key, checked.control_key, checked.wg_key, proof)? else {
             return Err(xerr.XnetError.Denied(f"continuity proof for {checked.device} does not verify"))

@@ -166,10 +166,7 @@ proc fetch_on(
   if proto.kind_status(reply.kind) == null {
     return Err(xerr.XnetError.Invalid("controller replied with a non-map frame"))
   }
-  let decoded = match proto.decode_map_response(reply.kind, reply.body, [], [device]) {
-    Ok(strict) => strict,
-    Err(_) => proto.decode_map_response_relaxed(reply.kind, reply.body)?
-  }
+  let decoded = proto.decode_map_response_relaxed(reply.kind, reply.body)?
   Ok(MapResponse(update: decoded.update, payloads: decoded.payloads, relay: decoded.relay))
 }
 

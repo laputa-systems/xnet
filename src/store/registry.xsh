@@ -11,6 +11,7 @@
 ##! DNS/routing configuration.
 
 use bytes
+use contracts.codec as codecx
 use contracts.control as ctl
 use contracts.dns as dnsx
 use contracts.error as xerr
@@ -21,6 +22,9 @@ use sqlite
 
 ## Number of automatic mesh address pairs available to the controller.
 export const ADDRESS_POOL_SIZE = 65534
+
+## Most served peer maps retained per device for continuity recovery.
+export const SERVED_MAP_HISTORY = 8
 
 ## A device's bounded authority window, in milliseconds.
 export type Lease = {device: Str, issued_ms: Int, expires_ms: Int}
@@ -64,6 +68,19 @@ type ServerRow = {address: Str, port: Int, family: Str}
 type RouteRow = {prefix: Str, device: Str}
 type ProofRow = {proof: Bytes}
 type ActiveCountRow = {active_count: Int}
+type ServedMapRow = {generation: Int, map: Bytes}
+
+## One rotation in a device's retained continuity chain: the proof signed by
+## the old control key authorizing the new keys.
+export type RotationStep = {
+  old_control_key: Bytes,
+  old_wg_key: Bytes,
+  old_binding: Bytes,
+  control_key: Bytes,
+  wg_key: Bytes,
+  proof: Bytes,
+  applied_at_ms: Int,
+}
 
 ## Schema migrations for a registry database.
 export proc migration_steps() -> List[List[Str]] {
@@ -94,6 +111,13 @@ export proc migration_steps() -> List[List[Str]] {
     "ALTER TABLE invitation ADD COLUMN nonce BLOB NOT NULL DEFAULT X'00000000000000000000000000000000'",
     "CREATE TABLE retired_control (control_key BLOB PRIMARY KEY CHECK (length(control_key) = 32), device TEXT NOT NULL REFERENCES device(device), retired_at_ms INTEGER NOT NULL CHECK (retired_at_ms >= 0))",
     "CREATE TABLE rotation_proof (device TEXT PRIMARY KEY REFERENCES device(device) ON DELETE CASCADE, control_key BLOB NOT NULL CHECK (length(control_key) = 32), wg_key BLOB NOT NULL CHECK (length(wg_key) = 32), proof BLOB NOT NULL CHECK (length(proof) = 64), applied_at_ms INTEGER NOT NULL CHECK (applied_at_ms >= 0))",
+  ], [
+    "ALTER TABLE rotation_proof RENAME TO rotation_proof_legacy",
+    "CREATE TABLE rotation_proof (device TEXT NOT NULL REFERENCES device(device) ON DELETE CASCADE, old_control_key BLOB NOT NULL CHECK (length(old_control_key) = 32), old_wg_key BLOB NOT NULL CHECK (length(old_wg_key) = 32), old_binding BLOB NOT NULL CHECK (length(old_binding) = 64), control_key BLOB NOT NULL CHECK (length(control_key) = 32), wg_key BLOB NOT NULL CHECK (length(wg_key) = 32), proof BLOB NOT NULL CHECK (length(proof) = 64), applied_at_ms INTEGER NOT NULL CHECK (applied_at_ms >= 0), PRIMARY KEY (device, control_key, wg_key), UNIQUE (device, old_control_key, old_wg_key), CHECK (old_control_key != control_key), CHECK (old_wg_key != wg_key))",
+    "INSERT INTO rotation_proof (device, old_control_key, old_wg_key, old_binding, control_key, wg_key, proof, applied_at_ms) SELECT r.device, (SELECT rc.control_key FROM retired_control rc WHERE rc.device = r.device AND rc.retired_at_ms = r.applied_at_ms LIMIT 1), (SELECT rk.wg_key FROM retired_key rk WHERE rk.device = r.device AND rk.retired_at_ms = r.applied_at_ms LIMIT 1), zeroblob(64), r.control_key, r.wg_key, r.proof, r.applied_at_ms FROM rotation_proof_legacy r WHERE EXISTS (SELECT 1 FROM retired_control rc WHERE rc.device = r.device AND rc.retired_at_ms = r.applied_at_ms) AND EXISTS (SELECT 1 FROM retired_key rk WHERE rk.device = r.device AND rk.retired_at_ms = r.applied_at_ms)",
+    "DROP TABLE rotation_proof_legacy",
+  ], [
+    "CREATE TABLE served_map (device TEXT NOT NULL REFERENCES device(device) ON DELETE CASCADE, generation INTEGER NOT NULL CHECK (generation >= 1), map BLOB NOT NULL, served_at_ms INTEGER NOT NULL CHECK (served_at_ms >= 0), PRIMARY KEY (device, generation))",
   ]]
 }
 
@@ -369,6 +393,7 @@ export proc enroll_device(
   if !existing_rows.is_empty() {
     let old = to_device(existing_rows[0])
     guard wg_key != old.wg_key else { return Err(xerr.XnetError.Invalid("re-enrollment reuses the revoked WireGuard key")) }
+    guard control_key != old.control_key else { return Err(xerr.XnetError.Invalid("re-enrollment reuses the revoked control key")) }
   }
   let retired = sqlite.rows(db, "SELECT wg_key FROM retired_key WHERE wg_key = ?", [wg_key])?.require(List[KeyRow])?
   guard retired.is_empty() else { return Err(xerr.XnetError.Invalid("WireGuard key was retired by key rotation")) }
@@ -438,7 +463,7 @@ export proc enroll_device(
   if !existing_rows.is_empty() {
     let old = to_device(existing_rows[0])
     let _ = db.execute(
-      "INSERT INTO retired_key (wg_key, device, retired_at_ms) VALUES (?, ?, ?)",
+      "INSERT OR IGNORE INTO retired_key (wg_key, device, retired_at_ms) VALUES (?, ?, ?)",
       [old.wg_key, device, now_ms],
     )?
     if old.control_key != enrolled.control_key {
@@ -448,6 +473,7 @@ export proc enroll_device(
       )?
     }
     let _ = db.execute("DELETE FROM rotation_proof WHERE device = ?", [device])?
+    let _ = db.execute("DELETE FROM served_map WHERE device = ?", [device])?
     let changed = db.execute(
       "UPDATE device SET control_key = ?, wg_key = ?, binding = ?, v4 = ?, v6 = ?, active = 1, revoked_at_ms = NULL WHERE device = ?",
       [enrolled.control_key, enrolled.wg_key, enrolled.binding, enrolled.v4, enrolled.v6, device],
@@ -558,8 +584,106 @@ export proc rotation_proof(db: SqliteDb, device: Str, control_key: Bytes, wg_key
   Ok(rows[0].proof)
 }
 
-## Permanently revokes a device and bumps the map generation. Revoking an
-## already revoked device keeps the first revocation time and generation.
+## The retained rotation-proof chain that takes `device` from its old keys to
+## its current keys, or `null` when no complete bounded chain is retained.
+export proc rotation_chain(
+  db: SqliteDb,
+  device: Str,
+  from_control_key: Bytes,
+  from_wg_key: Bytes,
+  to_control_key: Bytes,
+  to_wg_key: Bytes,
+) -> Result[List[RotationStep]?, Error] {
+  if from_control_key == to_control_key and from_wg_key == to_wg_key {
+    let empty: List[RotationStep] = []
+    return Ok(empty)
+  }
+  var steps: List[RotationStep] = []
+  var current_control = from_control_key
+  var current_wg = from_wg_key
+  var seen: Map[Bool] = {}
+  var found = false
+  while steps.len() < ctl.MAX_CONTINUITY_CHAIN {
+    let marker = current_control.hex() + ":" + current_wg.hex()
+    if marker in seen { return Ok(null) }
+    seen[marker] = true
+    let rows = sqlite.rows(
+      db,
+      "SELECT old_control_key, old_wg_key, old_binding, control_key, wg_key, proof, applied_at_ms FROM rotation_proof WHERE device = ? AND old_control_key = ? AND old_wg_key = ?",
+      [device, current_control, current_wg],
+    )?.require(List[RotationStep])?
+    if rows.is_empty() { return Ok(null) }
+    let step = rows[0]
+    steps = [@steps, step]
+    if step.control_key == to_control_key and step.wg_key == to_wg_key {
+      found = true
+      break
+    }
+    current_control = step.control_key
+    current_wg = step.wg_key
+  }
+  if !found { return Ok(null) }
+  Ok(steps)
+}
+
+## Stores the peer map most recently served to a device at its generation and
+## retains a bounded per-device history so controller restarts and lost
+## responses still have the node's exact base map for continuity.
+export proc save_served_map(
+  db: SqliteDb,
+  device: Str,
+  map: ctl.PeerMap,
+  now_ms: Int,
+) -> Result[Unit, Error] {
+  guard now_ms >= 0 else { return Err(xerr.XnetError.Invalid("served map time is not negative")) }
+  if map.self.device != device {
+    return Err(xerr.XnetError.Invalid(f"served map belongs to device {map.self.device}, not {device}"))
+  }
+  if map.generation < 1 { return Err(xerr.XnetError.Invalid("a served map generation is at least 1")) }
+  let raw = codecx.encode_map(map)?
+  let outer = db.in_transaction() ?? true
+  if !outer { db.begin(.Immediate)? }
+  defer {
+    if !outer {
+      if db.in_transaction() ?? false { let _ = db.rollback() }
+    }
+  }
+  let _ = db.execute(
+    "INSERT INTO served_map (device, generation, map, served_at_ms) VALUES (?, ?, ?, ?) ON CONFLICT(device, generation) DO UPDATE SET map = excluded.map, served_at_ms = excluded.served_at_ms",
+    [device, map.generation, raw, now_ms],
+  )?
+  let _ = db.execute(
+    "DELETE FROM served_map WHERE device = ? AND generation NOT IN (SELECT generation FROM served_map WHERE device = ? ORDER BY generation DESC LIMIT ?)",
+    [device, device, SERVED_MAP_HISTORY],
+  )?
+  if !outer { db.commit()? }
+  Ok(())
+}
+
+## Loads the stored peer map served to `device` at exactly `generation`, or
+## `null` when it is not retained.
+export proc load_served_map(
+  db: SqliteDb,
+  device: Str,
+  generation: Int,
+) -> Result[ctl.PeerMap?, Error] {
+  if generation < 1 { return Ok(null) }
+  let rows = sqlite.rows(
+    db,
+    "SELECT generation, map FROM served_map WHERE device = ? AND generation = ?",
+    [device, generation],
+  )?.require(List[ServedMapRow])?
+  if rows.is_empty() { return Ok(null) }
+  let decoded = codecx.decode_map(rows[0].map)?
+  if decoded.generation != generation or decoded.self.device != device {
+    return Err(xerr.XnetError.Invalid("stored served map does not match its device and generation"))
+  }
+  Ok(decoded)
+}
+
+## Permanently revokes a device, retires both of its keys and bumps the map
+## generation. Revoking an already revoked device keeps the first revocation
+## time and generation.
 export proc revoke_device(db: SqliteDb, name: Str, now_ms: Int) -> Result[ctl.Device, Error] {
   guard now_ms >= 0 else { return Err(xerr.XnetError.Invalid("revocation time is not negative")) }
   db.begin(.Immediate)?
@@ -569,9 +693,26 @@ export proc revoke_device(db: SqliteDb, name: Str, now_ms: Int) -> Result[ctl.De
   let existing = load_device(db, name)?
   guard let device = existing else { return Err(xerr.XnetError.Invalid(f"unknown device {name}")) }
   if !device.active or device.revoked_at_ms != null {
+    let retired_at = device.revoked_at_ms ?? now_ms
+    let _ = db.execute(
+      "INSERT OR IGNORE INTO retired_key (wg_key, device, retired_at_ms) VALUES (?, ?, ?)",
+      [device.wg_key, name, retired_at],
+    )?
+    let _ = db.execute(
+      "INSERT OR IGNORE INTO retired_control (control_key, device, retired_at_ms) VALUES (?, ?, ?)",
+      [device.control_key, name, retired_at],
+    )?
     db.commit()?
     return Ok(device)
   }
+  let _ = db.execute(
+    "INSERT OR IGNORE INTO retired_key (wg_key, device, retired_at_ms) VALUES (?, ?, ?)",
+    [device.wg_key, name, now_ms],
+  )?
+  let _ = db.execute(
+    "INSERT OR IGNORE INTO retired_control (control_key, device, retired_at_ms) VALUES (?, ?, ?)",
+    [device.control_key, name, now_ms],
+  )?
   let revoked = ctl.revoke(device, now_ms)
   let changed = db.execute(
     "UPDATE device SET active = 0, revoked_at_ms = ? WHERE device = ?",
@@ -629,8 +770,12 @@ export proc rotate_device(
   )?
   if changed != 1 { return Err(xerr.XnetError.Invalid(f"device {name} update failed")) }
   let _ = db.execute(
-    "INSERT INTO rotation_proof (device, control_key, wg_key, proof, applied_at_ms) VALUES (?, ?, ?, ?, ?) ON CONFLICT(device) DO UPDATE SET control_key = excluded.control_key, wg_key = excluded.wg_key, proof = excluded.proof, applied_at_ms = excluded.applied_at_ms",
-    [name, fresh.control_key, fresh.wg_key, proof, now_ms],
+    "INSERT INTO rotation_proof (device, old_control_key, old_wg_key, old_binding, control_key, wg_key, proof, applied_at_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+    [name, device.control_key, device.wg_key, device.binding, fresh.control_key, fresh.wg_key, proof, now_ms],
+  )?
+  let _ = db.execute(
+    "DELETE FROM rotation_proof WHERE device = ? AND rowid NOT IN (SELECT rowid FROM rotation_proof WHERE device = ? ORDER BY applied_at_ms DESC, rowid DESC LIMIT ?)",
+    [name, name, ctl.MAX_CONTINUITY_CHAIN],
   )?
   bump_generation(db)?
   db.commit()?

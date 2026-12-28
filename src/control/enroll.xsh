@@ -61,6 +61,8 @@ export proc enroll(
     now_ms, lease_expires_ms, requested_v4, requested_v6,
   )?
   let map = snapshot_for(db, device, now_ms, lease_expires_ms, now_ms)?
+  let applied = ctl.apply(null, .Full(map), now_ms)?
+  let _ = reg.save_served_map(db, device, applied, now_ms)?
   Ok(Enrolled(enrollment:, map:))
 }
 
@@ -198,10 +200,21 @@ export proc rotated_snapshot_for(
     return Err(xerr.XnetError.Denied(f"no rotation continuity proof is stored for {self_name}"))
   }
   let update = ctl.PeerUpdate(peer: snap.self, continuity: proof)
-  ctl.validate_snapshot(ctl.Snapshot(
+  let checked = ctl.validate_snapshot(ctl.Snapshot(
     generation: snap.generation, issued_ms: snap.issued_ms, expires_ms: snap.expires_ms,
     self: snap.self, peers: snap.peers, continuity: [update],
-  ))
+  ))?
+  let applied = ctl.apply(null, .Full(without_continuity(checked)), now_ms)?
+  let _ = reg.save_served_map(db, self_name, applied, now_ms)?
+  Ok(checked)
+}
+
+pure without_continuity(snapshot: ctl.Snapshot) -> ctl.Snapshot {
+  ctl.Snapshot(
+    generation: snapshot.generation, issued_ms: snapshot.issued_ms,
+    expires_ms: snapshot.expires_ms, self: snapshot.self, peers: snapshot.peers,
+    continuity: [],
+  )
 }
 
 pure same_endpoint(left: ctl.Endpoint, right: ctl.Endpoint) -> Bool {
@@ -224,6 +237,49 @@ pure same_peer(left: ctl.Peer, right: ctl.Peer) -> Bool {
   true
 }
 
+# Builds the continuity proof chain from the node's base record to the target
+# record in a snapshot, one entry per rotation, or refuses with an explicit
+# re-enrollment recovery error when the retained chain cannot bridge them.
+proc continuity_chain(
+  db: SqliteDb,
+  base_peer: ctl.Peer,
+  target: ctl.Peer,
+) -> Result[List[ctl.PeerUpdate], Error] {
+  let steps_opt = reg.rotation_chain(
+    db, target.device, base_peer.control_key, base_peer.wg_key,
+    target.control_key, target.wg_key,
+  )?
+  guard let steps = steps_opt else {
+    return Err(xerr.XnetError.Denied(
+      f"map update requires re-enrollment: no key continuity from the node's base map for {target.device}",
+    ))
+  }
+  if steps.is_empty() { return Ok([]) }
+  var updates: List[ctl.PeerUpdate] = []
+  var index = 0
+  while index < steps.len() {
+    let step = steps[index]
+    if index + 1 == steps.len() {
+      if step.control_key != target.control_key or step.wg_key != target.wg_key {
+        return Err(xerr.XnetError.Denied(
+          f"map update requires re-enrollment: rotation chain for {target.device} does not reach its keys",
+        ))
+      }
+      updates = [@updates, ctl.PeerUpdate(peer: target, continuity: step.proof)]
+    } else {
+      let next = steps[index + 1]
+      let peer = ctl.Peer(
+        device: target.device, control_key: step.control_key, wg_key: step.wg_key,
+        binding: next.old_binding, v4: target.v4, v6: target.v6,
+        endpoints: target.endpoints, expires_ms: target.expires_ms,
+      )
+      updates = [@updates, ctl.PeerUpdate(peer:, continuity: step.proof)]
+    }
+    index += 1
+  }
+  Ok(updates)
+}
+
 proc continuity_for(
   db: SqliteDb,
   base: ctl.PeerMap,
@@ -231,20 +287,14 @@ proc continuity_for(
 ) -> Result[List[ctl.PeerUpdate], Error] {
   var updates: List[ctl.PeerUpdate] = []
   if snap.self.control_key != base.self.control_key or snap.self.wg_key != base.self.wg_key {
-    let stored = reg.rotation_proof(db, snap.self.device, snap.self.control_key, snap.self.wg_key)?
-    guard let proof = stored else {
-      return Err(xerr.XnetError.Denied(f"no rotation continuity proof is stored for {snap.self.device}"))
-    }
-    updates = [@updates, ctl.PeerUpdate(peer: snap.self, continuity: proof)]
+    let chain = continuity_chain(db, base.self, snap.self)?
+    for entry in chain { updates = [@updates, entry] }
   }
   for peer in snap.peers {
     guard let previous = base.peers.get(peer.device) else { continue }
     if peer.control_key != previous.control_key or peer.wg_key != previous.wg_key {
-      let stored = reg.rotation_proof(db, peer.device, peer.control_key, peer.wg_key)?
-      guard let proof = stored else {
-        return Err(xerr.XnetError.Denied(f"no rotation continuity proof is stored for {peer.device}"))
-      }
-      updates = [@updates, ctl.PeerUpdate(peer: peer, continuity: proof)]
+      let chain = continuity_chain(db, previous, peer)?
+      for entry in chain { updates = [@updates, entry] }
     }
   }
   Ok(updates)
@@ -256,6 +306,11 @@ proc full_snapshot_for_base(
   snap: ctl.Snapshot,
 ) -> Result[ctl.Snapshot, Error] {
   let updates = continuity_for(db, base, snap)?
+  if updates.len() > ctl.MAX_PEERS + 1 {
+    return Err(xerr.XnetError.Denied(
+      "map update requires re-enrollment: continuity chain exceeds the snapshot bound",
+    ))
+  }
   ctl.validate_snapshot(ctl.Snapshot(
     generation: snap.generation, issued_ms: snap.issued_ms, expires_ms: snap.expires_ms,
     self: snap.self, peers: snap.peers, continuity: updates,
@@ -342,12 +397,33 @@ proc update_for_inner(
   }
 }
 
+pure applied_map(
+  base: ctl.PeerMap?,
+  update: ctl.Update,
+  now_ms: Int,
+) -> Result[ctl.PeerMap, Error] {
+  match update {
+    ctl.Full(snapshot) => ctl.apply(null, .Full(without_continuity(snapshot)), now_ms)
+    ctl.Incremental(delta) => ctl.apply(base, .Incremental(delta), now_ms)
+  }
+}
+
 ## Issues the next map update for a device relative to `current`, or `null`
 ## when the node already holds the registry's current generation. A delta is
 ## emitted only when the base is exactly the previous generation, the device's
 ## own record is unchanged and every key change carries a stored continuity
 ## proof; otherwise a full snapshot replaces state and carries the continuity
-## proofs for every key that differs from the base map.
+## chain for every key that differs from the base map. The map the node will
+## hold after applying the update is recorded in the registry's bounded
+## per-device served-map history so a controller restart or a lost response
+## still has the node's exact base map for continuity.
+##
+## Recovery contract: when no retained chain bridges the node's base keys to a
+## peer's current keys (a peer revoked and re-enrolled while the node was
+## offline, or more than MAX_CONTINUITY_CHAIN rotations), update_for refuses
+## with Denied "map update requires re-enrollment". The operator recovers by
+## revoking and re-enrolling the stale node itself: it receives fresh keys and
+## applies its new initial snapshot from null.
 export proc update_for(
   db: SqliteDb,
   self_name: Str,
@@ -357,7 +433,7 @@ export proc update_for(
   now_ms: Int,
 ) -> Result[ctl.Update?, Error] {
   let outer = db.in_transaction() ?? true
-  if !outer { db.begin(.Deferred)? }
+  if !outer { db.begin(.Immediate)? }
   defer {
     if !outer {
       if db.in_transaction() ?? false { let _ = db.rollback() }
@@ -366,6 +442,12 @@ export proc update_for(
   let outcome = update_for_inner(db, self_name, current, issued_ms, expires_ms, now_ms)
   match outcome {
     Ok(value) => {
+      if let actual = value {
+        let next = applied_map(current, actual, now_ms)?
+        let _ = reg.save_served_map(db, self_name, next, now_ms)?
+      } else if let base = current {
+        let _ = reg.save_served_map(db, self_name, base, now_ms)?
+      }
       if !outer { db.commit()? }
       Ok(value)
     }

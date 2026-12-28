@@ -48,6 +48,7 @@ test read_config_and_anchor_use_ca_bytes { |ctx| {
   let config_path = fp"{ctx.temp_root}/ctrl.json"
   let config = base_config(ctx.temp_root.display(), ca_path.display())
   config_path.write(json.encode(config)?)?
+  config_path.chmod(0o600)
   let loaded = configx.read_config(config_path)?
   assert loaded.name == "ctrl" and loaded.listen_port == 8443
   assert loaded.lease_ms == 3600000 and loaded.relay_name == null
@@ -61,6 +62,7 @@ test read_config_and_anchor_use_ca_bytes { |ctx| {
 
   let minimal_path = fp"{ctx.temp_root}/minimal.json"
   minimal_path.write("{\n  \"name\": \"ctrl\", \"listen_host\": \"127.0.0.1\", \"listen_port\": 9443,\n  \"advertise_address\": \"10.99.9.1\", \"advertise_port\": 9443,\n  \"cert_chain\": \"/run/ctrl/chain.pem\", \"key\": \"/run/ctrl/srv.key\",\n  \"ca_file\": \"" + ca_path.display() + "\", \"state_db\": \"/run/ctrl/registry.sqlite\",\n  \"lease_ms\": 60000\n}\n")?
+  minimal_path.chmod(0o600)
   let minimal = configx.read_config(minimal_path)?
   assert minimal.listen_host == "127.0.0.1" and minimal.relay_name == null
   assert !configx.relay_enabled(minimal)
@@ -105,6 +107,46 @@ test relay_config_all_or_none_and_anchor {
   assert configx.validate_config({...config, relay_key: bytes.zero(31)?.base64()}) is Err(_)
   assert configx.relay_key_bytes(base_config(root, ca_path)) is Err(_)
 }
+
+test config_and_tls_files_require_owner_only_mode { |ctx| {
+  let dir = fp"{ctx.temp_root}/perm"
+  dir.mkdir()?
+  dir.chmod(0o700)
+  let ca_path = fp"{dir}/ca.pem"
+  ca_path.write(bytes.from_text("ca-bytes")?)?
+  let config = base_config(ctx.temp_root.display(), ca_path.display())
+  let wide = fp"{dir}/wide.json"
+  wide.write(json.encode(config)?)?
+  wide.chmod(0o644)
+  assert configx.read_config(wide) is Err(_)
+  wide.chmod(0o640)
+  assert configx.read_config(wide) is Err(_)
+  wide.chmod(0o600)
+  let loaded = configx.read_config(wide)?
+  assert loaded.name == "ctrl"
+  let link_config = fp"{dir}/link.json"
+  link_config.symlink(to: wide)?
+  assert configx.read_config(link_config) is Err(_)
+
+  let key = fp"{dir}/srv.key"
+  key.write("key-bytes")?
+  key.chmod(0o600)
+  assert configx.require_private_file(key, "key") is Ok(_)
+  key.chmod(0o644)
+  assert configx.require_private_file(key, "key") is Err(_)
+  key.chmod(0o640)
+  assert configx.require_private_file(key, "key") is Err(_)
+  key.chmod(0o600)
+  let link_key = fp"{dir}/link.key"
+  link_key.symlink(to: key)?
+  assert configx.require_private_file(link_key, "key") is Err(_)
+  assert configx.require_private_file(dir, "key") is Err(_)
+  assert configx.require_private_file(fp"{dir}/missing.key", "key") is Err(_)
+  let empty = fp"{dir}/empty.key"
+  empty.write("")?
+  empty.chmod(0o600)
+  assert configx.require_private_file(empty, "key") is Err(_)
+}}
 
 test invalid_config_fields_are_refused {
   let root = "/run/ctrl-config-test"

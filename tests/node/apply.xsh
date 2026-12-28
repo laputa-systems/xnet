@@ -1,6 +1,7 @@
 ##! Pure tests for node-agent peer planning, route reconciliation, WireGuard
 ##! specs and firewall device lists. No filesystem, process or network access.
 
+use bytes
 use contracts.control as ctl
 use contracts.identity as id
 use contracts.policy as pol
@@ -245,4 +246,39 @@ test port_bases_are_deterministic_across_orders {
   assert apply.adapter_state_path("/run/xnet", "beta") == "/run/xnet/adapter-beta.state"
   assert apply.relay_grant_path("/run/xnet") == "/run/xnet/relay.grant"
   assert apply.routes_state_path("/run/xnet") == "/run/xnet/routes.state"
+}
+
+proc synthetic_peers(count: Int) -> Result[Map[ctl.Peer]] {
+  var peers: Map[ctl.Peer] = {}
+  var index = 0
+  while index < count {
+    let name = f"peer-{index}"
+    let control = bytes.from_ints([index, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31])?
+    let wire = bytes.from_ints([index, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32])?
+    peers[name] = ctl.Peer(
+      device: name, control_key: control, wg_key: wire, binding: bytes.zero(64)?,
+      v4: f"100.64.1.{index + 1}", v6: f"fd00::1:{index + 1}", endpoints: [], expires_ms: 50000,
+    )
+    index += 1
+  }
+  Ok(peers)
+}
+
+test desired_peers_caps_active_peers_at_adapter_range {
+  let self = peer("self", "100.64.0.1", "fd00::1", 60000)?
+  let over = ctl.PeerMap(
+    generation: 1, issued_ms: 1000, expires_ms: 60000, high_water_ms: 1000, self:,
+    peers: synthetic_peers(65)?, retired_control: {}, retired_wg: {},
+  )
+  assert apply.desired_peers(over, 2000, [], {}, 52831, 52822, true) is Err(_)
+  let exact = ctl.PeerMap(
+    generation: 1, issued_ms: 1000, expires_ms: 60000, high_water_ms: 1000, self:,
+    peers: synthetic_peers(64)?, retired_control: {}, retired_wg: {},
+  )
+  let planned = apply.desired_peers(exact, 2000, [], {}, 52831, 52822, true)?
+  assert planned.len() == 64
+  assert planned[63].wg_bind_port == 52831 + 63
+  assert planned[63].underlay_bind_port == 52822 + 63
+  assert apply.port_ranges_ok(52831, 53840, 51820) is Ok(_)
+  assert apply.port_ranges_ok(65473, 53840, 51820) is Err(_)
 }

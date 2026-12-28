@@ -151,19 +151,20 @@ export pure filter_routes(
 ## Whether the WireGuard and adapter port ranges are in bounds, disjoint from
 ## each other and do not contain the WireGuard listen port.
 export pure port_ranges_ok(wg_bind_base: Int, underlay_bind_base: Int, listen_port: Int) -> Result[Unit, Error] {
-  if wg_bind_base < 1024 or wg_bind_base + 63 > 65535 {
+  if wg_bind_base < 1024 or wg_bind_base + node.MAX_NODE_PEERS - 1 > 65535 {
     return Err(xerr.XnetError.Invalid(f"wg_bind_base {wg_bind_base} is out of range"))
   }
-  if underlay_bind_base < 1024 or underlay_bind_base + 63 > 65535 {
+  if underlay_bind_base < 1024 or underlay_bind_base + node.MAX_NODE_PEERS - 1 > 65535 {
     return Err(xerr.XnetError.Invalid(f"underlay_bind_base {underlay_bind_base} is out of range"))
   }
-  if wg_bind_base <= underlay_bind_base + 63 and underlay_bind_base <= wg_bind_base + 63 {
+  if wg_bind_base <= underlay_bind_base + node.MAX_NODE_PEERS - 1
+    and underlay_bind_base <= wg_bind_base + node.MAX_NODE_PEERS - 1 {
     return Err(xerr.XnetError.Invalid("wg_bind_base and underlay_bind_base ranges overlap"))
   }
-  if listen_port >= wg_bind_base and listen_port <= wg_bind_base + 63 {
+  if listen_port >= wg_bind_base and listen_port <= wg_bind_base + node.MAX_NODE_PEERS - 1 {
     return Err(xerr.XnetError.Invalid(f"listen_port {listen_port} falls inside the wg_bind_base range"))
   }
-  if listen_port >= underlay_bind_base and listen_port <= underlay_bind_base + 63 {
+  if listen_port >= underlay_bind_base and listen_port <= underlay_bind_base + node.MAX_NODE_PEERS - 1 {
     return Err(xerr.XnetError.Invalid(f"listen_port {listen_port} falls inside the underlay_bind_base range"))
   }
   Ok(())
@@ -278,6 +279,9 @@ export pure desired_peers(
     names = [@names, peer.device]
   }
   names = names |> sort()
+  if names.len() > node.MAX_NODE_PEERS {
+    return Err(xerr.XnetError.Bounds(limit: node.MAX_NODE_PEERS, received: names.len()))
+  }
   var addresses: List[Str] = [current.self.v4, current.self.v6]
   var active_devices: List[Str] = [current.self.device]
   for name in names {

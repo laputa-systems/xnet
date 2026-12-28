@@ -50,12 +50,14 @@ Known expected unsupported / residual items to record explicitly (not hidden, no
 
 Lab-only; no production defaults; scripted providers only; no live host enrollment, route or DNS changes; no public Tailnet auth; no usr admission bypass; consumer repositories untouched; no benchmark numbers invented or inferred from load; receipts record host, commit, digests, seeds and budget.
 
-## Status at main c9d00b1 (in progress)
+## Status (post-bench; independent review remediation in progress)
+
+Case status as of main be7eb8b (before review remediation): N5-B-UNIT-001, N5-E-FUZZ-001, N5-E-MODEL-001, N5-E-BENCH-001 passing; N5-E-REVIEW-001 review recorded at `docs/reviews/n5-security-review.md` with six MUST-FIX items in remediation; N5-E-BENCH-002 (owner steering closure gates) planned. Receipt numbers below are the committed ones; the review may cause some (soak netns toolchain pin, affected receipts) to be refreshed.
 
 | Case | Status | Evidence |
 | --- | --- | --- |
 | N5-B-UNIT-001 | passing | `dev/n5/native/receipts/{sentry-macos-arm64,local-alpine-aarch64,threadripper-alpine-x86_64}.txt`, `native-platforms.md`, driver `dev/n5/native/{run.sh,inside.sh}` (source a8c8569; 3 targets, 7/7 gates each: `xsht check .` 147 files exit 0, `xsht test` 328 passed, keytool selftest, adapter selftest/build+help, check-lock/check-runtime) |
-| N5-E-FUZZ-001 | passing | `dev/n5/fuzz/receipts/fuzz-campaign.txt` (+ `-macos.txt`), `tests/model/fuzz.xsh` (24 decoder groups), `tests/model/fuzz_campaign.xsh` (default 2×16; 33-case corruption corpus), `dev/n5/fuzz/{run.sh,inside.sh}` (source d75854e; 8 seeds × 600 rounds = 115,200 group-rounds, 31 s: ok=114048 refused=255552 digest=293335030; corpus 8/25 digest=940705726; macOS identical) |
+| N5-E-FUZZ-001 | passing | `dev/n5/fuzz/receipts/fuzz-campaign.txt` (+ `-macos.txt`), `tests/model/fuzz.xsh` (24 decoder groups), `tests/model/fuzz_campaign.xsh` (default 2×16; 33-case corruption corpus), `dev/n5/fuzz/{run.sh,inside.sh}` (receipt source commit 18373003; 8 seeds × 600 rounds = 115,200 group-rounds, 31 s: ok=114048 refused=255552 digest=293335030; corpus 8/25 digest=940705726; macOS identical) |
 | N5-E-MODEL-001 | passing | `dev/n5/soak/receipts/soak-model.txt` (+ `-macos.txt`), `tests/model/soak.xsh` (5 tests), `tests/model/properties.xsh`, `tests/model/path_properties_test.xsh`, `dev/n5/soak/run.sh` (source 3a5884dd; 1500 cycles: contract 527516746, registry 999117757 with 60,198 checks/24 reopens, mixed sim 543156624 with 1125 mixed cycles/9,444 kind changes/1,229 resets; netns soak 2 iter × 3 sections = 38 PASS on threadripper) |
 | N5-E-BENCH-001 | passing | quiet-window run 2026-12-28 09:27:42–09:29:32Z (source 5d5e692; `uncontended=true`; matched MTU 1420 effective): `dev/bench/receipts/n5-native-performance.{json,md}`, `n5-native-*.json`, `n3-derp-tailscale-mtu-matched.{md,json}`, `dev/n5/bench/receipts/n3-derp-tailscale-mtu-matched-relay-queue-probe.txt`; DERP RTT p50 64.5 µs/sink 170.44 Mbps vs xnet relay p50 360.7 µs/sink 79.61 Mbps; sink gap persists (relay bounded queue 262144 B overflow drops supported by probe). Caveats: stacks differ, loopback; not a parity claim |
 | N5-E-REVIEW-001 | planned | independent review of the frozen candidate after the bench measurement |

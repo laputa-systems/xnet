@@ -26,3 +26,15 @@ Status at recording (2026-12-27): XSH `12ec751eb` exists as a commit but no rele
 ## Wind-down (2026-12-27)
 
 Owner restarting the host soon; CoS directed: stop starting new work, record the gate approval in the repo, commit and push everything, retire worktrees, kill heavy local processes/containers, and report the final main SHA and what remains queued. N4-A can resume after the restart. N4-B remains separately gated.
+
+## N4 gate approval (2026-12-27, relayed through the Chief of Staff)
+
+Owner decision `a0bf793d`: "APPROVE N4-B" — "Approve N4-B (isolated opt-in integration on the pinned consumer interfaces, lab-only; per usr+XD conditions)". N4-B ran under the usr `0fea5af0` and XD `5a118420` sign-off conditions, lab-only/opt-in/default-off, scripted providers only; closed at main `1340268` (N4 7/7 passing: N4-A 4 + N4-B 3) with final frozen pins XD `bc72b4ba6e2b842d1fdd7fd5672104277c23b642`, XFX `912f626baf425852cb6f65e98d51b460260e88f9`, usr `0fea5af0`, shared XSH `release-12ec751eb459b63b7dc98f3336f4f07507a530ba`.
+
+## N5 opening (2026-12-28, relayed through the Chief of Staff)
+
+Owner decision `8f1c8947`: **OPEN N5 with the scope described by the captain** — "Open N5 with that scope (lab-only; N7 stays owner-gated)".
+
+Scope recorded from the relay: "Start N5 now: the five frozen cases N5-B-UNIT-001 (native platform qualification: Alpine x86_64 + aarch64, macOS arm64 when a native host is available; receipts per target, unsupported cases recorded not hidden; macOS lane follows host availability and must not stall Linux lanes), N5-E-FUZZ-001 (deterministic mutation fuzz over boundary decoders, fixed seeds + bounded wall-clock, crash/corruption corpus, budget recorded), N5-E-MODEL-001 (soak + model gates under the virtual-clock simulator and netns; explicit unsupported list) plus N5-E-BENCH-001 (uncontended native perf / matched-MTU relay measurement to close the parked N3-E-BENCH caveat and the relay sink-delivery gap on a quiet host), N5-E-REVIEW-001 (independent security review of the exact final candidate after fuzz/soak remediation). Keep lab-only, no production defaults, scripted providers only, no live host enrollment/routes/DNS. Sequence: fuzz + Linux native qualification first, then macOS when a host is free, then soak/bench on a quiet host (ask me for a quiet window), then exact-candidate review, then matrix/acceptance/receipts."
+
+Contract and evidence map: `docs/n5-implementation.md`. Candidate starts at main `1340268`; N7 remains owner-gated.

@@ -22,6 +22,7 @@ import (
 	"strings"
 	"time"
 
+	"tailscale.com/net/tstun"
 	"tailscale.com/tsnet"
 )
 
@@ -37,15 +38,26 @@ type config struct {
 	payload     int
 	count       int
 	intervalUS  int
-	warmup      int
-	idleTimeout int
-	statusOut   string
-	connectWait time.Duration
+	warmup         int
+	idleTimeout    int
+	statusOut      string
+	connectWait    time.Duration
+	mtu            int
+	blastBatch     int
+	blastSpacingUS int
 }
 
 func fatal(format string, args ...any) {
 	fmt.Fprintf(os.Stderr, format+"\n", args...)
 	os.Exit(1)
+}
+
+// reportMTU prints the MTU the tsnet userspace netstack was built with. It is
+// read from tstun.DefaultTUNMTU so TS_DEBUG_MTU, when set via --mtu, is
+// observed rather than assumed.
+func reportMTU(cfg config) {
+	fmt.Printf("mtu effective=%d requested=%d\n", uint32(tstun.DefaultTUNMTU()), cfg.mtu)
+	_ = os.Stdout.Sync()
 }
 
 func startServer(cfg config) *tsnet.Server {
@@ -175,6 +187,7 @@ func requireRelay(paths []peerPath, wantHost string) {
 func runEchoServer(cfg config) {
 	srv := startServer(cfg)
 	defer srv.Close()
+	reportMTU(cfg)
 	ctx := context.Background()
 	addr := net.JoinHostPort(selfIP4(srv), strconv.Itoa(cfg.port))
 	pc, err := srv.ListenPacket("udp", addr)
@@ -226,6 +239,7 @@ func runEchoServer(cfg config) {
 func runEchoClient(cfg config) {
 	srv := startServer(cfg)
 	defer srv.Close()
+	reportMTU(cfg)
 	ctx := context.Background()
 	paths := waitRelay(ctx, srv, cfg.peerHost, 90*time.Second)
 	printPaths(paths)
@@ -351,6 +365,7 @@ func runEchoClient(cfg config) {
 func runSink(cfg config) {
 	srv := startServer(cfg)
 	defer srv.Close()
+	reportMTU(cfg)
 	ctx := context.Background()
 	addr := net.JoinHostPort(selfIP4(srv), strconv.Itoa(cfg.port))
 	pc, err := srv.ListenPacket("udp", addr)
@@ -403,6 +418,7 @@ func runSink(cfg config) {
 func runBlast(cfg config) {
 	srv := startServer(cfg)
 	defer srv.Close()
+	reportMTU(cfg)
 	ctx := context.Background()
 	paths := waitRelay(ctx, srv, cfg.peerHost, 30*time.Second)
 	printPaths(paths)
@@ -423,15 +439,15 @@ func runBlast(cfg config) {
 			fatal("blast write %d: %v", i, err)
 		}
 		sent++
-		if sent%20 == 0 {
-			time.Sleep(time.Millisecond)
+		if cfg.blastBatch > 0 && cfg.blastSpacingUS > 0 && sent%cfg.blastBatch == 0 {
+			time.Sleep(time.Duration(cfg.blastSpacingUS) * time.Microsecond)
 		}
 	}
 	finished := time.Now()
 	elapsedNS := int64(finished.Sub(started))
 	mbps := float64(sent) * float64(cfg.payload) * 8.0 * 1000.0 / float64(elapsedNS)
-	fmt.Printf("blast sent=%d bytes=%d elapsed_ms=%d offered_mbps=%v\n",
-		sent, sent*cfg.payload, elapsedNS/1000000, mbps)
+	fmt.Printf("blast sent=%d bytes=%d elapsed_ms=%d offered_mbps=%v batch=%d spacing_us=%d\n",
+		sent, sent*cfg.payload, elapsedNS/1000000, mbps, cfg.blastBatch, cfg.blastSpacingUS)
 	_ = os.Stdout.Sync()
 }
 
@@ -452,9 +468,21 @@ func main() {
 	flag.IntVar(&cfg.idleTimeout, "idle-timeout-ms", 0, "echo-server exit after this many idle ms")
 	flag.StringVar(&cfg.statusOut, "status-out", "", "write full status JSON here")
 	flag.DurationVar(&cfg.connectWait, "connect-wait", 90*time.Second, "tsnet login timeout")
+	flag.IntVar(&cfg.mtu, "mtu", 0, "userspace netstack MTU through TS_DEBUG_MTU; 0 keeps the Tailscale default")
+	flag.IntVar(&cfg.blastBatch, "blast-batch", 20, "blast pacing batch in packets; 0 disables pacing")
+	flag.IntVar(&cfg.blastSpacingUS, "blast-spacing-us", 1000, "blast pacing sleep after each batch in microseconds")
 	flag.Parse()
 	if cfg.mode == "" || cfg.dir == "" || cfg.hostname == "" || cfg.controlURL == "" {
 		fatal("missing required --mode/--dir/--hostname/--control-url")
+	}
+	if cfg.mtu < 0 {
+		fatal("--mtu must not be negative")
+	}
+	if cfg.mtu > 0 {
+		os.Setenv("TS_DEBUG_MTU", strconv.Itoa(cfg.mtu))
+	}
+	if cfg.blastBatch < 0 || cfg.blastSpacingUS < 0 {
+		fatal("--blast-batch and --blast-spacing-us must not be negative")
 	}
 	log.SetOutput(os.Stderr)
 	switch cfg.mode {

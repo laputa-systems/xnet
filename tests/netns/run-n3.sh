@@ -8,7 +8,7 @@
 #
 # Usage: sh tests/netns/run-n3.sh [section ...]
 # Sections default to: n3-direct-relay n3-discovery-migration n3-impairment
-#   n3-relay-zero-plaintext n3-outage-expiry n3-bench
+#   n3-relay-zero-plaintext n3-outage-expiry n3-daemon n3-bench
 # Env: XNET_HOST, XNET_STAGE, XNET_TOOLS_DIR, XNET_N3_IMAGE, XNET_SECTIONS
 set -eu
 export COPYFILE_DISABLE=1
@@ -29,7 +29,7 @@ if [ $# -eq 0 ] && [ -n "${XNET_SECTIONS:-}" ]; then
   set -- $XNET_SECTIONS
 fi
 if [ $# -eq 0 ]; then
-  set -- n3-direct-relay n3-discovery-migration n3-impairment n3-relay-zero-plaintext n3-outage-expiry n3-bench
+  set -- n3-direct-relay n3-discovery-migration n3-impairment n3-relay-zero-plaintext n3-outage-expiry n3-daemon n3-bench
 fi
 sections="$*"
 commit=$(git -C "$root" rev-parse HEAD 2>/dev/null || printf unknown)

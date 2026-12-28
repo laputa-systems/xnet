@@ -88,6 +88,10 @@ export pure adapter_state_path(state_dir: Str, device: Str) -> Str {
 export pure adapter_log_path(state_dir: Str, device: Str) -> Str {
   f"{state_dir}/adapter-{device}.log"
 }
+## Path of one peer's adapter path file.
+export pure path_file_path(state_dir: Str, device: Str) -> Str {
+  f"{state_dir}/path-{device}.conf"
+}
 
 ## Whether a map is absent, or its map or self lease has expired.
 export pure lease_state(peer_map: ctl.PeerMap?, now_ms: Int) -> LeaseState {

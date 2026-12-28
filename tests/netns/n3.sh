@@ -9,6 +9,7 @@
 #   n3-impairment            N3-E-NETNS-003 loss/reorder/NAT/CGNAT/UDP-blocked
 #   n3-relay-zero-plaintext  N3-E-RELAY-003 zero plaintext on relay/underlay
 #   n3-outage-expiry         N3-E-NEG-001 relay/controller outage and expiry
+#   n3-daemon                N6-F-UNIT-004 continuous node daemon supervision
 #   n3-bench                 N3-E-BENCH-001 relay RTT/goodput receipt
 #
 # Usage: sh tests/netns/n3.sh [section ...]
@@ -154,6 +155,13 @@ require_n3_path() {
   require_file "$ROOT/src/discovery/probe.xsh"
   require_file "$AGENT_PATH_FIELDS"
   require_file "$STUN_CLIENT"
+}
+
+require_n3_daemon() {
+  require_n3_relay
+  require_file "$ROOT/src/node/daemon.xsh"
+  require_file "$ROOT/src/node/daemonlib.xsh"
+  require_file "$ROOT/src/node/agentlib.xsh"
 }
 
 require_n3_bench() {
@@ -742,6 +750,7 @@ write_agent_config() {
   wac_lease=$4
   wac_peers=$5
   wac_relay_ca=${6:-}
+  wac_extra=${7:-}
   wac_dir="$WORK/config"
   wac_state="$WORK/state/$wac_dev"
   mkdir -p "$wac_dir" "$wac_state"
@@ -771,7 +780,7 @@ write_agent_config() {
   "underlay_bind_base": $wac_underlay_base,
   "lease_ms": $wac_lease,
   "underlay_peers": $wac_peers,
-  "relay_ca_file": $wac_relay
+  "relay_ca_file": $wac_relay$wac_extra
 }
 EOF
   chmod 600 "$wac_dir/$wac_dev.json"
@@ -1146,6 +1155,27 @@ pcap_count() {
   tcpdump -r "$pc_file" -nn "$@" 2>/dev/null | wc -l | tr -d ' '
 }
 
+wait_pcap_count() {
+  wpc_file=$1
+  wpc_min=$2
+  shift 2
+  wpc_i=0
+  wpc_have=0
+  while :; do
+    wpc_have=$(pcap_count "$wpc_file" "$@" 2>/dev/null || printf 0)
+    [ -n "$wpc_have" ] || wpc_have=0
+    if [ "$wpc_have" -ge "$wpc_min" ]; then
+      break
+    fi
+    wpc_i=$((wpc_i + 1))
+    if [ "$wpc_i" -ge 50 ]; then
+      fail "capture $wpc_file has $wpc_have packets matching '$*', expected at least $wpc_min"
+    fi
+    sleep 0.1
+  done
+  log "capture-count: file=$wpc_file filter='$*' count=$wpc_have min=$wpc_min"
+}
+
 check_marker_absent() {
   cma_file=$1
   cma_label=$2
@@ -1205,8 +1235,8 @@ n3_enroll_pair() {
   n3e_lease=$3
   invite_device alpha "$WORK/invite-alpha.bin" 120000
   invite_device beta "$WORK/invite-beta.bin" 120000
-  write_agent_config alpha 51830 52840 "$n3e_lease" "$n3e_peers_alpha" "$CERTS_DIR/ca.pem"
-  write_agent_config beta 51830 52840 "$n3e_lease" "$n3e_peers_beta" "$CERTS_DIR/ca.pem"
+  write_agent_config alpha 51830 52840 "$n3e_lease" "$n3e_peers_alpha" "$CERTS_DIR/ca.pem" "${4:-}"
+  write_agent_config beta 51830 52840 "$n3e_lease" "$n3e_peers_beta" "$CERTS_DIR/ca.pem" "${5:-}"
   enroll_device a alpha "$WORK/invite-alpha.bin"
   enroll_device b beta "$WORK/invite-beta.bin"
 }
@@ -1391,6 +1421,185 @@ EOF
   log "nat-map: ns=$wdn_ns client=$wdn_client_ip external=$wdn_ext_ip adapter=$wdn_adapter_ext probe=$wdn_probe_ext stun=$wdn_stun_ext<-$wdn_stun_local"
 }
 
+
+daemon_generation() {
+  dg_file="$WORK/state/$1/daemon.status.json"
+  [ -f "$dg_file" ] || { printf '0'; return 0; }
+  sed -n 's/^  "generation": \([0-9][0-9]*\).*/\1/p' "$dg_file"
+}
+
+start_daemon() {
+  sd_ns=$1
+  sd_dev=$2
+  sd_cfg="$WORK/config/$sd_dev.json"
+  sd_stop="$WORK/daemon-$sd_dev.stop"
+  sd_reload="$WORK/daemon-$sd_dev.reload"
+  sd_log="$WORK/daemon-$sd_dev.log"
+  rm -f "$sd_stop" "$sd_reload"
+  : > "$sd_log"
+  log "\$ ip netns exec $sd_ns $XSH $ROOT/src/node/daemon.xsh --agent $sd_cfg --stop-file $sd_stop --reload-file $sd_reload --tick-ms 200 &"
+  ip netns exec "$sd_ns" "$XSH" "$ROOT/src/node/daemon.xsh" --agent "$sd_cfg" \
+    --stop-file "$sd_stop" --reload-file "$sd_reload" --tick-ms 200 >"$sd_log" 2>&1 &
+  DAEMON_PID=$!
+  BG_PIDS="$BG_PIDS $DAEMON_PID"
+  sleep 0.2
+  if ! kill -0 "$DAEMON_PID" 2>/dev/null; then
+    cat "$sd_log" >&2 2>/dev/null || true
+    fail "daemon for $sd_dev exited before start"
+  fi
+  log "daemon-started: device=$sd_dev ns=$sd_ns pid=$DAEMON_PID log=$sd_log"
+}
+
+wait_daemon_ready() {
+  wdr_dev=$1
+  wdr_path=$2
+  wdr_relay=$3
+  wdr_label=$4
+  wdr_file="$WORK/state/$wdr_dev/daemon.status.json"
+  wdr_i=0
+  while :; do
+    if [ -f "$wdr_file" ] \
+      && grep -q '"state": "running"' "$wdr_file" 2>/dev/null \
+      && grep -q "\"path\": \"$wdr_path\"" "$wdr_file" 2>/dev/null \
+      && awk -v want="$wdr_relay" '
+        /"relay": \{/ { inrelay = 1 }
+        inrelay && $0 ~ ("\"state\": \"" want "\"") { found = 1 }
+        inrelay && /^  \},?$/ { inrelay = 0 }
+        END { exit !found }
+      ' "$wdr_file"; then
+      break
+    fi
+    wdr_i=$((wdr_i + 1))
+    if [ "$wdr_i" -ge 250 ]; then
+      cat "$wdr_file" >&2 2>/dev/null || true
+      cat "$WORK/daemon-$wdr_dev.log" >&2 2>/dev/null || true
+      fail "daemon $wdr_dev did not reach path=$wdr_path relay=$wdr_relay ($wdr_label)"
+    fi
+    sleep 0.1
+  done
+  check_private_file "$wdr_file" "daemon-status ($wdr_label)"
+  log "daemon-status: device=$wdr_dev path=$wdr_path relay=$wdr_relay label=$wdr_label"
+}
+
+wait_daemon_log_line() {
+  wdl_dev=$1
+  wdl_pattern=$2
+  wdl_label=$3
+  wdl_log="$WORK/daemon-$wdl_dev.log"
+  wdl_i=0
+  while ! grep -E -q -- "$wdl_pattern" "$wdl_log" 2>/dev/null; do
+    wdl_i=$((wdl_i + 1))
+    if [ "$wdl_i" -ge 250 ]; then
+      cat "$wdl_log" >&2 2>/dev/null || true
+      fail "daemon $wdl_dev did not log '$wdl_pattern' ($wdl_label)"
+    fi
+    sleep 0.1
+  done
+  wdl_line=$(grep -E -m1 -- "$wdl_pattern" "$wdl_log" || true)
+  log "daemon-log: device=$wdl_dev label=$wdl_label line=$wdl_line"
+}
+
+check_daemon_status_file() {
+  cds_dev=$1
+  cds_path=$2
+  cds_file="$WORK/state/$cds_dev/daemon.status.json"
+  check_private_file "$cds_file" "daemon-status ($cds_dev)"
+  grep -q '"schema": "xnet-daemon-status-v1"' "$cds_file" || fail "daemon status $cds_dev lacks schema"
+  grep -q '"state": "running"' "$cds_file" || fail "daemon status $cds_dev is not running"
+  grep -q "\"path\": \"$cds_path\"" "$cds_file" || fail "daemon status $cds_dev path is not $cds_path"
+  grep -q '"adapter_running": true' "$cds_file" || fail "daemon status $cds_dev has no running adapter"
+  grep -q '"running": true' "$cds_file" || fail "daemon status $cds_dev has no running adapter entry"
+  if grep -q -E 'control_seed|wg_private_key' "$cds_file"; then
+    fail "daemon status $cds_dev contains secret field names"
+  fi
+  cds_adapters=$(grep -c '"running": true' "$cds_file" || true)
+  log "daemon-status-file: device=$cds_dev path=$cds_path schema=xnet-daemon-status-v1 adapters=$cds_adapters"
+}
+
+wait_relay_recovered() {
+  wrr_ns=$1
+  wrr_dev=$2
+  wrr_pid_before=$3
+  wrr_conn_before=$4
+  wrr_label=$5
+  wrr_i=0
+  while :; do
+    wrr_pid=$(adapter_pids_in_ns "$wrr_ns" | head -1)
+    if [ -n "$wrr_pid" ]; then
+      kill -HUP "$wrr_pid" 2>/dev/null || true
+      sleep 0.15
+      wrr_state=$(adapter_arg_value_nl "$wrr_pid" --state)
+      if [ -n "$wrr_state" ]; then
+        wrr_mode=$(state_value "$wrr_state" mode)
+        wrr_conn=$(state_value "$wrr_state" relay_connects)
+        wrr_conn=${wrr_conn:-0}
+        if [ "$wrr_mode" = "relay" ]; then
+          if [ "$wrr_pid" != "$wrr_pid_before" ] && [ "$wrr_conn" -ge 1 ]; then
+            log "relay-recovered: device=$wrr_dev adapter=recreated pid=$wrr_pid connects=$wrr_conn label=$wrr_label"
+            return 0
+          fi
+          if [ "$wrr_pid" = "$wrr_pid_before" ] && [ "$wrr_conn" -gt "$wrr_conn_before" ]; then
+            log "relay-recovered: device=$wrr_dev adapter=reconnected pid=$wrr_pid connects=$wrr_conn before=$wrr_conn_before label=$wrr_label"
+            return 0
+          fi
+        fi
+      fi
+    fi
+    wrr_i=$((wrr_i + 1))
+    if [ "$wrr_i" -ge 300 ]; then
+      fail "daemon $wrr_dev adapter did not recover relay transport ($wrr_label)"
+    fi
+    sleep 0.1
+  done
+}
+
+stop_daemon() {
+  stopd_dev=$1
+  stopd_pid=$2
+  stopd_stop="$WORK/daemon-$stopd_dev.stop"
+  stopd_log="$WORK/daemon-$stopd_dev.log"
+  : > "$stopd_stop"
+  log "daemon-stop: touched stop file $stopd_stop"
+  stopd_i=0
+  while kill -0 "$stopd_pid" 2>/dev/null && [ "$stopd_i" -lt 150 ]; do
+    sleep 0.1
+    stopd_i=$((stopd_i + 1))
+  done
+  if kill -0 "$stopd_pid" 2>/dev/null; then
+    log "daemon-stop: SIGTERM pid=$stopd_pid"
+    kill "$stopd_pid" 2>/dev/null || true
+    sleep 0.5
+  fi
+  if kill -0 "$stopd_pid" 2>/dev/null; then
+    kill -9 "$stopd_pid" 2>/dev/null || true
+  fi
+  wait "$stopd_pid" 2>/dev/null || true
+  grep -q 'daemon-event kind=exit' "$stopd_log" || {
+    cat "$stopd_log" >&2 2>/dev/null || true
+    fail "daemon $stopd_dev did not log clean exit"
+  }
+  grep -q 'adapters_stopped=1' "$stopd_log" || {
+    cat "$stopd_log" >&2 2>/dev/null || true
+    fail "daemon $stopd_dev did not stop its adapter cleanly"
+  }
+  log "daemon-stopped: device=$stopd_dev exit=clean adapters_stopped=1"
+}
+
+check_daemon_stopped() {
+  cds2_dev=$1
+  cds2_ns=$2
+  cds2_peer=$3
+  cds2_state="$WORK/state/$cds2_dev/daemon.status.json"
+  check_private_file "$cds2_state" "stopped-daemon-status ($cds2_dev)"
+  grep -q '"state": "stopped"' "$cds2_state" || fail "daemon status $cds2_dev is not stopped"
+  grep -q '"adapters": \[\]' "$cds2_state" || fail "daemon status $cds2_dev still records adapters"
+  cds2_adapters=$(adapter_count_in_ns "$cds2_ns" || true)
+  [ "$cds2_adapters" = "0" ] || fail "adapters still running in $cds2_ns after daemon stop"
+  [ ! -e "$WORK/state/$cds2_dev/adapter-$cds2_peer.state" ] || fail "adapter state file for $cds2_dev remained after stop"
+  grep -q '"adapters": \[\]' "$WORK/state/$cds2_dev/adapters.json" || fail "adapters.json for $cds2_dev is not empty after stop"
+  log "daemon-clean-exit: device=$cds2_dev ns=$cds2_ns adapters=0"
+}
+
 # --- N3 sections -----------------------------------------------------------
 
 n3_direct_relay() {
@@ -1567,9 +1776,9 @@ n3_discovery_migration() {
   b_path=$ADAPTER_PATH_FILE
   a_pid=$(adapter_pid_in_ns a)
   b_pid=$(adapter_pid_in_ns b)
-  start_path_agent a alpha beta "$a_pid" "$a_path" '["10.99.1.12:32541"]' 200 10.80.0.2:52900 10.99.1.12:31541
+  start_path_agent a alpha beta "$a_pid" "$a_path" '["10.99.1.12:32541"]' 400 10.80.0.2:52900 10.99.1.12:31541
   a_agent=$PATH_AGENT_PID
-  start_path_agent b beta alpha "$b_pid" "$b_path" '["10.99.1.11:32540"]' 200 10.81.0.2:52900 10.99.1.11:31540
+  start_path_agent b beta alpha "$b_pid" "$b_path" '["10.99.1.11:32540"]' 400 10.81.0.2:52900 10.99.1.11:31540
   b_agent=$PATH_AGENT_PID
   wait_path_mode "$a_path" direct "alpha-path-agent-answered"
   wait_path_mode "$b_path" direct "beta-path-agent-answered"
@@ -1585,8 +1794,14 @@ n3_discovery_migration() {
   CAP_DM_B_ETH=$CAP_PID
   capture_begin svc eth0 "$WORK/dm-direct-svc-eth0.pcap"
   CAP_DM_SVC_ETH=$CAP_PID
+  grep -q 'mode=direct' "$a_path" || fail "alpha path file left direct before capture traffic"
+  grep -q 'mode=direct' "$b_path" || fail "beta path file left direct before capture traffic"
+  wait_adapter_mode a direct alpha
+  wait_adapter_mode b direct beta
   echo_udp_to b "$BETA_V4" 9822 a "$ALPHA_V4" "XNET-N3-DISCOVERY-DIRECT" 6000 "$WORK/dm-direct-udp"
   echo_tcp_to b "$BETA_V4" 9823 a "$ALPHA_V4" "XNET-N3-DISCOVERY-DIRECT-TCP" 6000 "$WORK/dm-direct-tcp"
+  wait_pcap_count "$WORK/dm-direct-a-eth0.pcap" 1 udp port 52840
+  wait_pcap_count "$WORK/dm-direct-b-eth0.pcap" 1 udp port 52840
   capture_end "$CAP_DM_A_ETH" "$WORK/dm-direct-a-eth0.pcap" dm-direct-a
   capture_end "$CAP_DM_B_ETH" "$WORK/dm-direct-b-eth0.pcap" dm-direct-b
   capture_end "$CAP_DM_SVC_ETH" "$WORK/dm-direct-svc-eth0.pcap" dm-direct-svc
@@ -1625,8 +1840,8 @@ n3_discovery_migration() {
   kill "$b_agent" 2>/dev/null || true
   wait "$a_agent" 2>/dev/null || true
   wait "$b_agent" 2>/dev/null || true
-  start_path_agent a alpha beta "$a_pid" "$a_path" '["10.99.1.14:32641"]' 200 10.80.0.2:52900 10.99.1.14:31641
-  start_path_agent b beta alpha "$b_pid" "$b_path" '["10.99.1.13:32640"]' 200 10.81.0.2:52900 10.99.1.13:31640
+  start_path_agent a alpha beta "$a_pid" "$a_path" '["10.99.1.14:32641"]' 400 10.80.0.2:52900 10.99.1.14:31641
+  start_path_agent b beta alpha "$b_pid" "$b_path" '["10.99.1.13:32640"]' 400 10.81.0.2:52900 10.99.1.13:31640
   wait_path_mode "$a_path" direct "alpha-recovered"
   wait_path_mode "$b_path" direct "beta-recovered"
   wait_adapter_mode a direct alpha
@@ -2058,6 +2273,181 @@ n3_outage_expiry() {
   pass "N3-E-NEG-001 outage/expiry qualification passed (generation $pre_gen -> $ALPHA_GEN after re-enrollment; stale self addresses removed)"
 }
 
+n3_daemon() {
+  require_n3_daemon
+  hub_topology
+  n3_setup_services 120000
+  a_extra=',
+  "path_probe_bind": "10.99.1.1:52900",
+  "path_probe_interval_ms": 300,
+  "path_candidates": {"beta": ["10.99.1.2:52900"]},
+  "path_direct_peers": {"beta": "10.99.1.2:52840"},
+  "path_fallback_mode": "relay",
+  "sync_interval_ms": 1000'
+  b_extra=',
+  "path_probe_bind": "10.99.1.2:52900",
+  "path_probe_interval_ms": 300,
+  "path_candidates": {"alpha": ["10.99.1.1:52900"]},
+  "path_direct_peers": {"alpha": "10.99.1.1:52840"},
+  "path_fallback_mode": "relay",
+  "sync_interval_ms": 1000'
+  n3_enroll_pair '{}' '{}' 120000 "$a_extra" "$b_extra"
+  n3_allow_all_policy
+
+  log "-- N3-DAEMON: start daemons as the only node orchestrators; sync, path upgrade and adapters --"
+  start_daemon a alpha
+  a_daemon=$DAEMON_PID
+  start_daemon b beta
+  b_daemon=$DAEMON_PID
+  wait_daemon_ready alpha direct ready "alpha-direct-upgrade"
+  wait_daemon_ready beta direct ready "beta-direct-upgrade"
+  wait_path_mode "$WORK/state/alpha/path-beta.conf" direct "daemon-alpha-path"
+  wait_path_mode "$WORK/state/beta/path-alpha.conf" direct "daemon-beta-path"
+  wait_adapter_mode a direct alpha
+  wait_adapter_mode b direct beta
+  check_daemon_status_file alpha direct
+  check_daemon_status_file beta direct
+  wait_daemon_log_line alpha 'daemon-event kind=sync tick=[0-9][0-9]* outcome=ok' "alpha-sync-ok"
+  wait_daemon_log_line alpha 'daemon-event kind=adapter-start' "alpha-adapter-start"
+  wait_daemon_log_line alpha 'daemon-event kind=path .* mode=direct' "alpha-path-direct"
+  pass "N3-DAEMON: daemon synced the controller, spawned adapters with path files and upgraded direct in-process"
+
+  log "-- N3-DAEMON: direct path traffic and captures --"
+  capture_begin a eth0 "$WORK/daemon-direct-a-eth0.pcap"
+  CAP_DAEMON_A_ETH=$CAP_PID
+  capture_begin b eth0 "$WORK/daemon-direct-b-eth0.pcap"
+  CAP_DAEMON_B_ETH=$CAP_PID
+  capture_begin svc eth0 "$WORK/daemon-direct-svc-eth0.pcap"
+  CAP_DAEMON_SVC_ETH=$CAP_PID
+  wait_adapter_mode a direct alpha
+  wait_adapter_mode b direct beta
+  echo_udp_to b "$BETA_V4" 9881 a "$ALPHA_V4" "XNET-N3-DAEMON-DIRECT" 6000 "$WORK/daemon-direct-udp"
+  echo_tcp_to b "$BETA_V4" 9882 a "$ALPHA_V4" "XNET-N3-DAEMON-DIRECT-TCP" 6000 "$WORK/daemon-direct-tcp"
+  wait_pcap_count "$WORK/daemon-direct-a-eth0.pcap" 1 udp port 52840
+  wait_pcap_count "$WORK/daemon-direct-b-eth0.pcap" 1 udp port 52840
+  capture_end "$CAP_DAEMON_A_ETH" "$WORK/daemon-direct-a-eth0.pcap" daemon-direct-a
+  capture_end "$CAP_DAEMON_B_ETH" "$WORK/daemon-direct-b-eth0.pcap" daemon-direct-b
+  capture_end "$CAP_DAEMON_SVC_ETH" "$WORK/daemon-direct-svc-eth0.pcap" daemon-direct-svc
+  daemon_direct_a=$(pcap_count "$WORK/daemon-direct-a-eth0.pcap" udp port 52840)
+  daemon_direct_b=$(pcap_count "$WORK/daemon-direct-b-eth0.pcap" udp port 52840)
+  daemon_direct_svc=$(pcap_count "$WORK/daemon-direct-svc-eth0.pcap" tcp port 443)
+  log "daemon-direct-capture: a-udp52840=$daemon_direct_a b-udp52840=$daemon_direct_b svc-tcp443=$daemon_direct_svc"
+  [ "$daemon_direct_a" -gt 0 ] || fail "daemon direct capture saw no UDP 52840 on alpha eth0"
+  [ "$daemon_direct_b" -gt 0 ] || fail "daemon direct capture saw no UDP 52840 on beta eth0"
+  [ "$daemon_direct_svc" = "0" ] || fail "relay TLS traffic observed during daemon direct phase"
+  pass "N3-DAEMON: mesh UDP/TCP worked over the daemon-upgraded direct path with zero relay traffic"
+
+  log "-- N3-DAEMON: direct path drop falls back to relay --"
+  cat > "$WORK/daemon-drop-a.nft" <<'EOF'
+table inet daemon_drop {
+  chain out {
+    type filter hook output priority filter; policy accept;
+    ip daddr 10.99.1.2 udp drop
+  }
+}
+EOF
+  cat > "$WORK/daemon-drop-b.nft" <<'EOF'
+table inet daemon_drop {
+  chain out {
+    type filter hook output priority filter; policy accept;
+    ip daddr 10.99.1.1 udp drop
+  }
+}
+EOF
+  nft_delete_table a inet daemon_drop
+  nft_delete_table b inet daemon_drop
+  nft_apply_noflush a "$WORK/daemon-drop-a.nft"
+  nft_apply_noflush b "$WORK/daemon-drop-b.nft"
+  log "daemon-path-drop: direct UDP between a and b dropped by nftables"
+  wait_daemon_ready alpha relay ready "alpha-fallback-relay"
+  wait_daemon_ready beta relay ready "beta-fallback-relay"
+  wait_path_mode "$WORK/state/alpha/path-beta.conf" relay "daemon-alpha-fallback"
+  wait_path_mode "$WORK/state/beta/path-alpha.conf" relay "daemon-beta-fallback"
+  wait_adapter_mode a relay alpha
+  wait_adapter_mode b relay beta
+  wait_daemon_log_line alpha 'daemon-event kind=path .* mode=relay' "alpha-path-relay"
+  echo_udp_to b "$BETA_V4" 9883 a "$ALPHA_V4" "XNET-N3-DAEMON-FALLBACK-RELAY" 6000 "$WORK/daemon-fallback-udp"
+  echo_tcp_to b "$BETA_V4" 9884 a "$ALPHA_V4" "XNET-N3-DAEMON-FALLBACK-RELAY-TCP" 6000 "$WORK/daemon-fallback-tcp"
+  pass "N3-DAEMON: failed in-process probes fell back to relay and traffic continued"
+
+  log "-- N3-DAEMON: relay restart recovery without re-enrollment --"
+  refresh_adapter_state a
+  refresh_adapter_state b
+  a_pid_before=$(adapter_pid_in_ns a)
+  b_pid_before=$(adapter_pid_in_ns b)
+  a_conn_before=$(state_value "$(adapter_state_file a alpha)" relay_connects)
+  b_conn_before=$(state_value "$(adapter_state_file b beta)" relay_connects)
+  a_conn_before=${a_conn_before:-0}
+  b_conn_before=${b_conn_before:-0}
+  log "daemon-relay-before: alpha-pid=$a_pid_before connects=$a_conn_before beta-pid=$b_pid_before connects=$b_conn_before"
+  stop_relay
+  wait_daemon_log_line alpha 'daemon-event kind=relay tick=[0-9][0-9]* outcome=degraded' "alpha-relay-degraded"
+  wait_daemon_log_line beta 'daemon-event kind=relay tick=[0-9][0-9]* outcome=degraded' "beta-relay-degraded"
+  sleep 1
+  start_relay
+  wait_relay_recovered a alpha "$a_pid_before" "$a_conn_before" alpha
+  wait_relay_recovered b beta "$b_pid_before" "$b_conn_before" beta
+  wait_daemon_ready alpha relay ready "alpha-relay-recovered"
+  wait_daemon_ready beta relay ready "beta-relay-recovered"
+  echo_udp_to b "$BETA_V4" 9885 a "$ALPHA_V4" "XNET-N3-DAEMON-RELAY-RESTARTED" 10000 "$WORK/daemon-restarted-udp"
+  echo_tcp_to b "$BETA_V4" 9886 a "$ALPHA_V4" "XNET-N3-DAEMON-RELAY-RESTARTED-TCP" 10000 "$WORK/daemon-restarted-tcp"
+  refresh_adapter_state a
+  refresh_adapter_state b
+  log "daemon-relay-after: alpha=$(tr '\n' ';' < "$(adapter_state_file a alpha)") beta=$(tr '\n' ';' < "$(adapter_state_file b beta)")"
+  pass "N3-DAEMON: relay restart recovered through daemon sync and adapter reconnect without re-enrollment"
+
+  log "-- N3-DAEMON: unblock direct UDP and recover the direct path --"
+  nft_delete_table a inet daemon_drop
+  nft_delete_table b inet daemon_drop
+  wait_daemon_ready alpha direct ready "alpha-direct-recovered"
+  wait_daemon_ready beta direct ready "beta-direct-recovered"
+  wait_path_mode "$WORK/state/alpha/path-beta.conf" direct "daemon-alpha-recovered"
+  wait_path_mode "$WORK/state/beta/path-alpha.conf" direct "daemon-beta-recovered"
+  wait_adapter_mode a direct alpha
+  wait_adapter_mode b direct beta
+  echo_udp_to b "$BETA_V4" 9887 a "$ALPHA_V4" "XNET-N3-DAEMON-DIRECT-RECOVERED" 6000 "$WORK/daemon-recovered-udp"
+  echo_tcp_to b "$BETA_V4" 9888 a "$ALPHA_V4" "XNET-N3-DAEMON-DIRECT-RECOVERED-TCP" 6000 "$WORK/daemon-recovered-tcp"
+  pass "N3-DAEMON: in-process probes recovered the direct path after the drop was removed"
+
+  log "-- N3-DAEMON: online key rotation via reload file --"
+  a_gen_before=$(daemon_generation alpha)
+  a_cfg_sha_before=$(sha256sum "$WORK/config/alpha.json" | cut -d' ' -f1)
+  printf 'rotate\n' > "$WORK/daemon-alpha.reload"
+  chmod 600 "$WORK/daemon-alpha.reload"
+  wait_daemon_log_line alpha 'daemon-event kind=rotate tick=[0-9][0-9]* outcome=ok reason=reload' "alpha-rotate-ok"
+  a_cfg_sha_after=$(sha256sum "$WORK/config/alpha.json" | cut -d' ' -f1)
+  [ "$a_cfg_sha_after" != "$a_cfg_sha_before" ] || fail "reload rotate did not rewrite alpha config keys"
+  a_gen_i=0
+  while :; do
+    a_gen_after=$(daemon_generation alpha)
+    [ -n "$a_gen_after" ] || a_gen_after=0
+    if [ "$a_gen_after" -gt "$a_gen_before" ]; then
+      break
+    fi
+    a_gen_i=$((a_gen_i + 1))
+    [ "$a_gen_i" -lt 100 ] || fail "daemon generation did not advance after rotation ($a_gen_before -> $a_gen_after)"
+    sleep 0.1
+  done
+  log "daemon-rotation: generation=$a_gen_before->$a_gen_after config-sha-changed=yes"
+  wait_daemon_ready alpha direct ready "alpha-after-rotate"
+  wait_daemon_ready beta direct ready "beta-after-rotate"
+  wait_adapter_mode a direct alpha
+  wait_adapter_mode b direct beta
+  sleep 1
+  echo_udp_to b "$BETA_V4" 9889 a "$ALPHA_V4" "XNET-N3-DAEMON-ROTATED" 10000 "$WORK/daemon-rotated-udp"
+  echo_tcp_to b "$BETA_V4" 9890 a "$ALPHA_V4" "XNET-N3-DAEMON-ROTATED-TCP" 10000 "$WORK/daemon-rotated-tcp"
+  pass "N3-DAEMON: online key rotation via daemon reload kept traffic flowing (generation $a_gen_before -> $a_gen_after)"
+
+  log "-- N3-DAEMON: stop via stop-file, verify clean exit and adapters stopped --"
+  stop_daemon alpha "$a_daemon"
+  stop_daemon beta "$b_daemon"
+  check_daemon_stopped alpha a beta
+  check_daemon_stopped beta b alpha
+  pass "N3-DAEMON: stop-file produced a clean exit and stopped every supervised adapter"
+  pass "N6-F-UNIT-004 continuous node daemon qualification passed"
+}
+
+
 n3_bench() {
   require_n3_bench
   hub_topology
@@ -2247,7 +2637,7 @@ EOF
 }
 
 if [ $# -eq 0 ]; then
-  set -- n3-direct-relay n3-discovery-migration n3-impairment n3-relay-zero-plaintext n3-outage-expiry n3-bench
+  set -- n3-direct-relay n3-discovery-migration n3-impairment n3-relay-zero-plaintext n3-outage-expiry n3-daemon n3-bench
 fi
 for section in "$@"; do
   case "$section" in
@@ -2256,6 +2646,7 @@ for section in "$@"; do
     n3-impairment) run_section n3-impairment n3-impairment.txt n3_impairment ;;
     n3-relay-zero-plaintext) run_section n3-relay-zero-plaintext n3-zero-plaintext.txt n3_relay_zero_plaintext ;;
     n3-outage-expiry) run_section n3-outage-expiry n3-outage.txt n3_outage_expiry ;;
+    n3-daemon) run_section n3-daemon n3-daemon.txt n3_daemon ;;
     n3-bench) run_section n3-bench n3-bench.txt n3_bench ;;
     *) fail "unknown N3 harness section: $section" ;;
   esac

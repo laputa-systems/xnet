@@ -221,7 +221,11 @@ export type ControllerConfig = {address: Str, port: Int, server_name: Str, ca_fi
 
 ## Node agent configuration: identity material (filled by `enroll`), the
 ## controller it syncs with, deterministic adapter port bases, optional relay
-## CA file and the direct underlay endpoint per peer device.
+## CA file and the direct underlay endpoint per peer device. Optional daemon
+## fields configure the continuous node daemon; absent fields use the daemon's
+## documented defaults (`sync_interval_ms`, `path_probe_bind`,
+## `path_probe_interval_ms`, `path_candidates`, `path_direct_peers`,
+## `path_fallback_mode`, `rotate_before_ms`, `stun_server`).
 export type AgentConfig = {
   device: Str,
   interface: Str,
@@ -236,9 +240,51 @@ export type AgentConfig = {
   lease_ms: Int,
   underlay_peers: Map[Str],
   relay_ca_file: Str?,
+  sync_interval_ms: Int? = null,
+  path_probe_bind: Str? = null,
+  path_probe_interval_ms: Int? = null,
+  path_candidates: Map[List[Str]]? = null,
+  path_direct_peers: Map[Str]? = null,
+  path_fallback_mode: Str? = null,
+  rotate_before_ms: Int? = null,
+  stun_server: Str? = null,
 }
 
 pure port_base_ok(base: Int) -> Bool { base >= 1024 and base + MAX_NODE_PEERS - 1 <= 65535 }
+
+pure candidate_endpoint(text: Str) -> Bool {
+  let parts = text.split(":")
+  if parts.len() != 2 { return false }
+  let host = parts[0]
+  let port_text = parts[1]
+  if host.is_empty() or port_text.is_empty() or port_text.byte_len() > 5 { return false }
+  for index in range(port_text.count_chars()) {
+    let ch = port_text[index..index + 1]
+    if "0123456789".find(ch) == null { return false }
+  }
+  let port = port_text.parse_int() ?? -1
+  if !id.ipv4_ok(host) or !id.port_ok(port) { return false }
+  if (id.canonical_ipv4(host)?) != host { return false }
+  host.starts_with("127.") or id.host_address_ok(.V4, host)
+}
+
+pure bind_endpoint_ok(text: Str, config: AgentConfig) -> Bool {
+  let parts = text.split(":")
+  if parts.len() != 2 { return false }
+  let host = parts[0]
+  let port_text = parts[1]
+  if host.is_empty() or port_text.is_empty() or port_text.byte_len() > 5 { return false }
+  for index in range(port_text.count_chars()) {
+    let ch = port_text[index..index + 1]
+    if "0123456789".find(ch) == null { return false }
+  }
+  let port = port_text.parse_int() ?? -1
+  if !id.ipv4_ok(host) or port < 0 or port > 65535 or port_text != f"{port}" { return false }
+  if (id.canonical_ipv4(host)?) != host { return false }
+  if host != "0.0.0.0" and !host.starts_with("127.") and !id.host_address_ok(.V4, host) { return false }
+  if port == config.listen_port { return false }
+  true
+}
 
 pure check_controller(controller: ControllerConfig) -> Result[Unit, Error] {
   guard id.ipv4_ok(controller.address) else { return Err(xerr.XnetError.Invalid(f"controller address {controller.address} is not IPv4")) }
@@ -282,6 +328,65 @@ export pure validate_agent(config: AgentConfig) -> Result[AgentConfig, Error] {
   }
   if let file = config.relay_ca_file {
     guard safe_absolute_path(file, false) else { return Err(xerr.XnetError.Invalid("relay_ca_file must be an absolute safe path")) }
+  }
+  if let interval = config.sync_interval_ms {
+    if interval < 100 or interval > 3600000 {
+      return Err(xerr.XnetError.Invalid(f"sync_interval_ms {interval} is out of range"))
+    }
+  }
+  if let bind = config.path_probe_bind {
+    if !bind_endpoint_ok(bind, config) {
+      return Err(xerr.XnetError.Invalid(f"path_probe_bind {bind} is invalid"))
+    }
+  }
+  if let interval = config.path_probe_interval_ms {
+    if interval < 1 or interval > 600000 {
+      return Err(xerr.XnetError.Bounds(limit: 600000, received: interval))
+    }
+  }
+  if let mapping = config.path_candidates {
+    if mapping.len() > MAX_NODE_PEERS {
+      return Err(xerr.XnetError.Bounds(limit: MAX_NODE_PEERS, received: mapping.len()))
+    }
+    for {key: peer, value: endpoints} in mapping {
+      guard id.name_ok(peer) else { return Err(xerr.XnetError.Invalid(f"invalid path candidate peer {peer}")) }
+      if peer == config.device { return Err(xerr.XnetError.Invalid("path_candidates cannot name self")) }
+      if endpoints.len() > 16 {
+        return Err(xerr.XnetError.Bounds(limit: 16, received: endpoints.len()))
+      }
+      for endpoint in endpoints {
+        guard candidate_endpoint(endpoint) else {
+          return Err(xerr.XnetError.Invalid(f"invalid path candidate {endpoint} for {peer}"))
+        }
+      }
+    }
+  }
+  if let mapping = config.path_direct_peers {
+    if mapping.len() > MAX_NODE_PEERS {
+      return Err(xerr.XnetError.Bounds(limit: MAX_NODE_PEERS, received: mapping.len()))
+    }
+    for {key: peer, value: endpoint} in mapping {
+      guard id.name_ok(peer) else { return Err(xerr.XnetError.Invalid(f"invalid path direct peer {peer}")) }
+      if peer == config.device { return Err(xerr.XnetError.Invalid("path_direct_peers cannot name self")) }
+      guard candidate_endpoint(endpoint) else {
+        return Err(xerr.XnetError.Invalid(f"invalid path direct peer endpoint {endpoint}"))
+      }
+    }
+  }
+  if let mode = config.path_fallback_mode {
+    if mode != "none" and mode != "relay" {
+      return Err(xerr.XnetError.Invalid(f"invalid path_fallback_mode {mode}"))
+    }
+  }
+  if let horizon = config.rotate_before_ms {
+    if horizon < 0 or horizon > ctl.MAX_LEASE_MS {
+      return Err(xerr.XnetError.Invalid(f"rotate_before_ms {horizon} is out of range"))
+    }
+  }
+  if let server = config.stun_server {
+    guard candidate_endpoint(server) else {
+      return Err(xerr.XnetError.Invalid(f"invalid stun_server {server}"))
+    }
   }
   Ok(config)
 }

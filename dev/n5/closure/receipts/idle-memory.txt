@@ -2,148 +2,148 @@
 case=N5-E-BENCH-002
 qualification_claim=false
 measurement_only=true
-date=2026-12-28T10:09:05Z
-source_commit=19808feda86d8b1416c079ddb3dfde1d647e22a5
-worktree=/Users/josh/repos/laputa-systems/xnet/.work/wt/final
+date=2026-12-28T13:56:59Z
+source_commit=de0ef591b34bdeb0a6a5ee8552b9b5a4af94a2c7
+worktree=/Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator
 driver_host=sentry
 driver_uname=Darwin sentry 27.3.0 Darwin Kernel Version 27.3.0: Sat Nov 14 16:59:30 PST 2026; root:xnu-13432.61.2~6/RELEASE_ARM64_T6050 arm64
-driver_loadavg={ 5.30 5.04 5.30 }
-xsh_release=12ec751eb459b63b7dc98f3336f4f07507a530ba
+driver_loadavg={ 24.00 25.46 18.95 }
+xsh_release=34d13701b43f9850420efc98e68b0f87bec74565
 memory_target_bytes=5242880 target_definition=5*1024*1024
-macos_tools=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba
-arm64_tools=/Users/josh/repos/laputa-systems/xnet/.work/tools-12ec-arm64
-x86_64_tools=/home/josh/repos/boss/.work/tmp/xnet-n4b-tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba
+macos_tools=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565
+arm64_tools=/Users/josh/repos/laputa-systems/xnet/.work/tools-34d13701-arm64
+x86_64_tools=/home/josh/repos/boss/.work/tmp/xnet-n4b-tools/release-34d13701b43f9850420efc98e68b0f87bec74565
 receipt_legend=target_compare gap_bytes is bytes - 5242880 (negative is headroom, positive is over target); Pss is the primary private-memory proxy on Linux; Private is Private_Clean+Private_Dirty; VmRSS is resident; peak VmHWM and one-shot ru_maxrss are recorded but not gated; loadavg is recorded for context only (RSS/PSS are load-insensitive)
 scope_note=Linux processes run inside pinned Alpine containers with --network none, --cap-drop ALL, no-new-privileges and loopback-only binds; macOS arm64 is a native reference (ps RSS, no /proc PSS). No host network, routes or DNS are modified; all scratch processes are stopped and temp dirs removed.
 
 ----- target macos-arm64 -----
 target_section_status=complete
-date=2026-12-28T10:07:34Z
+date=2026-12-28T13:55:16Z
 host=sentry
-driver_host_loadavg={ 5.18 4.96 5.31 }
-command=sh /Users/josh/repos/laputa-systems/xnet/.work/wt/final/dev/n5/closure/inside-memory-macos.sh
-xsh_source=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba/xsh
+driver_host_loadavg={ 28.04 26.60 18.50 }
+command=sh /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/dev/n5/closure/inside-memory-macos.sh
+xsh_source=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565/xsh
 exit=0
 target=macos-arm64
 uname=Darwin sentry 27.3.0 Darwin Kernel Version 27.3.0: Sat Nov 14 16:59:30 PST 2026; root:xnu-13432.61.2~6/RELEASE_ARM64_T6050 arm64
 sw_vers=ProductName:		macOS ProductVersion:		27.3.1 BuildVersion:		26C91 
-loadavg={ 5.18 4.96 5.31 }
+loadavg={ 28.04 26.60 18.50 }
 network_scope=loopback 127.0.0.1 only; no host interfaces, routes or DNS modified
 target_bytes=5242880 target_definition=5*1024*1024
 target_interpretation=idle private userspace memory <=5 MiB; on macOS RSS (ps) and vmmap physical footprint are recorded; Linux PSS/Private_* are unavailable; gap_bytes is bytes - target (negative=headroom, positive=over)
 qualification_claim=false
 note=macOS arm64 is a reference target; the closure targets are stated for the standalone Linux client
-xsh_sha256=e8b9e337bd7b75e2fe2e7a88faad4620fb7ffe444a32af971cbd27a743ea70a7
+xsh_sha256=6148778b1df3a326fc38a6336c5702f77cec4c6a7bb23266597d41084ca49e92
 xsh_digest_verified=PASS
-xsht_sha256=4cbf6c90eb7f52387f64d04b65e798ab46dfdb820b69b569ef727bce8151b2ef ignored=dev_test_tooling_only
+xsht_sha256=296f4d247a2f4b15ccadc71f280694f5309389248518f1b549d63a8e7ff622d1 ignored=dev_test_tooling_only
 --- build adapter ---
-adapter_build_elapsed_s=0
+adapter_build_elapsed_s=2
 adapter_sha256=9b6fbb5ecdde98d3d9c1f5a8f171a47174715865370106ea40def71ab20f09b0 adapter_bytes=37360 file=Mach-O 64-bit executable arm64
 adapter_digest_matches_native_receipt=yes (9b6fbb5ecdde98d3d9c1f5a8f171a47174715865370106ea40def71ab20f09b0)
 --- process xsh_agent_help (one-shot load-time peak) ---
-command=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba/xsh /Users/josh/repos/laputa-systems/xnet/.work/wt/final/src/node/agent.xsh --help
-time:         0.11 real         0.09 user         0.00 sys
-time:             71204864  maximum resident set size
+command=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565/xsh /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/src/node/agent.xsh --help
+time:         0.23 real         0.15 user         0.02 sys
+time:             73285632  maximum resident set size
 output_head=usage: xsh src/node/agent.xsh enroll|sync|rotate|status --agent PATH [--invitation PATH] [--now-ms N] [--mode direct|relay]
-one_shot_peak_bytes=71204864 note=maximum resident set size reported by /usr/bin/time -l
-target_compare process=xsh_agent_help metric=MaximumRSS_macOS bytes=71204864 target_bytes=5242880 ratio_to_target=13.58x gap_bytes=65961984 status=OVER-TARGET
+one_shot_peak_bytes=73285632 note=maximum resident set size reported by /usr/bin/time -l
+target_compare process=xsh_agent_help metric=MaximumRSS_macOS bytes=73285632 target_bytes=5242880 ratio_to_target=13.98x gap_bytes=68042752 status=OVER-TARGET
 --- process xsh_agent_status_missing (one-shot load-time peak) ---
-command=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba/xsh /Users/josh/repos/laputa-systems/xnet/.work/wt/final/src/node/agent.xsh status --agent /Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-closure-memory/macos/missing-agent.json
-time:         0.11 real         0.09 user         0.00 sys
-time:             71122944  maximum resident set size
-output_head=config error: agent config /Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-closure-memory/macos/missing-agent.json: /Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-closure-memory/macos/missing-agent.json: No such file or directory (os error 2)
+command=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565/xsh /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/src/node/agent.xsh status --agent /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-closure-memory/macos/missing-agent.json
+time:         0.21 real         0.15 user         0.02 sys
+time:             72859648  maximum resident set size
+output_head=config error: agent config /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-closure-memory/macos/missing-agent.json: /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-closure-memory/macos/missing-agent.json: No such file or directory (os error 2)
 expected_exit=2 note=scratch nonexistent agent config; expected config error used only for XSH load-time peak
-one_shot_peak_bytes=71122944 note=maximum resident set size reported by /usr/bin/time -l
-target_compare process=xsh_agent_status_missing metric=MaximumRSS_macOS bytes=71122944 target_bytes=5242880 ratio_to_target=13.57x gap_bytes=65880064 status=OVER-TARGET
+one_shot_peak_bytes=72859648 note=maximum resident set size reported by /usr/bin/time -l
+target_compare process=xsh_agent_status_missing metric=MaximumRSS_macOS bytes=72859648 target_bytes=5242880 ratio_to_target=13.90x gap_bytes=67616768 status=OVER-TARGET
 --- launch xsh_runtime_idle_loop ---
-command=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba/xsh /Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-closure-memory/macos/xsh-idle-loop.xsh
+command=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565/xsh /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-closure-memory/macos/xsh-idle-loop.xsh
 script=use time|var count = 0|while count < 20 {|  let _ = time.sleep(500ms)?|  count = count + 1|}|
 --- process xsh_runtime_idle_loop ---
-pid=7178
-cmdline=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba/xsh /Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-closure-memory/macos/xsh-idle-loop.xsh
+pid=99712
+cmdline=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565/xsh /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-closure-memory/macos/xsh-idle-loop.xsh
 method=ps -o rss= (RSS KiB, 6 samples at 1 s after 1 s settle; 5 s window) + vmmap -summary at window end
 settle_s=1 samples=6 interval_s=1 window_s=5
-sample=1 RSS_kB=17408 cpu_time_s=0.010 cpu_time_ps=0:00.01
-sample=2 RSS_kB=17408 cpu_time_s=0.010 cpu_time_ps=0:00.01
-sample=3 RSS_kB=17408 cpu_time_s=0.010 cpu_time_ps=0:00.01
-sample=4 RSS_kB=17408 cpu_time_s=0.010 cpu_time_ps=0:00.01
-sample=5 RSS_kB=17408 cpu_time_s=0.010 cpu_time_ps=0:00.01
-sample=6 RSS_kB=17408 cpu_time_s=0.010 cpu_time_ps=0:00.01
+sample=1 RSS_kB=17584 cpu_time_s=0.010 cpu_time_ps=0:00.01
+sample=2 RSS_kB=17600 cpu_time_s=0.010 cpu_time_ps=0:00.01
+sample=3 RSS_kB=17616 cpu_time_s=0.010 cpu_time_ps=0:00.01
+sample=4 RSS_kB=17616 cpu_time_s=0.010 cpu_time_ps=0:00.01
+sample=5 RSS_kB=17616 cpu_time_s=0.010 cpu_time_ps=0:00.01
+sample=6 RSS_kB=17616 cpu_time_s=0.010 cpu_time_ps=0:00.01
 window_seconds=5 window_cpu_s=0.000
-summary process=xsh_runtime_idle_loop rss_last_kB=17408 rss_min_kB=17408 rss_max_kB=17408
-vmmap process=xsh_runtime_idle_loop readonly_libraries=[ReadOnly portion of Libraries: Total=1.9G resident=333.4M(17%) swapped_out_or_unallocated=1.6G(83%)] writable_regions=[Writable regions: Total=109.9M written=4416K(4%) resident=4416K(4%) swapped_out=0K(0%) unallocated=105.6M(96%)] total_row=[TOTAL                            387.1G   434.0M    5040K       0K       0K       0K       0K     1767 ]
-target_compare process=xsh_runtime_idle_loop metric=RSS_macOS bytes=17825792 target_bytes=5242880 ratio_to_target=3.40x gap_bytes=12582912 status=OVER-TARGET
+summary process=xsh_runtime_idle_loop rss_last_kB=17616 rss_min_kB=17584 rss_max_kB=17616
+vmmap process=xsh_runtime_idle_loop readonly_libraries=[ReadOnly portion of Libraries: Total=1.9G resident=193.5M(10%) swapped_out_or_unallocated=1.7G(90%)] writable_regions=[Writable regions: Total=117.9M written=4544K(4%) resident=4544K(4%) swapped_out=0K(0%) unallocated=113.5M(96%)] total_row=[TOTAL                            387.2G   246.7M    5168K       0K       0K       0K       0K     1769 ]
+target_compare process=xsh_runtime_idle_loop metric=RSS_macOS bytes=18038784 target_bytes=5242880 ratio_to_target=3.44x gap_bytes=12795904 status=OVER-TARGET
 idle_cpu process=xsh_runtime_idle_loop window_cpu_s=0.000 note=5s steady-state window
 macos_note=no PSS/Private_Clean/Private_Dirty on macOS; ps RSS is the compared proxy, vmmap -summary raw summary lines are recorded (macOS 27 vmmap has no Physical footprint line and its TOTAL includes shared-library residents)
 exit=3 stopped_by=SIGTERM
 --- launch xnet_adapter_idle ---
-command=/Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-closure-memory/macos/xnet-adapter-macos --wg-bind 127.0.0.1:41101 --wg-upstream 127.0.0.1:41102 --underlay-bind 127.0.0.1:41103 --underlay-peer 127.0.0.1:41104 --state /Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-closure-memory/macos/adapter-idle.state
+command=/Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-closure-memory/macos/xnet-adapter-macos --wg-bind 127.0.0.1:41975 --wg-upstream 127.0.0.1:41976 --underlay-bind 127.0.0.1:41977 --underlay-peer 127.0.0.1:41978 --state /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-closure-memory/macos/adapter-idle.state
 --- process xnet_adapter_idle ---
-pid=7602
-cmdline=/Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-closure-memory/macos/xnet-adapter-macos --wg-bind 127.0.0.1:41101 --wg-upstream 127.0.0.1:41102 --underlay-bind 127.0.0.1:41103 --underlay-peer 127.0.0.1:41104 --state /Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-closure-memory/macos/adapter-idle.state
+pid=3505
+cmdline=/Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-closure-memory/macos/xnet-adapter-macos --wg-bind 127.0.0.1:41975 --wg-upstream 127.0.0.1:41976 --underlay-bind 127.0.0.1:41977 --underlay-peer 127.0.0.1:41978 --state /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-closure-memory/macos/adapter-idle.state
 method=ps -o rss= (RSS KiB, 6 samples at 1 s after 1 s settle; 5 s window) + vmmap -summary at window end
 settle_s=1 samples=6 interval_s=1 window_s=5
-sample=1 RSS_kB=2160 cpu_time_s=0.000 cpu_time_ps=0:00.00
-sample=2 RSS_kB=2160 cpu_time_s=0.000 cpu_time_ps=0:00.00
-sample=3 RSS_kB=2160 cpu_time_s=0.000 cpu_time_ps=0:00.00
-sample=4 RSS_kB=2160 cpu_time_s=0.000 cpu_time_ps=0:00.00
-sample=5 RSS_kB=2160 cpu_time_s=0.000 cpu_time_ps=0:00.00
-sample=6 RSS_kB=2160 cpu_time_s=0.000 cpu_time_ps=0:00.00
+sample=1 RSS_kB=2160 cpu_time_s=0.010 cpu_time_ps=0:00.01
+sample=2 RSS_kB=2160 cpu_time_s=0.010 cpu_time_ps=0:00.01
+sample=3 RSS_kB=2160 cpu_time_s=0.010 cpu_time_ps=0:00.01
+sample=4 RSS_kB=2160 cpu_time_s=0.010 cpu_time_ps=0:00.01
+sample=5 RSS_kB=2160 cpu_time_s=0.010 cpu_time_ps=0:00.01
+sample=6 RSS_kB=2160 cpu_time_s=0.010 cpu_time_ps=0:00.01
 window_seconds=5 window_cpu_s=0.000
 summary process=xnet_adapter_idle rss_last_kB=2160 rss_min_kB=2160 rss_max_kB=2160
-vmmap process=xnet_adapter_idle readonly_libraries=[ReadOnly portion of Libraries: Total=1.6G resident=168.1M(10%) swapped_out_or_unallocated=1.4G(90%)] writable_regions=[Writable regions: Total=85.8M written=1184K(1%) resident=1184K(1%) swapped_out=0K(0%) unallocated=84.7M(99%)] total_row=[TOTAL                            386.9G   241.1M    1520K       0K       0K       0K       0K      343 ]
+vmmap process=xnet_adapter_idle readonly_libraries=[ReadOnly portion of Libraries: Total=1.6G resident=27.8M(2%) swapped_out_or_unallocated=1.6G(98%)] writable_regions=[Writable regions: Total=85.8M written=1184K(1%) resident=1184K(1%) swapped_out=0K(0%) unallocated=84.7M(99%)] total_row=[TOTAL                            386.9G    61.3M    1520K       0K       0K       0K       0K      343 ]
 target_compare process=xnet_adapter_idle metric=RSS_macOS bytes=2211840 target_bytes=5242880 ratio_to_target=0.42x gap_bytes=-3031040 status=PASS
 idle_cpu process=xnet_adapter_idle window_cpu_s=0.000 note=5s steady-state window
 macos_note=no PSS/Private_Clean/Private_Dirty on macOS; ps RSS is the compared proxy, vmmap -summary raw summary lines are recorded (macOS 27 vmmap has no Physical footprint line and its TOTAL includes shared-library residents)
 exit=0 stopped_by=SIGTERM
-adapter_state_file=from_wg_pkts=0|from_wg_bytes=0|from_underlay_pkts=0|from_underlay_bytes=0|drops=0|oversized=0|relay_connects=0|relay_errors=0|relay_frames_tx=0|relay_frames_rx=0|mode=direct|peer=127.0.0.1:41104|
+adapter_state_file=from_wg_pkts=0|from_wg_bytes=0|from_underlay_pkts=0|from_underlay_bytes=0|drops=0|oversized=0|relay_connects=0|relay_errors=0|relay_frames_tx=0|relay_frames_rx=0|mode=direct|peer=127.0.0.1:41978|
 openssl=LibreSSL 3.3.6
-tls_note=self-signed scratch cert/key in /Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-closure-memory/macos/tls; no handshake occurs while idle
+tls_note=self-signed scratch cert/key in /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-closure-memory/macos/tls; no handshake occurs while idle
 --- launch relay_server_idle ---
-command=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba/xsh /Users/josh/repos/laputa-systems/xnet/.work/wt/final/src/relay/relay.xsh --config /Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-closure-memory/macos/tls/relay.json --stop-file /Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-closure-memory/macos/relay.stop
+command=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565/xsh /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/src/relay/relay.xsh --config /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-closure-memory/macos/tls/relay.json --stop-file /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-closure-memory/macos/relay.stop
 startup_ready=1 wait_polls=1
 --- process relay_server_idle ---
-pid=9804
-cmdline=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba/xsh /Users/josh/repos/laputa-systems/xnet/.work/wt/final/src/relay/relay.xsh --config /Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-closure-memory/macos/tls/relay.json --stop-file /Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-closure-memory/macos/relay.stop
+pid=6888
+cmdline=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565/xsh /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/src/relay/relay.xsh --config /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-closure-memory/macos/tls/relay.json --stop-file /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-closure-memory/macos/relay.stop
 method=ps -o rss= (RSS KiB, 6 samples at 1 s after 1 s settle; 5 s window) + vmmap -summary at window end
 settle_s=1 samples=6 interval_s=1 window_s=5
-sample=1 RSS_kB=37952 cpu_time_s=0.050 cpu_time_ps=0:00.05
-sample=2 RSS_kB=37952 cpu_time_s=0.050 cpu_time_ps=0:00.05
-sample=3 RSS_kB=37952 cpu_time_s=0.060 cpu_time_ps=0:00.06
-sample=4 RSS_kB=37952 cpu_time_s=0.060 cpu_time_ps=0:00.06
-sample=5 RSS_kB=37952 cpu_time_s=0.060 cpu_time_ps=0:00.06
-sample=6 RSS_kB=37952 cpu_time_s=0.060 cpu_time_ps=0:00.06
-window_seconds=5 window_cpu_s=0.010
-summary process=relay_server_idle rss_last_kB=37952 rss_min_kB=37952 rss_max_kB=37952
-vmmap process=relay_server_idle readonly_libraries=[ReadOnly portion of Libraries: Total=1.9G resident=337.1M(18%) swapped_out_or_unallocated=1.6G(82%)] writable_regions=[Writable regions: Total=134.2M written=20.6M(15%) resident=20.6M(15%) swapped_out=0K(0%) unallocated=113.5M(85%)] total_row=[TOTAL                            387.2G   454.0M    21.3M       0K       0K      16K       0K     1775 ]
-target_compare process=relay_server_idle metric=RSS_macOS bytes=38862848 target_bytes=5242880 ratio_to_target=7.41x gap_bytes=33619968 status=OVER-TARGET
-idle_cpu process=relay_server_idle window_cpu_s=0.010 note=5s steady-state window
+sample=1 RSS_kB=38544 cpu_time_s=0.080 cpu_time_ps=0:00.08
+sample=2 RSS_kB=38544 cpu_time_s=0.080 cpu_time_ps=0:00.08
+sample=3 RSS_kB=38544 cpu_time_s=0.090 cpu_time_ps=0:00.09
+sample=4 RSS_kB=38544 cpu_time_s=0.090 cpu_time_ps=0:00.09
+sample=5 RSS_kB=38544 cpu_time_s=0.090 cpu_time_ps=0:00.09
+sample=6 RSS_kB=38544 cpu_time_s=0.100 cpu_time_ps=0:00.10
+window_seconds=5 window_cpu_s=0.020
+summary process=relay_server_idle rss_last_kB=38544 rss_min_kB=38544 rss_max_kB=38544
+vmmap process=relay_server_idle readonly_libraries=[ReadOnly portion of Libraries: Total=1.9G resident=197.2M(10%) swapped_out_or_unallocated=1.7G(90%)] writable_regions=[Writable regions: Total=138.2M written=21.3M(15%) resident=21.3M(15%) swapped_out=0K(0%) unallocated=116.9M(85%)] total_row=[TOTAL                            387.2G   267.3M    21.9M       0K       0K      16K       0K     1776 ]
+target_compare process=relay_server_idle metric=RSS_macOS bytes=39469056 target_bytes=5242880 ratio_to_target=7.53x gap_bytes=34226176 status=OVER-TARGET
+idle_cpu process=relay_server_idle window_cpu_s=0.020 note=5s steady-state window
 macos_note=no PSS/Private_Clean/Private_Dirty on macOS; ps RSS is the compared proxy, vmmap -summary raw summary lines are recorded (macOS 27 vmmap has no Physical footprint line and its TOTAL includes shared-library residents)
 exit=0 stopped_by=stop_file
-log: relay listening=127.0.0.1:41106 relay=relay-a
+log: relay listening=127.0.0.1:41980 relay=relay-a
 log: relay summary accepted=0 binds=0 rejections=0 forwarded_frames=0 forwarded_bytes=0 backpressure=0
 --- launch controller_server_idle ---
-command=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba/xsh /Users/josh/repos/laputa-systems/xnet/.work/wt/final/src/control/controller.xsh serve --config /Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-closure-memory/macos/ctrl/controller.json --stop-file /Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-closure-memory/macos/ctrl/stop --ready-file /Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-closure-memory/macos/ctrl/ready
+command=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565/xsh /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/src/control/controller.xsh serve --config /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-closure-memory/macos/ctrl/controller.json --stop-file /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-closure-memory/macos/ctrl/stop --ready-file /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-closure-memory/macos/ctrl/ready
 startup_ready=1 wait_polls=2
 --- process controller_server_idle ---
-pid=13237
-cmdline=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba/xsh /Users/josh/repos/laputa-systems/xnet/.work/wt/final/src/control/controller.xsh serve --config /Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-closure-memory/macos/ctrl/controller.json --stop-file /Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-closure-memory/macos/ctrl/stop --ready-file /Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-closure-memory/macos/ctrl/ready
+pid=9807
+cmdline=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565/xsh /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/src/control/controller.xsh serve --config /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-closure-memory/macos/ctrl/controller.json --stop-file /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-closure-memory/macos/ctrl/stop --ready-file /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-closure-memory/macos/ctrl/ready
 method=ps -o rss= (RSS KiB, 6 samples at 1 s after 1 s settle; 5 s window) + vmmap -summary at window end
 settle_s=1 samples=6 interval_s=1 window_s=5
-sample=1 RSS_kB=66096 cpu_time_s=0.110 cpu_time_ps=0:00.11
-sample=2 RSS_kB=66112 cpu_time_s=0.110 cpu_time_ps=0:00.11
-sample=3 RSS_kB=66112 cpu_time_s=0.110 cpu_time_ps=0:00.11
-sample=4 RSS_kB=66112 cpu_time_s=0.110 cpu_time_ps=0:00.11
-sample=5 RSS_kB=66112 cpu_time_s=0.110 cpu_time_ps=0:00.11
-sample=6 RSS_kB=66112 cpu_time_s=0.110 cpu_time_ps=0:00.11
-window_seconds=5 window_cpu_s=0.000
-summary process=controller_server_idle rss_last_kB=66112 rss_min_kB=66096 rss_max_kB=66112
-vmmap process=controller_server_idle readonly_libraries=[ReadOnly portion of Libraries: Total=1.9G resident=338.3M(18%) swapped_out_or_unallocated=1.6G(82%)] writable_regions=[Writable regions: Total=157.1M written=46.9M(30%) resident=46.9M(30%) swapped_out=0K(0%) unallocated=110.2M(70%)] total_row=[TOTAL                            387.2G   481.5M    47.5M       0K       0K      16K       0K     1781 ]
-target_compare process=controller_server_idle metric=RSS_macOS bytes=67698688 target_bytes=5242880 ratio_to_target=12.91x gap_bytes=62455808 status=OVER-TARGET
-idle_cpu process=controller_server_idle window_cpu_s=0.000 note=5s steady-state window
+sample=1 RSS_kB=65600 cpu_time_s=0.150 cpu_time_ps=0:00.15
+sample=2 RSS_kB=65600 cpu_time_s=0.150 cpu_time_ps=0:00.15
+sample=3 RSS_kB=65600 cpu_time_s=0.150 cpu_time_ps=0:00.15
+sample=4 RSS_kB=65600 cpu_time_s=0.160 cpu_time_ps=0:00.16
+sample=5 RSS_kB=65600 cpu_time_s=0.160 cpu_time_ps=0:00.16
+sample=6 RSS_kB=65600 cpu_time_s=0.160 cpu_time_ps=0:00.16
+window_seconds=5 window_cpu_s=0.010
+summary process=controller_server_idle rss_last_kB=65600 rss_min_kB=65600 rss_max_kB=65600
+vmmap process=controller_server_idle readonly_libraries=[ReadOnly portion of Libraries: Total=1.9G resident=198.4M(10%) swapped_out_or_unallocated=1.7G(90%)] writable_regions=[Writable regions: Total=157.1M written=46.4M(30%) resident=46.4M(30%) swapped_out=0K(0%) unallocated=110.6M(70%)] total_row=[TOTAL                            387.2G   293.6M    47.1M       0K       0K      16K       0K     1781 ]
+target_compare process=controller_server_idle metric=RSS_macOS bytes=67174400 target_bytes=5242880 ratio_to_target=12.81x gap_bytes=61931520 status=OVER-TARGET
+idle_cpu process=controller_server_idle window_cpu_s=0.010 note=5s steady-state window
 macos_note=no PSS/Private_Clean/Private_Dirty on macOS; ps RSS is the compared proxy, vmmap -summary raw summary lines are recorded (macOS 27 vmmap has no Physical footprint line and its TOTAL includes shared-library residents)
 exit=0 stopped_by=stop_file
-log: serving name=ctrl listen=127.0.0.1:41107
+log: serving name=ctrl listen=127.0.0.1:41981
 --- interpretation ---
 processes_measured=xsh_agent_help(one_shot),xsh_agent_status_missing(one_shot),xsh_runtime_idle_loop,xnet_adapter_idle,relay_server_idle,controller_server_idle
 unified_daemon=absent: xnet has no single long-running node/agent daemon today. src/node/agent.xsh and src/node/node.xsh are short-lived CLI commands; node.xsh starts one detached xnet-adapter per peer and exits; relay and controller are separate long-running services.
@@ -155,45 +155,45 @@ target_status=complete
 
 ----- target arm64-linux-musl -----
 target_section_status=complete
-date=2026-12-28T10:08:04Z
+date=2026-12-28T13:55:55Z
 host=sentry
-driver_host_loadavg={ 5.26 4.96 5.29 }
+driver_host_loadavg={ 25.95 26.28 18.76 }
 image_name=xnet-netns:alpine3.25-n3-arm64
 image_inspect=sha256:01e298fc0fac9b1f9a53660fc2f981bff48a0bc45554a1da5e54da10b4c8aec8 arm64 linux
-tools_source=/Users/josh/repos/laputa-systems/xnet/.work/tools-12ec-arm64 (staged 0755 copies at /Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-closure-memory/tools-arm64, mounted read-only at /tools)
-staged_repo_snapshot=/Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-closure-memory/repo-arm64 (excludes .work and .git)
-docker_command=docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --platform linux/arm64 -e XNET_TARGET=arm64-linux-musl -v /Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-closure-memory/repo-arm64:/xnet:ro -v /Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-closure-memory/tools-arm64:/tools:ro -v /Users/josh/repos/laputa-systems/xnet/.work/wt/final/.work/tmp/n5-closure-memory/input-empty:/input:ro xnet-netns:alpine3.25-n3-arm64 sh /xnet/dev/n5/closure/inside-memory-linux.sh
+tools_source=/Users/josh/repos/laputa-systems/xnet/.work/tools-34d13701-arm64 (staged 0755 copies at /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-closure-memory/tools-arm64, mounted read-only at /tools)
+staged_repo_snapshot=/Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-closure-memory/repo-arm64 (excludes .work and .git)
+docker_command=docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges --platform linux/arm64 -e XNET_TARGET=arm64-linux-musl -v /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-closure-memory/repo-arm64:/xnet:ro -v /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-closure-memory/tools-arm64:/tools:ro -v /Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n5-closure-memory/input-empty:/input:ro xnet-netns:alpine3.25-n3-arm64 sh /xnet/dev/n5/closure/inside-memory-linux.sh
 exit=0
 target=arm64-linux-musl
-uname=Linux eada325a6157 7.3.7 #1 SMP PREEMPT Sat Dec 26 14:42:56 UTC 2026 aarch64 Linux
+uname=Linux 39f962d492b3 7.3.7 #1 SMP PREEMPT Sat Dec 26 14:42:56 UTC 2026 aarch64 Linux
 alpine_release=3.25.1
 image_name=xnet-netns:alpine3.25-n3-arm64
 image_id=sha256:01e298fc0fac9b1f9a53660fc2f981bff48a0bc45554a1da5e54da10b4c8aec8
 container_flags=--network none --cap-drop ALL --security-opt no-new-privileges
 network_scope=loopback 127.0.0.1 only inside the container; no host interfaces, routes or DNS touched
-loadavg_start=0.07 0.03 0.01 1/209 8
+loadavg_start=3.17 3.15 1.91 3/265 8
 clk_tck=100
 target_bytes=5242880 target_definition=5*1024*1024
 target_interpretation=idle private userspace memory <=5 MiB; Pss is the primary private-memory proxy, Private_Clean+Private_Dirty and VmRSS are reported alongside; gap_bytes is bytes - target (negative=headroom, positive=over)
 qualification_claim=false
-xsh_sha256=bdf6f05f73173a90b2373b4a9ed38139b482fdeca7a2f023bfbc199a81f71fc4
+xsh_sha256=38eb927f635c53912f57f49a7f581aa45a57a5b55f1345fd961ea6a69f800aeb
 xsh_digest_verified=PASS
-xsht_sha256=bb43e7e602e778744f8db3bfb1c8f7b28a3a670013f89e9556f4528820ff29c9 ignored=dev_test_tooling_only
+xsht_sha256=308e895e827cd134c4588dbbd3efba877e4e5751e6c85f08949f1cbab5f7f001 ignored=dev_test_tooling_only
 --- build adapter ---
 adapter_build_elapsed_s=1
 adapter_sha256=6f093ade18f60b2eac0ba977c0c716e6b190d1e8c5b1af6884215d5c09806c97 adapter_bytes=19804776 static=ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), static-pie linked, BuildID[sha1]=c59f5800c0c20e7754d7e15fb3a384aace9bbbd9, with debug_info, not stripped
 adapter_digest_matches_native_receipt=yes (6f093ade18f60b2eac0ba977c0c716e6b190d1e8c5b1af6884215d5c09806c97)
 --- process xsh_agent_help (one-shot load-time peak) ---
 command=/tools/xsh /xnet/src/node/agent.xsh --help
-rusage_run exit=0 wall_ms=153 ru_maxrss_kb=62368 ru_utime_ms=117 ru_stime_ms=11
+rusage_run exit=0 wall_ms=278 ru_maxrss_kb=60372 ru_utime_ms=166 ru_stime_ms=34
 output_head=usage: xsh src/node/agent.xsh enroll|sync|rotate|status --agent PATH [--invitation PATH] [--now-ms N] [--mode direct|relay]
-target_compare process=xsh_agent_help metric=ru_maxrss_peak bytes=63864832 target_bytes=5242880 ratio_to_target=12.18x gap_bytes=58621952 status=OVER-TARGET
+target_compare process=xsh_agent_help metric=ru_maxrss_peak bytes=61820928 target_bytes=5242880 ratio_to_target=11.79x gap_bytes=56578048 status=OVER-TARGET
 --- process xsh_agent_status_missing (one-shot load-time peak) ---
 command=/tools/xsh /xnet/src/node/agent.xsh status --agent /work/missing-agent.json
-rusage_run exit=2 wall_ms=149 ru_maxrss_kb=61924 ru_utime_ms=117 ru_stime_ms=8
+rusage_run exit=2 wall_ms=342 ru_maxrss_kb=62036 ru_utime_ms=181 ru_stime_ms=22
 output_head=config error: agent config /work/missing-agent.json: /work/missing-agent.json: No such file or directory (os error 2)
 expected_exit=2 note=scratch nonexistent agent config; expected config error used only for XSH load-time peak
-target_compare process=xsh_agent_status_missing metric=ru_maxrss_peak bytes=63410176 target_bytes=5242880 ratio_to_target=12.09x gap_bytes=58167296 status=OVER-TARGET
+target_compare process=xsh_agent_status_missing metric=ru_maxrss_peak bytes=63524864 target_bytes=5242880 ratio_to_target=12.12x gap_bytes=58281984 status=OVER-TARGET
 --- launch xsh_runtime_idle_loop ---
 command=/tools/xsh /work/xsh-idle-loop.xsh
 script=use time|var count = 0|while count < 20 {|  let _ = time.sleep(500ms)?|  count = count + 1|}|
@@ -202,18 +202,18 @@ pid=61
 cmdline=/tools/xsh /work/xsh-idle-loop.xsh 
 method=/proc/61/status (VmRSS, VmHWM, VmSize, Threads) + /proc/61/smaps_rollup (Pss, Private_Clean, Private_Dirty, Shared_Clean, Shared_Dirty)
 settle_s=1 samples=6 interval_s=1 window_s=5
-sample=1 VmRSS_kB=16936 VmHWM_kB=16956 VmSize_kB=2147656 Threads=3 Pss_kB=16926 Private_Clean_kB=14360 Private_Dirty_kB=2560 Private_kB=16920 Shared_Clean_kB=16 Shared_Dirty_kB=0 cpu_ticks=0
-sample=2 VmRSS_kB=16936 VmHWM_kB=16956 VmSize_kB=2147656 Threads=3 Pss_kB=16926 Private_Clean_kB=14360 Private_Dirty_kB=2560 Private_kB=16920 Shared_Clean_kB=16 Shared_Dirty_kB=0 cpu_ticks=0
-sample=3 VmRSS_kB=16936 VmHWM_kB=16956 VmSize_kB=2147656 Threads=3 Pss_kB=16926 Private_Clean_kB=14360 Private_Dirty_kB=2560 Private_kB=16920 Shared_Clean_kB=16 Shared_Dirty_kB=0 cpu_ticks=1
-sample=4 VmRSS_kB=16936 VmHWM_kB=16956 VmSize_kB=2147656 Threads=3 Pss_kB=16926 Private_Clean_kB=14360 Private_Dirty_kB=2560 Private_kB=16920 Shared_Clean_kB=16 Shared_Dirty_kB=0 cpu_ticks=1
-sample=5 VmRSS_kB=16936 VmHWM_kB=16956 VmSize_kB=2147656 Threads=3 Pss_kB=16926 Private_Clean_kB=14360 Private_Dirty_kB=2560 Private_kB=16920 Shared_Clean_kB=16 Shared_Dirty_kB=0 cpu_ticks=1
-sample=6 VmRSS_kB=16936 VmHWM_kB=16956 VmSize_kB=2147656 Threads=3 Pss_kB=16926 Private_Clean_kB=14360 Private_Dirty_kB=2560 Private_kB=16920 Shared_Clean_kB=16 Shared_Dirty_kB=0 cpu_ticks=1
+sample=1 VmRSS_kB=16868 VmHWM_kB=16924 VmSize_kB=2147724 Threads=3 Pss_kB=16856 Private_Clean_kB=14268 Private_Dirty_kB=2584 Private_kB=16852 Shared_Clean_kB=16 Shared_Dirty_kB=0 cpu_ticks=1
+sample=2 VmRSS_kB=16868 VmHWM_kB=16924 VmSize_kB=2147724 Threads=3 Pss_kB=16856 Private_Clean_kB=14268 Private_Dirty_kB=2584 Private_kB=16852 Shared_Clean_kB=16 Shared_Dirty_kB=0 cpu_ticks=1
+sample=3 VmRSS_kB=16868 VmHWM_kB=16924 VmSize_kB=2147724 Threads=3 Pss_kB=16856 Private_Clean_kB=14268 Private_Dirty_kB=2584 Private_kB=16852 Shared_Clean_kB=16 Shared_Dirty_kB=0 cpu_ticks=1
+sample=4 VmRSS_kB=16868 VmHWM_kB=16924 VmSize_kB=2147724 Threads=3 Pss_kB=16856 Private_Clean_kB=14268 Private_Dirty_kB=2584 Private_kB=16852 Shared_Clean_kB=16 Shared_Dirty_kB=0 cpu_ticks=1
+sample=5 VmRSS_kB=16868 VmHWM_kB=16924 VmSize_kB=2147724 Threads=3 Pss_kB=16856 Private_Clean_kB=14268 Private_Dirty_kB=2584 Private_kB=16852 Shared_Clean_kB=16 Shared_Dirty_kB=0 cpu_ticks=1
+sample=6 VmRSS_kB=16868 VmHWM_kB=16924 VmSize_kB=2147724 Threads=3 Pss_kB=16856 Private_Clean_kB=14268 Private_Dirty_kB=2584 Private_kB=16852 Shared_Clean_kB=16 Shared_Dirty_kB=0 cpu_ticks=2
 window cpu_ticks=1 clk_tck=100 window_cpu_s=0.010
-summary process=xsh_runtime_idle_loop rss_last_kB=16936 rss_min_kB=16936 rss_max_kB=16936 pss_last_kB=16926 pss_min_kB=16926 pss_max_kB=16926 private_last_kB=16920 private_min_kB=16920 private_max_kB=16920 vmhwm_peak_kB=16956 threads_last=3 vmsize_last_kB=2147656
-target_compare process=xsh_runtime_idle_loop metric=VmRSS bytes=17342464 target_bytes=5242880 ratio_to_target=3.31x gap_bytes=12099584 status=OVER-TARGET
-target_compare process=xsh_runtime_idle_loop metric=Pss bytes=17332224 target_bytes=5242880 ratio_to_target=3.31x gap_bytes=12089344 status=OVER-TARGET
-target_compare process=xsh_runtime_idle_loop metric=Private bytes=17326080 target_bytes=5242880 ratio_to_target=3.30x gap_bytes=12083200 status=OVER-TARGET
-peak process=xsh_runtime_idle_loop metric=VmHWM bytes=17362944 ratio_to_target=3.31x note=peak since process start; not gated
+summary process=xsh_runtime_idle_loop rss_last_kB=16868 rss_min_kB=16868 rss_max_kB=16868 pss_last_kB=16856 pss_min_kB=16856 pss_max_kB=16856 private_last_kB=16852 private_min_kB=16852 private_max_kB=16852 vmhwm_peak_kB=16924 threads_last=3 vmsize_last_kB=2147724
+target_compare process=xsh_runtime_idle_loop metric=VmRSS bytes=17272832 target_bytes=5242880 ratio_to_target=3.29x gap_bytes=12029952 status=OVER-TARGET
+target_compare process=xsh_runtime_idle_loop metric=Pss bytes=17260544 target_bytes=5242880 ratio_to_target=3.29x gap_bytes=12017664 status=OVER-TARGET
+target_compare process=xsh_runtime_idle_loop metric=Private bytes=17256448 target_bytes=5242880 ratio_to_target=3.29x gap_bytes=12013568 status=OVER-TARGET
+peak process=xsh_runtime_idle_loop metric=VmHWM bytes=17330176 ratio_to_target=3.31x note=peak since process start; not gated
 idle_cpu process=xsh_runtime_idle_loop window_cpu_s=0.010 window_cpu_ticks=1 clk_tck=100 note=5s steady-state window
 exit=3 stopped_by=SIGTERM
 --- launch xnet_adapter_idle ---
@@ -223,16 +223,16 @@ pid=280
 cmdline=/work/xnet-adapter --wg-bind 127.0.0.1:41001 --wg-upstream 127.0.0.1:41002 --underlay-bind 127.0.0.1:41003 --underlay-peer 127.0.0.1:41004 --state /work/adapter-idle.state 
 method=/proc/280/status (VmRSS, VmHWM, VmSize, Threads) + /proc/280/smaps_rollup (Pss, Private_Clean, Private_Dirty, Shared_Clean, Shared_Dirty)
 settle_s=1 samples=6 interval_s=1 window_s=5
-sample=1 VmRSS_kB=1728 VmHWM_kB=1728 VmSize_kB=5408 Threads=1 Pss_kB=1722 Private_Clean_kB=0 Private_Dirty_kB=1720 Private_kB=1720 Shared_Clean_kB=8 Shared_Dirty_kB=0 cpu_ticks=0
-sample=2 VmRSS_kB=1728 VmHWM_kB=1728 VmSize_kB=5408 Threads=1 Pss_kB=1722 Private_Clean_kB=0 Private_Dirty_kB=1720 Private_kB=1720 Shared_Clean_kB=8 Shared_Dirty_kB=0 cpu_ticks=0
-sample=3 VmRSS_kB=1728 VmHWM_kB=1728 VmSize_kB=5408 Threads=1 Pss_kB=1722 Private_Clean_kB=0 Private_Dirty_kB=1720 Private_kB=1720 Shared_Clean_kB=8 Shared_Dirty_kB=0 cpu_ticks=0
-sample=4 VmRSS_kB=1728 VmHWM_kB=1728 VmSize_kB=5408 Threads=1 Pss_kB=1722 Private_Clean_kB=0 Private_Dirty_kB=1720 Private_kB=1720 Shared_Clean_kB=8 Shared_Dirty_kB=0 cpu_ticks=0
-sample=5 VmRSS_kB=1728 VmHWM_kB=1728 VmSize_kB=5408 Threads=1 Pss_kB=1722 Private_Clean_kB=0 Private_Dirty_kB=1720 Private_kB=1720 Shared_Clean_kB=8 Shared_Dirty_kB=0 cpu_ticks=0
-sample=6 VmRSS_kB=1728 VmHWM_kB=1728 VmSize_kB=5408 Threads=1 Pss_kB=1722 Private_Clean_kB=0 Private_Dirty_kB=1720 Private_kB=1720 Shared_Clean_kB=8 Shared_Dirty_kB=0 cpu_ticks=0
+sample=1 VmRSS_kB=1728 VmHWM_kB=1728 VmSize_kB=5408 Threads=1 Pss_kB=1720 Private_Clean_kB=1024 Private_Dirty_kB=696 Private_kB=1720 Shared_Clean_kB=8 Shared_Dirty_kB=0 cpu_ticks=0
+sample=2 VmRSS_kB=1728 VmHWM_kB=1728 VmSize_kB=5408 Threads=1 Pss_kB=1720 Private_Clean_kB=1024 Private_Dirty_kB=696 Private_kB=1720 Shared_Clean_kB=8 Shared_Dirty_kB=0 cpu_ticks=0
+sample=3 VmRSS_kB=1728 VmHWM_kB=1728 VmSize_kB=5408 Threads=1 Pss_kB=1720 Private_Clean_kB=1024 Private_Dirty_kB=696 Private_kB=1720 Shared_Clean_kB=8 Shared_Dirty_kB=0 cpu_ticks=0
+sample=4 VmRSS_kB=1728 VmHWM_kB=1728 VmSize_kB=5408 Threads=1 Pss_kB=1720 Private_Clean_kB=1024 Private_Dirty_kB=696 Private_kB=1720 Shared_Clean_kB=8 Shared_Dirty_kB=0 cpu_ticks=0
+sample=5 VmRSS_kB=1728 VmHWM_kB=1728 VmSize_kB=5408 Threads=1 Pss_kB=1720 Private_Clean_kB=1024 Private_Dirty_kB=696 Private_kB=1720 Shared_Clean_kB=8 Shared_Dirty_kB=0 cpu_ticks=0
+sample=6 VmRSS_kB=1728 VmHWM_kB=1728 VmSize_kB=5408 Threads=1 Pss_kB=1720 Private_Clean_kB=1024 Private_Dirty_kB=696 Private_kB=1720 Shared_Clean_kB=8 Shared_Dirty_kB=0 cpu_ticks=0
 window cpu_ticks=0 clk_tck=100 window_cpu_s=0.000
-summary process=xnet_adapter_idle rss_last_kB=1728 rss_min_kB=1728 rss_max_kB=1728 pss_last_kB=1722 pss_min_kB=1722 pss_max_kB=1722 private_last_kB=1720 private_min_kB=1720 private_max_kB=1720 vmhwm_peak_kB=1728 threads_last=1 vmsize_last_kB=5408
+summary process=xnet_adapter_idle rss_last_kB=1728 rss_min_kB=1728 rss_max_kB=1728 pss_last_kB=1720 pss_min_kB=1720 pss_max_kB=1720 private_last_kB=1720 private_min_kB=1720 private_max_kB=1720 vmhwm_peak_kB=1728 threads_last=1 vmsize_last_kB=5408
 target_compare process=xnet_adapter_idle metric=VmRSS bytes=1769472 target_bytes=5242880 ratio_to_target=0.34x gap_bytes=-3473408 status=PASS
-target_compare process=xnet_adapter_idle metric=Pss bytes=1763328 target_bytes=5242880 ratio_to_target=0.34x gap_bytes=-3479552 status=PASS
+target_compare process=xnet_adapter_idle metric=Pss bytes=1761280 target_bytes=5242880 ratio_to_target=0.34x gap_bytes=-3481600 status=PASS
 target_compare process=xnet_adapter_idle metric=Private bytes=1761280 target_bytes=5242880 ratio_to_target=0.34x gap_bytes=-3481600 status=PASS
 peak process=xnet_adapter_idle metric=VmHWM bytes=1769472 ratio_to_target=0.34x note=peak since process start; not gated
 idle_cpu process=xnet_adapter_idle window_cpu_s=0.000 window_cpu_ticks=0 clk_tck=100 note=5s steady-state window
@@ -242,48 +242,48 @@ openssl=OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)
 tls_note=self-signed scratch cert/key in /work/tls; no handshake occurs while idle
 --- launch relay_server_idle ---
 command=/tools/xsh /xnet/src/relay/relay.xsh --config /work/tls/relay.json --stop-file /work/relay.stop
-startup_ready=1 wait_polls=1
+startup_ready=1 wait_polls=2
 --- process relay_server_idle ---
 pid=512
 cmdline=/tools/xsh /xnet/src/relay/relay.xsh --config /work/tls/relay.json --stop-file /work/relay.stop 
 method=/proc/512/status (VmRSS, VmHWM, VmSize, Threads) + /proc/512/smaps_rollup (Pss, Private_Clean, Private_Dirty, Shared_Clean, Shared_Dirty)
 settle_s=1 samples=6 interval_s=1 window_s=5
-sample=1 VmRSS_kB=22260 VmHWM_kB=32796 VmSize_kB=2147736 Threads=3 Pss_kB=22250 Private_Clean_kB=16664 Private_Dirty_kB=5580 Private_kB=22244 Shared_Clean_kB=16 Shared_Dirty_kB=0 cpu_ticks=4
-sample=2 VmRSS_kB=22260 VmHWM_kB=32796 VmSize_kB=2147736 Threads=3 Pss_kB=22250 Private_Clean_kB=16664 Private_Dirty_kB=5580 Private_kB=22244 Shared_Clean_kB=16 Shared_Dirty_kB=0 cpu_ticks=4
-sample=3 VmRSS_kB=22260 VmHWM_kB=32796 VmSize_kB=2147736 Threads=3 Pss_kB=22250 Private_Clean_kB=16664 Private_Dirty_kB=5580 Private_kB=22244 Shared_Clean_kB=16 Shared_Dirty_kB=0 cpu_ticks=4
-sample=4 VmRSS_kB=22260 VmHWM_kB=32796 VmSize_kB=2147736 Threads=3 Pss_kB=22250 Private_Clean_kB=16664 Private_Dirty_kB=5580 Private_kB=22244 Shared_Clean_kB=16 Shared_Dirty_kB=0 cpu_ticks=5
-sample=5 VmRSS_kB=22260 VmHWM_kB=32796 VmSize_kB=2147736 Threads=3 Pss_kB=22250 Private_Clean_kB=16664 Private_Dirty_kB=5580 Private_kB=22244 Shared_Clean_kB=16 Shared_Dirty_kB=0 cpu_ticks=5
-sample=6 VmRSS_kB=22260 VmHWM_kB=32796 VmSize_kB=2147736 Threads=3 Pss_kB=22250 Private_Clean_kB=16664 Private_Dirty_kB=5580 Private_kB=22244 Shared_Clean_kB=16 Shared_Dirty_kB=0 cpu_ticks=5
-window cpu_ticks=1 clk_tck=100 window_cpu_s=0.010
-summary process=relay_server_idle rss_last_kB=22260 rss_min_kB=22260 rss_max_kB=22260 pss_last_kB=22250 pss_min_kB=22250 pss_max_kB=22250 private_last_kB=22244 private_min_kB=22244 private_max_kB=22244 vmhwm_peak_kB=32796 threads_last=3 vmsize_last_kB=2147736
-target_compare process=relay_server_idle metric=VmRSS bytes=22794240 target_bytes=5242880 ratio_to_target=4.35x gap_bytes=17551360 status=OVER-TARGET
-target_compare process=relay_server_idle metric=Pss bytes=22784000 target_bytes=5242880 ratio_to_target=4.35x gap_bytes=17541120 status=OVER-TARGET
-target_compare process=relay_server_idle metric=Private bytes=22777856 target_bytes=5242880 ratio_to_target=4.34x gap_bytes=17534976 status=OVER-TARGET
-peak process=relay_server_idle metric=VmHWM bytes=33583104 ratio_to_target=6.41x note=peak since process start; not gated
-idle_cpu process=relay_server_idle window_cpu_s=0.010 window_cpu_ticks=1 clk_tck=100 note=5s steady-state window
+sample=1 VmRSS_kB=22168 VmHWM_kB=33100 VmSize_kB=2147804 Threads=3 Pss_kB=22156 Private_Clean_kB=16572 Private_Dirty_kB=5580 Private_kB=22152 Shared_Clean_kB=16 Shared_Dirty_kB=0 cpu_ticks=7
+sample=2 VmRSS_kB=22168 VmHWM_kB=33100 VmSize_kB=2147804 Threads=3 Pss_kB=22156 Private_Clean_kB=16572 Private_Dirty_kB=5580 Private_kB=22152 Shared_Clean_kB=16 Shared_Dirty_kB=0 cpu_ticks=7
+sample=3 VmRSS_kB=22168 VmHWM_kB=33100 VmSize_kB=2147804 Threads=3 Pss_kB=22156 Private_Clean_kB=16572 Private_Dirty_kB=5580 Private_kB=22152 Shared_Clean_kB=16 Shared_Dirty_kB=0 cpu_ticks=8
+sample=4 VmRSS_kB=22168 VmHWM_kB=33100 VmSize_kB=2147804 Threads=3 Pss_kB=22156 Private_Clean_kB=16572 Private_Dirty_kB=5580 Private_kB=22152 Shared_Clean_kB=16 Shared_Dirty_kB=0 cpu_ticks=8
+sample=5 VmRSS_kB=22168 VmHWM_kB=33100 VmSize_kB=2147804 Threads=3 Pss_kB=22156 Private_Clean_kB=16572 Private_Dirty_kB=5580 Private_kB=22152 Shared_Clean_kB=16 Shared_Dirty_kB=0 cpu_ticks=8
+sample=6 VmRSS_kB=22168 VmHWM_kB=33100 VmSize_kB=2147804 Threads=3 Pss_kB=22156 Private_Clean_kB=16572 Private_Dirty_kB=5580 Private_kB=22152 Shared_Clean_kB=16 Shared_Dirty_kB=0 cpu_ticks=9
+window cpu_ticks=2 clk_tck=100 window_cpu_s=0.020
+summary process=relay_server_idle rss_last_kB=22168 rss_min_kB=22168 rss_max_kB=22168 pss_last_kB=22156 pss_min_kB=22156 pss_max_kB=22156 private_last_kB=22152 private_min_kB=22152 private_max_kB=22152 vmhwm_peak_kB=33100 threads_last=3 vmsize_last_kB=2147804
+target_compare process=relay_server_idle metric=VmRSS bytes=22700032 target_bytes=5242880 ratio_to_target=4.33x gap_bytes=17457152 status=OVER-TARGET
+target_compare process=relay_server_idle metric=Pss bytes=22687744 target_bytes=5242880 ratio_to_target=4.33x gap_bytes=17444864 status=OVER-TARGET
+target_compare process=relay_server_idle metric=Private bytes=22683648 target_bytes=5242880 ratio_to_target=4.33x gap_bytes=17440768 status=OVER-TARGET
+peak process=relay_server_idle metric=VmHWM bytes=33894400 ratio_to_target=6.46x note=peak since process start; not gated
+idle_cpu process=relay_server_idle window_cpu_s=0.020 window_cpu_ticks=2 clk_tck=100 note=5s steady-state window
 exit=0 stopped_by=stop_file
 log: relay listening=127.0.0.1:41006 relay=relay-a
 log: relay summary accepted=0 binds=0 rejections=0 forwarded_frames=0 forwarded_bytes=0 backpressure=0
 --- launch controller_server_idle ---
 command=/tools/xsh /xnet/src/control/controller.xsh serve --config /work/ctrl/controller.json --stop-file /work/ctrl/stop --ready-file /work/ctrl/ready
-startup_ready=1 wait_polls=2
+startup_ready=1 wait_polls=3
 --- process controller_server_idle ---
-pid=738
+pid=740
 cmdline=/tools/xsh /xnet/src/control/controller.xsh serve --config /work/ctrl/controller.json --stop-file /work/ctrl/stop --ready-file /work/ctrl/ready 
-method=/proc/738/status (VmRSS, VmHWM, VmSize, Threads) + /proc/738/smaps_rollup (Pss, Private_Clean, Private_Dirty, Shared_Clean, Shared_Dirty)
+method=/proc/740/status (VmRSS, VmHWM, VmSize, Threads) + /proc/740/smaps_rollup (Pss, Private_Clean, Private_Dirty, Shared_Clean, Shared_Dirty)
 settle_s=1 samples=6 interval_s=1 window_s=5
-sample=1 VmRSS_kB=31124 VmHWM_kB=62064 VmSize_kB=2147740 Threads=3 Pss_kB=31110 Private_Clean_kB=17836 Private_Dirty_kB=13264 Private_kB=31100 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=10
-sample=2 VmRSS_kB=31124 VmHWM_kB=62064 VmSize_kB=2147740 Threads=3 Pss_kB=31110 Private_Clean_kB=17836 Private_Dirty_kB=13264 Private_kB=31100 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=10
-sample=3 VmRSS_kB=31124 VmHWM_kB=62064 VmSize_kB=2147740 Threads=3 Pss_kB=31110 Private_Clean_kB=17836 Private_Dirty_kB=13264 Private_kB=31100 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=11
-sample=4 VmRSS_kB=31124 VmHWM_kB=62064 VmSize_kB=2147740 Threads=3 Pss_kB=31110 Private_Clean_kB=17836 Private_Dirty_kB=13264 Private_kB=31100 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=11
-sample=5 VmRSS_kB=31124 VmHWM_kB=62064 VmSize_kB=2147740 Threads=3 Pss_kB=31110 Private_Clean_kB=17836 Private_Dirty_kB=13264 Private_kB=31100 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=11
-sample=6 VmRSS_kB=31124 VmHWM_kB=62064 VmSize_kB=2147740 Threads=3 Pss_kB=31110 Private_Clean_kB=17836 Private_Dirty_kB=13264 Private_kB=31100 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=11
+sample=1 VmRSS_kB=27388 VmHWM_kB=57200 VmSize_kB=2147804 Threads=3 Pss_kB=27372 Private_Clean_kB=17620 Private_Dirty_kB=9744 Private_kB=27364 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=18
+sample=2 VmRSS_kB=27388 VmHWM_kB=57200 VmSize_kB=2147804 Threads=3 Pss_kB=27372 Private_Clean_kB=17620 Private_Dirty_kB=9744 Private_kB=27364 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=18
+sample=3 VmRSS_kB=27388 VmHWM_kB=57200 VmSize_kB=2147804 Threads=3 Pss_kB=27372 Private_Clean_kB=17620 Private_Dirty_kB=9744 Private_kB=27364 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=18
+sample=4 VmRSS_kB=27388 VmHWM_kB=57200 VmSize_kB=2147804 Threads=3 Pss_kB=27372 Private_Clean_kB=17620 Private_Dirty_kB=9744 Private_kB=27364 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=18
+sample=5 VmRSS_kB=27388 VmHWM_kB=57200 VmSize_kB=2147804 Threads=3 Pss_kB=27372 Private_Clean_kB=17620 Private_Dirty_kB=9744 Private_kB=27364 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=18
+sample=6 VmRSS_kB=27388 VmHWM_kB=57200 VmSize_kB=2147804 Threads=3 Pss_kB=27372 Private_Clean_kB=17620 Private_Dirty_kB=9744 Private_kB=27364 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=19
 window cpu_ticks=1 clk_tck=100 window_cpu_s=0.010
-summary process=controller_server_idle rss_last_kB=31124 rss_min_kB=31124 rss_max_kB=31124 pss_last_kB=31110 pss_min_kB=31110 pss_max_kB=31110 private_last_kB=31100 private_min_kB=31100 private_max_kB=31100 vmhwm_peak_kB=62064 threads_last=3 vmsize_last_kB=2147740
-target_compare process=controller_server_idle metric=VmRSS bytes=31870976 target_bytes=5242880 ratio_to_target=6.08x gap_bytes=26628096 status=OVER-TARGET
-target_compare process=controller_server_idle metric=Pss bytes=31856640 target_bytes=5242880 ratio_to_target=6.08x gap_bytes=26613760 status=OVER-TARGET
-target_compare process=controller_server_idle metric=Private bytes=31846400 target_bytes=5242880 ratio_to_target=6.07x gap_bytes=26603520 status=OVER-TARGET
-peak process=controller_server_idle metric=VmHWM bytes=63553536 ratio_to_target=12.12x note=peak since process start; not gated
+summary process=controller_server_idle rss_last_kB=27388 rss_min_kB=27388 rss_max_kB=27388 pss_last_kB=27372 pss_min_kB=27372 pss_max_kB=27372 private_last_kB=27364 private_min_kB=27364 private_max_kB=27364 vmhwm_peak_kB=57200 threads_last=3 vmsize_last_kB=2147804
+target_compare process=controller_server_idle metric=VmRSS bytes=28045312 target_bytes=5242880 ratio_to_target=5.35x gap_bytes=22802432 status=OVER-TARGET
+target_compare process=controller_server_idle metric=Pss bytes=28028928 target_bytes=5242880 ratio_to_target=5.35x gap_bytes=22786048 status=OVER-TARGET
+target_compare process=controller_server_idle metric=Private bytes=28020736 target_bytes=5242880 ratio_to_target=5.34x gap_bytes=22777856 status=OVER-TARGET
+peak process=controller_server_idle metric=VmHWM bytes=58572800 ratio_to_target=11.17x note=peak since process start; not gated
 idle_cpu process=controller_server_idle window_cpu_s=0.010 window_cpu_ticks=1 clk_tck=100 note=5s steady-state window
 exit=0 stopped_by=stop_file
 log: serving name=ctrl listen=127.0.0.1:41007
@@ -294,53 +294,53 @@ best_proxy_running_daemon=xnet_adapter_idle (native per-peer dataplane process t
 missing=unified long-running XSH node daemon (control sync loop, adapter supervision, DNS/route reconciliation); not measured because it does not exist
 kernel_memory=not measured (kernel WireGuard interface/peer memory is kernel memory, separate from userspace per roadmap)
 qualification_claim=false
-loadavg_end=0.10 0.04 0.01 1/210 960
+loadavg_end=2.78 3.06 1.91 3/268 963
 target_status=complete
 
 ----- target x86_64-linux-musl -----
 target_section_status=complete
-date=2026-12-28T10:08:36Z
+date=2026-12-28T13:56:29Z
 remote_host=threadripper
 remote_uname=Linux threadripper 7.3.9-0-stable #1-Alpine SMP PREEMPT_DYNAMIC 2026-12-17 08:40:30 x86_64 Linux
-remote_loadavg_before=7.93 8.06 7.60 8/1830 185672
+remote_loadavg_before=35.93 29.52 26.09 19/2074 334599
 image_name=xnet-netns:alpine3.25-n3
-image_inspect=sha256:b8111068b13defe374106cd724013d027a8df956cb5b10889ccb7ba4924ffc38 amd64 linux
-tools_source=/home/josh/repos/boss/.work/tmp/xnet-n4b-tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba (mounted read-only at /tools)
+image_inspect=sha256:24758d3f80e696cf5a3c1c63aa31d213c8c45d36a1774d5c95aa3949785c5136 amd64 linux
+tools_source=/home/josh/repos/boss/.work/tmp/xnet-n4b-tools/release-34d13701b43f9850420efc98e68b0f87bec74565 (mounted read-only at /tools)
 remote_stage=/home/josh/repos/boss/.work/tmp/xnet-closure
 staged_repo_snapshot=/home/josh/repos/boss/.work/tmp/xnet-closure/repo (excludes .work and .git)
-docker_command=ssh threadripper sudo -n docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges -v /home/josh/repos/boss/.work/tmp/xnet-closure/repo:/xnet:ro -v /home/josh/repos/boss/.work/tmp/xnet-n4b-tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba:/tools:ro -v /home/josh/repos/boss/.work/tmp/xnet-closure/input:/input:ro xnet-netns:alpine3.25-n3 sh /xnet/dev/n5/closure/inside-memory-linux.sh
-remote_loadavg_after=8.58 8.20 7.66 8/1829 187546
+docker_command=ssh threadripper sudo -n docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges -v /home/josh/repos/boss/.work/tmp/xnet-closure/repo:/xnet:ro -v /home/josh/repos/boss/.work/tmp/xnet-n4b-tools/release-34d13701b43f9850420efc98e68b0f87bec74565:/tools:ro -v /home/josh/repos/boss/.work/tmp/xnet-closure/input:/input:ro xnet-netns:alpine3.25-n3 sh /xnet/dev/n5/closure/inside-memory-linux.sh
+remote_loadavg_after=30.70 28.89 25.99 22/2060 357577
 exit=0
 target=x86_64-linux-musl
-uname=Linux bbe0feba25b9 7.3.9-0-stable #1-Alpine SMP PREEMPT_DYNAMIC 2026-12-17 08:40:30 x86_64 Linux
+uname=Linux f4dfda7755e6 7.3.9-0-stable #1-Alpine SMP PREEMPT_DYNAMIC 2026-12-17 08:40:30 x86_64 Linux
 alpine_release=3.25.1
 image_name=xnet-netns:alpine3.25-n3
-image_id=sha256:b8111068b13defe374106cd724013d027a8df956cb5b10889ccb7ba4924ffc38
+image_id=sha256:24758d3f80e696cf5a3c1c63aa31d213c8c45d36a1774d5c95aa3949785c5136
 container_flags=--network none --cap-drop ALL --security-opt no-new-privileges
 network_scope=loopback 127.0.0.1 only inside the container; no host interfaces, routes or DNS touched
-loadavg_start=7.93 8.06 7.60 9/1843 8
+loadavg_start=35.93 29.52 26.09 20/2087 8
 clk_tck=100
 target_bytes=5242880 target_definition=5*1024*1024
 target_interpretation=idle private userspace memory <=5 MiB; Pss is the primary private-memory proxy, Private_Clean+Private_Dirty and VmRSS are reported alongside; gap_bytes is bytes - target (negative=headroom, positive=over)
 qualification_claim=false
-xsh_sha256=b45f096f9ef065e94fb0ab8650437fc42a529ec2dfc43b5434a0268946285dfa
+xsh_sha256=97807843b025a8194718a85f7beb5da2a6678261fa739e20995b1ab5bb6d4ad8
 xsh_digest_verified=PASS
-xsht_sha256=611766bed8f86dac0ed4cc156fe37b1f6f015eb1e4c4c3ead9c1824285f7f807 ignored=dev_test_tooling_only
+xsht_sha256=2ef6ee8fd31b3134ad2c1e617271bf8cdc4830fca0226b665c8cca8d289e1fd9 ignored=dev_test_tooling_only
 --- build adapter ---
 adapter_build_elapsed_s=1
 adapter_sha256=967ed89f50763cbf2a01746942b9286e636e9a47953b424de6103ae4cba1f81b adapter_bytes=20398240 static=ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), static-pie linked, BuildID[sha1]=a959f108f9fad3795655569421fbff99c0734c9f, with debug_info, not stripped
 adapter_digest_matches_native_receipt=yes (967ed89f50763cbf2a01746942b9286e636e9a47953b424de6103ae4cba1f81b)
 --- process xsh_agent_help (one-shot load-time peak) ---
 command=/tools/xsh /xnet/src/node/agent.xsh --help
-rusage_run exit=0 wall_ms=167 ru_maxrss_kb=64592 ru_utime_ms=153 ru_stime_ms=12
+rusage_run exit=0 wall_ms=267 ru_maxrss_kb=66100 ru_utime_ms=241 ru_stime_ms=25
 output_head=usage: xsh src/node/agent.xsh enroll|sync|rotate|status --agent PATH [--invitation PATH] [--now-ms N] [--mode direct|relay]
-target_compare process=xsh_agent_help metric=ru_maxrss_peak bytes=66142208 target_bytes=5242880 ratio_to_target=12.62x gap_bytes=60899328 status=OVER-TARGET
+target_compare process=xsh_agent_help metric=ru_maxrss_peak bytes=67686400 target_bytes=5242880 ratio_to_target=12.91x gap_bytes=62443520 status=OVER-TARGET
 --- process xsh_agent_status_missing (one-shot load-time peak) ---
 command=/tools/xsh /xnet/src/node/agent.xsh status --agent /work/missing-agent.json
-rusage_run exit=2 wall_ms=172 ru_maxrss_kb=67664 ru_utime_ms=158 ru_stime_ms=12
+rusage_run exit=2 wall_ms=251 ru_maxrss_kb=66808 ru_utime_ms=222 ru_stime_ms=23
 output_head=config error: agent config /work/missing-agent.json: /work/missing-agent.json: No such file or directory (os error 2)
 expected_exit=2 note=scratch nonexistent agent config; expected config error used only for XSH load-time peak
-target_compare process=xsh_agent_status_missing metric=ru_maxrss_peak bytes=69287936 target_bytes=5242880 ratio_to_target=13.22x gap_bytes=64045056 status=OVER-TARGET
+target_compare process=xsh_agent_status_missing metric=ru_maxrss_peak bytes=68411392 target_bytes=5242880 ratio_to_target=13.05x gap_bytes=63168512 status=OVER-TARGET
 --- launch xsh_runtime_idle_loop ---
 command=/tools/xsh /work/xsh-idle-loop.xsh
 script=use time|var count = 0|while count < 20 {|  let _ = time.sleep(500ms)?|  count = count + 1|}|
@@ -349,18 +349,18 @@ pid=61
 cmdline=/tools/xsh /work/xsh-idle-loop.xsh 
 method=/proc/61/status (VmRSS, VmHWM, VmSize, Threads) + /proc/61/smaps_rollup (Pss, Private_Clean, Private_Dirty, Shared_Clean, Shared_Dirty)
 settle_s=1 samples=6 interval_s=1 window_s=5
-sample=1 VmRSS_kB=20636 VmHWM_kB=20636 VmSize_kB=2152084 Threads=3 Pss_kB=20620 Private_Clean_kB=18040 Private_Dirty_kB=2572 Private_kB=20612 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=0
-sample=2 VmRSS_kB=20636 VmHWM_kB=20636 VmSize_kB=2152084 Threads=3 Pss_kB=20620 Private_Clean_kB=18040 Private_Dirty_kB=2572 Private_kB=20612 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=0
-sample=3 VmRSS_kB=20636 VmHWM_kB=20636 VmSize_kB=2152084 Threads=3 Pss_kB=20620 Private_Clean_kB=18040 Private_Dirty_kB=2572 Private_kB=20612 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=0
-sample=4 VmRSS_kB=20636 VmHWM_kB=20636 VmSize_kB=2152084 Threads=3 Pss_kB=20620 Private_Clean_kB=18040 Private_Dirty_kB=2572 Private_kB=20612 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=0
-sample=5 VmRSS_kB=20636 VmHWM_kB=20636 VmSize_kB=2152084 Threads=3 Pss_kB=20620 Private_Clean_kB=18040 Private_Dirty_kB=2572 Private_kB=20612 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=0
-sample=6 VmRSS_kB=20636 VmHWM_kB=20636 VmSize_kB=2152084 Threads=3 Pss_kB=20620 Private_Clean_kB=18040 Private_Dirty_kB=2572 Private_kB=20612 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=0
+sample=1 VmRSS_kB=21196 VmHWM_kB=21196 VmSize_kB=2152108 Threads=3 Pss_kB=21180 Private_Clean_kB=18600 Private_Dirty_kB=2572 Private_kB=21172 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=0
+sample=2 VmRSS_kB=21196 VmHWM_kB=21196 VmSize_kB=2152108 Threads=3 Pss_kB=21180 Private_Clean_kB=18600 Private_Dirty_kB=2572 Private_kB=21172 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=0
+sample=3 VmRSS_kB=21196 VmHWM_kB=21196 VmSize_kB=2152108 Threads=3 Pss_kB=21180 Private_Clean_kB=18600 Private_Dirty_kB=2572 Private_kB=21172 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=0
+sample=4 VmRSS_kB=21196 VmHWM_kB=21196 VmSize_kB=2152108 Threads=3 Pss_kB=21180 Private_Clean_kB=18600 Private_Dirty_kB=2572 Private_kB=21172 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=0
+sample=5 VmRSS_kB=21196 VmHWM_kB=21196 VmSize_kB=2152108 Threads=3 Pss_kB=21180 Private_Clean_kB=18600 Private_Dirty_kB=2572 Private_kB=21172 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=0
+sample=6 VmRSS_kB=21196 VmHWM_kB=21196 VmSize_kB=2152108 Threads=3 Pss_kB=21180 Private_Clean_kB=18600 Private_Dirty_kB=2572 Private_kB=21172 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=0
 window cpu_ticks=0 clk_tck=100 window_cpu_s=0.000
-summary process=xsh_runtime_idle_loop rss_last_kB=20636 rss_min_kB=20636 rss_max_kB=20636 pss_last_kB=20620 pss_min_kB=20620 pss_max_kB=20620 private_last_kB=20612 private_min_kB=20612 private_max_kB=20612 vmhwm_peak_kB=20636 threads_last=3 vmsize_last_kB=2152084
-target_compare process=xsh_runtime_idle_loop metric=VmRSS bytes=21131264 target_bytes=5242880 ratio_to_target=4.03x gap_bytes=15888384 status=OVER-TARGET
-target_compare process=xsh_runtime_idle_loop metric=Pss bytes=21114880 target_bytes=5242880 ratio_to_target=4.03x gap_bytes=15872000 status=OVER-TARGET
-target_compare process=xsh_runtime_idle_loop metric=Private bytes=21106688 target_bytes=5242880 ratio_to_target=4.03x gap_bytes=15863808 status=OVER-TARGET
-peak process=xsh_runtime_idle_loop metric=VmHWM bytes=21131264 ratio_to_target=4.03x note=peak since process start; not gated
+summary process=xsh_runtime_idle_loop rss_last_kB=21196 rss_min_kB=21196 rss_max_kB=21196 pss_last_kB=21180 pss_min_kB=21180 pss_max_kB=21180 private_last_kB=21172 private_min_kB=21172 private_max_kB=21172 vmhwm_peak_kB=21196 threads_last=3 vmsize_last_kB=2152108
+target_compare process=xsh_runtime_idle_loop metric=VmRSS bytes=21704704 target_bytes=5242880 ratio_to_target=4.14x gap_bytes=16461824 status=OVER-TARGET
+target_compare process=xsh_runtime_idle_loop metric=Pss bytes=21688320 target_bytes=5242880 ratio_to_target=4.14x gap_bytes=16445440 status=OVER-TARGET
+target_compare process=xsh_runtime_idle_loop metric=Private bytes=21680128 target_bytes=5242880 ratio_to_target=4.14x gap_bytes=16437248 status=OVER-TARGET
+peak process=xsh_runtime_idle_loop metric=VmHWM bytes=21704704 ratio_to_target=4.14x note=peak since process start; not gated
 idle_cpu process=xsh_runtime_idle_loop window_cpu_s=0.000 window_cpu_ticks=0 clk_tck=100 note=5s steady-state window
 exit=3 stopped_by=SIGTERM
 --- launch xnet_adapter_idle ---
@@ -370,18 +370,18 @@ pid=280
 cmdline=/work/xnet-adapter --wg-bind 127.0.0.1:41001 --wg-upstream 127.0.0.1:41002 --underlay-bind 127.0.0.1:41003 --underlay-peer 127.0.0.1:41004 --state /work/adapter-idle.state 
 method=/proc/280/status (VmRSS, VmHWM, VmSize, Threads) + /proc/280/smaps_rollup (Pss, Private_Clean, Private_Dirty, Shared_Clean, Shared_Dirty)
 settle_s=1 samples=6 interval_s=1 window_s=5
-sample=1 VmRSS_kB=1988 VmHWM_kB=1988 VmSize_kB=5872 Threads=1 Pss_kB=1980 Private_Clean_kB=0 Private_Dirty_kB=1980 Private_kB=1980 Shared_Clean_kB=8 Shared_Dirty_kB=0 cpu_ticks=0
-sample=2 VmRSS_kB=1988 VmHWM_kB=1988 VmSize_kB=5872 Threads=1 Pss_kB=1980 Private_Clean_kB=0 Private_Dirty_kB=1980 Private_kB=1980 Shared_Clean_kB=8 Shared_Dirty_kB=0 cpu_ticks=0
-sample=3 VmRSS_kB=1988 VmHWM_kB=1988 VmSize_kB=5872 Threads=1 Pss_kB=1980 Private_Clean_kB=0 Private_Dirty_kB=1980 Private_kB=1980 Shared_Clean_kB=8 Shared_Dirty_kB=0 cpu_ticks=0
-sample=4 VmRSS_kB=1988 VmHWM_kB=1988 VmSize_kB=5872 Threads=1 Pss_kB=1980 Private_Clean_kB=0 Private_Dirty_kB=1980 Private_kB=1980 Shared_Clean_kB=8 Shared_Dirty_kB=0 cpu_ticks=0
-sample=5 VmRSS_kB=1988 VmHWM_kB=1988 VmSize_kB=5872 Threads=1 Pss_kB=1980 Private_Clean_kB=0 Private_Dirty_kB=1980 Private_kB=1980 Shared_Clean_kB=8 Shared_Dirty_kB=0 cpu_ticks=0
-sample=6 VmRSS_kB=1988 VmHWM_kB=1988 VmSize_kB=5872 Threads=1 Pss_kB=1980 Private_Clean_kB=0 Private_Dirty_kB=1980 Private_kB=1980 Shared_Clean_kB=8 Shared_Dirty_kB=0 cpu_ticks=0
+sample=1 VmRSS_kB=1976 VmHWM_kB=1976 VmSize_kB=5868 Threads=1 Pss_kB=1968 Private_Clean_kB=0 Private_Dirty_kB=1968 Private_kB=1968 Shared_Clean_kB=8 Shared_Dirty_kB=0 cpu_ticks=0
+sample=2 VmRSS_kB=1976 VmHWM_kB=1976 VmSize_kB=5868 Threads=1 Pss_kB=1968 Private_Clean_kB=0 Private_Dirty_kB=1968 Private_kB=1968 Shared_Clean_kB=8 Shared_Dirty_kB=0 cpu_ticks=0
+sample=3 VmRSS_kB=1976 VmHWM_kB=1976 VmSize_kB=5868 Threads=1 Pss_kB=1968 Private_Clean_kB=0 Private_Dirty_kB=1968 Private_kB=1968 Shared_Clean_kB=8 Shared_Dirty_kB=0 cpu_ticks=0
+sample=4 VmRSS_kB=1976 VmHWM_kB=1976 VmSize_kB=5868 Threads=1 Pss_kB=1968 Private_Clean_kB=0 Private_Dirty_kB=1968 Private_kB=1968 Shared_Clean_kB=8 Shared_Dirty_kB=0 cpu_ticks=0
+sample=5 VmRSS_kB=1976 VmHWM_kB=1976 VmSize_kB=5868 Threads=1 Pss_kB=1968 Private_Clean_kB=0 Private_Dirty_kB=1968 Private_kB=1968 Shared_Clean_kB=8 Shared_Dirty_kB=0 cpu_ticks=0
+sample=6 VmRSS_kB=1976 VmHWM_kB=1976 VmSize_kB=5868 Threads=1 Pss_kB=1968 Private_Clean_kB=0 Private_Dirty_kB=1968 Private_kB=1968 Shared_Clean_kB=8 Shared_Dirty_kB=0 cpu_ticks=0
 window cpu_ticks=0 clk_tck=100 window_cpu_s=0.000
-summary process=xnet_adapter_idle rss_last_kB=1988 rss_min_kB=1988 rss_max_kB=1988 pss_last_kB=1980 pss_min_kB=1980 pss_max_kB=1980 private_last_kB=1980 private_min_kB=1980 private_max_kB=1980 vmhwm_peak_kB=1988 threads_last=1 vmsize_last_kB=5872
-target_compare process=xnet_adapter_idle metric=VmRSS bytes=2035712 target_bytes=5242880 ratio_to_target=0.39x gap_bytes=-3207168 status=PASS
-target_compare process=xnet_adapter_idle metric=Pss bytes=2027520 target_bytes=5242880 ratio_to_target=0.39x gap_bytes=-3215360 status=PASS
-target_compare process=xnet_adapter_idle metric=Private bytes=2027520 target_bytes=5242880 ratio_to_target=0.39x gap_bytes=-3215360 status=PASS
-peak process=xnet_adapter_idle metric=VmHWM bytes=2035712 ratio_to_target=0.39x note=peak since process start; not gated
+summary process=xnet_adapter_idle rss_last_kB=1976 rss_min_kB=1976 rss_max_kB=1976 pss_last_kB=1968 pss_min_kB=1968 pss_max_kB=1968 private_last_kB=1968 private_min_kB=1968 private_max_kB=1968 vmhwm_peak_kB=1976 threads_last=1 vmsize_last_kB=5868
+target_compare process=xnet_adapter_idle metric=VmRSS bytes=2023424 target_bytes=5242880 ratio_to_target=0.39x gap_bytes=-3219456 status=PASS
+target_compare process=xnet_adapter_idle metric=Pss bytes=2015232 target_bytes=5242880 ratio_to_target=0.38x gap_bytes=-3227648 status=PASS
+target_compare process=xnet_adapter_idle metric=Private bytes=2015232 target_bytes=5242880 ratio_to_target=0.38x gap_bytes=-3227648 status=PASS
+peak process=xnet_adapter_idle metric=VmHWM bytes=2023424 ratio_to_target=0.39x note=peak since process start; not gated
 idle_cpu process=xnet_adapter_idle window_cpu_s=0.000 window_cpu_ticks=0 clk_tck=100 note=5s steady-state window
 exit=0 stopped_by=SIGTERM
 adapter_state_file=from_wg_pkts=0|from_wg_bytes=0|from_underlay_pkts=0|from_underlay_bytes=0|drops=0|oversized=0|relay_connects=0|relay_errors=0|relay_frames_tx=0|relay_frames_rx=0|mode=direct|peer=127.0.0.1:41004|
@@ -389,49 +389,49 @@ openssl=OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)
 tls_note=self-signed scratch cert/key in /work/tls; no handshake occurs while idle
 --- launch relay_server_idle ---
 command=/tools/xsh /xnet/src/relay/relay.xsh --config /work/tls/relay.json --stop-file /work/relay.stop
-startup_ready=1 wait_polls=1
+startup_ready=1 wait_polls=2
 --- process relay_server_idle ---
 pid=512
 cmdline=/tools/xsh /xnet/src/relay/relay.xsh --config /work/tls/relay.json --stop-file /work/relay.stop 
 method=/proc/512/status (VmRSS, VmHWM, VmSize, Threads) + /proc/512/smaps_rollup (Pss, Private_Clean, Private_Dirty, Shared_Clean, Shared_Dirty)
 settle_s=1 samples=6 interval_s=1 window_s=5
-sample=1 VmRSS_kB=27376 VmHWM_kB=37456 VmSize_kB=2152164 Threads=3 Pss_kB=27360 Private_Clean_kB=21816 Private_Dirty_kB=5536 Private_kB=27352 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=5
-sample=2 VmRSS_kB=27376 VmHWM_kB=37456 VmSize_kB=2152164 Threads=3 Pss_kB=27360 Private_Clean_kB=21816 Private_Dirty_kB=5536 Private_kB=27352 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=5
-sample=3 VmRSS_kB=27376 VmHWM_kB=37456 VmSize_kB=2152164 Threads=3 Pss_kB=27360 Private_Clean_kB=21816 Private_Dirty_kB=5536 Private_kB=27352 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=6
-sample=4 VmRSS_kB=27376 VmHWM_kB=37456 VmSize_kB=2152164 Threads=3 Pss_kB=27360 Private_Clean_kB=21816 Private_Dirty_kB=5536 Private_kB=27352 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=6
-sample=5 VmRSS_kB=27376 VmHWM_kB=37456 VmSize_kB=2152164 Threads=3 Pss_kB=27360 Private_Clean_kB=21816 Private_Dirty_kB=5536 Private_kB=27352 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=6
-sample=6 VmRSS_kB=27376 VmHWM_kB=37456 VmSize_kB=2152164 Threads=3 Pss_kB=27360 Private_Clean_kB=21816 Private_Dirty_kB=5536 Private_kB=27352 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=7
+sample=1 VmRSS_kB=28004 VmHWM_kB=38580 VmSize_kB=2152192 Threads=3 Pss_kB=27988 Private_Clean_kB=22428 Private_Dirty_kB=5552 Private_kB=27980 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=10
+sample=2 VmRSS_kB=28004 VmHWM_kB=38580 VmSize_kB=2152192 Threads=3 Pss_kB=27988 Private_Clean_kB=22428 Private_Dirty_kB=5552 Private_kB=27980 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=10
+sample=3 VmRSS_kB=28004 VmHWM_kB=38580 VmSize_kB=2152192 Threads=3 Pss_kB=27988 Private_Clean_kB=22428 Private_Dirty_kB=5552 Private_kB=27980 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=11
+sample=4 VmRSS_kB=28004 VmHWM_kB=38580 VmSize_kB=2152192 Threads=3 Pss_kB=27988 Private_Clean_kB=22428 Private_Dirty_kB=5552 Private_kB=27980 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=11
+sample=5 VmRSS_kB=28004 VmHWM_kB=38580 VmSize_kB=2152192 Threads=3 Pss_kB=27988 Private_Clean_kB=22428 Private_Dirty_kB=5552 Private_kB=27980 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=11
+sample=6 VmRSS_kB=28004 VmHWM_kB=38580 VmSize_kB=2152192 Threads=3 Pss_kB=27988 Private_Clean_kB=22428 Private_Dirty_kB=5552 Private_kB=27980 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=12
 window cpu_ticks=2 clk_tck=100 window_cpu_s=0.020
-summary process=relay_server_idle rss_last_kB=27376 rss_min_kB=27376 rss_max_kB=27376 pss_last_kB=27360 pss_min_kB=27360 pss_max_kB=27360 private_last_kB=27352 private_min_kB=27352 private_max_kB=27352 vmhwm_peak_kB=37456 threads_last=3 vmsize_last_kB=2152164
-target_compare process=relay_server_idle metric=VmRSS bytes=28033024 target_bytes=5242880 ratio_to_target=5.35x gap_bytes=22790144 status=OVER-TARGET
-target_compare process=relay_server_idle metric=Pss bytes=28016640 target_bytes=5242880 ratio_to_target=5.34x gap_bytes=22773760 status=OVER-TARGET
-target_compare process=relay_server_idle metric=Private bytes=28008448 target_bytes=5242880 ratio_to_target=5.34x gap_bytes=22765568 status=OVER-TARGET
-peak process=relay_server_idle metric=VmHWM bytes=38354944 ratio_to_target=7.32x note=peak since process start; not gated
+summary process=relay_server_idle rss_last_kB=28004 rss_min_kB=28004 rss_max_kB=28004 pss_last_kB=27988 pss_min_kB=27988 pss_max_kB=27988 private_last_kB=27980 private_min_kB=27980 private_max_kB=27980 vmhwm_peak_kB=38580 threads_last=3 vmsize_last_kB=2152192
+target_compare process=relay_server_idle metric=VmRSS bytes=28676096 target_bytes=5242880 ratio_to_target=5.47x gap_bytes=23433216 status=OVER-TARGET
+target_compare process=relay_server_idle metric=Pss bytes=28659712 target_bytes=5242880 ratio_to_target=5.47x gap_bytes=23416832 status=OVER-TARGET
+target_compare process=relay_server_idle metric=Private bytes=28651520 target_bytes=5242880 ratio_to_target=5.46x gap_bytes=23408640 status=OVER-TARGET
+peak process=relay_server_idle metric=VmHWM bytes=39505920 ratio_to_target=7.54x note=peak since process start; not gated
 idle_cpu process=relay_server_idle window_cpu_s=0.020 window_cpu_ticks=2 clk_tck=100 note=5s steady-state window
 exit=0 stopped_by=stop_file
 log: relay listening=127.0.0.1:41006 relay=relay-a
 log: relay summary accepted=0 binds=0 rejections=0 forwarded_frames=0 forwarded_bytes=0 backpressure=0
 --- launch controller_server_idle ---
 command=/tools/xsh /xnet/src/control/controller.xsh serve --config /work/ctrl/controller.json --stop-file /work/ctrl/stop --ready-file /work/ctrl/ready
-startup_ready=1 wait_polls=2
+startup_ready=1 wait_polls=3
 --- process controller_server_idle ---
-pid=738
+pid=740
 cmdline=/tools/xsh /xnet/src/control/controller.xsh serve --config /work/ctrl/controller.json --stop-file /work/ctrl/stop --ready-file /work/ctrl/ready 
-method=/proc/738/status (VmRSS, VmHWM, VmSize, Threads) + /proc/738/smaps_rollup (Pss, Private_Clean, Private_Dirty, Shared_Clean, Shared_Dirty)
+method=/proc/740/status (VmRSS, VmHWM, VmSize, Threads) + /proc/740/smaps_rollup (Pss, Private_Clean, Private_Dirty, Shared_Clean, Shared_Dirty)
 settle_s=1 samples=6 interval_s=1 window_s=5
-sample=1 VmRSS_kB=32848 VmHWM_kB=63312 VmSize_kB=2152164 Threads=3 Pss_kB=32832 Private_Clean_kB=22968 Private_Dirty_kB=9856 Private_kB=32824 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=16
-sample=2 VmRSS_kB=32848 VmHWM_kB=63312 VmSize_kB=2152164 Threads=3 Pss_kB=32832 Private_Clean_kB=22968 Private_Dirty_kB=9856 Private_kB=32824 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=16
-sample=3 VmRSS_kB=32848 VmHWM_kB=63312 VmSize_kB=2152164 Threads=3 Pss_kB=32832 Private_Clean_kB=22968 Private_Dirty_kB=9856 Private_kB=32824 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=16
-sample=4 VmRSS_kB=32848 VmHWM_kB=63312 VmSize_kB=2152164 Threads=3 Pss_kB=32832 Private_Clean_kB=22968 Private_Dirty_kB=9856 Private_kB=32824 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=16
-sample=5 VmRSS_kB=32848 VmHWM_kB=63312 VmSize_kB=2152164 Threads=3 Pss_kB=32832 Private_Clean_kB=22968 Private_Dirty_kB=9856 Private_kB=32824 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=16
-sample=6 VmRSS_kB=32848 VmHWM_kB=63312 VmSize_kB=2152164 Threads=3 Pss_kB=32832 Private_Clean_kB=22968 Private_Dirty_kB=9856 Private_kB=32824 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=16
-window cpu_ticks=0 clk_tck=100 window_cpu_s=0.000
-summary process=controller_server_idle rss_last_kB=32848 rss_min_kB=32848 rss_max_kB=32848 pss_last_kB=32832 pss_min_kB=32832 pss_max_kB=32832 private_last_kB=32824 private_min_kB=32824 private_max_kB=32824 vmhwm_peak_kB=63312 threads_last=3 vmsize_last_kB=2152164
-target_compare process=controller_server_idle metric=VmRSS bytes=33636352 target_bytes=5242880 ratio_to_target=6.42x gap_bytes=28393472 status=OVER-TARGET
-target_compare process=controller_server_idle metric=Pss bytes=33619968 target_bytes=5242880 ratio_to_target=6.41x gap_bytes=28377088 status=OVER-TARGET
-target_compare process=controller_server_idle metric=Private bytes=33611776 target_bytes=5242880 ratio_to_target=6.41x gap_bytes=28368896 status=OVER-TARGET
-peak process=controller_server_idle metric=VmHWM bytes=64831488 ratio_to_target=12.37x note=peak since process start; not gated
-idle_cpu process=controller_server_idle window_cpu_s=0.000 window_cpu_ticks=0 clk_tck=100 note=5s steady-state window
+sample=1 VmRSS_kB=33240 VmHWM_kB=61812 VmSize_kB=2152188 Threads=3 Pss_kB=33224 Private_Clean_kB=23708 Private_Dirty_kB=9508 Private_kB=33216 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=18
+sample=2 VmRSS_kB=33240 VmHWM_kB=61812 VmSize_kB=2152188 Threads=3 Pss_kB=33224 Private_Clean_kB=23708 Private_Dirty_kB=9508 Private_kB=33216 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=18
+sample=3 VmRSS_kB=33240 VmHWM_kB=61812 VmSize_kB=2152188 Threads=3 Pss_kB=33224 Private_Clean_kB=23708 Private_Dirty_kB=9508 Private_kB=33216 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=18
+sample=4 VmRSS_kB=33240 VmHWM_kB=61812 VmSize_kB=2152188 Threads=3 Pss_kB=33224 Private_Clean_kB=23708 Private_Dirty_kB=9508 Private_kB=33216 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=19
+sample=5 VmRSS_kB=33240 VmHWM_kB=61812 VmSize_kB=2152188 Threads=3 Pss_kB=33224 Private_Clean_kB=23708 Private_Dirty_kB=9508 Private_kB=33216 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=19
+sample=6 VmRSS_kB=33240 VmHWM_kB=61812 VmSize_kB=2152188 Threads=3 Pss_kB=33224 Private_Clean_kB=23708 Private_Dirty_kB=9508 Private_kB=33216 Shared_Clean_kB=24 Shared_Dirty_kB=0 cpu_ticks=20
+window cpu_ticks=2 clk_tck=100 window_cpu_s=0.020
+summary process=controller_server_idle rss_last_kB=33240 rss_min_kB=33240 rss_max_kB=33240 pss_last_kB=33224 pss_min_kB=33224 pss_max_kB=33224 private_last_kB=33216 private_min_kB=33216 private_max_kB=33216 vmhwm_peak_kB=61812 threads_last=3 vmsize_last_kB=2152188
+target_compare process=controller_server_idle metric=VmRSS bytes=34037760 target_bytes=5242880 ratio_to_target=6.49x gap_bytes=28794880 status=OVER-TARGET
+target_compare process=controller_server_idle metric=Pss bytes=34021376 target_bytes=5242880 ratio_to_target=6.49x gap_bytes=28778496 status=OVER-TARGET
+target_compare process=controller_server_idle metric=Private bytes=34013184 target_bytes=5242880 ratio_to_target=6.49x gap_bytes=28770304 status=OVER-TARGET
+peak process=controller_server_idle metric=VmHWM bytes=63295488 ratio_to_target=12.07x note=peak since process start; not gated
+idle_cpu process=controller_server_idle window_cpu_s=0.020 window_cpu_ticks=2 clk_tck=100 note=5s steady-state window
 exit=0 stopped_by=stop_file
 log: serving name=ctrl listen=127.0.0.1:41007
 --- interpretation ---
@@ -441,7 +441,7 @@ best_proxy_running_daemon=xnet_adapter_idle (native per-peer dataplane process t
 missing=unified long-running XSH node daemon (control sync loop, adapter supervision, DNS/route reconciliation); not measured because it does not exist
 kernel_memory=not measured (kernel WireGuard interface/peer memory is kernel memory, separate from userspace per roadmap)
 qualification_claim=false
-loadavg_end=8.58 8.20 7.66 8/1834 960
+loadavg_end=30.70 28.89 25.99 22/2057 963
 target_status=complete
 
 ----- overall -----

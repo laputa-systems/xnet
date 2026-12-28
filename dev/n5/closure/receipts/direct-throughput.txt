@@ -1,0 +1,257 @@
+== xnet N5-E-BENCH-002 deployed-closure direct throughput measurement ==
+case=N5-E-BENCH-002
+qualification_claim=false
+measurement_only=true
+date=2026-12-28T09:39:03Z
+source_commit=5f6a1781288920dd2a79120298200194daef4974
+worktree=/Users/josh/repos/laputa-systems/xnet/.work/wt/throughput
+driver_host=sentry
+driver_uname=Darwin sentry 27.3.0 Darwin Kernel Version 27.3.0: Sat Nov 14 16:59:30 PST 2026; root:xnu-13432.61.2~6/RELEASE_ARM64_T6050 arm64
+driver_loadavg={ 3.31 2.70 3.75 }
+xsh_release=12ec751eb459b63b7dc98f3336f4f07507a530ba
+xsh_sha256=b45f096f9ef065e94fb0ab8650437fc42a529ec2dfc43b5434a0268946285dfa
+xsht_sha256=611766bed8f86dac0ed4cc156fe37b1f6f015eb1e4c4c3ead9c1824285f7f807
+x86_64_tools=/home/josh/repos/boss/.work/tmp/xnet-n4b-tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba (mounted read-only at /tools)
+image_name=xnet-netns:alpine3.25-n3
+image_inspect=sha256:292ebc82cd5a74cbf524b52089836b2a1686a3ce5f8e8767a75abc3b5c65d30b amd64 linux
+remote_host=threadripper
+remote_uname=Linux threadripper 7.3.9-0-stable #1-Alpine SMP PREEMPT_DYNAMIC 2026-12-17 08:40:30 x86_64 Linux
+remote_cpus=32
+load_threshold=8.00 (cpus/4=32/4)
+load_wait_polls=0 load_wait_seconds=0
+remote_uptime_before= 09:38:42 up 8 days, 13:23,  0 users,  load average: 1.44, 1.96, 6.20
+remote_loadavg_before=1.44 1.96 6.20 2/1802 36502
+remote_load1_before=1.44 remote_load5_before=1.96 remote_load15_before=6.20
+remote_uptime_after= 09:39:02 up 8 days, 13:23,  0 users,  load average: 1.36, 1.90, 6.06
+remote_loadavg_after=1.36 1.90 6.06 2/1796 40104
+remote_load1_after=1.36 remote_load5_after=1.90 remote_load15_after=6.06
+uncontended=true
+target_gate=direct throughput >= 95% of kernel WireGuard direct sink goodput under matched conditions (same container/kernel/CPU/veth, MTU 1420, inner 100.64.0.1/.2, 64B RTT and 1200B blast)
+docker_command=ssh threadripper sudo -n timeout -k 10 300 docker run --rm --privileged --network none --name 'xnet-direct-throughput-65341' -e XNET_TARGET=x86_64-linux-musl -e XNET_REPO=/xnet -e XNET_WORK=/work -e XNET_XSH=/tools/xsh -e XNET_EXPECT_XSH_SHA256='b45f096f9ef065e94fb0ab8650437fc42a529ec2dfc43b5434a0268946285dfa' -e XNET_IMAGE_NAME='xnet-netns:alpine3.25-n3' -e XNET_IMAGE_ID='sha256:292ebc82cd5a74cbf524b52089836b2a1686a3ce5f8e8767a75abc3b5c65d30b' -e XNET_SOURCE_COMMIT='5f6a1781288920dd2a79120298200194daef4974' -v '/home/josh/repos/boss/.work/tmp/xnet-direct-throughput/repo:/xnet:ro' -v '/home/josh/repos/boss/.work/tmp/xnet-n4b-tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba:/tools:ro' 'xnet-netns:alpine3.25-n3' sh /xnet/dev/n5/closure/inside-direct-throughput.sh
+workloads=rtt 64B x 500 at 1ms spacing; blast 1200B x 2000; blast 1200B x 20000; 3 repeats each phase (baseline, xnet)
+scope_note=measurement_only lab single-host in-container veth/bridge; qualification_claim=false; kernel memory not measured; relay queue finding (N5-E-BENCH-001 relay sink gap) is a separate relay-path issue, relay disabled here
+relay_queue_context=N5-E-BENCH-001 matched-MTU quiet-window relay run: DERP sink 170.44 Mbps vs xnet relay sink 79.61 Mbps (276/2000); bounded relay outbound queue 262144 B, unpaced 2000x1200B forwarded 719/2000 backpressure=1281; this direct-path measurement does not use the relay
+receipt_legend=measure phase=... lines are raw per repeat; summary/compare/GATE lines are computed from the raw rows; status PASS requires xnet median sink goodput >= 95.00% of baseline median sink goodput for both blast workloads; UNCONTESTED gate is load1 <= load_threshold before and after
+
+----- inside container -----
+== environment ==
+qualification_claim=false
+measurement_only=true
+source_commit=5f6a1781288920dd2a79120298200194daef4974
+target=x86_64-linux-musl
+kernel=Linux 7.3.9-0-stable x86_64
+alpine_release=3.25.1
+image_name=xnet-netns:alpine3.25-n3
+image_id=sha256:292ebc82cd5a74cbf524b52089836b2a1686a3ce5f8e8767a75abc3b5c65d30b
+cpu_count=32
+loadavg_start=1.40 1.94 6.17 2/1793 13
+xsh_version=xsh 0.0.1 (12ec751eb459b63b7dc98f3336f4f07507a530ba)
+xsh_sha256=b45f096f9ef065e94fb0ab8650437fc42a529ec2dfc43b5434a0268946285dfa
+xsh_expected_sha256=b45f096f9ef065e94fb0ab8650437fc42a529ec2dfc43b5434a0268946285dfa
+wireguard_module=loaded
+iproute2_version=ip utility, iproute2-7.3.0
+wg_version=wireguard-tools v1.0.20260223 - https://git.zx2c4.com/wireguard-tools/
+net_bench=/xnet/tests/netns/net_bench
+workloads=rtt_64Bx500_1ms; blast_1200Bx2000; blast_1200Bx20000; repeats=3_each_phase
+mtu=1420 (veth/bridge and both wg0 interfaces)
+inner_addresses=100.64.0.1 (a) 100.64.0.2 (b)
+baseline=kernel WireGuard alone (wg0 in ns a/b, endpoint peer eth0:51820, allowed-ips /32, keepalive off)
+xnet=kernel WireGuard wg0 + one xnet-adapter per side in direct mode (--underlay-peer), agent/controller configured, relay disabled
+
+topology: hub bridge; a=10.99.1.1/24 b=10.99.1.2/24 svc=10.99.1.3/24; MTU 1420 on veth/bridge
+mtu-a-eth0=2: eth0@if3: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1420 qdisc noqueue state UP mode DEFAULT group default qlen 1000
+mtu-b-eth0=4: eth0@if5: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1420 qdisc noqueue state UP mode DEFAULT group default qlen 1000
+mtu-hub-br0=2: br0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1420 qdisc noqueue state UP mode DEFAULT group default qlen 1000
+
+-- baseline: kernel WireGuard direct --
+baseline-wg0-a-mtu=3: wg0: <POINTOPOINT,NOARP,UP,LOWER_UP> mtu 1420 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000
+baseline-wg0-b-mtu=2: wg0: <POINTOPOINT,NOARP,UP,LOWER_UP> mtu 1420 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000
+baseline-addr-a=3: wg0: <POINTOPOINT,NOARP,UP,LOWER_UP> mtu 1420 qdisc noqueue state UNKNOWN group default qlen 1000;    link/none ;    inet 100.64.0.1/32 scope global wg0;       valid_lft forever preferred_lft forever;
+baseline-addr-b=2: wg0: <POINTOPOINT,NOARP,UP,LOWER_UP> mtu 1420 qdisc noqueue state UNKNOWN group default qlen 1000;    link/none ;    inet 100.64.0.2/32 scope global wg0;       valid_lft forever preferred_lft forever;
+baseline-route-a=10.99.1.0/24 dev eth0 proto kernel scope link src 10.99.1.1 ;100.64.0.2 dev wg0 scope link ;
+baseline-route-b=10.99.1.0/24 dev eth0 proto kernel scope link src 10.99.1.2 ;100.64.0.1 dev wg0 scope link ;
+baseline-wg-a-pre=interface: wg0;  public key: L+39zHAYApQOmYkK9BVZTXMhz5BzShkKOjKfTYwBD2Y=;  private key: (hidden);  listening port: 51820;;peer: qmYxXFxgdo2V0+Q7D02PII9vuPsDXa6WmZv1P/W3ARE=;  endpoint: 10.99.1.2:51820;  allowed ips: 100.64.0.2/32;
+baseline-wg-b-pre=interface: wg0;  public key: qmYxXFxgdo2V0+Q7D02PII9vuPsDXa6WmZv1P/W3ARE=;  private key: (hidden);  listening port: 51820;;peer: L+39zHAYApQOmYkK9BVZTXMhz5BzShkKOjKfTYwBD2Y=;  endpoint: 10.99.1.1:51820;  allowed ips: 100.64.0.1/32;
+baseline-ping-a-to-b=PING 100.64.0.2 (100.64.0.2): 56 data bytes;64 bytes from 100.64.0.2: seq=0 ttl=64 time=0.378 ms;64 bytes from 100.64.0.2: seq=1 ttl=64 time=0.146 ms;;--- 100.64.0.2 ping statistics ---;2 packets transmitted, 2 packets received, 0% packet loss;round-trip min/avg/max = 0.146/0.262/0.378 ms;
+baseline-ping-b-to-a=PING 100.64.0.1 (100.64.0.1): 56 data bytes;64 bytes from 100.64.0.1: seq=0 ttl=64 time=0.083 ms;;--- 100.64.0.1 ping statistics ---;1 packets transmitted, 1 packets received, 0% packet loss;round-trip min/avg/max = 0.083/0.083/0.083 ms;
+baseline-handshake-a=1798450723 baseline-handshake-b=1798450723
+baseline-wg-a=interface: wg0;  public key: L+39zHAYApQOmYkK9BVZTXMhz5BzShkKOjKfTYwBD2Y=;  private key: (hidden);  listening port: 51820;;peer: qmYxXFxgdo2V0+Q7D02PII9vuPsDXa6WmZv1P/W3ARE=;  endpoint: 10.99.1.2:51820;  allowed ips: 100.64.0.2/32;  latest handshake: 1 second ago;  transfer: 476 B received, 532 B sent;
+baseline-wg-b=interface: wg0;  public key: qmYxXFxgdo2V0+Q7D02PII9vuPsDXa6WmZv1P/W3ARE=;  private key: (hidden);  listening port: 51820;;peer: L+39zHAYApQOmYkK9BVZTXMhz5BzShkKOjKfTYwBD2Y=;  endpoint: 10.99.1.1:51820;  allowed ips: 100.64.0.1/32;  latest handshake: 1 second ago;  transfer: 532 B received, 476 B sent;
+$ ip netns exec b timeout 30 /tools/xsh /xnet/tests/netns/net_bench echo-server 100.64.0.2 9901 500 > /work/xnet-direct-throughput.mapnpk/rtt-baseline-1.server.log 2>&1 &
+$ ip netns exec a timeout 20 /tools/xsh /xnet/tests/netns/net_bench echo-client 100.64.0.1 100.64.0.2 9901 64 500 1000
+measure phase=baseline workload=rtt_64x500 repeat=1 port=9901 payload=64 count=500 interval_us=1000 p50_us=42.2 p95_us=59.0 received=500 failed=0
+  raw-client=client sent=500 received=500 failed=0 bytes_tx=32000 rtt_us_min=28.1 rtt_us_p50=42.2 rtt_us_p95=59.0 rtt_us_max=731.6 rtt_us_mean=45.950739999999996
+  raw-server=server received=500
+$ ip netns exec b timeout 30 /tools/xsh /xnet/tests/netns/net_bench echo-server 100.64.0.2 9902 500 > /work/xnet-direct-throughput.mapnpk/rtt-baseline-2.server.log 2>&1 &
+$ ip netns exec a timeout 20 /tools/xsh /xnet/tests/netns/net_bench echo-client 100.64.0.1 100.64.0.2 9902 64 500 1000
+measure phase=baseline workload=rtt_64x500 repeat=2 port=9902 payload=64 count=500 interval_us=1000 p50_us=42.7 p95_us=63.1 received=500 failed=0
+  raw-client=client sent=500 received=500 failed=0 bytes_tx=32000 rtt_us_min=27.8 rtt_us_p50=42.7 rtt_us_p95=63.1 rtt_us_max=964.8 rtt_us_mean=46.652018
+  raw-server=server received=500
+$ ip netns exec b timeout 30 /tools/xsh /xnet/tests/netns/net_bench echo-server 100.64.0.2 9903 500 > /work/xnet-direct-throughput.mapnpk/rtt-baseline-3.server.log 2>&1 &
+$ ip netns exec a timeout 20 /tools/xsh /xnet/tests/netns/net_bench echo-client 100.64.0.1 100.64.0.2 9903 64 500 1000
+measure phase=baseline workload=rtt_64x500 repeat=3 port=9903 payload=64 count=500 interval_us=1000 p50_us=42.3 p95_us=63.9 received=500 failed=0
+  raw-client=client sent=500 received=500 failed=0 bytes_tx=32000 rtt_us_min=28.1 rtt_us_p50=42.3 rtt_us_p95=63.9 rtt_us_max=1651.8 rtt_us_mean=50.388696
+  raw-server=server received=500
+$ ip netns exec b timeout 30 /tools/xsh /xnet/tests/netns/net_bench sink 100.64.0.2 9911 2000 > /work/xnet-direct-throughput.mapnpk/blast_1200x2000-baseline-1.sink.log 2>&1 &
+$ ip netns exec a timeout 30 /tools/xsh /xnet/tests/netns/net_bench blast 100.64.0.1 100.64.0.2 9911 1200 2000
+measure phase=baseline workload=blast_1200x2000 repeat=1 port=9911 payload=1200 count=2000 offered_mbps=166.6497268376626 sink_mbps=168.3741368030215 sink_received=2000 blast_elapsed_ms=115 sink_elapsed_ms=114
+  raw-blast=blast sent=2000 bytes=2400000 elapsed_ms=115 offered_mbps=166.6497268376626
+  raw-sink=sink received=2000 requested=2000 bytes=2400000 elapsed_ms=114 mbps=168.3741368030215
+$ ip netns exec b timeout 30 /tools/xsh /xnet/tests/netns/net_bench sink 100.64.0.2 9912 2000 > /work/xnet-direct-throughput.mapnpk/blast_1200x2000-baseline-2.sink.log 2>&1 &
+$ ip netns exec a timeout 30 /tools/xsh /xnet/tests/netns/net_bench blast 100.64.0.1 100.64.0.2 9912 1200 2000
+measure phase=baseline workload=blast_1200x2000 repeat=2 port=9912 payload=1200 count=2000 offered_mbps=170.04777137870695 sink_mbps=171.7853865482111 sink_received=2000 blast_elapsed_ms=112 sink_elapsed_ms=111
+  raw-blast=blast sent=2000 bytes=2400000 elapsed_ms=112 offered_mbps=170.04777137870695
+  raw-sink=sink received=2000 requested=2000 bytes=2400000 elapsed_ms=111 mbps=171.7853865482111
+$ ip netns exec b timeout 30 /tools/xsh /xnet/tests/netns/net_bench sink 100.64.0.2 9913 2000 > /work/xnet-direct-throughput.mapnpk/blast_1200x2000-baseline-3.sink.log 2>&1 &
+$ ip netns exec a timeout 30 /tools/xsh /xnet/tests/netns/net_bench blast 100.64.0.1 100.64.0.2 9913 1200 2000
+measure phase=baseline workload=blast_1200x2000 repeat=3 port=9913 payload=1200 count=2000 offered_mbps=169.9320255966486 sink_mbps=171.59300502187486 sink_received=2000 blast_elapsed_ms=112 sink_elapsed_ms=111
+  raw-blast=blast sent=2000 bytes=2400000 elapsed_ms=112 offered_mbps=169.9320255966486
+  raw-sink=sink received=2000 requested=2000 bytes=2400000 elapsed_ms=111 mbps=171.59300502187486
+$ ip netns exec b timeout 30 /tools/xsh /xnet/tests/netns/net_bench sink 100.64.0.2 9921 20000 > /work/xnet-direct-throughput.mapnpk/blast_1200x20000-baseline-1.sink.log 2>&1 &
+$ ip netns exec a timeout 30 /tools/xsh /xnet/tests/netns/net_bench blast 100.64.0.1 100.64.0.2 9921 1200 20000
+measure phase=baseline workload=blast_1200x20000 repeat=1 port=9921 payload=1200 count=20000 offered_mbps=168.4456235287163 sink_mbps=168.61079672101002 sink_received=20000 blast_elapsed_ms=1139 sink_elapsed_ms=1138
+  raw-blast=blast sent=20000 bytes=24000000 elapsed_ms=1139 offered_mbps=168.4456235287163
+  raw-sink=sink received=20000 requested=20000 bytes=24000000 elapsed_ms=1138 mbps=168.61079672101002
+$ ip netns exec b timeout 30 /tools/xsh /xnet/tests/netns/net_bench sink 100.64.0.2 9922 20000 > /work/xnet-direct-throughput.mapnpk/blast_1200x20000-baseline-2.sink.log 2>&1 &
+$ ip netns exec a timeout 30 /tools/xsh /xnet/tests/netns/net_bench blast 100.64.0.1 100.64.0.2 9922 1200 20000
+measure phase=baseline workload=blast_1200x20000 repeat=2 port=9922 payload=1200 count=20000 offered_mbps=170.07817260527912 sink_mbps=170.24798495283048 sink_received=20000 blast_elapsed_ms=1128 sink_elapsed_ms=1127
+  raw-blast=blast sent=20000 bytes=24000000 elapsed_ms=1128 offered_mbps=170.07817260527912
+  raw-sink=sink received=20000 requested=20000 bytes=24000000 elapsed_ms=1127 mbps=170.24798495283048
+$ ip netns exec b timeout 30 /tools/xsh /xnet/tests/netns/net_bench sink 100.64.0.2 9923 20000 > /work/xnet-direct-throughput.mapnpk/blast_1200x20000-baseline-3.sink.log 2>&1 &
+$ ip netns exec a timeout 30 /tools/xsh /xnet/tests/netns/net_bench blast 100.64.0.1 100.64.0.2 9923 1200 20000
+measure phase=baseline workload=blast_1200x20000 repeat=3 port=9923 payload=1200 count=20000 offered_mbps=169.4896632518107 sink_mbps=169.6598593661326 sink_received=20000 blast_elapsed_ms=1132 sink_elapsed_ms=1131
+  raw-blast=blast sent=20000 bytes=24000000 elapsed_ms=1132 offered_mbps=169.4896632518107
+  raw-sink=sink received=20000 requested=20000 bytes=24000000 elapsed_ms=1131 mbps=169.6598593661326
+baseline-wg-a-post=interface: wg0;  public key: L+39zHAYApQOmYkK9BVZTXMhz5BzShkKOjKfTYwBD2Y=;  private key: (hidden);  listening port: 51820;;peer: qmYxXFxgdo2V0+Q7D02PII9vuPsDXa6WmZv1P/W3ARE=;  endpoint: 10.99.1.2:51820;  allowed ips: 100.64.0.2/32;  latest handshake: 7 seconds ago;  transfer: 187.96 KiB received, 79.74 MiB sent;
+baseline-wg-b-post=interface: wg0;  public key: qmYxXFxgdo2V0+Q7D02PII9vuPsDXa6WmZv1P/W3ARE=;  private key: (hidden);  listening port: 51820;;peer: L+39zHAYApQOmYkK9BVZTXMhz5BzShkKOjKfTYwBD2Y=;  endpoint: 10.99.1.1:51820;  allowed ips: 100.64.0.1/32;  latest handshake: 7 seconds ago;  transfer: 79.74 MiB received, 187.96 KiB sent;
+baseline-teardown: wg0 deleted from a and b
+
+keytool-binary: /work/xnet-direct-throughput.mapnpk/build-repo/native/keytool/xnet-keytool bytes=16125880
+adapter-binary: /work/xnet-direct-throughput.mapnpk/build-repo/native/adapter/xnet-adapter bytes=20398240
+ca: /work/xnet-direct-throughput.mapnpk/certs/ca.pem ca-sha256=f9x+od8ED7ytQ76p05nwxMS6WoVsnwR2sMqGdrD9NnU=
+certificate: name=ctrl san=DNS:ctrl chain=/work/xnet-direct-throughput.mapnpk/certs/chain.pem
+controller-config: /work/xnet-direct-throughput.mapnpk/ctrl/controller.json lease_ms=600000 relay=disabled
+$ ip netns exec svc /tools/xsh /xnet/src/control/controller.xsh serve --config /work/xnet-direct-throughput.mapnpk/ctrl/controller.json --stop-file /work/xnet-direct-throughput.mapnpk/ctrl/stop --ready-file /work/xnet-direct-throughput.mapnpk/ctrl/ready &
+controller-started: pid=512 ready=/work/xnet-direct-throughput.mapnpk/ctrl/ready log=
+$ timeout 20 /tools/xsh /xnet/src/control/controller.xsh invite --config /work/xnet-direct-throughput.mapnpk/ctrl/controller.json --device alpha --ttl-ms 120000 --name inv-alpha-1 --out /work/xnet-direct-throughput.mapnpk/invite-alpha.bin
+invitation id=inv-alpha-1 expires_ms=1798450852606
+invitation: device=alpha out=/work/xnet-direct-throughput.mapnpk/invite-alpha.bin mode=600 bytes=90
+$ timeout 20 /tools/xsh /xnet/src/control/controller.xsh invite --config /work/xnet-direct-throughput.mapnpk/ctrl/controller.json --device beta --ttl-ms 120000 --name inv-beta-2 --out /work/xnet-direct-throughput.mapnpk/invite-beta.bin
+invitation id=inv-beta-2 expires_ms=1798450852627
+invitation: device=beta out=/work/xnet-direct-throughput.mapnpk/invite-beta.bin mode=600 bytes=89
+agent-perms: config=/work/xnet-direct-throughput.mapnpk/config/alpha.json mode=600 state_dir=/work/xnet-direct-throughput.mapnpk/state/alpha mode=700
+$ env XNET_AGENT_PATH=/work/xnet-direct-throughput.mapnpk/config/alpha.json timeout 20 /tools/xsh /xnet/tests/netns/validate_agent
+agent-ok device=alpha interface=wg0 controller=ctrl
+agent-config: device=alpha path=/work/xnet-direct-throughput.mapnpk/config/alpha.json underlay_peers={"beta": "10.99.1.2:52840"}
+agent-perms: config=/work/xnet-direct-throughput.mapnpk/config/beta.json mode=600 state_dir=/work/xnet-direct-throughput.mapnpk/state/beta mode=700
+$ env XNET_AGENT_PATH=/work/xnet-direct-throughput.mapnpk/config/beta.json timeout 20 /tools/xsh /xnet/tests/netns/validate_agent
+agent-ok device=beta interface=wg0 controller=ctrl
+agent-config: device=beta path=/work/xnet-direct-throughput.mapnpk/config/beta.json underlay_peers={"alpha": "10.99.1.1:52840"}
+$ timeout 30 ip netns exec a /tools/xsh /xnet/src/node/agent.xsh enroll --agent /work/xnet-direct-throughput.mapnpk/config/alpha.json --invitation /work/xnet-direct-throughput.mapnpk/invite-alpha.bin
+enrolled device=alpha v4=100.64.0.1 v6=fd00::1
+enrolled-addresses: device=alpha v4=100.64.0.1 v6=fd00::1
+enroll: device=alpha ns=a
+$ timeout 30 ip netns exec b /tools/xsh /xnet/src/node/agent.xsh enroll --agent /work/xnet-direct-throughput.mapnpk/config/beta.json --invitation /work/xnet-direct-throughput.mapnpk/invite-beta.bin
+enrolled device=beta v4=100.64.0.2 v6=fd00::2
+enrolled-addresses: device=beta v4=100.64.0.2 v6=fd00::2
+enroll: device=beta ns=b
+$ timeout 20 /tools/xsh /xnet/src/control/controller.xsh policy-set --config /work/xnet-direct-throughput.mapnpk/ctrl/controller.json --policy /work/xnet-direct-throughput.mapnpk/policy-all.json
+policy rules=1 stored=true
+policy: allow-all stored
+$ timeout 30 ip netns exec a /tools/xsh /xnet/src/node/agent.xsh sync --agent /work/xnet-direct-throughput.mapnpk/config/alpha.json
+sync device=alpha generation=2 peers=1 active=1
+sync: device=alpha
+$ timeout 30 ip netns exec b /tools/xsh /xnet/src/node/agent.xsh sync --agent /work/xnet-direct-throughput.mapnpk/config/beta.json
+sync device=beta generation=2 peers=1 active=1
+sync: device=beta
+adapter-mode: alpha mode=direct state=/work/xnet-direct-throughput.mapnpk/state/alpha/adapter-beta.state
+adapter-mode: beta mode=direct state=/work/xnet-direct-throughput.mapnpk/state/beta/adapter-alpha.state
+-- xnet direct path: kernel WireGuard + xnet-adapter (agent configured, no relay) --
+xnet-adapter-cmdline-alpha=xnet-adapter --wg-bind 127.0.0.1:51830 --wg-upstream 127.0.0.1:51820 --underlay-bind 0.0.0.0:52840 --underlay-peer 10.99.1.2:52840 --state /work/xnet-direct-throughput.mapnpk/state/alpha/adapter-beta.state 
+xnet-adapter-cmdline-beta=xnet-adapter --wg-bind 127.0.0.1:51830 --wg-upstream 127.0.0.1:51820 --underlay-bind 0.0.0.0:52840 --underlay-peer 10.99.1.1:52840 --state /work/xnet-direct-throughput.mapnpk/state/beta/adapter-alpha.state 
+xnet-adapter-state-alpha-pre=from_wg_pkts=0;from_wg_bytes=0;from_underlay_pkts=0;from_underlay_bytes=0;drops=0;oversized=0;relay_connects=0;relay_errors=0;relay_frames_tx=0;relay_frames_rx=0;mode=direct;peer=10.99.1.2:52840;
+xnet-adapter-state-beta-pre=from_wg_pkts=0;from_wg_bytes=0;from_underlay_pkts=0;from_underlay_bytes=0;drops=0;oversized=0;relay_connects=0;relay_errors=0;relay_frames_tx=0;relay_frames_rx=0;mode=direct;peer=10.99.1.1:52840;
+xnet-wg0-a-mtu=4: wg0: <POINTOPOINT,NOARP,UP,LOWER_UP> mtu 1420 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000
+xnet-wg0-b-mtu=3: wg0: <POINTOPOINT,NOARP,UP,LOWER_UP> mtu 1420 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000
+xnet-addr-a=4: wg0: <POINTOPOINT,NOARP,UP,LOWER_UP> mtu 1420 qdisc noqueue state UNKNOWN group default qlen 1000;    link/none ;    inet 100.64.0.1/32 scope global wg0;       valid_lft forever preferred_lft forever;    inet6 fd00::1/128 scope global ;       valid_lft forever preferred_lft forever;
+xnet-addr-b=3: wg0: <POINTOPOINT,NOARP,UP,LOWER_UP> mtu 1420 qdisc noqueue state UNKNOWN group default qlen 1000;    link/none ;    inet 100.64.0.2/32 scope global wg0;       valid_lft forever preferred_lft forever;    inet6 fd00::2/128 scope global ;       valid_lft forever preferred_lft forever;
+xnet-route-a=10.99.1.0/24 dev eth0 proto kernel scope link src 10.99.1.1 ;100.64.0.2 dev wg0 proto static scope link ;
+xnet-route-b=10.99.1.0/24 dev eth0 proto kernel scope link src 10.99.1.2 ;100.64.0.1 dev wg0 proto static scope link ;
+xnet-ping-a-to-b=PING 100.64.0.2 (100.64.0.2): 56 data bytes;64 bytes from 100.64.0.2: seq=0 ttl=64 time=3.393 ms;64 bytes from 100.64.0.2: seq=1 ttl=64 time=0.160 ms;;--- 100.64.0.2 ping statistics ---;2 packets transmitted, 2 packets received, 0% packet loss;round-trip min/avg/max = 0.160/1.776/3.393 ms;
+xnet-ping-b-to-a=PING 100.64.0.1 (100.64.0.1): 56 data bytes;64 bytes from 100.64.0.1: seq=0 ttl=64 time=0.108 ms;;--- 100.64.0.1 ping statistics ---;1 packets transmitted, 1 packets received, 0% packet loss;round-trip min/avg/max = 0.108/0.108/0.108 ms;
+xnet-handshake-a=1798450734 xnet-handshake-b=1798450734
+xnet-wg-a=interface: wg0;  public key: S1qKm0LMsmrVN2l4wp0e+s8xxS4AqU9sJHchTiP7bxg=;  private key: (hidden);  listening port: 51820;;peer: 7TPfHpgVB5cPuPQyeHWO/kKQrXTmkAOspqqshd0hcgw=;  endpoint: 127.0.0.1:51830;  allowed ips: 100.64.0.2/32, fd00::2/128;  latest handshake: 1 second ago;  transfer: 476 B received, 532 B sent;
+xnet-wg-b=interface: wg0;  public key: 7TPfHpgVB5cPuPQyeHWO/kKQrXTmkAOspqqshd0hcgw=;  private key: (hidden);  listening port: 51820;;peer: S1qKm0LMsmrVN2l4wp0e+s8xxS4AqU9sJHchTiP7bxg=;  endpoint: 127.0.0.1:51830;  allowed ips: 100.64.0.1/32, fd00::1/128;  latest handshake: 1 second ago;  transfer: 532 B received, 476 B sent;
+$ ip netns exec b timeout 30 /tools/xsh /xnet/tests/netns/net_bench echo-server 100.64.0.2 9931 500 > /work/xnet-direct-throughput.mapnpk/rtt-xnet-1.server.log 2>&1 &
+$ ip netns exec a timeout 20 /tools/xsh /xnet/tests/netns/net_bench echo-client 100.64.0.1 100.64.0.2 9931 64 500 1000
+measure phase=xnet workload=rtt_64x500 repeat=1 port=9931 payload=64 count=500 interval_us=1000 p50_us=58.1 p95_us=75.9 received=500 failed=0
+  raw-client=client sent=500 received=500 failed=0 bytes_tx=32000 rtt_us_min=41.8 rtt_us_p50=58.1 rtt_us_p95=75.9 rtt_us_max=1037.4 rtt_us_mean=61.51561
+  raw-server=server received=500
+$ ip netns exec b timeout 30 /tools/xsh /xnet/tests/netns/net_bench echo-server 100.64.0.2 9932 500 > /work/xnet-direct-throughput.mapnpk/rtt-xnet-2.server.log 2>&1 &
+$ ip netns exec a timeout 20 /tools/xsh /xnet/tests/netns/net_bench echo-client 100.64.0.1 100.64.0.2 9932 64 500 1000
+measure phase=xnet workload=rtt_64x500 repeat=2 port=9932 payload=64 count=500 interval_us=1000 p50_us=58.1 p95_us=83.3 received=500 failed=0
+  raw-client=client sent=500 received=500 failed=0 bytes_tx=32000 rtt_us_min=40.3 rtt_us_p50=58.1 rtt_us_p95=83.3 rtt_us_max=1846.5 rtt_us_mean=66.45710799999999
+  raw-server=server received=500
+$ ip netns exec b timeout 30 /tools/xsh /xnet/tests/netns/net_bench echo-server 100.64.0.2 9933 500 > /work/xnet-direct-throughput.mapnpk/rtt-xnet-3.server.log 2>&1 &
+$ ip netns exec a timeout 20 /tools/xsh /xnet/tests/netns/net_bench echo-client 100.64.0.1 100.64.0.2 9933 64 500 1000
+measure phase=xnet workload=rtt_64x500 repeat=3 port=9933 payload=64 count=500 interval_us=1000 p50_us=56.5 p95_us=81.2 received=500 failed=0
+  raw-client=client sent=500 received=500 failed=0 bytes_tx=32000 rtt_us_min=38.0 rtt_us_p50=56.5 rtt_us_p95=81.2 rtt_us_max=637.7 rtt_us_mean=62.325084000000004
+  raw-server=server received=500
+$ ip netns exec b timeout 30 /tools/xsh /xnet/tests/netns/net_bench sink 100.64.0.2 9941 2000 > /work/xnet-direct-throughput.mapnpk/blast_1200x2000-xnet-1.sink.log 2>&1 &
+$ ip netns exec a timeout 30 /tools/xsh /xnet/tests/netns/net_bench blast 100.64.0.1 100.64.0.2 9941 1200 2000
+measure phase=xnet workload=blast_1200x2000 repeat=1 port=9941 payload=1200 count=2000 offered_mbps=167.00184894531418 sink_mbps=168.64194547315788 sink_received=2000 blast_elapsed_ms=114 sink_elapsed_ms=113
+  raw-blast=blast sent=2000 bytes=2400000 elapsed_ms=114 offered_mbps=167.00184894531418
+  raw-sink=sink received=2000 requested=2000 bytes=2400000 elapsed_ms=113 mbps=168.64194547315788
+$ ip netns exec b timeout 30 /tools/xsh /xnet/tests/netns/net_bench sink 100.64.0.2 9942 2000 > /work/xnet-direct-throughput.mapnpk/blast_1200x2000-xnet-2.sink.log 2>&1 &
+$ ip netns exec a timeout 30 /tools/xsh /xnet/tests/netns/net_bench blast 100.64.0.1 100.64.0.2 9942 1200 2000
+measure phase=xnet workload=blast_1200x2000 repeat=2 port=9942 payload=1200 count=2000 offered_mbps=169.89436163264304 sink_mbps=171.5763047546904 sink_received=2000 blast_elapsed_ms=113 sink_elapsed_ms=111
+  raw-blast=blast sent=2000 bytes=2400000 elapsed_ms=113 offered_mbps=169.89436163264304
+  raw-sink=sink received=2000 requested=2000 bytes=2400000 elapsed_ms=111 mbps=171.5763047546904
+$ ip netns exec b timeout 30 /tools/xsh /xnet/tests/netns/net_bench sink 100.64.0.2 9943 2000 > /work/xnet-direct-throughput.mapnpk/blast_1200x2000-xnet-3.sink.log 2>&1 &
+$ ip netns exec a timeout 30 /tools/xsh /xnet/tests/netns/net_bench blast 100.64.0.1 100.64.0.2 9943 1200 2000
+measure phase=xnet workload=blast_1200x2000 repeat=3 port=9943 payload=1200 count=2000 offered_mbps=165.48426578617546 sink_mbps=167.16280500127084 sink_received=2000 blast_elapsed_ms=116 sink_elapsed_ms=114
+  raw-blast=blast sent=2000 bytes=2400000 elapsed_ms=116 offered_mbps=165.48426578617546
+  raw-sink=sink received=2000 requested=2000 bytes=2400000 elapsed_ms=114 mbps=167.16280500127084
+$ ip netns exec b timeout 30 /tools/xsh /xnet/tests/netns/net_bench sink 100.64.0.2 9951 20000 > /work/xnet-direct-throughput.mapnpk/blast_1200x20000-xnet-1.sink.log 2>&1 &
+$ ip netns exec a timeout 30 /tools/xsh /xnet/tests/netns/net_bench blast 100.64.0.1 100.64.0.2 9951 1200 20000
+measure phase=xnet workload=blast_1200x20000 repeat=1 port=9951 payload=1200 count=20000 offered_mbps=170.6201577349412 sink_mbps=170.79319162937125 sink_received=20000 blast_elapsed_ms=1125 sink_elapsed_ms=1124
+  raw-blast=blast sent=20000 bytes=24000000 elapsed_ms=1125 offered_mbps=170.6201577349412
+  raw-sink=sink received=20000 requested=20000 bytes=24000000 elapsed_ms=1124 mbps=170.79319162937125
+$ ip netns exec b timeout 30 /tools/xsh /xnet/tests/netns/net_bench sink 100.64.0.2 9952 20000 > /work/xnet-direct-throughput.mapnpk/blast_1200x20000-xnet-2.sink.log 2>&1 &
+$ ip netns exec a timeout 30 /tools/xsh /xnet/tests/netns/net_bench blast 100.64.0.1 100.64.0.2 9952 1200 20000
+measure phase=xnet workload=blast_1200x20000 repeat=2 port=9952 payload=1200 count=20000 offered_mbps=170.5299466693438 sink_mbps=170.70627507465133 sink_received=20000 blast_elapsed_ms=1125 sink_elapsed_ms=1124
+  raw-blast=blast sent=20000 bytes=24000000 elapsed_ms=1125 offered_mbps=170.5299466693438
+  raw-sink=sink received=20000 requested=20000 bytes=24000000 elapsed_ms=1124 mbps=170.70627507465133
+$ ip netns exec b timeout 30 /tools/xsh /xnet/tests/netns/net_bench sink 100.64.0.2 9953 20000 > /work/xnet-direct-throughput.mapnpk/blast_1200x20000-xnet-3.sink.log 2>&1 &
+$ ip netns exec a timeout 30 /tools/xsh /xnet/tests/netns/net_bench blast 100.64.0.1 100.64.0.2 9953 1200 20000
+measure phase=xnet workload=blast_1200x20000 repeat=3 port=9953 payload=1200 count=20000 offered_mbps=170.58242563507574 sink_mbps=170.749765644835 sink_received=20000 blast_elapsed_ms=1125 sink_elapsed_ms=1124
+  raw-blast=blast sent=20000 bytes=24000000 elapsed_ms=1125 offered_mbps=170.58242563507574
+  raw-sink=sink received=20000 requested=20000 bytes=24000000 elapsed_ms=1124 mbps=170.749765644835
+xnet-adapter-state-alpha-post=from_wg_pkts=67504;from_wg_bytes=83616532;from_underlay_pkts=1504;from_underlay_bytes=192476;drops=0;oversized=0;relay_connects=0;relay_errors=0;relay_frames_tx=0;relay_frames_rx=0;mode=direct;peer=10.99.1.2:52840;
+xnet-adapter-state-beta-post=from_wg_pkts=1504;from_wg_bytes=192476;from_underlay_pkts=67504;from_underlay_bytes=83616532;drops=0;oversized=0;relay_connects=0;relay_errors=0;relay_frames_tx=0;relay_frames_rx=0;mode=direct;peer=10.99.1.1:52840;
+xnet-wg-a-post=interface: wg0;  public key: S1qKm0LMsmrVN2l4wp0e+s8xxS4AqU9sJHchTiP7bxg=;  private key: (hidden);  listening port: 51820;;peer: 7TPfHpgVB5cPuPQyeHWO/kKQrXTmkAOspqqshd0hcgw=;  endpoint: 127.0.0.1:51830;  allowed ips: 100.64.0.2/32, fd00::2/128;  latest handshake: 7 seconds ago;  transfer: 187.96 KiB received, 79.74 MiB sent;
+xnet-wg-b-post=interface: wg0;  public key: 7TPfHpgVB5cPuPQyeHWO/kKQrXTmkAOspqqshd0hcgw=;  private key: (hidden);  listening port: 51820;;peer: S1qKm0LMsmrVN2l4wp0e+s8xxS4AqU9sJHchTiP7bxg=;  endpoint: 127.0.0.1:51830;  allowed ips: 100.64.0.1/32, fd00::1/128;  latest handshake: 7 seconds ago;  transfer: 79.74 MiB received, 187.96 KiB sent;
+xnet-path-verified: mode=direct relay_frames=0 alpha_from_wg_pkts=67504 beta_from_wg_pkts=1504
+
+-- summary --
+summary workload=blast_1200x2000 phase=baseline repeats=3 offered_mbps_median=169.93 offered_mbps_repeats=166.65,169.932,170.048 sink_mbps_median=171.59 sink_mbps_repeats=168.374,171.593,171.785 sink_received_repeats=2000,2000,2000
+summary workload=blast_1200x2000 phase=xnet repeats=3 offered_mbps_median=167.00 offered_mbps_repeats=165.484,167.002,169.894 sink_mbps_median=168.64 sink_mbps_repeats=167.163,168.642,171.576 sink_received_repeats=2000,2000,2000
+compare workload=blast_1200x2000 baseline_sink_mbps_median=171.59 xnet_sink_mbps_median=168.64 sink_ratio_percent=98.28 target_percent=95.00 gap_percent=3.28 status=PASS baseline_offered_mbps_median=169.93 xnet_offered_mbps_median=167.00 offered_ratio_percent=98.28
+summary workload=blast_1200x20000 phase=baseline repeats=3 offered_mbps_median=169.49 offered_mbps_repeats=168.446,169.49,170.078 sink_mbps_median=169.66 sink_mbps_repeats=168.611,169.66,170.248 sink_received_repeats=20000,20000,20000
+summary workload=blast_1200x20000 phase=xnet repeats=3 offered_mbps_median=170.58 offered_mbps_repeats=170.53,170.582,170.62 sink_mbps_median=170.75 sink_mbps_repeats=170.706,170.75,170.793 sink_received_repeats=20000,20000,20000
+compare workload=blast_1200x20000 baseline_sink_mbps_median=169.66 xnet_sink_mbps_median=170.75 sink_ratio_percent=100.64 target_percent=95.00 gap_percent=5.64 status=PASS baseline_offered_mbps_median=169.49 xnet_offered_mbps_median=170.58 offered_ratio_percent=100.64
+summary workload=rtt_64x500 phase=baseline repeats=3 p50_us_median=42.30 p50_us_repeats=42.2,42.3,42.7 p95_us_median=63.10 p95_us_repeats=59,63.1,63.9
+summary workload=rtt_64x500 phase=xnet repeats=3 p50_us_median=58.10 p50_us_repeats=56.5,58.1,58.1 p95_us_median=81.20 p95_us_repeats=75.9,81.2,83.3
+compare workload=rtt_64x500 baseline_p50_us_median=42.30 xnet_p50_us_median=58.10 delta_p50_us=15.80 baseline_p95_us_median=63.10 xnet_p95_us_median=81.20 delta_p95_us=18.10
+GATE direct_throughput=PASS target_percent=95.00 worst_workload=blast_1200x2000 worst_sink_ratio_percent=98.28 worst_gap_percent=3.28
+measurement=complete
+qualification_claim=false
+
+loadavg_end=1.39 1.91 6.09 2/1815 2360
+qualification_claim=false
+
+----- overall -----
+exit=0
+GATE direct_throughput=PASS target_percent=95.00 worst_workload=blast_1200x2000 worst_sink_ratio_percent=98.28 worst_gap_percent=3.28
+qualification_claim=false
+overall=complete

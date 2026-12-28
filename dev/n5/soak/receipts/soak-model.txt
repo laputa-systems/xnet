@@ -1,16 +1,16 @@
 # N5-E-MODEL-001 soak and model gate receipt
 
 case: N5-E-MODEL-001
-date: 2026-12-28T10:15:10Z
-source-commit: c725143e7688b529b6be11ce1a21ff3fc20ed40b
-merge-base-origin-main: 44f5ebcc347cca3e960cd960d6919984717bc803
+date: 2026-12-28T13:52:59Z
+source-commit: 4ac0bb994ec2cdb3e3a55170438b78c493f0c2fd
+merge-base-origin-main: 9715c33699b4b84ba94b4a8311f798dfb309b81d
 source-dirty: no
 local-host: sentry Darwin 27.3.0 arm64
-local-toolchain: /Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba
-local-xsh: xsh 0.0.1 (12ec751eb459b63b7dc98f3336f4f07507a530ba) sha256=e8b9e337bd7b75e2fe2e7a88faad4620fb7ffe444a32af971cbd27a743ea70a7
-local-xsht: xsht 0.0.1 (12ec751eb459b63b7dc98f3336f4f07507a530ba) sha256=4cbf6c90eb7f52387f64d04b65e798ab46dfdb820b69b569ef727bce8151b2ef
+local-toolchain: /Users/josh/repos/laputa-systems/xnet/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565
+local-xsh: xsh 0.0.1 (34d13701b43f9850420efc98e68b0f87bec74565) sha256=6148778b1df3a326fc38a6336c5702f77cec4c6a7bb23266597d41084ca49e92
+local-xsht: xsht 0.0.1 (34d13701b43f9850420efc98e68b0f87bec74565) sha256=296f4d247a2f4b15ccadc71f280694f5309389248518f1b549d63a8e7ff622d1
 seeds: 20261227 (+ cycle index); XNET_SOAK_CYCLES=1500
-local-wall-clock-seconds: 47
+local-wall-clock-seconds: 147
 local-soak-exit: 0
 local-raw-log: dev/n5/soak/receipts/soak-model-run.txt
 
@@ -24,17 +24,17 @@ test result: ok. 5 passed; 0 failed; 0 skipped
 
 ## Netns soak
 status: PASS (exit=0)
-note: passed iterations=2
+note: passed iterations=3
 remote-host: threadripper
 remote-kernel-pre: Linux 7.3.9-0-stable x86_64
-remote-load-avg-pre: 8.50 8.19 7.76 10/1845 205010
-remote-toolchain: /home/josh/repos/boss/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba
-remote-xsh: xsh 0.0.1 (12ec751eb459b63b7dc98f3336f4f07507a530ba) sha256=b45f096f9ef065e94fb0ab8650437fc42a529ec2dfc43b5434a0268946285dfa expected-sha256=b45f096f9ef065e94fb0ab8650437fc42a529ec2dfc43b5434a0268946285dfa
-remote-xsht: xsht 0.0.1 (12ec751eb459b63b7dc98f3336f4f07507a530ba) sha256=611766bed8f86dac0ed4cc156fe37b1f6f015eb1e4c4c3ead9c1824285f7f807 expected-sha256=611766bed8f86dac0ed4cc156fe37b1f6f015eb1e4c4c3ead9c1824285f7f807
-image: xnet-netns:alpine3.25-n3 built-image-id=sha256:6d7891dbd01c6981af9af39e7dbe50ea1571f13fa6310c1b69fb28ab83656292
+remote-load-avg-pre: 19.64 22.71 23.39 67/2229 56718
+remote-toolchain: /home/josh/repos/boss/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565
+remote-xsh: xsh 0.0.1 (34d13701b43f9850420efc98e68b0f87bec74565) sha256=97807843b025a8194718a85f7beb5da2a6678261fa739e20995b1ab5bb6d4ad8 expected-sha256=97807843b025a8194718a85f7beb5da2a6678261fa739e20995b1ab5bb6d4ad8
+remote-xsht: xsht 0.0.1 (34d13701b43f9850420efc98e68b0f87bec74565) sha256=2ef6ee8fd31b3134ad2c1e617271bf8cdc4830fca0226b665c8cca8d289e1fd9 expected-sha256=2ef6ee8fd31b3134ad2c1e617271bf8cdc4830fca0226b665c8cca8d289e1fd9
+image: xnet-netns:alpine3.25-n3 built-image-id=sha256:24758d3f80e696cf5a3c1c63aa31d213c8c45d36a1774d5c95aa3949785c5136
 sections: n3-discovery-migration n3-impairment n3-outage-expiry
-iterations: 2
-netns-iter-1: exit=0 wall_seconds=55 load-avg-before="8.34 8.16 7.76 10/1892 205736" load-avg-after="9.21 8.47 7.89 9/1857 217530" pass=19 fail=0
+iterations: 3
+netns-iter-1: exit=0 wall_seconds=60 load-avg-before="24.20 23.58 23.67 38/2187 60071" load-avg-after="26.61 24.52 24.00 26/2326 89874" pass=19 fail=0
 PASS: N3-D-NETNS-002 discovery: STUN service observed the NAT external endpoints for fixed local sockets
 PASS: N3-D-NETNS-002 discovery: answered probes upgraded the path file and adapter to direct, mesh UDP/TCP worked over NAT
 PASS: N3-D-NETNS-002 migration: failed probes after NAT rebind fell back to relay and traffic continued
@@ -54,7 +54,27 @@ PASS: N3-E-NEG-001 expiry: controller outage bounded by lease expiry; peers/rout
 PASS: denied-udp: outage-after-restart-refused to 100.64.0.2:9871 dropped (no reply)
 PASS: N3-E-NEG-001 restart: controller restart did not silently renew an expired lease
 PASS: N3-E-NEG-001 outage/expiry qualification passed (generation 2 -> 6 after re-enrollment; stale self addresses removed)
-netns-iter-2: exit=0 wall_seconds=56 load-avg-before="9.21 8.47 7.89 11/1848 217638" load-avg-after="9.03 8.55 7.95 9/1879 229141" pass=19 fail=0
+netns-iter-2: exit=0 wall_seconds=59 load-avg-before="26.56 24.55 24.01 45/2323 91560" load-avg-after="23.76 24.29 23.97 24/2061 149784" pass=19 fail=0
+PASS: N3-D-NETNS-002 discovery: STUN service observed the NAT external endpoints for fixed local sockets
+PASS: N3-D-NETNS-002 discovery: answered probes upgraded the path file and adapter to direct, mesh UDP/TCP worked over NAT
+PASS: N3-D-NETNS-002 migration: failed probes after NAT rebind fell back to relay and traffic continued
+PASS: N3-D-NETNS-002 migration: new STUN-observed endpoints and answered probes recovered direct path
+PASS: N3-D-NETNS-002 STUN/rendezvous/probe discovery and path migration qualification passed
+PASS: N3-E-NETNS-003 loss/reorder: mesh UDP/TCP IPv4 and UDP IPv6 echoes succeeded under 5% loss, 10ms delay, 25% reorder
+PASS: N3-E-NETNS-003 symmetric NAT: per-destination SNAT mapped distinct bounded ports, mesh UDP/TCP IPv4 and UDP IPv6 worked over relay
+PASS: N3-E-NETNS-003 CGNAT: both clients shared 100.64.0.1 with distinct bounded ports and mesh UDP/TCP worked over relay
+PASS: N3-E-NETNS-003 UDP-blocked: forwarded UDP dropped, relay over TLS carried IPv4 and IPv6 mesh UDP/TCP
+PASS: N3-E-NETNS-003 impairment matrix qualification passed
+PASS: N3-E-NEG-001 outage: relay stopped and direct path traffic was unaffected
+PASS: denied-udp: outage-relay-only-udp to 100.64.0.2:9865 dropped (no reply)
+PASS: denied-tcp: outage-relay-only-tcp to 100.64.0.2:9866 dropped (no reply)
+PASS: N3-E-NEG-001 outage: relay-only traffic failed after relay stop
+PASS: denied-udp: outage-after-lease to 100.64.0.2:9870 dropped (no reply)
+PASS: N3-E-NEG-001 expiry: controller outage bounded by lease expiry; peers/routes/adapters removed and traffic failed
+PASS: denied-udp: outage-after-restart-refused to 100.64.0.2:9871 dropped (no reply)
+PASS: N3-E-NEG-001 restart: controller restart did not silently renew an expired lease
+PASS: N3-E-NEG-001 outage/expiry qualification passed (generation 2 -> 6 after re-enrollment; stale self addresses removed)
+netns-iter-3: exit=0 wall_seconds=57 load-avg-before="23.76 24.29 23.97 21/2115 153663" load-avg-after="25.09 24.39 24.01 23/2094 200344" pass=19 fail=0
 PASS: N3-D-NETNS-002 discovery: STUN service observed the NAT external endpoints for fixed local sockets
 PASS: N3-D-NETNS-002 discovery: answered probes upgraded the path file and adapter to direct, mesh UDP/TCP worked over NAT
 PASS: N3-D-NETNS-002 migration: failed probes after NAT rebind fell back to relay and traffic continued

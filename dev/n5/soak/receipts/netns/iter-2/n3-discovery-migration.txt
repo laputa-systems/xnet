@@ -1,12 +1,12 @@
 == environment ==
-source-commit: 44f5ebcc347cca3e960cd960d6919984717bc803
-xnet-commit: c725143e7688b529b6be11ce1a21ff3fc20ed40b
-xnet-image-id: sha256:6d7891dbd01c6981af9af39e7dbe50ea1571f13fa6310c1b69fb28ab83656292
+source-commit: 9715c33699b4b84ba94b4a8311f798dfb309b81d
+xnet-commit: 4ac0bb994ec2cdb3e3a55170438b78c493f0c2fd
+xnet-image-id: sha256:24758d3f80e696cf5a3c1c63aa31d213c8c45d36a1774d5c95aa3949785c5136
 xnet-root: /xnet
 base-image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 kernel: Linux 7.3.9-0-stable x86_64
 alpine-release: 3.25.1
-host-netns: net:[4026532929]
+host-netns: net:[4026532784]
 host-links: lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> ;
 apk-iproute2: iproute2
 apk-iproute2-tc: iproute2-tc
@@ -21,8 +21,8 @@ wg-version: wireguard-tools v1.0.20260223 - https://git.zx2c4.com/wireguard-tool
 nft-version: nftables v1.1.7 (Commodore Bullmoose #8)
 tcpdump-version: tcpdump version 4.99.7
 openssl-version: OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)
-xsh-version: xsh 0.0.1 (12ec751eb459b63b7dc98f3336f4f07507a530ba)
-xsh-sha256: b45f096f9ef065e94fb0ab8650437fc42a529ec2dfc43b5434a0268946285dfa
+xsh-version: xsh 0.0.1 (34d13701b43f9850420efc98e68b0f87bec74565)
+xsh-sha256: 97807843b025a8194718a85f7beb5da2a6678261fa739e20995b1ab5bb6d4ad8
 wireguard-module: loaded
 == section: n3-discovery-migration ==
 $ ip -n hub link add br0 type bridge
@@ -33,64 +33,63 @@ $ ip -n hub link set p-nb master br0
 $ ip -n a route add default via 10.80.0.1
 $ ip -n b route add default via 10.81.0.1
 topology: nat-a 10.99.1.11 a=10.80.0.2; nat-b 10.99.1.12 b=10.81.0.2; svc=10.99.1.3
-staging repository copy for native builds: /xnet -> /tmp/xnet-n3-n3-discovery-migration.OkiJfa/build-repo
-keytool-binary: /tmp/xnet-n3-n3-discovery-migration.OkiJfa/build-repo/native/keytool/xnet-keytool bytes=16125880
-adapter-binary: /tmp/xnet-n3-n3-discovery-migration.OkiJfa/build-repo/native/adapter/xnet-adapter bytes=20398240
-ca: /tmp/xnet-n3-n3-discovery-migration.OkiJfa/certs/ca.pem ca-sha256=nIYIulZClM5FMfsH92hSJbVMyv0b1YzjhR9c8OivX/U=
-certificate: name=ctrl san=DNS:ctrl chain=/tmp/xnet-n3-n3-discovery-migration.OkiJfa/certs/chain.pem
-certificate: name=relay-a san=DNS:relay-a chain=/tmp/xnet-n3-n3-discovery-migration.OkiJfa/certs/chain-relay-a.pem
-relay-config: /tmp/xnet-n3-n3-discovery-migration.OkiJfa/relay/relay.json relay=relay-a
-$ ip netns exec svc /xsh /xnet/src/relay/relay.xsh --config /tmp/xnet-n3-n3-discovery-migration.OkiJfa/relay/relay.json --stop-file /tmp/xnet-n3-n3-discovery-migration.OkiJfa/relay.stop &
+staging repository copy for native builds: /xnet -> /tmp/xnet-n3-n3-discovery-migration.KJKadC/build-repo
+adapter-binary: /tmp/xnet-n3-n3-discovery-migration.KJKadC/build-repo/native/adapter/xnet-adapter bytes=20398240
+ca: /tmp/xnet-n3-n3-discovery-migration.KJKadC/certs/ca.pem ca-sha256=NfN85MdeOGEX5kamd86GJg1kR1Fart9zlPqVWiZbstQ=
+certificate: name=ctrl san=DNS:ctrl chain=/tmp/xnet-n3-n3-discovery-migration.KJKadC/certs/chain.pem
+certificate: name=relay-a san=DNS:relay-a chain=/tmp/xnet-n3-n3-discovery-migration.KJKadC/certs/chain-relay-a.pem
+relay-config: /tmp/xnet-n3-n3-discovery-migration.KJKadC/relay/relay.json relay=relay-a
+$ ip netns exec svc /xsh /xnet/src/relay/relay.xsh --config /tmp/xnet-n3-n3-discovery-migration.KJKadC/relay/relay.json --stop-file /tmp/xnet-n3-n3-discovery-migration.KJKadC/relay.stop &
 relay-ready: relay listening=0.0.0.0:443 relay=relay-a
-relay-started: pid=176 entry=/xnet/src/relay/relay.xsh
-controller-config: /tmp/xnet-n3-n3-discovery-migration.OkiJfa/ctrl/controller.json lease_ms=120000 db=/tmp/xnet-n3-n3-discovery-migration.OkiJfa/ctrl/registry.sqlite relay=relay-a
-$ ip netns exec svc /xsh /xnet/src/control/controller.xsh serve --config /tmp/xnet-n3-n3-discovery-migration.OkiJfa/ctrl/controller.json --stop-file /tmp/xnet-n3-n3-discovery-migration.OkiJfa/ctrl/stop --ready-file /tmp/xnet-n3-n3-discovery-migration.OkiJfa/ctrl/ready &
-controller-started: pid=188 ready=/tmp/xnet-n3-n3-discovery-migration.OkiJfa/ctrl/ready log=
+relay-started: pid=165 entry=/xnet/src/relay/relay.xsh
+controller-config: /tmp/xnet-n3-n3-discovery-migration.KJKadC/ctrl/controller.json lease_ms=120000 db=/tmp/xnet-n3-n3-discovery-migration.KJKadC/ctrl/registry.sqlite relay=relay-a
+$ ip netns exec svc /xsh /xnet/src/control/controller.xsh serve --config /tmp/xnet-n3-n3-discovery-migration.KJKadC/ctrl/controller.json --stop-file /tmp/xnet-n3-n3-discovery-migration.KJKadC/ctrl/stop --ready-file /tmp/xnet-n3-n3-discovery-migration.KJKadC/ctrl/ready &
+controller-started: pid=179 ready=/tmp/xnet-n3-n3-discovery-migration.KJKadC/ctrl/ready log=
 nat-conntrack-flush: ns=nat-a udp-entries-deleted
 nat-map: ns=nat-a client=10.80.0.2 external=10.99.1.11 adapter=31540 probe=32540 stun=31542<-51842
 nat-conntrack-flush: ns=nat-b udp-entries-deleted
 nat-map: ns=nat-b client=10.81.0.2 external=10.99.1.12 adapter=31541 probe=32541 stun=31543<-51843
-$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-discovery-migration.OkiJfa/ctrl/controller.json --device alpha --ttl-ms 120000 --name inv-alpha-1 --out /tmp/xnet-n3-n3-discovery-migration.OkiJfa/invite-alpha.bin
-invitation id=inv-alpha-1 expires_ms=1798452975641
-invitation: device=alpha out=/tmp/xnet-n3-n3-discovery-migration.OkiJfa/invite-alpha.bin mode=600 bytes=90
-$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-discovery-migration.OkiJfa/ctrl/controller.json --device beta --ttl-ms 120000 --name inv-beta-2 --out /tmp/xnet-n3-n3-discovery-migration.OkiJfa/invite-beta.bin
-invitation id=inv-beta-2 expires_ms=1798452975661
-invitation: device=beta out=/tmp/xnet-n3-n3-discovery-migration.OkiJfa/invite-beta.bin mode=600 bytes=89
-agent-perms: config=/tmp/xnet-n3-n3-discovery-migration.OkiJfa/config/alpha.json mode=600 state_dir=/tmp/xnet-n3-n3-discovery-migration.OkiJfa/state/alpha mode=700
-$ env XNET_AGENT_PATH=/tmp/xnet-n3-n3-discovery-migration.OkiJfa/config/alpha.json /xsh /xnet/tests/netns/validate_agent
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-discovery-migration.KJKadC/ctrl/controller.json --device alpha --ttl-ms 120000 --name inv-alpha-1 --out /tmp/xnet-n3-n3-discovery-migration.KJKadC/invite-alpha.bin
+invitation id=inv-alpha-1 expires_ms=1798465981901
+invitation: device=alpha out=/tmp/xnet-n3-n3-discovery-migration.KJKadC/invite-alpha.bin mode=600 bytes=90
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-discovery-migration.KJKadC/ctrl/controller.json --device beta --ttl-ms 120000 --name inv-beta-2 --out /tmp/xnet-n3-n3-discovery-migration.KJKadC/invite-beta.bin
+invitation id=inv-beta-2 expires_ms=1798465981932
+invitation: device=beta out=/tmp/xnet-n3-n3-discovery-migration.KJKadC/invite-beta.bin mode=600 bytes=89
+agent-perms: config=/tmp/xnet-n3-n3-discovery-migration.KJKadC/config/alpha.json mode=600 state_dir=/tmp/xnet-n3-n3-discovery-migration.KJKadC/state/alpha mode=700
+$ env XNET_AGENT_PATH=/tmp/xnet-n3-n3-discovery-migration.KJKadC/config/alpha.json /xsh /xnet/tests/netns/validate_agent
 agent-ok device=alpha interface=wg0 controller=ctrl
-agent-config: device=alpha path=/tmp/xnet-n3-n3-discovery-migration.OkiJfa/config/alpha.json
-agent-perms: config=/tmp/xnet-n3-n3-discovery-migration.OkiJfa/config/beta.json mode=600 state_dir=/tmp/xnet-n3-n3-discovery-migration.OkiJfa/state/beta mode=700
-$ env XNET_AGENT_PATH=/tmp/xnet-n3-n3-discovery-migration.OkiJfa/config/beta.json /xsh /xnet/tests/netns/validate_agent
+agent-config: device=alpha path=/tmp/xnet-n3-n3-discovery-migration.KJKadC/config/alpha.json
+agent-perms: config=/tmp/xnet-n3-n3-discovery-migration.KJKadC/config/beta.json mode=600 state_dir=/tmp/xnet-n3-n3-discovery-migration.KJKadC/state/beta mode=700
+$ env XNET_AGENT_PATH=/tmp/xnet-n3-n3-discovery-migration.KJKadC/config/beta.json /xsh /xnet/tests/netns/validate_agent
 agent-ok device=beta interface=wg0 controller=ctrl
-agent-config: device=beta path=/tmp/xnet-n3-n3-discovery-migration.OkiJfa/config/beta.json
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-discovery-migration.OkiJfa/config/alpha.json --invitation /tmp/xnet-n3-n3-discovery-migration.OkiJfa/invite-alpha.bin
+agent-config: device=beta path=/tmp/xnet-n3-n3-discovery-migration.KJKadC/config/beta.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-discovery-migration.KJKadC/config/alpha.json --invitation /tmp/xnet-n3-n3-discovery-migration.KJKadC/invite-alpha.bin
 enrolled device=alpha v4=100.64.0.1 v6=fd00::1
 enrolled-addresses: device=alpha v4=100.64.0.1 v6=fd00::1
 enroll: device=alpha ns=a
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-discovery-migration.OkiJfa/config/beta.json --invitation /tmp/xnet-n3-n3-discovery-migration.OkiJfa/invite-beta.bin
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-discovery-migration.KJKadC/config/beta.json --invitation /tmp/xnet-n3-n3-discovery-migration.KJKadC/invite-beta.bin
 enrolled device=beta v4=100.64.0.2 v6=fd00::2
 enrolled-addresses: device=beta v4=100.64.0.2 v6=fd00::2
 enroll: device=beta ns=b
-$ /xsh /xnet/src/control/controller.xsh policy-set --config /tmp/xnet-n3-n3-discovery-migration.OkiJfa/ctrl/controller.json --policy /tmp/xnet-n3-n3-discovery-migration.OkiJfa/policy-all.json
+$ /xsh /xnet/src/control/controller.xsh policy-set --config /tmp/xnet-n3-n3-discovery-migration.KJKadC/ctrl/controller.json --policy /tmp/xnet-n3-n3-discovery-migration.KJKadC/policy-all.json
 policy rules=1 stored=true
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-discovery-migration.OkiJfa/config/alpha.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-discovery-migration.KJKadC/config/alpha.json
 sync device=alpha generation=2 peers=1 active=1
 sync: device=alpha generation=2
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-discovery-migration.OkiJfa/config/beta.json
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-discovery-migration.KJKadC/config/beta.json
 sync device=beta generation=2 peers=1 active=1
 sync: device=beta generation=2
-adapter-mode: alpha mode=relay state=/tmp/xnet-n3-n3-discovery-migration.OkiJfa/state/alpha/adapter-beta.state
-adapter-mode: beta mode=relay state=/tmp/xnet-n3-n3-discovery-migration.OkiJfa/state/beta/adapter-alpha.state
+adapter-mode: alpha mode=relay state=/tmp/xnet-n3-n3-discovery-migration.KJKadC/state/alpha/adapter-beta.state
+adapter-mode: beta mode=relay state=/tmp/xnet-n3-n3-discovery-migration.KJKadC/state/beta/adapter-alpha.state
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9821 5000 &
 probe-server-ready: ready 100.64.0.2 9821;
 $ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9821 XNET-N3-DISCOVERY-RELAY-BASELINE 5000
-ready 100.64.0.1 33306
+ready 100.64.0.1 49707
 reply 32 match=yes
 udp-echo: a -> b delivered payload bytes=32
 probe-server-done: ready 100.64.0.2 9821;echoed 32;
 -- N3-D-NETNS-002: STUN observation across NAT --
-$ ip netns exec svc /xsh /xnet/src/discovery/stun_service.xsh --listen 0.0.0.0:3478 --stop-file /tmp/xnet-n3-n3-discovery-migration.OkiJfa/stun.stop &
+$ ip netns exec svc /xsh /xnet/src/discovery/stun_service.xsh --listen 0.0.0.0:3478 --stop-file /tmp/xnet-n3-n3-discovery-migration.KJKadC/stun.stop &
 stun-listening: ns=svc port=3478
 stun-observe-output: alpha stun observed=10.99.1.11:31542 family=v4
 stun-observe: alpha local=10.80.0.2:51842 observed=10.99.1.11:31542
@@ -99,39 +98,39 @@ stun-observe: beta local=10.81.0.2:51843 observed=10.99.1.12:31543
 discovery-observed: alpha=10.99.1.11:31542 beta=10.99.1.12:31543 adapter-endpoints=alpha:10.99.1.11:31540,beta:10.99.1.12:31541 probe-endpoints=alpha:10.99.1.11:32540,beta:10.99.1.12:32541
 PASS: N3-D-NETNS-002 discovery: STUN service observed the NAT external endpoints for fixed local sockets
 -- N3-D-NETNS-002: path agent probes over NAT candidates upgrade adapters to direct --
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-discovery-migration.OkiJfa/config/alpha.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-discovery-migration.KJKadC/config/alpha.json
 sync device=alpha generation=2 peers=1 active=1
 sync: device=alpha generation=2
 adapter-path-file: refreshed relay grant via sync for alpha before restart
-adapter-path-file: restarting alpha adapter with --path-file /tmp/xnet-n3-n3-discovery-migration.OkiJfa/state/alpha/path-beta.conf (preserving relay/direct args)
-adapter-path-file: ns=a device=alpha new-pid=796 path=/tmp/xnet-n3-n3-discovery-migration.OkiJfa/state/alpha/path-beta.conf
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-discovery-migration.OkiJfa/config/beta.json
+adapter-path-file: restarting alpha adapter with --path-file /tmp/xnet-n3-n3-discovery-migration.KJKadC/state/alpha/path-beta.conf (preserving relay/direct args)
+adapter-path-file: ns=a device=alpha new-pid=763 path=/tmp/xnet-n3-n3-discovery-migration.KJKadC/state/alpha/path-beta.conf
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-discovery-migration.KJKadC/config/beta.json
 sync device=beta generation=2 peers=1 active=1
 sync: device=beta generation=2
 adapter-path-file: refreshed relay grant via sync for beta before restart
-adapter-path-file: restarting beta adapter with --path-file /tmp/xnet-n3-n3-discovery-migration.OkiJfa/state/beta/path-alpha.conf (preserving relay/direct args)
-adapter-path-file: ns=b device=beta new-pid=932 path=/tmp/xnet-n3-n3-discovery-migration.OkiJfa/state/beta/path-alpha.conf
-$ ip netns exec a /xsh /xnet/src/path/agent.xsh --config /tmp/xnet-n3-n3-discovery-migration.OkiJfa/path-alpha-beta.json --listen 10.80.0.2:52900 &
-path-agent-started: device=alpha peer=beta pid=1060 listen=10.80.0.2:52900 direct_peer=10.99.1.12:31541
-$ ip netns exec b /xsh /xnet/src/path/agent.xsh --config /tmp/xnet-n3-n3-discovery-migration.OkiJfa/path-beta-alpha.json --listen 10.81.0.2:52900 &
-path-agent-started: device=beta peer=alpha pid=1084 listen=10.81.0.2:52900 direct_peer=10.99.1.11:31540
-private-file: path-file (alpha-path-agent-answered) path=/tmp/xnet-n3-n3-discovery-migration.OkiJfa/state/alpha/path-beta.conf kind=regular file mode=600
+adapter-path-file: restarting beta adapter with --path-file /tmp/xnet-n3-n3-discovery-migration.KJKadC/state/beta/path-alpha.conf (preserving relay/direct args)
+adapter-path-file: ns=b device=beta new-pid=896 path=/tmp/xnet-n3-n3-discovery-migration.KJKadC/state/beta/path-alpha.conf
+$ ip netns exec a /xsh /xnet/src/path/agent.xsh --config /tmp/xnet-n3-n3-discovery-migration.KJKadC/path-alpha-beta.json --listen 10.80.0.2:52900 &
+path-agent-started: device=alpha peer=beta pid=1022 listen=10.80.0.2:52900 direct_peer=10.99.1.12:31541
+$ ip netns exec b /xsh /xnet/src/path/agent.xsh --config /tmp/xnet-n3-n3-discovery-migration.KJKadC/path-beta-alpha.json --listen 10.81.0.2:52900 &
+path-agent-started: device=beta peer=alpha pid=1042 listen=10.81.0.2:52900 direct_peer=10.99.1.11:31540
+private-file: path-file (alpha-path-agent-answered) path=/tmp/xnet-n3-n3-discovery-migration.KJKadC/state/alpha/path-beta.conf kind=regular file mode=600
 path-mode: alpha-path-agent-answered mode=direct file=mode=direct peer=10.99.1.12:31541;
-private-file: path-file (beta-path-agent-answered) path=/tmp/xnet-n3-n3-discovery-migration.OkiJfa/state/beta/path-alpha.conf kind=regular file mode=600
+private-file: path-file (beta-path-agent-answered) path=/tmp/xnet-n3-n3-discovery-migration.KJKadC/state/beta/path-alpha.conf kind=regular file mode=600
 path-mode: beta-path-agent-answered mode=direct file=mode=direct peer=10.99.1.11:31540;
-adapter-mode: alpha mode=direct state=/tmp/xnet-n3-n3-discovery-migration.OkiJfa/state/alpha/adapter-beta.state
-adapter-mode: beta mode=direct state=/tmp/xnet-n3-n3-discovery-migration.OkiJfa/state/beta/adapter-alpha.state
+adapter-mode: alpha mode=direct state=/tmp/xnet-n3-n3-discovery-migration.KJKadC/state/alpha/adapter-beta.state
+adapter-mode: beta mode=direct state=/tmp/xnet-n3-n3-discovery-migration.KJKadC/state/beta/adapter-alpha.state
 discovery-direct-state-pre: alpha=from_wg_pkts=0;from_wg_bytes=0;from_underlay_pkts=0;from_underlay_bytes=0;drops=0;oversized=0;relay_connects=1;relay_errors=0;relay_frames_tx=1;relay_frames_rx=1;mode=direct;peer=10.99.1.12:31541; beta=from_wg_pkts=0;from_wg_bytes=0;from_underlay_pkts=0;from_underlay_bytes=0;drops=0;oversized=0;relay_connects=1;relay_errors=0;relay_frames_tx=1;relay_frames_rx=1;mode=direct;peer=10.99.1.11:31540;
-$ ip netns exec a tcpdump -i eth0 -n -U -w /tmp/xnet-n3-n3-discovery-migration.OkiJfa/dm-direct-a-eth0.pcap  &
-capture-started: a/eth0 pid=1747
-$ ip netns exec b tcpdump -i eth0 -n -U -w /tmp/xnet-n3-n3-discovery-migration.OkiJfa/dm-direct-b-eth0.pcap  &
-capture-started: b/eth0 pid=1756
-$ ip netns exec svc tcpdump -i eth0 -n -U -w /tmp/xnet-n3-n3-discovery-migration.OkiJfa/dm-direct-svc-eth0.pcap  &
-capture-started: svc/eth0 pid=1761
+$ ip netns exec a tcpdump -i eth0 -n -U -w /tmp/xnet-n3-n3-discovery-migration.KJKadC/dm-direct-a-eth0.pcap  &
+capture-started: a/eth0 pid=1671
+$ ip netns exec b tcpdump -i eth0 -n -U -w /tmp/xnet-n3-n3-discovery-migration.KJKadC/dm-direct-b-eth0.pcap  &
+capture-started: b/eth0 pid=1676
+$ ip netns exec svc tcpdump -i eth0 -n -U -w /tmp/xnet-n3-n3-discovery-migration.KJKadC/dm-direct-svc-eth0.pcap  &
+capture-started: svc/eth0 pid=1681
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9822 6000 &
 probe-server-ready: ready 100.64.0.2 9822;
 $ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9822 XNET-N3-DISCOVERY-DIRECT 6000
-ready 100.64.0.1 47362
+ready 100.64.0.1 39970
 reply 24 match=yes
 udp-echo: a -> b delivered payload bytes=24
 probe-server-done: ready 100.64.0.2 9822;echoed 24;
@@ -141,7 +140,7 @@ $ ip netns exec a /xsh /xnet/tests/n1/probe tcp-client 100.64.0.1 100.64.0.2 982
 reply 28 match=yes
 tcp-echo: a -> b delivered payload bytes=28
 probe-server-done: ready 100.64.0.2 9823;echoed 28;
-capture-ended: dm-direct-a bytes=4721
+capture-ended: dm-direct-a bytes=5034
 capture-ended: dm-direct-b bytes=5034
 capture-ended: dm-direct-svc bytes=24
 discovery-direct-state-post: alpha=from_wg_pkts=6;from_wg_bytes=592;from_underlay_pkts=6;from_underlay_bytes=592;drops=0;oversized=0;relay_connects=1;relay_errors=0;relay_frames_tx=1;relay_frames_rx=1;mode=direct;peer=10.99.1.12:31541; beta=from_wg_pkts=6;from_wg_bytes=592;from_underlay_pkts=6;from_underlay_bytes=592;drops=0;oversized=0;relay_connects=1;relay_errors=0;relay_frames_tx=1;relay_frames_rx=1;mode=direct;peer=10.99.1.11:31540;
@@ -152,16 +151,16 @@ nat-conntrack-flush: ns=nat-a udp-entries-deleted
 nat-map: ns=nat-a client=10.80.0.2 external=10.99.1.13 adapter=31640 probe=32640 stun=31642<-51842
 nat-conntrack-flush: ns=nat-b udp-entries-deleted
 nat-map: ns=nat-b client=10.81.0.2 external=10.99.1.14 adapter=31641 probe=32641 stun=31643<-51843
-private-file: path-file (alpha-after-rebind) path=/tmp/xnet-n3-n3-discovery-migration.OkiJfa/state/alpha/path-beta.conf kind=regular file mode=600
+private-file: path-file (alpha-after-rebind) path=/tmp/xnet-n3-n3-discovery-migration.KJKadC/state/alpha/path-beta.conf kind=regular file mode=600
 path-mode: alpha-after-rebind mode=relay file=mode=relay;
-private-file: path-file (beta-after-rebind) path=/tmp/xnet-n3-n3-discovery-migration.OkiJfa/state/beta/path-alpha.conf kind=regular file mode=600
+private-file: path-file (beta-after-rebind) path=/tmp/xnet-n3-n3-discovery-migration.KJKadC/state/beta/path-alpha.conf kind=regular file mode=600
 path-mode: beta-after-rebind mode=relay file=mode=relay;
-adapter-mode: alpha mode=relay state=/tmp/xnet-n3-n3-discovery-migration.OkiJfa/state/alpha/adapter-beta.state
-adapter-mode: beta mode=relay state=/tmp/xnet-n3-n3-discovery-migration.OkiJfa/state/beta/adapter-alpha.state
+adapter-mode: alpha mode=relay state=/tmp/xnet-n3-n3-discovery-migration.KJKadC/state/alpha/adapter-beta.state
+adapter-mode: beta mode=relay state=/tmp/xnet-n3-n3-discovery-migration.KJKadC/state/beta/adapter-alpha.state
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9824 6000 &
 probe-server-ready: ready 100.64.0.2 9824;
 $ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9824 XNET-N3-DISCOVERY-RELAY-FALLBACK 6000
-ready 100.64.0.1 48347
+ready 100.64.0.1 41320
 reply 32 match=yes
 udp-echo: a -> b delivered payload bytes=32
 probe-server-done: ready 100.64.0.2 9824;echoed 32;
@@ -178,20 +177,20 @@ stun-observe: alpha local=10.80.0.2:51842 observed=10.99.1.13:31642
 stun-observe-output: beta stun observed=10.99.1.14:31643 family=v4
 stun-observe: beta local=10.81.0.2:51843 observed=10.99.1.14:31643
 discovery-rebound-observed: alpha=10.99.1.13:31642 beta=10.99.1.14:31643 adapter-endpoints=alpha:10.99.1.13:31640,beta:10.99.1.14:31641 probe-endpoints=alpha:10.99.1.13:32640,beta:10.99.1.14:32641
-$ ip netns exec a /xsh /xnet/src/path/agent.xsh --config /tmp/xnet-n3-n3-discovery-migration.OkiJfa/path-alpha-beta.json --listen 10.80.0.2:52900 &
-path-agent-started: device=alpha peer=beta pid=2585 listen=10.80.0.2:52900 direct_peer=10.99.1.14:31641
-$ ip netns exec b /xsh /xnet/src/path/agent.xsh --config /tmp/xnet-n3-n3-discovery-migration.OkiJfa/path-beta-alpha.json --listen 10.81.0.2:52900 &
-path-agent-started: device=beta peer=alpha pid=2609 listen=10.81.0.2:52900 direct_peer=10.99.1.13:31640
-private-file: path-file (alpha-recovered) path=/tmp/xnet-n3-n3-discovery-migration.OkiJfa/state/alpha/path-beta.conf kind=regular file mode=600
+$ ip netns exec a /xsh /xnet/src/path/agent.xsh --config /tmp/xnet-n3-n3-discovery-migration.KJKadC/path-alpha-beta.json --listen 10.80.0.2:52900 &
+path-agent-started: device=alpha peer=beta pid=2319 listen=10.80.0.2:52900 direct_peer=10.99.1.14:31641
+$ ip netns exec b /xsh /xnet/src/path/agent.xsh --config /tmp/xnet-n3-n3-discovery-migration.KJKadC/path-beta-alpha.json --listen 10.81.0.2:52900 &
+path-agent-started: device=beta peer=alpha pid=2339 listen=10.81.0.2:52900 direct_peer=10.99.1.13:31640
+private-file: path-file (alpha-recovered) path=/tmp/xnet-n3-n3-discovery-migration.KJKadC/state/alpha/path-beta.conf kind=regular file mode=600
 path-mode: alpha-recovered mode=direct file=mode=direct peer=10.99.1.14:31641;
-private-file: path-file (beta-recovered) path=/tmp/xnet-n3-n3-discovery-migration.OkiJfa/state/beta/path-alpha.conf kind=regular file mode=600
+private-file: path-file (beta-recovered) path=/tmp/xnet-n3-n3-discovery-migration.KJKadC/state/beta/path-alpha.conf kind=regular file mode=600
 path-mode: beta-recovered mode=direct file=mode=direct peer=10.99.1.13:31640;
-adapter-mode: alpha mode=direct state=/tmp/xnet-n3-n3-discovery-migration.OkiJfa/state/alpha/adapter-beta.state
-adapter-mode: beta mode=direct state=/tmp/xnet-n3-n3-discovery-migration.OkiJfa/state/beta/adapter-alpha.state
+adapter-mode: alpha mode=direct state=/tmp/xnet-n3-n3-discovery-migration.KJKadC/state/alpha/adapter-beta.state
+adapter-mode: beta mode=direct state=/tmp/xnet-n3-n3-discovery-migration.KJKadC/state/beta/adapter-alpha.state
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9826 6000 &
 probe-server-ready: ready 100.64.0.2 9826;
 $ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9826 XNET-N3-DISCOVERY-RECOVERED 6000
-ready 100.64.0.1 48208
+ready 100.64.0.1 51990
 reply 27 match=yes
 udp-echo: a -> b delivered payload bytes=27
 probe-server-done: ready 100.64.0.2 9826;echoed 27;

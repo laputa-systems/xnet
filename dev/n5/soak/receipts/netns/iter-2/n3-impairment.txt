@@ -1,12 +1,12 @@
 == environment ==
-source-commit: 44f5ebcc347cca3e960cd960d6919984717bc803
-xnet-commit: c725143e7688b529b6be11ce1a21ff3fc20ed40b
-xnet-image-id: sha256:6d7891dbd01c6981af9af39e7dbe50ea1571f13fa6310c1b69fb28ab83656292
+source-commit: 9715c33699b4b84ba94b4a8311f798dfb309b81d
+xnet-commit: 4ac0bb994ec2cdb3e3a55170438b78c493f0c2fd
+xnet-image-id: sha256:24758d3f80e696cf5a3c1c63aa31d213c8c45d36a1774d5c95aa3949785c5136
 xnet-root: /xnet
 base-image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 kernel: Linux 7.3.9-0-stable x86_64
 alpine-release: 3.25.1
-host-netns: net:[4026532929]
+host-netns: net:[4026532784]
 host-links: lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> ;
 apk-iproute2: iproute2
 apk-iproute2-tc: iproute2-tc
@@ -21,8 +21,8 @@ wg-version: wireguard-tools v1.0.20260223 - https://git.zx2c4.com/wireguard-tool
 nft-version: nftables v1.1.7 (Commodore Bullmoose #8)
 tcpdump-version: tcpdump version 4.99.7
 openssl-version: OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)
-xsh-version: xsh 0.0.1 (12ec751eb459b63b7dc98f3336f4f07507a530ba)
-xsh-sha256: b45f096f9ef065e94fb0ab8650437fc42a529ec2dfc43b5434a0268946285dfa
+xsh-version: xsh 0.0.1 (34d13701b43f9850420efc98e68b0f87bec74565)
+xsh-sha256: 97807843b025a8194718a85f7beb5da2a6678261fa739e20995b1ab5bb6d4ad8
 wireguard-module: loaded
 == section: n3-impairment ==
 $ ip -n hub link add br0 type bridge
@@ -33,55 +33,54 @@ $ ip -n a route add default via 10.80.0.1
 $ ip -n b route add default via 10.81.0.1
 $ ip -n svc route add 100.64.0.1/32 via 10.99.1.11
 topology: router single NAT; a=10.80.0.2 via 10.80.0.1; b=10.81.0.2 via 10.81.0.1; svc=10.99.1.3; router eth0=10.99.1.11; default masquerade on eth0
-staging repository copy for native builds: /xnet -> /tmp/xnet-n3-n3-impairment.iBjCAO/build-repo
-keytool-binary: /tmp/xnet-n3-n3-impairment.iBjCAO/build-repo/native/keytool/xnet-keytool bytes=16125880
-adapter-binary: /tmp/xnet-n3-n3-impairment.iBjCAO/build-repo/native/adapter/xnet-adapter bytes=20398240
-ca: /tmp/xnet-n3-n3-impairment.iBjCAO/certs/ca.pem ca-sha256=wiRDtBXHY77JLQNoRzHzq2T/VtuM8HYCjECF2FkN8tA=
-certificate: name=ctrl san=DNS:ctrl chain=/tmp/xnet-n3-n3-impairment.iBjCAO/certs/chain.pem
-certificate: name=relay-a san=DNS:relay-a chain=/tmp/xnet-n3-n3-impairment.iBjCAO/certs/chain-relay-a.pem
-relay-config: /tmp/xnet-n3-n3-impairment.iBjCAO/relay/relay.json relay=relay-a
-$ ip netns exec svc /xsh /xnet/src/relay/relay.xsh --config /tmp/xnet-n3-n3-impairment.iBjCAO/relay/relay.json --stop-file /tmp/xnet-n3-n3-impairment.iBjCAO/relay.stop &
+staging repository copy for native builds: /xnet -> /tmp/xnet-n3-n3-impairment.CDHpmm/build-repo
+adapter-binary: /tmp/xnet-n3-n3-impairment.CDHpmm/build-repo/native/adapter/xnet-adapter bytes=20398240
+ca: /tmp/xnet-n3-n3-impairment.CDHpmm/certs/ca.pem ca-sha256=Ki5NWtq0nu6CTanh/rve7KpbMl2RhD6vBlJSHViinVA=
+certificate: name=ctrl san=DNS:ctrl chain=/tmp/xnet-n3-n3-impairment.CDHpmm/certs/chain.pem
+certificate: name=relay-a san=DNS:relay-a chain=/tmp/xnet-n3-n3-impairment.CDHpmm/certs/chain-relay-a.pem
+relay-config: /tmp/xnet-n3-n3-impairment.CDHpmm/relay/relay.json relay=relay-a
+$ ip netns exec svc /xsh /xnet/src/relay/relay.xsh --config /tmp/xnet-n3-n3-impairment.CDHpmm/relay/relay.json --stop-file /tmp/xnet-n3-n3-impairment.CDHpmm/relay.stop &
 relay-ready: relay listening=0.0.0.0:443 relay=relay-a
-relay-started: pid=3154 entry=/xnet/src/relay/relay.xsh
-controller-config: /tmp/xnet-n3-n3-impairment.iBjCAO/ctrl/controller.json lease_ms=120000 db=/tmp/xnet-n3-n3-impairment.iBjCAO/ctrl/registry.sqlite relay=relay-a
-$ ip netns exec svc /xsh /xnet/src/control/controller.xsh serve --config /tmp/xnet-n3-n3-impairment.iBjCAO/ctrl/controller.json --stop-file /tmp/xnet-n3-n3-impairment.iBjCAO/ctrl/stop --ready-file /tmp/xnet-n3-n3-impairment.iBjCAO/ctrl/ready &
-controller-started: pid=3166 ready=/tmp/xnet-n3-n3-impairment.iBjCAO/ctrl/ready log=
-$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-impairment.iBjCAO/ctrl/controller.json --device alpha --ttl-ms 120000 --name inv-alpha-1 --out /tmp/xnet-n3-n3-impairment.iBjCAO/invite-alpha.bin
-invitation id=inv-alpha-1 expires_ms=1798452989022
-invitation: device=alpha out=/tmp/xnet-n3-n3-impairment.iBjCAO/invite-alpha.bin mode=600 bytes=90
-$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-impairment.iBjCAO/ctrl/controller.json --device beta --ttl-ms 120000 --name inv-beta-2 --out /tmp/xnet-n3-n3-impairment.iBjCAO/invite-beta.bin
-invitation id=inv-beta-2 expires_ms=1798452989036
-invitation: device=beta out=/tmp/xnet-n3-n3-impairment.iBjCAO/invite-beta.bin mode=600 bytes=89
-agent-perms: config=/tmp/xnet-n3-n3-impairment.iBjCAO/config/alpha.json mode=600 state_dir=/tmp/xnet-n3-n3-impairment.iBjCAO/state/alpha mode=700
-$ env XNET_AGENT_PATH=/tmp/xnet-n3-n3-impairment.iBjCAO/config/alpha.json /xsh /xnet/tests/netns/validate_agent
+relay-started: pid=2843 entry=/xnet/src/relay/relay.xsh
+controller-config: /tmp/xnet-n3-n3-impairment.CDHpmm/ctrl/controller.json lease_ms=120000 db=/tmp/xnet-n3-n3-impairment.CDHpmm/ctrl/registry.sqlite relay=relay-a
+$ ip netns exec svc /xsh /xnet/src/control/controller.xsh serve --config /tmp/xnet-n3-n3-impairment.CDHpmm/ctrl/controller.json --stop-file /tmp/xnet-n3-n3-impairment.CDHpmm/ctrl/stop --ready-file /tmp/xnet-n3-n3-impairment.CDHpmm/ctrl/ready &
+controller-started: pid=2855 ready=/tmp/xnet-n3-n3-impairment.CDHpmm/ctrl/ready log=
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-impairment.CDHpmm/ctrl/controller.json --device alpha --ttl-ms 120000 --name inv-alpha-1 --out /tmp/xnet-n3-n3-impairment.CDHpmm/invite-alpha.bin
+invitation id=inv-alpha-1 expires_ms=1798465997002
+invitation: device=alpha out=/tmp/xnet-n3-n3-impairment.CDHpmm/invite-alpha.bin mode=600 bytes=90
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-impairment.CDHpmm/ctrl/controller.json --device beta --ttl-ms 120000 --name inv-beta-2 --out /tmp/xnet-n3-n3-impairment.CDHpmm/invite-beta.bin
+invitation id=inv-beta-2 expires_ms=1798465997028
+invitation: device=beta out=/tmp/xnet-n3-n3-impairment.CDHpmm/invite-beta.bin mode=600 bytes=89
+agent-perms: config=/tmp/xnet-n3-n3-impairment.CDHpmm/config/alpha.json mode=600 state_dir=/tmp/xnet-n3-n3-impairment.CDHpmm/state/alpha mode=700
+$ env XNET_AGENT_PATH=/tmp/xnet-n3-n3-impairment.CDHpmm/config/alpha.json /xsh /xnet/tests/netns/validate_agent
 agent-ok device=alpha interface=wg0 controller=ctrl
-agent-config: device=alpha path=/tmp/xnet-n3-n3-impairment.iBjCAO/config/alpha.json
-agent-perms: config=/tmp/xnet-n3-n3-impairment.iBjCAO/config/beta.json mode=600 state_dir=/tmp/xnet-n3-n3-impairment.iBjCAO/state/beta mode=700
-$ env XNET_AGENT_PATH=/tmp/xnet-n3-n3-impairment.iBjCAO/config/beta.json /xsh /xnet/tests/netns/validate_agent
+agent-config: device=alpha path=/tmp/xnet-n3-n3-impairment.CDHpmm/config/alpha.json
+agent-perms: config=/tmp/xnet-n3-n3-impairment.CDHpmm/config/beta.json mode=600 state_dir=/tmp/xnet-n3-n3-impairment.CDHpmm/state/beta mode=700
+$ env XNET_AGENT_PATH=/tmp/xnet-n3-n3-impairment.CDHpmm/config/beta.json /xsh /xnet/tests/netns/validate_agent
 agent-ok device=beta interface=wg0 controller=ctrl
-agent-config: device=beta path=/tmp/xnet-n3-n3-impairment.iBjCAO/config/beta.json
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-impairment.iBjCAO/config/alpha.json --invitation /tmp/xnet-n3-n3-impairment.iBjCAO/invite-alpha.bin
+agent-config: device=beta path=/tmp/xnet-n3-n3-impairment.CDHpmm/config/beta.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-impairment.CDHpmm/config/alpha.json --invitation /tmp/xnet-n3-n3-impairment.CDHpmm/invite-alpha.bin
 enrolled device=alpha v4=100.64.0.1 v6=fd00::1
 enrolled-addresses: device=alpha v4=100.64.0.1 v6=fd00::1
 enroll: device=alpha ns=a
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-impairment.iBjCAO/config/beta.json --invitation /tmp/xnet-n3-n3-impairment.iBjCAO/invite-beta.bin
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-impairment.CDHpmm/config/beta.json --invitation /tmp/xnet-n3-n3-impairment.CDHpmm/invite-beta.bin
 enrolled device=beta v4=100.64.0.2 v6=fd00::2
 enrolled-addresses: device=beta v4=100.64.0.2 v6=fd00::2
 enroll: device=beta ns=b
-$ /xsh /xnet/src/control/controller.xsh policy-set --config /tmp/xnet-n3-n3-impairment.iBjCAO/ctrl/controller.json --policy /tmp/xnet-n3-n3-impairment.iBjCAO/policy-all.json
+$ /xsh /xnet/src/control/controller.xsh policy-set --config /tmp/xnet-n3-n3-impairment.CDHpmm/ctrl/controller.json --policy /tmp/xnet-n3-n3-impairment.CDHpmm/policy-all.json
 policy rules=1 stored=true
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-impairment.iBjCAO/config/alpha.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-impairment.CDHpmm/config/alpha.json
 sync device=alpha generation=2 peers=1 active=1
 sync: device=alpha generation=2
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-impairment.iBjCAO/config/beta.json
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-impairment.CDHpmm/config/beta.json
 sync device=beta generation=2 peers=1 active=1
 sync: device=beta generation=2
-adapter-mode: alpha mode=relay state=/tmp/xnet-n3-n3-impairment.iBjCAO/state/alpha/adapter-beta.state
-adapter-mode: beta mode=relay state=/tmp/xnet-n3-n3-impairment.iBjCAO/state/beta/adapter-alpha.state
+adapter-mode: alpha mode=relay state=/tmp/xnet-n3-n3-impairment.CDHpmm/state/alpha/adapter-beta.state
+adapter-mode: beta mode=relay state=/tmp/xnet-n3-n3-impairment.CDHpmm/state/beta/adapter-alpha.state
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9831 6000 &
 probe-server-ready: ready 100.64.0.2 9831;
 $ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9831 XNET-N3-IMPAIR-RELAY-BASELINE 6000
-ready 100.64.0.1 55702
+ready 100.64.0.1 43619
 reply 29 match=yes
 udp-echo: a -> b delivered payload bytes=29
 probe-server-done: ready 100.64.0.2 9831;echoed 29;
@@ -89,26 +88,26 @@ probe-server-done: ready 100.64.0.2 9831;echoed 29;
 router-nat-fixed: a=10.80.0.2 -> 10.99.1.11:31540; b=10.81.0.2 -> 10.99.1.11:31541
 agent-underlay: device=alpha peers={"beta": "10.99.1.11:31541"}
 agent-underlay: device=beta peers={"alpha": "10.99.1.11:31540"}
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-impairment.iBjCAO/config/alpha.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-impairment.CDHpmm/config/alpha.json
 sync device=alpha generation=2 peers=1 active=1
 sync: device=alpha generation=2
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-impairment.iBjCAO/config/beta.json
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-impairment.CDHpmm/config/beta.json
 sync device=beta generation=2 peers=1 active=1
 sync: device=beta generation=2
-adapter-mode: alpha mode=direct state=/tmp/xnet-n3-n3-impairment.iBjCAO/state/alpha/adapter-beta.state
-adapter-mode: beta mode=direct state=/tmp/xnet-n3-n3-impairment.iBjCAO/state/beta/adapter-alpha.state
+adapter-mode: alpha mode=direct state=/tmp/xnet-n3-n3-impairment.CDHpmm/state/alpha/adapter-beta.state
+adapter-mode: beta mode=direct state=/tmp/xnet-n3-n3-impairment.CDHpmm/state/beta/adapter-alpha.state
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9830 6000 &
 probe-server-ready: ready 100.64.0.2 9830;
 $ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9830 XNET-N3-IMPAIR-DIRECT-WARMUP 6000
-ready 100.64.0.1 34660
+ready 100.64.0.1 38602
 reply 28 match=yes
 udp-echo: a -> b delivered payload bytes=28
 probe-server-done: ready 100.64.0.2 9830;echoed 28;
-impairment-method: tc-netem qdisc netem 801d: root refcnt 33 limit 1000 delay 10ms loss 5% reorder 25% seed 12837371763937278465 gap 1;
+impairment-method: tc-netem qdisc netem 8021: root refcnt 33 limit 1000 delay 10ms loss 5% reorder 25% seed 16934491832321069733 gap 1;
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9832 6000 &
 probe-server-ready: ready 100.64.0.2 9832;
 $ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9832 XNET-N3-IMPAIR-LOSSREORDER-UDP 6000
-ready 100.64.0.1 46441
+ready 100.64.0.1 52508
 reply 30 match=yes
 udp-echo: a -> b delivered payload bytes=30
 probe-server-done: ready 100.64.0.2 9832;echoed 30;
@@ -121,29 +120,29 @@ probe-server-done: ready 100.64.0.2 9833;echoed 30;
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server fd00::2 9834 6000 &
 probe-server-ready: ready fd00::2 9834;
 $ ip netns exec a /xsh /xnet/tests/n1/probe udp-client fd00::1 0 fd00::2 9834 XNET-N3-IMPAIR-LOSSREORDER-UDP6 6000
-ready fd00::1 59163
+ready fd00::1 32859
 reply 31 match=yes
 udp-echo: a -> b delivered payload bytes=31
 probe-server-done: ready fd00::2 9834;echoed 31;
-impairment-netem-stats: qdisc netem 801d: root refcnt 33 limit 1000 delay 10ms loss 5% reorder 25% seed 12837371763937278465 gap 1; Sent 1152 bytes 8 pkt (dropped 0, overlimits 0 requeues 1) ; backlog 0b 0p requeues 1;  delayed 7 dropped 0 corrupted 0 duplicated 0 reordered 1 ecn_marked 0;
+impairment-netem-stats: qdisc netem 8021: root refcnt 33 limit 1000 delay 10ms loss 5% reorder 25% seed 16934491832321069733 gap 1; Sent 1152 bytes 8 pkt (dropped 0, overlimits 0 requeues 2) ; backlog 0b 0p requeues 2;  delayed 6 dropped 0 corrupted 0 duplicated 0 reordered 2 ecn_marked 0;
 PASS: N3-E-NETNS-003 loss/reorder: mesh UDP/TCP IPv4 and UDP IPv6 echoes succeeded under 5% loss, 10ms delay, 25% reorder
 -- N3-E-NETNS-003 profile 2: symmetric NAT --
 router-nat-symmetric: a=10.99.1.11:31000-31999 random b=10.99.1.11:32000-32999 random
 agent-underlay: device=alpha peers={}
 agent-underlay: device=beta peers={}
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-impairment.iBjCAO/config/alpha.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-impairment.CDHpmm/config/alpha.json
 sync device=alpha generation=2 peers=1 active=1
 sync: device=alpha generation=2
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-impairment.iBjCAO/config/beta.json
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-impairment.CDHpmm/config/beta.json
 sync device=beta generation=2 peers=1 active=1
 sync: device=beta generation=2
-adapter-mode: alpha mode=relay state=/tmp/xnet-n3-n3-impairment.iBjCAO/state/alpha/adapter-beta.state
-adapter-mode: beta mode=relay state=/tmp/xnet-n3-n3-impairment.iBjCAO/state/beta/adapter-alpha.state
-symmetric-nat-observed: hosts=10.99.1.11,10.99.1.11,10.99.1.11,10.99.1.11 ports=31758,31837,31383,31356
+adapter-mode: alpha mode=relay state=/tmp/xnet-n3-n3-impairment.CDHpmm/state/alpha/adapter-beta.state
+adapter-mode: beta mode=relay state=/tmp/xnet-n3-n3-impairment.CDHpmm/state/beta/adapter-alpha.state
+symmetric-nat-observed: hosts=10.99.1.11,10.99.1.11,10.99.1.11,10.99.1.11 ports=31717,31203,31073,31890
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9835 6000 &
 probe-server-ready: ready 100.64.0.2 9835;
 $ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9835 XNET-N3-IMPAIR-SYMMETRIC-RELAY 6000
-ready 100.64.0.1 36912
+ready 100.64.0.1 46127
 reply 30 match=yes
 udp-echo: a -> b delivered payload bytes=30
 probe-server-done: ready 100.64.0.2 9835;echoed 30;
@@ -156,26 +155,26 @@ probe-server-done: ready 100.64.0.2 9836;echoed 34;
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server fd00::2 9837 6000 &
 probe-server-ready: ready fd00::2 9837;
 $ ip netns exec a /xsh /xnet/tests/n1/probe udp-client fd00::1 0 fd00::2 9837 XNET-N3-IMPAIR-SYMMETRIC-RELAY6 6000
-ready fd00::1 46064
+ready fd00::1 55246
 reply 31 match=yes
 udp-echo: a -> b delivered payload bytes=31
 probe-server-done: ready fd00::2 9837;echoed 31;
 PASS: N3-E-NETNS-003 symmetric NAT: per-destination SNAT mapped distinct bounded ports, mesh UDP/TCP IPv4 and UDP IPv6 worked over relay
 -- N3-E-NETNS-003 profile 3: CGNAT shared 100.64.0.1 --
 router-nat-cgnat: a,b -> 100.64.0.1:20000-20009 shared
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-impairment.iBjCAO/config/alpha.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-impairment.CDHpmm/config/alpha.json
 sync device=alpha generation=2 peers=1 active=1
 sync: device=alpha generation=2
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-impairment.iBjCAO/config/beta.json
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-impairment.CDHpmm/config/beta.json
 sync device=beta generation=2 peers=1 active=1
 sync: device=beta generation=2
-adapter-mode: alpha mode=relay state=/tmp/xnet-n3-n3-impairment.iBjCAO/state/alpha/adapter-beta.state
-adapter-mode: beta mode=relay state=/tmp/xnet-n3-n3-impairment.iBjCAO/state/beta/adapter-alpha.state
-cgnat-observed: hosts=100.64.0.1 ports=20007 20008
+adapter-mode: alpha mode=relay state=/tmp/xnet-n3-n3-impairment.CDHpmm/state/alpha/adapter-beta.state
+adapter-mode: beta mode=relay state=/tmp/xnet-n3-n3-impairment.CDHpmm/state/beta/adapter-alpha.state
+cgnat-observed: hosts=100.64.0.1 ports=20000 20009
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9838 6000 &
 probe-server-ready: ready 100.64.0.2 9838;
 $ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9838 XNET-N3-IMPAIR-CGNAT-RELAY 6000
-ready 100.64.0.1 55756
+ready 100.64.0.1 40524
 reply 26 match=yes
 udp-echo: a -> b delivered payload bytes=26
 probe-server-done: ready 100.64.0.2 9838;echoed 26;
@@ -188,19 +187,19 @@ probe-server-done: ready 100.64.0.2 9839;echoed 30;
 PASS: N3-E-NETNS-003 CGNAT: both clients shared 100.64.0.1 with distinct bounded ports and mesh UDP/TCP worked over relay
 -- N3-E-NETNS-003 profile 4: UDP-blocked IPv4 and IPv6 --
 router-udp-blocked: forwarded UDP (IPv4 and IPv6) dropped; TCP masquerade retained
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-impairment.iBjCAO/config/alpha.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-impairment.CDHpmm/config/alpha.json
 sync device=alpha generation=2 peers=1 active=1
 sync: device=alpha generation=2
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-impairment.iBjCAO/config/beta.json
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-impairment.CDHpmm/config/beta.json
 sync device=beta generation=2 peers=1 active=1
 sync: device=beta generation=2
-adapter-mode: alpha mode=relay state=/tmp/xnet-n3-n3-impairment.iBjCAO/state/alpha/adapter-beta.state
-adapter-mode: beta mode=relay state=/tmp/xnet-n3-n3-impairment.iBjCAO/state/beta/adapter-alpha.state
+adapter-mode: alpha mode=relay state=/tmp/xnet-n3-n3-impairment.CDHpmm/state/alpha/adapter-beta.state
+adapter-mode: beta mode=relay state=/tmp/xnet-n3-n3-impairment.CDHpmm/state/beta/adapter-alpha.state
 udp-blocked-probe: exit=0 no-reply
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9840 6000 &
 probe-server-ready: ready 100.64.0.2 9840;
 $ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9840 XNET-N3-IMPAIR-UDPBLOCK-RELAY 6000
-ready 100.64.0.1 33690
+ready 100.64.0.1 33106
 reply 29 match=yes
 udp-echo: a -> b delivered payload bytes=29
 probe-server-done: ready 100.64.0.2 9840;echoed 29;
@@ -213,7 +212,7 @@ probe-server-done: ready 100.64.0.2 9841;echoed 33;
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server fd00::2 9842 6000 &
 probe-server-ready: ready fd00::2 9842;
 $ ip netns exec a /xsh /xnet/tests/n1/probe udp-client fd00::1 0 fd00::2 9842 XNET-N3-IMPAIR-UDPBLOCK-RELAY6 6000
-ready fd00::1 54100
+ready fd00::1 42968
 reply 30 match=yes
 udp-echo: a -> b delivered payload bytes=30
 probe-server-done: ready fd00::2 9842;echoed 30;

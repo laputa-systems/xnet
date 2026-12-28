@@ -44,6 +44,7 @@ const REQUIRED_ENTRIES: List[RequiredEntry] = [
   RequiredEntry(path: "guest/labnet.xsh", kind: "file"),
   RequiredEntry(path: "guest/echo-servers.xsh", kind: "file"),
   RequiredEntry(path: "guest/lan-serve.xsh", kind: "file"),
+  RequiredEntry(path: "guest/ssh-check.xsh", kind: "file"),
 ]
 
 proc require_root() -> Result[Unit, Error] {

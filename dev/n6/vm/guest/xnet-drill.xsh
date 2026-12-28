@@ -29,13 +29,10 @@
 
 use bytes
 use env
-use hash
 use io
 use json
 use net
 use process
-use random
-use ssh
 use time
 
 const DEFAULT_LAB_DIR = "/tmp/xnet-lab"
@@ -223,8 +220,8 @@ proc init_settings() -> Result[Unit, Error] {
   peer_v4 = setting("XNET_PEER_V4", "")
   marker = settings.get("XNET_MARKER") ?? ""
   if role == "alpha" and marker.is_empty() {
-    let raw = random.secure_bytes(8)?
-    marker = f"XNET-VM-MARKER-{raw.hex()}"
+    let pid = process.current_pid() ?? 0
+    marker = f"XNET-VM-MARKER-{time.now()}-{pid}"
   }
   if peer_lan_ip.is_empty() { fail "XNET_PEER_LAN_IP is missing from lab.env" }
   if self_v4.is_empty() or peer_v4.is_empty() { fail "mesh addresses are missing from lab.env" }
@@ -772,9 +769,9 @@ proc echo_tcp(payload: Str, local_v4: Str, remote_v4: Str, port: Int, wait_ms: I
   }
 }
 
-proc file_sha256_hex(path_text: Str) -> Str {
-  match hash.sha256(fp"{path_text}") {
-    Ok(digest) => digest.hex(),
+proc read_text_or_empty(path_text: Str) -> Str {
+  match fp"{path_text}".read_text() {
+    Ok(value) => value,
     Err(_) => "",
   }
 }
@@ -847,7 +844,7 @@ proc alpha_roam_fallback() {
 proc alpha_relay_recovery() {
   let cfg = setting("XNET_AGENT_CFG", f"{lab_dir_text}/config/agent.json")
   let invite = setting("XNET_INVITE", f"{lab_dir_text}/invite.bin")
-  let cfg_before = file_sha256_hex(cfg)
+  let cfg_before = read_text_or_empty(cfg)
   let initial = read_status() ?? empty_status()
   let baseline_connects = initial.relay_connects
   emit_event("relay-restart-request", "")
@@ -870,7 +867,7 @@ proc alpha_relay_recovery() {
       echoes_fail += 1
     } else {
       echoes_ok += 1
-      let cfg_after = file_sha256_hex(cfg)
+      let cfg_after = read_text_or_empty(cfg)
       let reloaded = cfg_after != cfg_before
       let invite_word = if path_kind_text(invite).is_empty() { "yes" } else { "no" }
       if saw_failure {
@@ -1384,36 +1381,21 @@ proc beta_start_echo_servers() {
 }
 
 proc ssh_attempt(host: Str, user: Str, key_path: Path, host_key: Str, marker_text: Str) -> Str {
-  let options = {
-    host: host,
-    port: 22,
-    user: user,
-    key: key_path,
-    host_key: host_key,
-    timeout_ms: 5000,
-  }
-  let session = match ssh.connect(options) {
-    Ok(value) => value,
-    Err(problem) => { return f"connect:{problem.message}" },
-  }
-  let command_source = f"print \"{marker_text}\""
-  let outcome = match ssh.exec(session, command_source, {timeout_ms: 10000}) {
-    Ok(result) => {
-      if result.exit_code != 0 or result.missing {
-        f"exec:exit={result.exit_code}"
+  let argv = [
+    xsh_path, f"{lab_dir_text}/guest/ssh-check.xsh",
+    host, "22", user, key_path.display(), host_key, marker_text,
+  ]
+  match run_capture(argv, 25000, {XSH_MODULE_PATH: src_dir_text}) {
+    Ok(out) => {
+      if out.exit == 0 and out.stdout.find(f"SSH_OK marker={marker_text}") != null {
+        ""
       } else {
-        match result.stdout.utf8() {
-          Ok(text) => {
-            if text.find(marker_text) != null { "" } else { "exec:marker-missing" }
-          }
-          Err(_) => "exec:stdout-not-utf8",
-        }
+        let detail = if !out.stdout.trim().is_empty() { out.stdout } else { out.stderr }
+        last_line_from_text(detail)
       }
     }
-    Err(problem) => f"exec:{problem.message}",
+    Err(problem) => f"ssh-helper:{problem.message}",
   }
-  let _ = ssh.close(session)
-  outcome
 }
 
 proc beta_check_ssh() {
@@ -1455,11 +1437,8 @@ proc beta_check_ssh() {
     return
   }
   let operator = resolve_operator()
-  let raw = match random.secure_bytes(8) {
-    Ok(value) => value,
-    Err(_) => bytes.from_text("fallback"),
-  }
-  let ssh_marker = f"XNET-SSH-MARKER-{raw.hex()}"
+  let pid = process.current_pid() ?? 0
+  let ssh_marker = f"XNET-SSH-MARKER-{time.now()}-{pid}"
   let target = peer_v4
   let started = time.now()
   let deadline = started + event_timeout_ms

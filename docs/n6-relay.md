@@ -115,3 +115,67 @@ Unit and check commands for the lane:
 ## Doc changes for the coordinator
 
 `docs/acceptance.md` (N5-E-BENCH-001 refresh note and relay finding), `docs/n5-n6-plan.md` (section 4b item 3 bound and findings), `docs/n5-implementation.md` (relay sink-gap finding line), `docs/threat-model.md` if the bounded queue size is cited, `dev/n5/bench/README.md` (hypothesis section and probe numbers), and `dev/n5/closure/direct-throughput.sh` (relay queue context line) still describe the old 262144 B bound and one-chunk drain. `dev/n5/bench/receipts/n3-derp-tailscale-mtu-matched-relay-queue-probe.txt` and the receipts listed in Re-measure are refreshed by the bench runs, not edited by hand.
+
+## Second bottleneck: relay quota configuration in the n3 harness
+
+The uncontended matched-MTU receipt `dev/bench/receipts/n3-derp-tailscale-mtu-matched.md` shows the xnet sink stopping mid-blast:
+
+- `xnet-relay-goodput: blast 1200B x2000 one-way: blast sent=2000 bytes=2400000 elapsed_ms=116 offered_mbps=165.246423858678`
+- `xnet-relay-sink: sink received=842 requested=2000 bytes=1010400 elapsed_ms=74 mbps=108.26169371476794`
+
+`dev/bench/receipts/n3-bench.md` has the same signature at `sink received=847 requested=2000 bytes=1016400 elapsed_ms=81 mbps=99.46645772251684` against `blast ... elapsed_ms=116 offered_mbps=164.81283558243194`, and the caveated diagnostic receipt `dev/n5/bench/receipts/contended-diagnostic-20261228/n3-derp-tailscale-mtu-matched.md` has `sink received=842 ... elapsed_ms=75` against `elapsed_ms=113 offered_mbps=168.747384909911`. The receipts record no relay summary or adapter-state lines (the n3-bench section now records them; see below).
+
+The queue probe in the same matched receipt forwards all 2000 frames (`forwarded_frames=2000 forwarded_bytes=2432000 rejections=0 backpressure=0`, sender `elapsed_ms=48`, receiver `received=2000 ... elapsed_ms=196`). That probe sets `quota_capacity=100000000` and `quota_per_second=100000000`, while `tests/netns/n3.sh` `write_relay_config` gave the bench relay `quota_capacity: 1000000` and `quota_per_second: 1000000` (a 1 MB bucket refilling at 1 MB/s). The probe did not exercise the bench quota; the end-to-end bench did.
+
+Arithmetic from the receipt lines:
+
+- The adapter sends the outer WireGuard datagram as the Send payload: 1200 B inner UDP payload + 20 B IPv4 + 8 B UDP + 32 B WireGuard = 1260 B. `session.CHARGE_OVERHEAD` is 16 B, so each Send is charged 1276 B.
+- 842 × 1276 = 1,074,392 B and 847 × 1276 = 1,080,772 B. With capacity 1,000,000 B and refill 1,000,000 B/s (1000 B/ms), frame N fits while N × 1276 <= 1,000,000 + elapsed_ms × 1000. 842 frames need 74.392 ms of refill and 843 need 75.668 ms; 847 need 80.772 ms and 848 need 82.048 ms. The three receipts' counts (842/842/847) and sink first-to-last spans (74/75/81 ms) land on that boundary within one frame and the span timestamp slack.
+- The next Send returns `relay quota exceeded`. `server.xsh` answers a Send failure through `reject()`, which queues a Rejected frame and sets `closing = true`, so the relay closes the sender connection after flushing it. The adapter sees a bound `Rejected` as an advisory drop (after `c7fe68d`), then reads the close as `relay_error`, reconnects with the unchanged `state_dir/relay.grant`, and the relay refuses it with `relay grant was already used` because the nonce was consumed on bind. The remaining ~1150 frames of the blast are dropped at the sender adapter, which is why the sink's 5 s idle window receives nothing after the stall.
+
+Local reproduction on macOS arm64 with the C `native/adapter`, `src/relay/relay.xsh`, and a scratch paced 2000 × 1200 B UDP blast, switching only the relay quota:
+
+| Relay quota | Sink | Relay summary | Adapter alpha | Adapter beta |
+| --- | --- | --- | --- | --- |
+| 1000000 cap / 1000000 B/s (old n3) | 866/2000, elapsed_ms=44 | `accepted=7 binds=2 rejections=6 forwarded_frames=866 forwarded_bytes=1053056 backpressure=0` | `from_wg_pkts=1405 drops=596 relay_connects=1 relay_errors=6 relay_frames_tx=1411 relay_frames_rx=7` | `from_underlay_pkts=866 relay_frames_rx=867` |
+| 100000000 cap / 100000000 B/s (new n3) | 2000/2000, elapsed_ms=121, 158.11 Mbps | `accepted=2 binds=2 rejections=0 forwarded_frames=2000 forwarded_bytes=2432000 backpressure=0` | `from_wg_pkts=2000 drops=0 relay_connects=1 relay_errors=0 relay_frames_tx=2001 relay_frames_rx=1` | `from_underlay_pkts=2000 relay_frames_rx=2001` |
+
+The old-quota run ends with repeated `relay frame kind=Bind device=alpha result=Rejected reason=relay grant was already used`, and 866 × 1216 = 1,053,056 B charged (capacity plus 53,056 B of refill, the same quota boundary; the scratch blast uses 1200 B instead of WireGuard's 1260 B so its charge is 1216 B). With the quota raised, the adapter relay path itself delivered 2000/2000 with zero drops and one bind, so the adapter read/send path and the relay queue were not the stall.
+
+## Relay server throughput after removing the quota cap
+
+With the quota cap removed, a direct TLS benchmark of `src/relay/relay.xsh` (C sender and receiver speaking relay frames, 1200 B payload, 20,000 frames unpaced, macOS arm64, header logging off) exposed the next ceiling: ~130-143 Mbps sustained (70-77 µs/frame), below the 165 Mbps offered burst. The server read at most one TLS `recv` per tick; partial TLS reads yielded about 4 frames per tick, so the poll/list/clock housekeeping was paid thousands of times, and every forwarded Send was re-decoded and re-encoded as a fresh Deliver frame.
+
+Changes:
+
+- `src/relay/server.xsh`: a readable connection now reads in a nonblocking loop up to the existing 65536 B per-connection per-tick receive budget (the `MAX_RX_BYTES` bound still covers the leftover frame plus 65536 B). EOF or recv errors seen in that loop are recorded and applied after the tick's parse and drain, so a sender's last buffered frames still route and queued replies still flush before teardown. The Send path pushes directly with `queue.push` instead of `queue.fits` + `with_out`, one `touch` per connection per tick is hoisted out of the frame loop, and per-frame header log strings are only formatted when `log_headers` is true. Bounds, quota-before-routing (M4), backpressure drops, non-closing Rejected and the 64 KiB drain budget are unchanged.
+- `src/contracts/wire.xsh`: `RelayFrame` carries the `envelope` bytes that `decode_relay` read. `encode_relay` builds one header and one concat; `decode_relay` reads header bytes without per-byte Result helpers and keeps the same error texts. New `relay_deliver_envelope(envelope)` turns an accepted Send envelope into its Deliver envelope by rewriting the kind byte (the relay kinds share one layout).
+- `src/relay/session.xsh`: `forward` returns routing/quota state only; `Forwarded` no longer carries `deliver`. `src/relay/engine.xsh` `send` builds the Deliver envelope with `wire.relay_deliver_envelope(frame.envelope)` instead of re-encoding the payload. API changes: `wire.RelayFrame` gained `envelope`, `session.Forwarded` lost `deliver`, `wire.relay_deliver_envelope` is new.
+- `tests/netns/n3.sh`: the relay config used by every n3 section now sets `quota_capacity: 100000000` and `quota_per_second: 100000000`, matching the queue probe. `n3-bench` now also records the bench adapter states and, after stopping the relay cleanly, its summary line in the section log and markdown receipt as `xnet-relay-adapter-alpha`, `xnet-relay-adapter-beta` and `xnet-relay-summary`.
+- Tests: `tests/relay/tls_relay.xsh` `tls_relay_paced_bench_burst_delivers_under_bench_quota` runs 2000 × 1200 B paced 20 per 1 ms through the relay with the bench quota and expects 2000/2000 with rejections=0 and backpressure=0; `tests/contracts/wire.xsh` `relay_deliver_envelope_matches_encoded_deliver` covers the envelope rewrite; `tests/relay/session.xsh` follows the `Forwarded` change. `dev/n6/native-compile/closure.json` is regenerated for the changed source file sizes.
+
+Local measurements after the changes (macOS arm64, direct TLS server benchmark unless noted):
+
+| Workload | Before | After |
+| --- | --- | --- |
+| 20,000 × 1200 B unpaced, header logging off | ~130-143 Mbps (70-77 µs/frame) | 222-224 Mbps (858-867 ms, 3 runs) |
+| 2,000 × 1200 B paced 20 per 1 ms (191.8 Mbps offered), header logging on | - | 2,000/2,000 in 100 ms, sink 191.79 Mbps, `rejections=0 backpressure=0` |
+| queue probe local `unpaced-2000` receiver | 196 ms on the committed Linux receipt | 2000/2000 in 121 ms locally |
+| adapter relay end-to-end 2000 × 1200 B, bench quota | 866/2000 (old quota, 44 ms) | 2000/2000 (121 ms, 158.11 Mbps), drops=0, relay_errors=0 |
+
+## Re-measure for this fix
+
+The coordinator commands are unchanged:
+
+```sh
+sh dev/n5/bench/run.sh --only matched-mtu
+sh tests/netns/run-n3.sh n3-bench
+```
+
+Expect, in the refreshed receipts and section logs:
+
+- `xnet-relay-sink: sink received=2000 requested=2000 ...` at about the offered rate (the offered 163-165 Mbps; DERP 170.5 Mbps, so 95% is about 162 Mbps).
+- `xnet-relay-adapter-alpha` / `xnet-relay-adapter-beta` with `drops=0`, `relay_errors=0`, `relay_connects=1`, alpha `from_wg_pkts=2000` and beta `from_underlay_pkts=2000`; `xnet-relay-summary` with `rejections=0`, `backpressure=0` and `forwarded_frames=3000` (the 500-sample RTT echo's 1000 frames plus the 2000-frame blast; `forwarded_bytes` includes both).
+- If the sink is still short, check which line moved: adapter `drops` with `relay_errors>0` means a fatal rejection/reconnect (quota, bind or transport); the relay summary's `rejections`/`backpressure` with a reception shortfall shows the relay-side limit; 2000 frames delivered with a low sink rate points at the server's per-frame rate.
+
+`dev/native/adapter-selftest.sh` is unaffected: no adapter C code changed in this fix.

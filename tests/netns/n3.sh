@@ -541,6 +541,9 @@ write_relay_config() {
   mkdir -p "$WORK/relay"
   chmod 700 "$WORK/relay"
   RELAY_CONF="$WORK/relay/relay.json"
+  # The n3-bench blast charges 2000 * 1276 bytes (~2.55 MB) in about 100 ms;
+  # a 1 MB/s quota or 1 MB bucket rejects the rest as "relay quota exceeded".
+  # Keep the bench relay quota far above the offered rate, matching the queue probe.
   cat > "$RELAY_CONF" <<EOF
 {
   "relay": "$RELAY_NAME",
@@ -549,8 +552,8 @@ write_relay_config() {
   "cert_chain": "$CERTS_DIR/chain-$RELAY_NAME.pem",
   "key": "$CERTS_DIR/srv-$RELAY_NAME.key",
   "grant_key": "$RELAY_GRANT_KEY",
-  "quota_capacity": 1000000,
-  "quota_per_second": 1000000,
+  "quota_capacity": 100000000,
+  "quota_per_second": 100000000,
   "binding_ms": 600000,
   "endpoints": {"alpha": "10.99.1.1:51820", "beta": "10.99.1.2:51820"}
 }
@@ -2521,6 +2524,27 @@ n3_bench() {
   SERVER_PID=""
   SINK_LINE=$(grep '^sink ' "$WORK/bench-sink.log" | tail -1)
   log "bench-sink-server: $SINK_LINE"
+  refresh_adapter_state a
+  refresh_adapter_state b
+  BENCH_ALPHA_STATE_FILE=$(adapter_state_file a alpha)
+  BENCH_BETA_STATE_FILE=$(adapter_state_file b beta)
+  BENCH_ALPHA_STATE=$(tr '\n' ';' < "$BENCH_ALPHA_STATE_FILE")
+  BENCH_BETA_STATE=$(tr '\n' ';' < "$BENCH_BETA_STATE_FILE")
+  : > "$RELAY_STOP"
+  bench_relay_wait=0
+  while kill -0 "$RELAY_PID" 2>/dev/null && [ "$bench_relay_wait" -lt 60 ]; do
+    sleep 0.1
+    bench_relay_wait=$((bench_relay_wait + 1))
+  done
+  if kill -0 "$RELAY_PID" 2>/dev/null; then kill "$RELAY_PID" 2>/dev/null || true; fi
+  wait "$RELAY_PID" 2>/dev/null || true
+  RELAY_PID=""
+  rm -f "$RELAY_STOP"
+  BENCH_RELAY_SUMMARY=$(grep 'relay summary ' "$RELAY_LOG" 2>/dev/null | tail -1 || true)
+  BENCH_RELAY_SUMMARY=${BENCH_RELAY_SUMMARY#relay summary }
+  log "bench-adapter-alpha: $BENCH_ALPHA_STATE"
+  log "bench-adapter-beta: $BENCH_BETA_STATE"
+  log "bench-relay-summary: $BENCH_RELAY_SUMMARY"
 
   base_rtt_file="$ROOT/dev/spike/receipts/adapter-relay-rtt.txt"
   base_tcp_file="$ROOT/dev/spike/receipts/adapter-relay-tcp-1.json"
@@ -2626,6 +2650,9 @@ workload: inner UDP echo 64B 500 samples 1ms spacing over xnet TLS relay.
 xnet-relay-rtt: $RTT_LINE
 xnet-relay-goodput: blast 1200B x2000 one-way: $BLAST_LINE
 xnet-relay-sink: $SINK_LINE
+xnet-relay-adapter-alpha: $BENCH_ALPHA_STATE
+xnet-relay-adapter-beta: $BENCH_BETA_STATE
+xnet-relay-summary: $BENCH_RELAY_SUMMARY
 baseline-n0-rtt-file: dev/spike/receipts/adapter-relay-rtt.txt
 baseline-n0-tcp-file: dev/spike/receipts/adapter-relay-tcp-1.json
 baseline-caveat: N0 baseline measured iperf3 TCP -P4 and netmeasure echo on threadripper with higher host load; RTT workload matches 64B/1ms echo, throughput workload differs (UDP blast vs iperf3 TCP), so numbers are reference only and not a parity claim.

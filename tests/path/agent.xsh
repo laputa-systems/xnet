@@ -324,15 +324,92 @@ test path_file_write_is_atomic_mode_0600_and_never_follows_symlinks { |ctx| {
 test load_config_reads_regular_json_file { |ctx| {
   let raw = sample_raw()
   let config_file = fp"{ctx.temp_root}/agent.json"
-  config_file.write(json.encode(raw)?)?
+  config_file.write(json.encode(raw)?, mode: 0o600)?
+  config_file.chmod(0o600)
   let loaded = agent.load_config(config_file)?
   assert loaded.device == "alpha" and loaded.peer == "beta"
   assert loaded.candidates.len() == 2
   assert agent.load_config(ctx.temp_root) is Err(_)
   assert agent.load_config(fp"{ctx.temp_root}/missing.json") is Err(_)
   let bad_file = fp"{ctx.temp_root}/bad.json"
-  bad_file.write("not json")?
+  bad_file.write("not json", mode: 0o600)?
+  bad_file.chmod(0o600)
   assert agent.load_config(bad_file) is Err(_)
+  let text = json.encode(raw)?
+  let wide_file = fp"{ctx.temp_root}/wide.json"
+  wide_file.write(text)?
+  wide_file.chmod(0o644)
+  assert agent.load_config(wide_file) is Err(_)
+  let group_file = fp"{ctx.temp_root}/group.json"
+  group_file.write(text)?
+  group_file.chmod(0o640)
+  assert agent.load_config(group_file) is Err(_)
+  let link_file = fp"{ctx.temp_root}/link.json"
+  link_file.symlink(to: config_file)?
+  assert agent.load_config(link_file) is Err(_)
+  let big_file = fp"{ctx.temp_root}/big.json"
+  big_file.write(bytes.zero(agent.MAX_CONFIG_BYTES + 1)?)?
+  big_file.chmod(0o600)
+  assert agent.load_config(big_file) is Err(_)
+  let empty_file = fp"{ctx.temp_root}/empty.json"
+  empty_file.write("")?
+  empty_file.chmod(0o600)
+  assert agent.load_config(empty_file) is Err(_)
+}}
+
+test keytool_file_form_refusal_fails_closed_without_argv_seed { |ctx| {
+  let log = fp"{ctx.temp_root}/refuse-argv.log"
+  let script_lines = [
+    "#!/bin/sh",
+    "printf 'argc=%s\\n' \"$#\" >> \"" + log.display() + "\"",
+    "for a in \"$0\" \"$@\"; do printf 'arg=[%s]\\n' \"$a\" >> \"" + log.display() + "\"; done",
+    "printf 'file form refused\\n' >&2",
+    "exit 1",
+  ]
+  let script = fp"{ctx.temp_root}/refuse-keytool"
+  script.write((script_lines |> join("\n")) + "\n", mode: 0o755)?
+  script.chmod(0o755)
+  let tmp = private_dir(ctx, "refuse-tmp")?
+  let failed = agent.sign_probe_message(script, ALPHA_SEED, bytes.from_text("probe-sign"), tmp)
+  let denied = match failed {
+    Err(failure) => match failure {
+      xerr.XnetError.Denied { .. } => true
+      else => false
+    }
+    Ok(_) => false
+  }
+  assert denied
+  assert (count_children(tmp)?) == 0
+  let first_log = log.read_text()?
+  assert first_log.find(ALPHA_SEED) == null
+  assert first_log.find(id.key_text(id.key_from_text(ALPHA_SEED)?)?) == null
+  assert first_log.find("ed-sign") != null
+  assert first_log.find("xnet-seed-") != null
+
+  let path_file = fp"{ctx.temp_root}/refuse.path"
+  let raw = agent.RawConfig(
+    device: "alpha", peer: "beta", adapter_pid: 1234, path_file: path_file.display(),
+    candidates: ["127.0.0.1:51820"], relay_ready: false, probe_interval_ms: 100,
+    control_seed: ALPHA_SEED, peer_control_key: BETA_PUBLIC,
+    keytool_binary: script.display(), fallback_mode: "none",
+  )
+  let cfg = agent.parse_config_text(json.encode(raw)?)?
+  let sock = net.udp_bind("127.0.0.1", 0)?
+  defer { let _ = sock.close() }
+  let outcome = agent.run_agent(cfg, sock, tmp, 1, null, false, false, false)
+  let run_denied = match outcome {
+    Err(failure) => match failure {
+      xerr.XnetError.Denied { .. } => true
+      else => false
+    }
+    Ok(_) => false
+  }
+  assert run_denied
+  assert path_file.read_text()? == "mode=none\n"
+  let all_log = log.read_text()?
+  assert all_log.find(ALPHA_SEED) == null
+  assert all_log.find("ed-sign") != null
+  assert (count_children(tmp)?) == 0
 }}
 
 test signed_probe_messages_verify_with_keytool { |ctx| {

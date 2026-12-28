@@ -1,0 +1,135 @@
+== xnet N6 keytool convergence feature probe ==
+label=12ec751eb
+date=2026-12-28T05:09:39Z
+xnet-commit=6912bca40df0a4cdd38dd961fba2837a7a5e228a
+xnet-branch=lane-keytool
+host=Darwin 27.3.0 arm64
+host-arch=arm64
+xsh-bin=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba/xsh
+xsh-version=xsh 0.0.1 (12ec751eb459b63b7dc98f3336f4f07507a530ba)
+sha256-xsh=e8b9e337bd7b75e2fe2e7a88faad4620fb7ffe444a32af971cbd27a743ea70a7
+xsht-bin=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba/xsht
+xsht-version=xsht 0.0.1 (12ec751eb459b63b7dc98f3336f4f07507a530ba)
+sha256-xsht=4cbf6c90eb7f52387f64d04b65e798ab46dfdb820b69b569ef727bce8151b2ef
+keytool-bin=/Users/josh/repos/laputa-systems/xnet/.work/wt/keytool/.work/tmp/keytool-convergence-94130/xnet-keytool
+sha256-keytool=c2b9452c759e6121277b2228426f807e62ffb115e40ae9d0e26de7af4cbc6614
+keytool-build=ok
+keytool-contract=wg-keygen(wg_private,wg_public); wg-public(wg_public); ed-keygen(ed_seed,ed_public); ed-public(ed_public); ed-sign(signature); base64 key=value stdout lines
+keytool-clamping=wg-keygen clamps private in keytool.c; wg-public loads raw 32 bytes and OpenSSL X25519 clamps per RFC 7748
+commands:
+  cd /Users/josh/repos/laputa-systems/xnet/.work/wt/keytool && sh native/keytool/build.sh /Users/josh/repos/laputa-systems/xnet/.work/wt/keytool/.work/tmp/keytool-convergence-94130/xnet-keytool
+  TMPDIR=/Users/josh/repos/laputa-systems/xnet/.work/wt/keytool/.work/tmp/keytool-convergence-94130/tmp "/Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba/xsh" "/Users/josh/repos/laputa-systems/xnet/.work/wt/keytool/dev/n6/keytool-convergence/feature-probe.xsh" -- "/Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba/xsh" "/Users/josh/repos/laputa-systems/xnet/.work/wt/keytool/.work/tmp/keytool-convergence-94130/xnet-keytool"
+  "/Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba/xsht" api module:crypto
+  "/Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba/xsht" api search:ed25519
+  "/Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba/xsht" api search:x25519
+  "/Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba/xsht" api search:chacha
+  "/Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba/xsht" api search:poly1305
+== xsht api surface ==
+# query: xsht api module:crypto
+query: module:crypto
+status: matches
+
+api: module.crypto
+kind: module
+purpose: Ed25519 and ECDSA P-256 signatures, P-256 ECDH, AES-128-GCM, RSA PKCS#1 v1.5 verification, HMAC-SHA256, HKDF-SHA256 and PBKDF2-HMAC-SHA256.
+
+api: module.crypto.aes128_gcm_open
+kind: module-function
+purpose: Opens AES-128-GCM sealed data, returning the plaintext or Ok(null) when authentication fails.
+
+api: module.crypto.aes128_gcm_seal
+kind: module-function
+purpose: Seals plaintext with AES-128-GCM, returning ciphertext followed by a 16-byte tag.
+
+api: module.crypto.ed25519_verify
+kind: module-function
+purpose: Verifies a detached RFC 8032 Ed25519 signature. Small-order public keys are accepted, as in OpenSSH; callers taking untrusted keys must check them.
+
+api: module.crypto.hkdf_sha256_expand
+kind: module-function
+purpose: Performs the RFC 5869 HKDF-SHA256 expand step, deriving length bytes from a pseudorandom key.
+
+api: module.crypto.hkdf_sha256_extract
+kind: module-function
+purpose: Performs the RFC 5869 HKDF-SHA256 extract step, returning the 32-byte pseudorandom key.
+
+api: module.crypto.hmac_sha256
+kind: module-function
+purpose: Calculates the HMAC-SHA256 tag of a message as a Digest.
+
+api: module.crypto.hmac_sha256_verify
+kind: module-function
+purpose: Checks a received HMAC-SHA256 tag in constant time.
+
+api: module.crypto.p256_ecdh
+kind: module-function
+purpose: Computes the 32-byte P-256 ECDH shared secret of a secret key and a peer's public point.
+
+api: module.crypto.p256_ecdsa_sign
+kind: module-function
+purpose: Signs a message with ECDSA P-256 over SHA-256, returning an ASN.1 DER signature.
+
+api: module.crypto.p256_ecdsa_verify
+kind: module-function
+purpose: Verifies a detached ASN.1 DER ECDSA P-256 signature over SHA-256 of a message.
+
+api: module.crypto.p256_public
+kind: module-function
+purpose: Derives the X9.62 uncompressed public point of a P-256 secret key.
+
+api: module.crypto.pbkdf2_hmac_sha256
+kind: module-function
+purpose: Derives length bytes from a password with PBKDF2 and HMAC-SHA256.
+
+api: module.crypto.rsa_verify_pkcs1_sha256
+kind: module-function
+purpose: Verifies an RSASSA-PKCS1-v1_5 SHA-256 signature against a PKCS#1 DER RSA public key.
+# query: xsht api search:ed25519
+query: search:ed25519
+status: matches
+
+api: module.crypto
+kind: module
+purpose: Ed25519 and ECDSA P-256 signatures, P-256 ECDH, AES-128-GCM, RSA PKCS#1 v1.5 verification, HMAC-SHA256, HKDF-SHA256 and PBKDF2-HMAC-SHA256.
+
+api: module.crypto.ed25519_verify
+kind: module-function
+purpose: Verifies a detached RFC 8032 Ed25519 signature. Small-order public keys are accepted, as in OpenSSH; callers taking untrusted keys must check them.
+
+api: module.ssh.connect
+kind: module-function
+purpose: Connects, verifies the host key, and authenticates one SSH user.
+# query: xsht api search:x25519
+query: search:x25519
+status: missing
+# query: xsht api search:chacha
+query: search:chacha
+status: missing
+# query: xsht api search:poly1305
+query: search:poly1305
+status: missing
+== feature probe stdout ==
+feature=crypto.ed25519_verify present=yes
+feature=crypto.ed25519_public present=no
+feature=crypto.ed25519_sign present=no
+feature=crypto.x25519_public present=no
+feature=crypto.x25519_shared present=no
+feature=crypto.chacha20poly1305_seal present=no
+feature=crypto.chacha20poly1305_open present=no
+feature=crypto.xchacha20poly1305_seal present=no
+feature=crypto.xchacha20poly1305_open present=no
+check=pass name=ed25519_verify_rfc8032_1
+check=pass name=ed25519_verify_modified_message
+check=skipped name=ed25519_public_rfc8032_1 reason=feature-crypto.ed25519_public-no
+check=skipped name=ed25519_sign_rfc8032_1 reason=feature-crypto.ed25519_sign-no
+check=skipped name=x25519_public_rfc7748 reason=feature-crypto.x25519_public-no
+check=skipped name=x25519_shared_rfc7748 reason=feature-crypto.x25519_shared-no
+check=skipped name=chacha20poly1305_seal_rfc8439 reason=feature-crypto.chacha20poly1305_seal-no
+check=skipped name=chacha20poly1305_open_rfc8439 reason=feature-crypto.chacha20poly1305_open-no
+check=skipped name=chacha20poly1305_open_tampered reason=feature-crypto.chacha20poly1305_open-no
+check=skipped name=xchacha20poly1305_roundtrip reason=feature-crypto.xchacha20poly1305_seal-no
+check=skipped name=ed25519_public_matches_keytool reason=feature-crypto.ed25519_public-no
+check=skipped name=ed25519_sign_matches_keytool reason=feature-crypto.ed25519_sign-no
+check=skipped name=x25519_public_matches_keytool reason=feature-crypto.x25519_public-no
+probe-complete result=ok
+probe-exit=0

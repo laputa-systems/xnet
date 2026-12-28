@@ -1,9 +1,9 @@
 == xnet N5-E-FUZZ-001 fuzz campaign receipt ==
 case=N5-E-FUZZ-001
-date=2026-12-28T04:29:28Z
-source_commit=18373003c7b6020dff0cbbf0d105e55cd7b13d1a
-source_merge_base=b05af32bdb6188c2252a82ef5c29a59c05e8377d
-branch=n5-fuzz
+date=2026-12-28T10:04:36Z
+source_commit=8c5ccb00f2ed47976aa038059336b97b90473ae9
+source_merge_base=44f5ebcc347cca3e960cd960d6919984717bc803
+branch=lane-final-receipts
 xsh_pin=release-12ec751eb459b63b7dc98f3336f4f07507a530ba
 seeds=20261227,20261228,20261229,20261230,20261231,20261232,20261233,20261234
 rounds=600
@@ -14,7 +14,7 @@ container_image=xnet-netns:alpine3.25-n3
 tools_dir=/home/josh/repos/boss/.work/tmp/xnet-n4b-tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba
 pinned_xsh_sha256=b45f096f9ef065e94fb0ab8650437fc42a529ec2dfc43b5434a0268946285dfa
 pinned_xsht_sha256=611766bed8f86dac0ed4cc156fe37b1f6f015eb1e4c4c3ead9c1824285f7f807
-image_id=sha256:10d132734de1415e2ab0d22f3188c6c6f930b9facc1a130c00dcaf5d188b6569
+image_id=sha256:b8111068b13defe374106cd724013d027a8df956cb5b10889ccb7ba4924ffc38
 host_os_kernel=Linux 7.3.9-0-stable x86_64
 alpine_release=3.25.1
 xsh_path=/tools/xsh
@@ -25,15 +25,15 @@ xsh_sha256=b45f096f9ef065e94fb0ab8650437fc42a529ec2dfc43b5434a0268946285dfa
 xsht_sha256=611766bed8f86dac0ed4cc156fe37b1f6f015eb1e4c4c3ead9c1824285f7f807
 repo=/xnet
 --- command: xsht check . ---
-xsht check: 148 files in 1.10s (thread time by stage: discover 0.01s, load 0.27s, check 11.99s, lower 6.76s)
+xsht check: 152 files in 0.69s (thread time by stage: discover 0.00s, load 0.17s, check 5.60s, lower 4.79s)
 --- command: xsht test --nocapture tests/model/fuzz.xsh tests/model/fuzz_campaign.xsh ---
 running 6 tests
-tests/model/fuzz.xsh::campaign_covers_every_decoder_and_crosses_ok_and_refused ... ok 414ms
+tests/model/fuzz.xsh::campaign_covers_every_decoder_and_crosses_ok_and_refused ... ok 273ms
 fuzz-campaign-check seeds=2 rounds=6 ok=268 refused=656 digest=1713903101
-tests/model/fuzz.xsh::campaign_is_deterministic_and_bounded ... ok 277ms
+tests/model/fuzz.xsh::campaign_is_deterministic_and_bounded ... ok 194ms
 tests/model/fuzz.xsh::decoders_accept_their_valid_forms_under_mutation ... ok 0ms
 fuzz-corpus rounds=240 ok=386 refused=1534 digest=1682191147
-tests/model/fuzz.xsh::mutation_corpus_is_deterministic_and_bounded ... ok 975ms
+tests/model/fuzz.xsh::mutation_corpus_is_deterministic_and_bounded ... ok 734ms
 fuzz-corruption cases=33 ok=8 refused=25 digest=940705726
 fuzz-corruption-case name=registry-valid result=accepted
 fuzz-corruption-case name=registry-garbage result=refused
@@ -68,7 +68,7 @@ fuzz-corruption-case name=ticket-file-garbage result=refused
 fuzz-corruption-case name=ticket-file-truncated result=refused
 fuzz-corruption-case name=token-file-valid result=accepted
 fuzz-corruption-case name=token-file-bad-version result=refused
-tests/model/fuzz_campaign.xsh::corruption_corpus_refuses_corrupt_store_inputs ... ok 316ms
+tests/model/fuzz_campaign.xsh::corruption_corpus_refuses_corrupt_store_inputs ... ok 37ms
 fuzz-decoder name=control ok=9 refused=23 digest=440674227
 fuzz-decoder name=relay ok=5 refused=27 digest=1443838475
 fuzz-decoder name=packet ok=5 refused=27 digest=1441856576
@@ -94,7 +94,7 @@ fuzz-decoder name=stream-misc ok=78 refused=82 digest=1173049310
 fuzz-decoder name=owner ok=55 refused=73 digest=1367270767
 fuzz-decoder name=registry ok=45 refused=19 digest=1055147494
 fuzz-campaign seeds=2 rounds=16 ok=734 refused=1730 digest=323068752
-tests/model/fuzz_campaign.xsh::fuzz_campaign_summary ... ok 223ms
+tests/model/fuzz_campaign.xsh::fuzz_campaign_summary ... ok 153ms
 test result: ok. 6 passed; 0 failed; 0 skipped
 --- command: XNET_FUZZ_SEEDS=20261227,20261228,20261229,20261230,20261231,20261232,20261233,20261234 XNET_FUZZ_ROUNDS=600 xsht test --timeout 150s --nocapture tests/model/fuzz_campaign.xsh ---
 running 2 tests
@@ -132,7 +132,7 @@ fuzz-corruption-case name=ticket-file-garbage result=refused
 fuzz-corruption-case name=ticket-file-truncated result=refused
 fuzz-corruption-case name=token-file-valid result=accepted
 fuzz-corruption-case name=token-file-bad-version result=refused
-tests/model/fuzz_campaign.xsh::corruption_corpus_refuses_corrupt_store_inputs ... ok 553ms
+tests/model/fuzz_campaign.xsh::corruption_corpus_refuses_corrupt_store_inputs ... ok 47ms
 fuzz-decoder name=control ok=1208 refused=3592 digest=43351204
 fuzz-decoder name=relay ok=1033 refused=3767 digest=2115652236
 fuzz-decoder name=packet ok=1644 refused=3156 digest=1267449661
@@ -158,9 +158,9 @@ fuzz-decoder name=stream-misc ok=11023 refused=12977 digest=1075646595
 fuzz-decoder name=owner ok=8055 refused=11145 digest=998422021
 fuzz-decoder name=registry ok=6833 refused=2767 digest=762356911
 fuzz-campaign seeds=8 rounds=600 ok=114048 refused=255552 digest=293335030
-tests/model/fuzz_campaign.xsh::fuzz_campaign_summary ... ok 29.4s
+tests/model/fuzz_campaign.xsh::fuzz_campaign_summary ... ok 21.2s
 test result: ok. 2 passed; 0 failed; 0 skipped
 campaign_rc=0
-wall_clock_seconds=31
+wall_clock_seconds=22
 run_rc=0
 receipt-done

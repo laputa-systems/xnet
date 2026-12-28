@@ -1245,12 +1245,21 @@
       "method": "xsht contract/unit",
       "evidence": [
         "dev/n6/keytool-convergence/receipts/probe-34d13701.txt",
-        "dev/n6/keytool-convergence/receipts/probe-12ec751eb.txt",
-        "dev/n6/keytool-convergence/run.sh",
-        "dev/n6/keytool-convergence/feature-probe.xsh"
+        "docs/reviews/n6-keytool-migration-review.md",
+        "tests/control/keys.xsh",
+        "dev/n5/native/receipts/sentry-macos-arm64.txt",
+        "dev/n5/native/receipts/local-alpine-aarch64.txt",
+        "dev/n5/native/receipts/threadripper-alpine-x86_64.txt",
+        "dev/n5/closure/receipts/closure-size.txt",
+        "dev/n5/closure/receipts/idle-memory.txt",
+        "dev/n5/soak/receipts/soak-model.txt",
+        "dev/n5/fuzz/receipts/fuzz-campaign.txt",
+        "tests/netns/receipts/n2-enrollment-lifecycle.txt",
+        "tests/netns/receipts/n3-direct-relay.txt",
+        "dev/n6/keytool-convergence/receipts/probe-12ec751eb.txt"
       ],
-      "status": "planned",
-      "notes": "Status planned (migration landed on main d06d3f7; heavy validation + review pending). MIGRATION (2026-12-28): native/keytool deleted; in-process XSH 34d13701 crypto (crypto.ed25519_public/sign, crypto.x25519_public, random.secure_bytes); keytool_binary removed from AgentConfig and path-agent config (old JSON keys ignored); keytool selftest/base64 checks removed; harnesses/integrations/netns/dev scripts migrated and XSH pins refreshed. Darwin xsht check . 153 files clean, xsht test 350 passed; tests/control/keys.xsh uses RFC 8032/7748 vectors. PENDING: linux x86_64/aarch64 check/test under 34d13701, refreshed dev/n5/native receipts (6 gates), closure size re-measure (no keytool, ~52.2 MB x86_64), netns n2/n3 receipts, independent security review of the key-lifecycle migration. Status planned (migration pending; probe passed). PROBE (2026-12-28, release-34d13701b43f9850420efc98e68b0f87bec74565, darwin arm64 xsh sha256 6148778b1df3a326fc38a6336c5702f77cec4c6a7bb23266597d41084ca49e92, xsht 296f4d247a2f4b15ccadc71f280694f5309389248518f1b549d63a8e7ff622d1, sidecars verified; receipt dev/n6/keytool-convergence/receipts/probe-34d13701.txt): all 9 features present (crypto.ed25519_verify/public/sign, crypto.x25519_public/shared, crypto.chacha20poly1305_seal/open, crypto.xchacha20poly1305_seal/open); RFC 8032 vector 1 public+sign, RFC 7748 public/shared (raw private accepted, clamps internally), RFC 8439 seal/open, tampered open Ok(null) (auth-fail), XChaCha round-trip+tamper pass; keytool cross-checks ed25519_public/ed25519_sign/x25519_public all equal (crypto_equals_keytool=true); probe-complete result=ok. Earlier: 12ec751eb and 1686b0f6 lacked all except ed25519_verify (probe-12ec751eb.txt, probe-latest.txt). NEXT (N6): pin bump to 34d13701 (linux x86_64/aarch64 probes), migrate ed-* and wg-* callers (src/control/keys.xsh, src/control/client.xsh, src/path/agentlib.xsh, src/node/*, src/contracts/node.xsh keytool field, integrations/n4*, n4b*, tests/netns n2/n3, dev harnesses) to crypto.* in-process, delete native/keytool + keytool-selftest + --keytool fields, re-measure closure (~-16 MB), refresh receipts, independent review. Removal condition in docs/n5-n6-plan.md."
+      "status": "passing",
+      "notes": "Status passing (2026-12-28). The transitional OpenSSL native/keytool is deleted; key derivation/signing are in-process via XSH release-34d13701b43f9850420efc98e68b0f87bec74565 crypto (crypto.ed25519_public/sign, crypto.x25519_public, random.secure_bytes); keytool_binary removed from AgentConfig and path-agent config (old JSON keys ignored); keytool selftest/base64 checks removed; all harnesses/integrations/tests migrated and driver pins refreshed (5413d6e pin bump, 65ad452 core, a1ac69a harness, d06d3f7/265b0ba records, 9715c33 pin refresh). Probe on 34d13701: all 9 features present, RFC 8032 vector 1 public+sign, RFC 7748 public/shared (raw private clamps internally), RFC 8439 seal/open, tampered open Ok(null), XChaCha roundtrip+tamper; keytool cross-checks ed25519_public/ed25519_sign/x25519_public all equal; probe-complete result=ok. Independent review docs/reviews/n6-keytool-migration-review.md: APPROVE WITH NOTES, no MUST-FIX (residuals: no seed zeroization in memory, raw provider-error propagation for crypto hardware/provider failures, removed keytool argv-refusal test since argv/temp path is structurally gone). Heavy validation on the keytool-free tree under 34d13701: native 3 targets 6/6 gates each (xsht check . 153 files, xsht test 350 passed); closure x86_64 52,277,612 B (24.93x 2 MiB, without keytool; runtime 31,262,568 + adapter 20,398,240 + src 616,804), arm64 45,041,428 B, macOS 24,502,068 B; idle adapter Pss 2,015,232 B x86_64 PASS / 1,761,280 arm64 PASS, XSH runtime idle 21,688,320 / 17,260,544, relay 28,659,712 / 22,687,744, controller 34,021,376 / 28,028,928 (over 5 MiB); soak local exit 0 same digests + 3x19 PASS netns (one first attempt hit the n3-discovery-migration capture-timing flake, a-udp52840=0, rerun 12 and 57/57 PASS); fuzz same digests ok=114048 refused=255552 digest=293335030; netns n2 30 PASS / n3 25 PASS. Footprint target still unmet; owner steering 2f2e5944 routes it via XSH native compilation (N6-B-UNIT-002). Historical pre-migration probe receipts probe-12ec751eb.txt/probe-latest.txt kept."
     },
     {
       "id": "N6-F-UNIT-003",

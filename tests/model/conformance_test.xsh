@@ -63,10 +63,10 @@ test matrix_is_frozen_and_consistent {
     assert !item.evidence.is_empty(), f"missing evidence in {item.id}"
     counts[item.status] = (counts.get(item.status) ?? 0) + 1
     per_milestone[item.milestone] = (per_milestone.get(item.milestone) ?? 0) + 1
-    if item.milestone in ["N6", "N7"] {
-      assert item.status == "planned", f"skeleton case {item.id} must stay planned"
+    if item.milestone == "N7" {
+      assert item.status == "planned", f"owner-gated case {item.id} must stay planned"
     }
-    if item.milestone in ["N4", "N5"] and item.status != "planned" {
+    if item.milestone in ["N4", "N5", "N6"] and item.status != "planned" {
       assert item.status in ["implemented", "passing", "failing"], f"invalid {item.milestone} status in {item.id}"
     }
     if item.status == "passing" {

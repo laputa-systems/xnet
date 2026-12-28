@@ -220,16 +220,16 @@ Installer harness facts (`Makefile`, `docs/INSTALLER.md`, `docs/QEMU.md`,
 - usr admission does not apply in the VM (no usr in the guest is needed for
   the xnet client; only if usr host config were wanted, which is unrelated).
 - XSH runtime for the xnet client in the guest: the fleet release
-  `release-12ec751eb459b63b7dc98f3336f4f07507a530ba` from xnet's
+  `release-34d13701b43f9850420efc98e68b0f87bec74565` from xnet's
   `sources.lock.json`; `sh dev/acquire` fetches into
-  `.work/tools/release-12ec…/{xsh,xsht}` (needs `curl` + `sha256sum` in the
+  `.work/tools/release-34d13701…/{xsh,xsht}` (needs `curl` + `sha256sum` in the
   guest, or pre-seed the binaries into the guest proof disk).
 
 | Target | xsh | xsht |
 | --- | --- | --- |
-| `x86_64-unknown-linux-musl` | `b45f096f9ef065e94fb0ab8650437fc42a529ec2dfc43b5434a0268946285dfa`, 31,235,432 B | `611766bed8f86dac0ed4cc156fe37b1f6f015eb1e4c4c3ead9c1824285f7f807`, 44,678,504 B |
-| `aarch64-unknown-linux-musl` | `bdf6f05f73173a90b2373b4a9ed38139b482fdeca7a2f023bfbc199a81f71fc4`, 24,582,216 B | `bb43e7e602e778744f8db3bfb1c8f7b28a3a670013f89e9556f4528820ff29c9`, 36,051,912 B |
-| `aarch64-apple-darwin` | `e8b9e337bd7b75e2fe2e7a88faad4620fb7ffe444a32af971cbd27a743ea70a7`, 23,814,880 B | `4cbf6c90eb7f52387f64d04b65e798ab46dfdb820b69b569ef727bce8151b2ef`, 35,261,616 B |
+| `x86_64-unknown-linux-musl` | `97807843b025a8194718a85f7beb5da2a6678261fa739e20995b1ab5bb6d4ad8`, 31,262,568 B | `2ef6ee8fd31b3134ad2c1e617271bf8cdc4830fca0226b665c8cca8d289e1fd9`, 44,719,848 B |
+| `aarch64-unknown-linux-musl` | `38eb927f635c53912f57f49a7f581aa45a57a5b55f1345fd961ea6a69f800aeb`, 24,619,848 B | `308e895e827cd134c4588dbbd3efba877e4e5751e6c85f08949f1cbab5f7f001`, 36,105,416 B |
+| `aarch64-apple-darwin` | `6148778b1df3a326fc38a6336c5702f77cec4c6a7bb23266597d41084ca49e92`, 23,847,904 B | `296f4d247a2f4b15ccadc71f280694f5309389248518f1b549d63a8e7ff622d1`, 35,294,656 B |
 
 - **Do not use `portable-x86_64-linux-musl`** (usr `xsh-runtime-portable.lock`,
   31,054,696 B `78f09903…`): it is only a fallback for non-x86-64-v3 CPUs,
@@ -247,7 +247,7 @@ Two stages, each recorded honestly for what ran:
 | --- | --- |
 | Image | `INSTALLER_PROFILE=qemu-maintained`, produced by `make installer-qemu-test INSTALLER_PROFILE=qemu-maintained ARCH=aarch64` on sentry (aarch64/HVF). Installed disk: `target/laputa-installer-aarch64-qemu/laputa-target.img`; kernel `target/laputa/qemu-maintained/current/vmlinuz`; serial log `target/laputa-installer-aarch64-qemu/qemu-installer.log` |
 | Why | `qemu-maintained` is the aarch64 profile proof target; `installer-qemu-test ARCH=aarch64` is already qualified under HVF (`docs/QEMU.md`); the host is native aarch64 (Laputa does not cross-build; `docs/DEVELOPMENT.md`); QEMU 11.2 and ctrs `linux/arm64` are present on sentry; adapter aarch64 build is already pinned in N5 receipts (the keytool was removed in N6-B-UNIT-001) |
-| Guest | installed Laputa disk, headless serial console; owned SSH server `oxish-server` on 22; root program injected by the proof disk (`LAPUTA_PROOF_DISK=/dev/vdb`, `LAPUTA_PROOF_PROGRAM=xnet-drill.xsh`); aarch64 xsh runtime `bdf6f05f…` and adapter `6f093ade…` (19,804,776 B) from `dev/n5/native/receipts/local-alpine-aarch64.txt` |
+| Guest | installed Laputa disk, headless serial console; owned SSH server `oxish-server` on 22; root program injected by the proof disk (`LAPUTA_PROOF_DISK=/dev/vdb`, `LAPUTA_PROOF_PROGRAM=xnet-drill.xsh`); aarch64 xsh runtime `38eb927f…` and adapter `6f093ade…` (19,804,776 B) from `dev/n5/native/receipts/local-alpine-aarch64.txt` |
 | Does not have | POSIX sh (stage `epsh` static binary in the proof disk), git, compiler, `ip`/`wg`/`nft`/`tcpdump`, doas binary (root program runs directly from the hook) |
 | Blocked on | Laputa `CONFIG_WIREGUARD=y` + rebuilt kernel/profile/installer image (above) |
 
@@ -256,8 +256,8 @@ Two stages, each recorded honestly for what ran:
 | Item | Choice |
 | --- | --- |
 | Image | `INSTALLER_PROFILE=qemu-workstation`, `make installer-qemu-test INSTALLER_PROFILE=qemu-workstation` on threadripper (x86_64/KVM), with `LAPUTA_INSTALLER_GROWTH_MB=12288` (desktop state needs room; `docs/TINYLAND.md` "Keep the desktop's state across an upgrade"). Disk `target/laputa-installer-x86_64-qemu/laputa-target.img` (3.11 GB image; 65 packages) |
-| Why | Workstation install/session proofs are qualified on x86_64 KVM; aarch64 Workstation is not qualified; x86_64 KVM is xnet's reference Linux dataplane; x86_64 `-cpu host` (Ryzen 9 9950X) is x86-64-v3-capable, so the standard x86_64 xsh runtime `b45f096f…` applies (never the portable runtime) |
-| Guest | installed Workstation disk; `/usr/bin/sh` = epsh; `git`; `oxish-client` `/usr/bin/ssh`; Tinyland desktop session starts (not required for the checks until enabled); root program injected by the same proof disk; x86_64 adapter `967ed89f…` (20,398,240 B) from `dev/n5/native/receipts/threadripper-alpine-x86_64.txt`; xsh x86_64 runtime `b45f096f…` |
+| Why | Workstation install/session proofs are qualified on x86_64 KVM; aarch64 Workstation is not qualified; x86_64 KVM is xnet's reference Linux dataplane; x86_64 `-cpu host` (Ryzen 9 9950X) is x86-64-v3-capable, so the standard x86_64 xsh runtime `97807843…` applies (never the portable runtime) |
+| Guest | installed Workstation disk; `/usr/bin/sh` = epsh; `git`; `oxish-client` `/usr/bin/ssh`; Tinyland desktop session starts (not required for the checks until enabled); root program injected by the same proof disk; x86_64 adapter `967ed89f…` (20,398,240 B) from `dev/n5/native/receipts/threadripper-alpine-x86_64.txt`; xsh x86_64 runtime `97807843…` |
 | Guest SSH server | Workstation has no SSH server: `setup.xsh` starts `oxish-server --mode login` from the pinned ssh-build release binaries staged on the proof disk (same pattern as `tests/integration/developer_ssh.xsh`), with a lab-only accounts file under `/tmp/xnet-lab` (no installed-system config rewrite) |
 | Desktop GUI | Not exercised by the N6 checks unless a separate Tinyland proof run is added; booting the installed Workstation disk and running the CLI/SSH/Git/DNS/roaming/suspend/reconnect checks does not prove the desktop session. Headless boot needs the profile's GPU devices (`virtio-gpu-pci` + `virtio-gpu-gl-pci` and `-display egl-headless` on a virgl-capable Linux host) for the desktop itself; the checks wait on the root drill, not on the desktop's ready marker. Record `desktop_session=not-run` if the GUI is not driven |
 | Outstanding | LAP-164 (`installer-qemu-test` with `qemu-workstation`), the kernel change, and the image build cost; laputa slot needed |
@@ -424,7 +424,7 @@ image contract must be confirmed.
 
 ## xnet client installation in the guest
 
-- **Runtime:** pinned XSH `release-12ec751eb…` musl binary for the guest
+- **Runtime:** pinned XSH `release-34d13701…` musl binary for the guest
   arch copied onto the proof disk to `/tmp/xnet-lab/bin/xsh` (0700, root);
   never the portable x86_64 runtime (x86_64 guest CPU is v3-capable: `-cpu
   host` under KVM, `-cpu max` in TCG). `XSH_MODULE_PATH=/tmp/xnet-lab/src`.
@@ -526,7 +526,7 @@ stage=1|2
 image=<path> disk_sha256=<sha256> image_bytes=<n>
 laputa_installer_iso_sha256=<sha256 or n/a>
 xnet_image_sha256=<sha256 of the installed disk overlay backing? record disk_sha256>
-xsh_sha256=<xsh binary digest for guest arch> xsh_release=release-12ec751eb…
+xsh_sha256=<xsh binary digest for guest arch> xsh_release=release-34d13701…
 xsht_sha256=<xsht digest or n/a in guest>
 adapter_sha256=<digest>
 qemu_version=<qemu-system-<arch> --version first line>
@@ -579,9 +579,9 @@ dry-run plan is not written there (`plan` prints to stdout or a
    run SSH both ways via `oxish`; Git and the desktop are stage 2).
 5. **Guest xsh runtime vs Laputa's xsh**: the guest has Laputa's installed
    `/usr/bin/xsh` (different commit, e.g. `93f6b993` on the host build) and
-   the xnet client must run under the pinned xnet runtime (`12ec751eb`),
+   the xnet client must run under the pinned xnet runtime (`34d13701`),
    copied to `/tmp/xnet-lab/bin/xsh`. Two XSH runtimes coexist; receipts
-   name both. `xsh` 12ec has the standard modules xnet's `src/` imports; it
+   name both. `xsh` 34d13701 has the standard modules xnet's `src/` imports; it
    must be verified in the guest on first run (the N5 native receipts cover
    it in Alpine containers, not on Laputa's kernel/userland yet).
 6. **Guest arch / CPU model**: x86_64 guest must present x86-64-v3 (`-cpu
@@ -662,7 +662,7 @@ usr / boxes:
 1. Send the coordination questions via the CoS; wait for the laputa slot and
    the `CONFIG_WIREGUARD=y` change.
 2. When the stage-1 installed image exists: build the proof disk staging
-   (xsh 12ec aarch64, xnet `src/`, adapter aarch64, certs, zone/split,
+   (xsh 34d13701 aarch64, xnet `src/`, adapter aarch64, certs, zone/split,
    `epsh`, `guest-checks.sh`, `setup.xsh`, `xnet-drill.xsh`), run
    `sh dev/n6/vm/run.sh` with `XNET_VM_DISK=... XNET_VM_KERNEL=...
    XNET_VM_PROOF_DISK=...`, and capture the receipt under

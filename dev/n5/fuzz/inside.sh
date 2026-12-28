@@ -38,10 +38,10 @@ xsht check . 2>&1 || fail=1
 echo "--- command: xsht test --nocapture tests/model/fuzz.xsh tests/model/fuzz_campaign.xsh ---"
 xsht test --nocapture tests/model/fuzz.xsh tests/model/fuzz_campaign.xsh 2>&1 || fail=1
 
-echo "--- command: XNET_FUZZ_SEEDS=$seeds XNET_FUZZ_ROUNDS=$rounds xsht test --nocapture tests/model/fuzz_campaign.xsh ---"
+echo "--- command: XNET_FUZZ_SEEDS=$seeds XNET_FUZZ_ROUNDS=$rounds xsht test --timeout 150s --nocapture tests/model/fuzz_campaign.xsh ---"
 started=$(date +%s)
 rc=0
-XNET_FUZZ_SEEDS="$seeds" XNET_FUZZ_ROUNDS="$rounds" xsht test --nocapture tests/model/fuzz_campaign.xsh 2>&1 || rc=$?
+XNET_FUZZ_SEEDS="$seeds" XNET_FUZZ_ROUNDS="$rounds" xsht test --timeout 150s --nocapture tests/model/fuzz_campaign.xsh 2>&1 || rc=$?
 finished=$(date +%s)
 echo "campaign_rc=$rc"
 echo "wall_clock_seconds=$((finished - started))"

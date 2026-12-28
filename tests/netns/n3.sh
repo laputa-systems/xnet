@@ -2342,7 +2342,7 @@ n3_daemon() {
 table inet daemon_drop {
   chain out {
     type filter hook output priority filter; policy accept;
-    ip daddr 10.99.1.2 udp drop
+    ip daddr 10.99.1.2 meta l4proto udp drop
   }
 }
 EOF
@@ -2350,7 +2350,7 @@ EOF
 table inet daemon_drop {
   chain out {
     type filter hook output priority filter; policy accept;
-    ip daddr 10.99.1.1 udp drop
+    ip daddr 10.99.1.1 meta l4proto udp drop
   }
 }
 EOF

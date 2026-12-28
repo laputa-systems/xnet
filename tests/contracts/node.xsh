@@ -144,7 +144,7 @@ test agent_config_validation {
   let controller = node.ControllerConfig(address: "10.99.9.1", port: 8443, server_name: "ctrl", ca_file: "/run/xnet/ca.pem", ca_sha256: "uk5+U2zh+zO1KE8u5vep2q+SXtudmO+3OiAFyfDpffE=")
   let draft = node.AgentConfig(
     device: "alpha", interface: "wg0", listen_port: 51820, wg_private_key: "", control_seed: "",
-    controller: controller, adapter_binary: "/n2/xnet-adapter", keytool_binary: "/n2/xnet-keytool",
+    controller: controller, adapter_binary: "/n2/xnet-adapter",
     state_dir: "/run/xnet", wg_bind_base: 52831, underlay_bind_base: 53822, lease_ms: 3600000,
     underlay_peers: {["beta"]: "10.99.1.2:52822"}, relay_ca_file: null,
   )
@@ -154,23 +154,23 @@ test agent_config_validation {
     device: "alpha", interface: "wg0", listen_port: 51820,
     wg_private_key: "qvJhAuLueoSZQof0zD5gfzovDfnrjZ5tT9Xsb16rGFY=",
     control_seed: "uk5+U2zh+zO1KE8u5vep2q+SXtudmO+3OiAFyfDpffE=",
-    controller: controller, adapter_binary: "/n2/xnet-adapter", keytool_binary: "/n2/xnet-keytool",
+    controller: controller, adapter_binary: "/n2/xnet-adapter",
     state_dir: "/run/xnet", wg_bind_base: 52831, underlay_bind_base: 53822, lease_ms: 3600000,
     underlay_peers: {["beta"]: "10.99.1.2:52822"}, relay_ca_file: "/run/xnet/relay-ca.pem",
   )
   assert node.validate_agent_keys(enrolled) is Ok(_)
-  let bad_controller = node.AgentConfig(device: "alpha", interface: "wg0", listen_port: 51820, wg_private_key: "", control_seed: "", controller: node.ControllerConfig(address: "127.0.0.1", port: 0, server_name: "ctrl", ca_file: "/run/xnet/ca.pem", ca_sha256: enrolled.controller.ca_sha256), adapter_binary: enrolled.adapter_binary, keytool_binary: enrolled.keytool_binary, state_dir: enrolled.state_dir, wg_bind_base: 52831, underlay_bind_base: 53822, lease_ms: 3600000, underlay_peers: {}, relay_ca_file: null)
+  let bad_controller = node.AgentConfig(device: "alpha", interface: "wg0", listen_port: 51820, wg_private_key: "", control_seed: "", controller: node.ControllerConfig(address: "127.0.0.1", port: 0, server_name: "ctrl", ca_file: "/run/xnet/ca.pem", ca_sha256: enrolled.controller.ca_sha256), adapter_binary: enrolled.adapter_binary, state_dir: enrolled.state_dir, wg_bind_base: 52831, underlay_bind_base: 53822, lease_ms: 3600000, underlay_peers: {}, relay_ca_file: null)
   assert node.validate_agent(bad_controller) is Err(_)
-  let bad_server = node.AgentConfig(device: "alpha", interface: "wg0", listen_port: 51820, wg_private_key: "", control_seed: "", controller: node.ControllerConfig(address: "10.99.9.1", port: 8443, server_name: "Bad.Name", ca_file: "/run/xnet/ca.pem", ca_sha256: enrolled.controller.ca_sha256), adapter_binary: enrolled.adapter_binary, keytool_binary: enrolled.keytool_binary, state_dir: enrolled.state_dir, wg_bind_base: 52831, underlay_bind_base: 53822, lease_ms: 3600000, underlay_peers: {}, relay_ca_file: null)
+  let bad_server = node.AgentConfig(device: "alpha", interface: "wg0", listen_port: 51820, wg_private_key: "", control_seed: "", controller: node.ControllerConfig(address: "10.99.9.1", port: 8443, server_name: "Bad.Name", ca_file: "/run/xnet/ca.pem", ca_sha256: enrolled.controller.ca_sha256), adapter_binary: enrolled.adapter_binary, state_dir: enrolled.state_dir, wg_bind_base: 52831, underlay_bind_base: 53822, lease_ms: 3600000, underlay_peers: {}, relay_ca_file: null)
   assert node.validate_agent(bad_server) is Err(_)
-  let bad_lease = node.AgentConfig(device: "alpha", interface: "wg0", listen_port: 51820, wg_private_key: "", control_seed: "", controller: controller, adapter_binary: enrolled.adapter_binary, keytool_binary: enrolled.keytool_binary, state_dir: enrolled.state_dir, wg_bind_base: 52831, underlay_bind_base: 53822, lease_ms: 0, underlay_peers: {}, relay_ca_file: null)
+  let bad_lease = node.AgentConfig(device: "alpha", interface: "wg0", listen_port: 51820, wg_private_key: "", control_seed: "", controller: controller, adapter_binary: enrolled.adapter_binary, state_dir: enrolled.state_dir, wg_bind_base: 52831, underlay_bind_base: 53822, lease_ms: 0, underlay_peers: {}, relay_ca_file: null)
   assert node.validate_agent(bad_lease) is Err(_)
-  let bad_peer = node.AgentConfig(device: "alpha", interface: "wg0", listen_port: 51820, wg_private_key: "", control_seed: "", controller: controller, adapter_binary: enrolled.adapter_binary, keytool_binary: enrolled.keytool_binary, state_dir: enrolled.state_dir, wg_bind_base: 52831, underlay_bind_base: 53822, lease_ms: 3600000, underlay_peers: {["alpha"]: "10.99.1.2:52822"}, relay_ca_file: null)
+  let bad_peer = node.AgentConfig(device: "alpha", interface: "wg0", listen_port: 51820, wg_private_key: "", control_seed: "", controller: controller, adapter_binary: enrolled.adapter_binary, state_dir: enrolled.state_dir, wg_bind_base: 52831, underlay_bind_base: 53822, lease_ms: 3600000, underlay_peers: {["alpha"]: "10.99.1.2:52822"}, relay_ca_file: null)
   assert node.validate_agent(bad_peer) is Err(_)
-  let bad_ports = node.AgentConfig(device: "alpha", interface: "wg0", listen_port: 51820, wg_private_key: "", control_seed: "", controller: controller, adapter_binary: enrolled.adapter_binary, keytool_binary: enrolled.keytool_binary, state_dir: enrolled.state_dir, wg_bind_base: 65530, underlay_bind_base: 52822, lease_ms: 3600000, underlay_peers: {}, relay_ca_file: null)
+  let bad_ports = node.AgentConfig(device: "alpha", interface: "wg0", listen_port: 51820, wg_private_key: "", control_seed: "", controller: controller, adapter_binary: enrolled.adapter_binary, state_dir: enrolled.state_dir, wg_bind_base: 65530, underlay_bind_base: 52822, lease_ms: 3600000, underlay_peers: {}, relay_ca_file: null)
   assert node.validate_agent(bad_ports) is Err(_)
-  let overlap = node.AgentConfig(device: "alpha", interface: "wg0", listen_port: 51820, wg_private_key: "", control_seed: "", controller: controller, adapter_binary: enrolled.adapter_binary, keytool_binary: enrolled.keytool_binary, state_dir: enrolled.state_dir, wg_bind_base: 51830, underlay_bind_base: 51840, lease_ms: 3600000, underlay_peers: {}, relay_ca_file: null)
+  let overlap = node.AgentConfig(device: "alpha", interface: "wg0", listen_port: 51820, wg_private_key: "", control_seed: "", controller: controller, adapter_binary: enrolled.adapter_binary, state_dir: enrolled.state_dir, wg_bind_base: 51830, underlay_bind_base: 51840, lease_ms: 3600000, underlay_peers: {}, relay_ca_file: null)
   assert node.validate_agent(overlap) is Err(_)
-  let listen_conflict = node.AgentConfig(device: "alpha", interface: "wg0", listen_port: 52835, wg_private_key: "", control_seed: "", controller: controller, adapter_binary: enrolled.adapter_binary, keytool_binary: enrolled.keytool_binary, state_dir: enrolled.state_dir, wg_bind_base: 52831, underlay_bind_base: 53822, lease_ms: 3600000, underlay_peers: {}, relay_ca_file: null)
+  let listen_conflict = node.AgentConfig(device: "alpha", interface: "wg0", listen_port: 52835, wg_private_key: "", control_seed: "", controller: controller, adapter_binary: enrolled.adapter_binary, state_dir: enrolled.state_dir, wg_bind_base: 52831, underlay_bind_base: 53822, lease_ms: 3600000, underlay_peers: {}, relay_ca_file: null)
   assert node.validate_agent(listen_conflict) is Err(_)
 }

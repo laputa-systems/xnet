@@ -1,13 +1,11 @@
 ##! Path agent config validation, path-file mapping, atomic path file writes
-##! and authenticated Ed25519 probe exchanges with keytool.
+##! and authenticated in-process Ed25519 probe exchanges.
 
 use bytes
 use contracts.control as ctl
-use contracts.error as xerr
 use contracts.identity as id
 use contracts.path as paths
 use discovery.probe as probe
-use fs
 use json
 use net
 use path.agentlib as agent
@@ -35,46 +33,8 @@ pure sample_raw() -> agent.RawConfig {
     probe_interval_ms: 100,
     control_seed: ALPHA_SEED,
     peer_control_key: BETA_PUBLIC,
-    keytool_binary: "/usr/local/libexec/xnet-keytool",
     fallback_mode: "none",
   )
-}
-
-proc build_keytool(ctx: TestCtx, out: Path) -> Result[Unit, Error] {
-  let outcome = process.capture(process.command_argv("sh", ["sh", "native/keytool/build.sh", out.display()]), max_output: 65536)
-  let captured = match outcome {
-    Ok(value) => value
-    Err(failure) => {
-      return Err(xerr.XnetError.Denied(f"keytool build failed: {failure.message}"))
-    }
-  }
-  if !captured.status.exited() {
-    return Err(xerr.XnetError.Denied("keytool build terminated by a signal"))
-  }
-  let code = captured.status.exit_code() ?? -1
-  if code != 0 {
-    let stderr = captured.stderr.utf8() ?? ""
-    return Err(xerr.XnetError.Denied(f"keytool build exited with {code}: {stderr.trim()}"))
-  }
-  let meta = out.metadata()?
-  if meta.kind != "file" or !meta.owner_executable {
-    return Err(xerr.XnetError.Invalid("keytool build produced no executable"))
-  }
-  Ok(())
-}
-
-proc private_dir(ctx: TestCtx, name: Str) -> Result[Path, Error] {
-  let dir = fp"{ctx.temp_root}/{name}"
-  dir.mkdir()?
-  dir.chmod(0o700)?
-  Ok(dir)
-}
-
-proc count_children(dir: Path) -> Result[Int, Error] {
-  let entries = fs.children(dir)?
-  var total = 0
-  for _entry in entries { total += 1 }
-  Ok(total)
 }
 
 test config_validation_accepts_valid_and_refuses_bad_fields {
@@ -88,7 +48,6 @@ test config_validation_accepts_valid_and_refuses_bad_fields {
   assert parsed.fallback_mode == "none"
   assert parsed.control_seed == id.key_from_text(ALPHA_SEED)?
   assert parsed.peer_control_key == id.key_from_text(BETA_PUBLIC)?
-  assert parsed.keytool_binary == p"/usr/local/libexec/xnet-keytool"
   assert parsed.candidates.len() == 2
   assert parsed.candidates[0].address == "192.0.2.10" and parsed.candidates[0].port == 51820
   assert parsed.candidates[1].address == "192.0.2.11" and parsed.candidates[1].port == 51821
@@ -209,15 +168,6 @@ test config_validation_accepts_valid_and_refuses_bad_fields {
   assert agent.parse_config_text(json.encode(bad)?) is Err(_)
   bad = base
   bad.peer_control_key = "AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
-  assert agent.parse_config_text(json.encode(bad)?) is Err(_)
-  bad = base
-  bad.keytool_binary = "xnet-keytool"
-  assert agent.parse_config_text(json.encode(bad)?) is Err(_)
-  bad = base
-  bad.keytool_binary = "/usr/local/../bin/xnet-keytool"
-  assert agent.parse_config_text(json.encode(bad)?) is Err(_)
-  bad = base
-  bad.keytool_binary = "/usr/local/bin/xnet keytool"
   assert agent.parse_config_text(json.encode(bad)?) is Err(_)
 
   bad = base
@@ -357,68 +307,10 @@ test load_config_reads_regular_json_file { |ctx| {
   assert agent.load_config(empty_file) is Err(_)
 }}
 
-test keytool_file_form_refusal_fails_closed_without_argv_seed { |ctx| {
-  let log = fp"{ctx.temp_root}/refuse-argv.log"
-  let script_lines = [
-    "#!/bin/sh",
-    "printf 'argc=%s\\n' \"$#\" >> \"" + log.display() + "\"",
-    "for a in \"$0\" \"$@\"; do printf 'arg=[%s]\\n' \"$a\" >> \"" + log.display() + "\"; done",
-    "printf 'file form refused\\n' >&2",
-    "exit 1",
-  ]
-  let script = fp"{ctx.temp_root}/refuse-keytool"
-  script.write((script_lines |> join("\n")) + "\n", mode: 0o755)?
-  script.chmod(0o755)
-  let tmp = private_dir(ctx, "refuse-tmp")?
-  let failed = agent.sign_probe_message(script, ALPHA_SEED, bytes.from_text("probe-sign"), tmp)
-  let denied = match failed {
-    Err(failure) => match failure {
-      xerr.XnetError.Denied { .. } => true
-      else => false
-    }
-    Ok(_) => false
-  }
-  assert denied
-  assert (count_children(tmp)?) == 0
-  let first_log = log.read_text()?
-  assert first_log.find(ALPHA_SEED) == null
-  assert first_log.find(id.key_text(id.key_from_text(ALPHA_SEED)?)?) == null
-  assert first_log.find("ed-sign") != null
-  assert first_log.find("xnet-seed-") != null
-
-  let path_file = fp"{ctx.temp_root}/refuse.path"
-  let raw = agent.RawConfig(
-    device: "alpha", peer: "beta", adapter_pid: 1234, path_file: path_file.display(),
-    candidates: ["127.0.0.1:51820"], relay_ready: false, probe_interval_ms: 100,
-    control_seed: ALPHA_SEED, peer_control_key: BETA_PUBLIC,
-    keytool_binary: script.display(), fallback_mode: "none",
-  )
-  let cfg = agent.parse_config_text(json.encode(raw)?)?
-  let sock = net.udp_bind("127.0.0.1", 0)?
-  defer { let _ = sock.close() }
-  let outcome = agent.run_agent(cfg, sock, tmp, 1, null, false, false, false)
-  let run_denied = match outcome {
-    Err(failure) => match failure {
-      xerr.XnetError.Denied { .. } => true
-      else => false
-    }
-    Ok(_) => false
-  }
-  assert run_denied
-  assert path_file.read_text()? == "mode=none\n"
-  let all_log = log.read_text()?
-  assert all_log.find(ALPHA_SEED) == null
-  assert all_log.find("ed-sign") != null
-  assert (count_children(tmp)?) == 0
-}}
-
-test signed_probe_messages_verify_with_keytool { |ctx| {
-  let keytool = fp"{ctx.temp_root}/xnet-keytool"
-  let _ = build_keytool(ctx, keytool)?
-  let tmp = private_dir(ctx, "sign-tmp")?
+test signed_probe_messages_verify_in_process {
   let nonce = bytes.from_ints([i for i in range(16)])?
   let payload = bytes.from_text("xnet-probe")
-  let challenge_bytes = agent.signed_challenge(keytool, ALPHA_SEED, tmp, nonce, payload)?
+  let challenge_bytes = agent.signed_challenge(ALPHA_SEED, nonce, payload)?
   let decoded = probe.decode(challenge_bytes)?
   assert decoded.kind == .Challenge and decoded.nonce == nonce and decoded.payload == payload
   assert decoded.endpoint == null and decoded.auth.len() == probe.AUTH_BYTES
@@ -431,23 +323,19 @@ test signed_probe_messages_verify_with_keytool { |ctx| {
   assert !(probe.verify_auth(tampered, id.key_from_text(ALPHA_PUBLIC)?)?)
 
   let observed = ctl.Endpoint(address: "192.0.2.7", port: 51820, family: id.V4)
-  let answer_bytes = agent.signed_answer(keytool, BETA_SEED, tmp, challenge_bytes, observed)?
+  let answer_bytes = agent.signed_answer(BETA_SEED, challenge_bytes, observed)?
   let answer = probe.decode(answer_bytes)?
   assert answer.kind == .Answer and answer.nonce == nonce and answer.payload == payload
   if let ep = answer.endpoint { assert ep == observed } else { fail "signed answer carries no endpoint" }
   assert probe.verify_auth(answer, id.key_from_text(BETA_PUBLIC)?)?
   assert !(probe.verify_auth(answer, id.key_from_text(ALPHA_PUBLIC)?)?)
-  assert agent.signed_answer(keytool, BETA_SEED, tmp, answer_bytes, observed) is Err(_)
-  assert agent.signed_answer(keytool, BETA_SEED, tmp, challenge_bytes, ctl.Endpoint(address: "0.0.0.0", port: 0, family: id.V4)) is Err(_)
-  assert (count_children(tmp)?) == 0
-  assert agent.sign_probe_message(keytool, ALPHA_SEED, bytes.from_text("probe-sign"), tmp)? == agent.sign_probe_message(keytool, ALPHA_SEED, bytes.from_text("probe-sign"), tmp)?
-  assert (count_children(tmp)?) == 0
-}}
+  assert agent.signed_answer(BETA_SEED, answer_bytes, observed) is Err(_)
+  assert agent.signed_answer(BETA_SEED, challenge_bytes, ctl.Endpoint(address: "0.0.0.0", port: 0, family: id.V4)) is Err(_)
+  assert agent.sign_probe_message(ALPHA_SEED, bytes.from_text("probe-sign"))? == agent.sign_probe_message(ALPHA_SEED, bytes.from_text("probe-sign"))?
+  assert agent.sign_probe_message("not-a-key", bytes.from_text("probe-sign")) is Err(_)
+}
 
 test forged_challenge_is_ignored_and_authenticated_challenge_answered { |ctx| {
-  let keytool = fp"{ctx.temp_root}/xnet-keytool"
-  let _ = build_keytool(ctx, keytool)?
-  let tmp = private_dir(ctx, "agent-tmp")?
   let gate = net.listen("127.0.0.1", 0)?
   let gate_port = gate.port
   defer { let _ = gate.close() }
@@ -456,7 +344,7 @@ test forged_challenge_is_ignored_and_authenticated_challenge_answered { |ctx| {
     device: "alpha", peer: "beta", adapter_pid: 1234, path_file: path_file.display(),
     candidates: [], relay_ready: false, probe_interval_ms: 700,
     control_seed: ALPHA_SEED, peer_control_key: BETA_PUBLIC,
-    keytool_binary: keytool.display(), fallback_mode: "none",
+    fallback_mode: "none",
   )
   let cfg = agent.parse_config_text(json.encode(raw)?)?
   let results = [0, 1] |> par-map(jobs: 2) { |slot|
@@ -466,7 +354,7 @@ test forged_challenge_is_ignored_and_authenticated_challenge_answered { |ctx| {
       let announce = net.connect("127.0.0.1", gate_port, timeout: 2s)?
       announce.send(bytes.pack_be(sock.port, 2)?, timeout: 2s)?
       let _ = announce.close()
-      let summary = agent.run_agent(cfg, sock, tmp, 1, null, false, false, false)?
+      let summary = agent.run_agent(cfg, sock, 1, null, false, false, false)?
       f"summary answers_sent={summary.answers_sent} answers_received={summary.answers_received} probes_sent={summary.probes_sent}"
     } else {
       let announce = gate.accept(timeout: 3s)?
@@ -482,7 +370,7 @@ test forged_challenge_is_ignored_and_authenticated_challenge_answered { |ctx| {
       assert forged_sent == forged.len()
       let _ = time.sleep(30ms)?
       let valid_nonce = bytes.from_ints([1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8])?
-      let valid = agent.signed_challenge(keytool, BETA_SEED, tmp, valid_nonce, bytes.from_text("valid-ch"))?
+      let valid = agent.signed_challenge(BETA_SEED, valid_nonce, bytes.from_text("valid-ch"))?
       let valid_sent = client.send_to(valid, "127.0.0.1", port)?
       assert valid_sent == valid.len()
       let reply = client.recv_from(timeout: 3s)?
@@ -504,9 +392,6 @@ test forged_challenge_is_ignored_and_authenticated_challenge_answered { |ctx| {
 }}
 
 test unauthenticated_answer_does_not_upgrade { |ctx| {
-  let keytool = fp"{ctx.temp_root}/xnet-keytool"
-  let _ = build_keytool(ctx, keytool)?
-  let tmp = private_dir(ctx, "agent-tmp")?
   let gate = net.listen("127.0.0.1", 0)?
   let gate_port = gate.port
   defer { let _ = gate.close() }
@@ -522,12 +407,12 @@ test unauthenticated_answer_does_not_upgrade { |ctx| {
         device: "alpha", peer: "beta", adapter_pid: 1234, path_file: path_file_text_addr,
         candidates: [f"127.0.0.1:{responder_port}"], relay_ready: false, probe_interval_ms: 150,
         control_seed: ALPHA_SEED, peer_control_key: BETA_PUBLIC,
-        keytool_binary: keytool.display(), fallback_mode: "relay",
+        fallback_mode: "relay",
       )
       let cfg = agent.parse_config_text(json.encode(raw)?)?
       let sock = net.udp_bind("127.0.0.1", 0)?
       defer { let _ = sock.close() }
-      let summary = agent.run_agent(cfg, sock, tmp, 2, null, false, false, false)?
+      let summary = agent.run_agent(cfg, sock, 2, null, false, false, false)?
       f"summary mode={summary.mode} answers_received={summary.answers_received} probes_sent={summary.probes_sent}"
     } else {
       let responder = net.udp_bind("127.0.0.1", 0)?
@@ -554,15 +439,9 @@ test unauthenticated_answer_does_not_upgrade { |ctx| {
 }}
 
 test loopback_two_agents_exchange_authenticated_probes { |ctx| {
-  let keytool = fp"{ctx.temp_root}/xnet-keytool"
-  let _ = build_keytool(ctx, keytool)?
-  let dir = private_dir(ctx, "agents")?
-  let tmp_a = fp"{dir}/tmp-a"
-  tmp_a.mkdir()?
-  tmp_a.chmod(0o700)?
-  let tmp_b = fp"{dir}/tmp-b"
-  tmp_b.mkdir()?
-  tmp_b.chmod(0o700)?
+  let dir = fp"{ctx.temp_root}/agents"
+  dir.mkdir()?
+  dir.chmod(0o700)?
   let reserve_a = net.udp_bind("127.0.0.1", 0)?
   let port_a = reserve_a.port
   let _ = reserve_a.close()
@@ -576,13 +455,13 @@ test loopback_two_agents_exchange_authenticated_probes { |ctx| {
     device: "alpha", peer: "beta", adapter_pid: pid, path_file: path_a.display(),
     candidates: [f"127.0.0.1:{port_b}"], relay_ready: true, probe_interval_ms: 800,
     control_seed: ALPHA_SEED, peer_control_key: BETA_PUBLIC,
-    keytool_binary: keytool.display(), fallback_mode: "none",
+    fallback_mode: "none",
   )
   let raw_b = agent.RawConfig(
     device: "beta", peer: "alpha", adapter_pid: pid, path_file: path_b.display(),
     candidates: [f"127.0.0.1:{port_a}"], relay_ready: true, probe_interval_ms: 800,
     control_seed: BETA_SEED, peer_control_key: ALPHA_PUBLIC,
-    keytool_binary: keytool.display(), fallback_mode: "none",
+    fallback_mode: "none",
   )
   let cfg_a = agent.parse_config_text(json.encode(raw_a)?)?
   let cfg_b = agent.parse_config_text(json.encode(raw_b)?)?
@@ -590,7 +469,7 @@ test loopback_two_agents_exchange_authenticated_probes { |ctx| {
     if slot == 0 {
       let sock = net.udp_bind("127.0.0.1", port_a)?
       defer { let _ = sock.close() }
-      let summary = agent.run_agent(cfg_a, sock, tmp_a, 4, null, false, false, false)?
+      let summary = agent.run_agent(cfg_a, sock, 4, null, false, false, false)?
       assert summary.probes_sent >= 2 and summary.answers_sent >= 1 and summary.answers_received >= 1
       if summary.mode == "direct" {
         assert summary.endpoint == f"127.0.0.1:{port_b}"
@@ -601,7 +480,7 @@ test loopback_two_agents_exchange_authenticated_probes { |ctx| {
     } else {
       let sock = net.udp_bind("127.0.0.1", port_b)?
       defer { let _ = sock.close() }
-      let summary = agent.run_agent(cfg_b, sock, tmp_b, 4, null, false, false, false)?
+      let summary = agent.run_agent(cfg_b, sock, 4, null, false, false, false)?
       assert summary.probes_sent >= 2 and summary.answers_sent >= 1 and summary.answers_received >= 1
       if summary.mode == "direct" {
         assert summary.endpoint == f"127.0.0.1:{port_a}"
@@ -620,5 +499,4 @@ test loopback_two_agents_exchange_authenticated_probes { |ctx| {
   let meta_b = path_b.metadata()?
   assert meta_a.kind == "file" and meta_a.mode % 4096 == 384
   assert meta_b.kind == "file" and meta_b.mode % 4096 == 384
-  assert (count_children(tmp_a)?) == 0 and (count_children(tmp_b)?) == 0
 }}

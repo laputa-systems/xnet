@@ -3,7 +3,7 @@
 ##!
 ##! The client verifies the pinned controller CA digest before connecting,
 ##! passes the CA bundle and pinned controller name to TLS, then signs each
-##! fresh server challenge with the device control key through keytool. Every
+##! fresh server challenge with the device control key in process. Every
 ##! controller refusal and network failure becomes a bounded XnetError.
 
 use bytes
@@ -37,15 +37,9 @@ export pure auth_message(challenge: Bytes, nonce: Bytes, device: Str) -> Result[
   proto.auth_message(challenge, nonce, device)
 }
 
-## Signs one message with the Ed25519 control seed through keytool.
-export proc sign(
-  keytool: Path,
-  seed: Bytes,
-  message: Bytes,
-  tmp_dir: Path,
-) -> Result[Bytes, Error] {
-  let raw = id.key_bytes(seed)?
-  keys.sign(keytool, raw.base64(), message, tmp_dir)
+## Signs one message with the Ed25519 control seed `seed_b64`.
+export proc sign(seed_b64: Str, message: Bytes) -> Result[Bytes, Error] {
+  keys.sign(seed_b64, message)
 }
 
 ## Maps one controller refusal to a bounded XnetError with its reason text.
@@ -124,7 +118,6 @@ proc request_session(
 
 proc enroll_on(
   session: Session,
-  keytool: Path,
   invitation_id: Str,
   device: Str,
   seed: Bytes,
@@ -132,11 +125,10 @@ proc enroll_on(
   wg_key: Bytes,
   binding: Bytes,
   proof: Bytes,
-  tmp_dir: Path,
 ) -> Result[ctl.Snapshot, Error] {
   let auth_nonce = random.secure_bytes(proto.AUTH_NONCE_BYTES)?
   let message = auth_message(session.challenge, auth_nonce, device)?
-  let auth_signature = sign(keytool, seed, message, tmp_dir)?
+  let auth_signature = sign(seed.base64(), message)?
   let request = proto.EnrollRequest(
     invitation_id:, device:, control_key: public_key, wg_key:, binding:,
     enroll_proof: proof, auth_nonce:, auth_signature:,
@@ -151,15 +143,13 @@ proc enroll_on(
 
 proc fetch_on(
   session: Session,
-  keytool: Path,
   seed: Bytes,
   device: Str,
   has_generation: Int,
-  tmp_dir: Path,
 ) -> Result[MapResponse, Error] {
   let nonce = random.secure_bytes(proto.AUTH_NONCE_BYTES)?
   let message = auth_message(session.challenge, nonce, device)?
-  let signature = sign(keytool, seed, message, tmp_dir)?
+  let signature = sign(seed.base64(), message)?
   let request = proto.AuthRequest(device:, nonce:, signature:, has_generation:)
   let body = proto.encode_acknowledge(request)?
   let reply = request_session(session, .Acknowledge, body)?
@@ -172,18 +162,16 @@ proc fetch_on(
 
 proc rotate_on(
   session: Session,
-  keytool: Path,
   seed: Bytes,
   device: Str,
   new_control_key: Bytes,
   new_wg_key: Bytes,
   new_binding: Bytes,
   proof: Bytes,
-  tmp_dir: Path,
 ) -> Result[ctl.Snapshot, Error] {
   let nonce = random.secure_bytes(proto.AUTH_NONCE_BYTES)?
   let message = auth_message(session.challenge, nonce, device)?
-  let auth_signature = sign(keytool, seed, message, tmp_dir)?
+  let auth_signature = sign(seed.base64(), message)?
   let request = proto.RotateRequest(
     device:, new_control_key:, new_wg_key:, new_binding:, rotation_proof: proof,
     nonce:, auth_signature:,
@@ -208,24 +196,22 @@ proc rotate_on(
 
 ## Enrolls `device` with a live invitation and returns the initial snapshot.
 ## `control_key` is the 32-byte Ed25519 control seed (not the public key): the
-## public key is derived through keytool, verifies the supplied binding and
+## public key is derived in process, verifies the supplied binding and
 ## enrollment proof, and is sent in the Enroll body.
 export proc enroll(
   anchor: ctl.TrustAnchor,
   ca_file: Path,
-  keytool: Path,
   invitation: ctl.Invitation,
   device: Str,
   control_key: Bytes,
   wg_key: Bytes,
   binding: Bytes,
   proof: Bytes,
-  tmp_dir: Path,
 ) -> Result[ctl.Snapshot, Error] {
   let checked = ctl.validate_invitation(invitation)?
   ctl.require_anchor(anchor, checked.controller)?
   let seed = id.key_bytes(control_key)?
-  let public_text = keys.ed_public(keytool, seed.base64())?
+  let public_text = keys.ed_public(seed.base64())?
   let public_key = id.key_from_text(public_text)?
   guard ctl.verify_binding(public_key, device, wg_key, binding)? else {
     return Err(xerr.XnetError.Denied("binding does not verify for the control key"))
@@ -235,7 +221,7 @@ export proc enroll(
   }
   let session = connect(anchor, ca_file)?
   let outcome = enroll_on(
-    session, keytool, checked.id, device, seed, public_key, wg_key, binding, proof, tmp_dir,
+    session, checked.id, device, seed, public_key, wg_key, binding, proof,
   )
   let _ = session.conn.close()
   outcome
@@ -245,18 +231,16 @@ export proc enroll(
 export proc fetch(
   anchor: ctl.TrustAnchor,
   ca_file: Path,
-  keytool: Path,
   seed: Bytes,
   device: Str,
   has_generation: Int,
-  tmp_dir: Path,
 ) -> Result[MapResponse, Error] {
   let raw = id.key_bytes(seed)?
   if has_generation < 0 {
     return Err(xerr.XnetError.Invalid("has_generation is not negative"))
   }
   let session = connect(anchor, ca_file)?
-  let outcome = fetch_on(session, keytool, raw, device, has_generation, tmp_dir)
+  let outcome = fetch_on(session, raw, device, has_generation)
   let _ = session.conn.close()
   outcome
 }
@@ -265,19 +249,17 @@ export proc fetch(
 export proc rotate(
   anchor: ctl.TrustAnchor,
   ca_file: Path,
-  keytool: Path,
   old_seed: Bytes,
   device: Str,
   new_control_key: Bytes,
   new_wg_key: Bytes,
   new_binding: Bytes,
   proof: Bytes,
-  tmp_dir: Path,
 ) -> Result[ctl.Snapshot, Error] {
   let seed = id.key_bytes(old_seed)?
   let session = connect(anchor, ca_file)?
   let outcome = rotate_on(
-    session, keytool, seed, device, new_control_key, new_wg_key, new_binding, proof, tmp_dir,
+    session, seed, device, new_control_key, new_wg_key, new_binding, proof,
   )
   let _ = session.conn.close()
   outcome

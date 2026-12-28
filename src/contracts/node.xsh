@@ -230,7 +230,6 @@ export type AgentConfig = {
   control_seed: Str,
   controller: ControllerConfig,
   adapter_binary: Str,
-  keytool_binary: Str,
   state_dir: Str,
   wg_bind_base: Int,
   underlay_bind_base: Int,
@@ -259,7 +258,6 @@ export pure validate_agent(config: AgentConfig) -> Result[AgentConfig, Error] {
   guard id.port_ok(config.listen_port) else { return Err(xerr.XnetError.Invalid(f"invalid listen port {config.listen_port}")) }
   let _ = check_controller(config.controller)?
   guard safe_absolute_path(config.adapter_binary, false) else { return Err(xerr.XnetError.Invalid("adapter_binary must be an absolute safe path")) }
-  guard safe_absolute_path(config.keytool_binary, false) else { return Err(xerr.XnetError.Invalid("keytool_binary must be an absolute safe path")) }
   guard safe_absolute_path(config.state_dir, true) else { return Err(xerr.XnetError.Invalid("state_dir must be an absolute safe path")) }
   guard port_base_ok(config.wg_bind_base) else { return Err(xerr.XnetError.Invalid(f"wg_bind_base {config.wg_bind_base} is out of range")) }
   guard port_base_ok(config.underlay_bind_base) else { return Err(xerr.XnetError.Invalid(f"underlay_bind_base {config.underlay_bind_base} is out of range")) }

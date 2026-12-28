@@ -90,9 +90,9 @@ proc join_failures(failures: List[Str]) -> Str {
   out
 }
 
-proc derive_local_keys(config: node.AgentConfig, keytool: Path) -> Result[LocalKeys, Error] {
-  let control_text = lib.derive_ed_public(keytool, config.control_seed)?
-  let wg_text = lib.derive_wg_public(keytool, config.wg_private_key)?
+proc derive_local_keys(config: node.AgentConfig) -> Result[LocalKeys, Error] {
+  let control_text = lib.derive_ed_public(config.control_seed)?
+  let wg_text = lib.derive_wg_public(config.wg_private_key)?
   Ok(LocalKeys(
     control_public: id.key_from_text(control_text)?,
     wg_public: id.key_from_text(wg_text)?,
@@ -188,15 +188,13 @@ proc fetch_with_stale_retry(
   anchor: ctl.TrustAnchor,
   seed: Bytes,
   has_generation: Int,
-  keytool: Path,
-  tmp_dir: Path,
 ) -> Result[client.MapResponse, Error] {
   let ca_file = fp"{config.controller.ca_file}"
-  match client.fetch(anchor, ca_file, keytool, seed, config.device, has_generation, tmp_dir) {
+  match client.fetch(anchor, ca_file, seed, config.device, has_generation) {
     Ok(response) => Ok(response)
     Err(failure) => {
       if is_stale_failure(failure) {
-        client.fetch(anchor, ca_file, keytool, seed, config.device, 0, tmp_dir)
+        client.fetch(anchor, ca_file, seed, config.device, 0)
       } else {
         Err(failure)
       }
@@ -235,14 +233,12 @@ proc acquire_map(
   seed: Bytes,
   current_opt: ctl.PeerMap?,
   now_ms: Int,
-  keytool: Path,
-  tmp_dir: Path,
   local: LocalKeys,
 ) -> Result[Acquired, Error] {
   let has_generation = if let current = current_opt { current.generation } else { 0 }
   let ca_file = fp"{config.controller.ca_file}"
   var response_opt: client.MapResponse? = null
-  match fetch_with_stale_retry(config, anchor, seed, has_generation, keytool, tmp_dir) {
+  match fetch_with_stale_retry(config, anchor, seed, has_generation) {
     Ok(response) => { response_opt = response }
     Err(failure) => {
       if let existing = current_opt {
@@ -263,7 +259,7 @@ proc acquire_map(
     match applied {
       Err(failure) => {
         if is_stale_failure(failure) {
-          match client.fetch(anchor, ca_file, keytool, seed, config.device, 0, tmp_dir) {
+          match client.fetch(anchor, ca_file, seed, config.device, 0) {
             Ok(full_response) => {
               applied = apply_response(current_opt, full_response, now_ms)
               if applied is Ok(_) {
@@ -738,7 +734,6 @@ proc reconcile_dataplane(
 }
 
 proc enroll_command(agent_path: Str, invitation_path: Str, config: node.AgentConfig) -> Result[Unit, Error] {
-  lib.validate_binary_file(config.keytool_binary, "keytool_binary")?
   lib.ensure_state_dir(config.state_dir)?
   let raw = lib.read_regular_bytes(invitation_path, "invitation", wire.CONTROL_BYTES, true)?
   let invitation = codecx.decode_invitation(raw)?
@@ -748,12 +743,10 @@ proc enroll_command(agent_path: Str, invitation_path: Str, config: node.AgentCon
     return Err(xerr.XnetError.Denied("invitation is not live"))
   }
   let anchor = apply.controller_anchor(config.controller)?
-  let keytool = fp"{config.keytool_binary}"
-  let tmp_dir = fp"{config.state_dir}"
-  let wg = keys.wg_keygen(keytool)?
-  let ed = keys.ed_keygen(keytool)?
-  let derived_wg = lib.derive_wg_public(keytool, wg.private)?
-  let derived_control = lib.derive_ed_public(keytool, ed.seed)?
+  let wg = keys.wg_keygen()?
+  let ed = keys.ed_keygen()?
+  let derived_wg = lib.derive_wg_public(wg.private)?
+  let derived_control = lib.derive_ed_public(ed.seed)?
   if derived_wg != wg.public or derived_control != ed.public {
     return Err(xerr.XnetError.Invalid("generated keys and derived public keys disagree"))
   }
@@ -761,9 +754,9 @@ proc enroll_command(agent_path: Str, invitation_path: Str, config: node.AgentCon
   let control_public = id.key_from_text(derived_control)?
   let control_seed = id.key_from_text(ed.seed)?
   let binding_message = ctl.binding_message(config.device, wg_public)?
-  let binding = client.sign(keytool, control_seed, binding_message, tmp_dir)?
+  let binding = client.sign(ed.seed, binding_message)?
   let proof_message = ctl.enroll_proof_message(invitation.id, invitation.nonce, config.device, control_public)?
-  let proof = client.sign(keytool, control_seed, proof_message, tmp_dir)?
+  let proof = client.sign(ed.seed, proof_message)?
   guard ctl.verify_binding(control_public, config.device, wg_public, binding)? else {
     return Err(xerr.XnetError.Denied("computed WireGuard-key binding does not verify"))
   }
@@ -771,8 +764,8 @@ proc enroll_command(agent_path: Str, invitation_path: Str, config: node.AgentCon
     return Err(xerr.XnetError.Denied("computed enrollment proof does not verify"))
   }
   let snapshot = client.enroll(
-    anchor, fp"{config.controller.ca_file}", keytool, invitation, config.device,
-    control_seed, wg_public, binding, proof, tmp_dir,
+    anchor, fp"{config.controller.ca_file}", invitation, config.device,
+    control_seed, wg_public, binding, proof,
   )?
   apply.self_keys_match(snapshot.self, config.device, control_public, wg_public)?
   let now_ms = time.now()
@@ -780,7 +773,7 @@ proc enroll_command(agent_path: Str, invitation_path: Str, config: node.AgentCon
   let updated = node.AgentConfig(
     device: config.device, interface: config.interface, listen_port: config.listen_port,
     wg_private_key: wg.private, control_seed: ed.seed, controller: config.controller,
-    adapter_binary: config.adapter_binary, keytool_binary: config.keytool_binary,
+    adapter_binary: config.adapter_binary,
     state_dir: config.state_dir, wg_bind_base: config.wg_bind_base,
     underlay_bind_base: config.underlay_bind_base, lease_ms: config.lease_ms,
     underlay_peers: config.underlay_peers, relay_ca_file: config.relay_ca_file,
@@ -792,36 +785,32 @@ proc enroll_command(agent_path: Str, invitation_path: Str, config: node.AgentCon
 }
 
 proc rotate_command(agent_path: Str, config: node.AgentConfig) -> Result[Unit, Error] {
-  lib.validate_binary_file(config.keytool_binary, "keytool_binary")?
   lib.ensure_state_dir(config.state_dir)?
-  let keytool = fp"{config.keytool_binary}"
-  let tmp_dir = fp"{config.state_dir}"
   let ca_file = fp"{config.controller.ca_file}"
   let digest = lib.ca_file_digest(config.controller.ca_file)?
   apply.verify_controller_ca(config.controller, digest)?
   let anchor = apply.controller_anchor(config.controller)?
   let current_opt = load_map_for(config)?
   let old_seed = id.key_from_text(config.control_seed)?
-  let old_keys = derive_local_keys(config, keytool)?
+  let old_keys = derive_local_keys(config)?
   if let current = current_opt {
     apply.self_keys_match(current.self, config.device, old_keys.control_public, old_keys.wg_public)?
   }
-  let wg = keys.wg_keygen(keytool)?
-  let ed = keys.ed_keygen(keytool)?
-  let derived_wg = lib.derive_wg_public(keytool, wg.private)?
-  let derived_control = lib.derive_ed_public(keytool, ed.seed)?
+  let wg = keys.wg_keygen()?
+  let ed = keys.ed_keygen()?
+  let derived_wg = lib.derive_wg_public(wg.private)?
+  let derived_control = lib.derive_ed_public(ed.seed)?
   if derived_wg != wg.public or derived_control != ed.public {
     return Err(xerr.XnetError.Invalid("generated keys and derived public keys disagree"))
   }
   let new_wg_public = id.key_from_text(derived_wg)?
   let new_control_public = id.key_from_text(derived_control)?
-  let new_control_seed = id.key_from_text(ed.seed)?
   let binding_message = ctl.binding_message(config.device, new_wg_public)?
-  let new_binding = client.sign(keytool, new_control_seed, binding_message, tmp_dir)?
+  let new_binding = client.sign(ed.seed, binding_message)?
   let rotation_message = ctl.rotation_message(
     config.device, old_keys.control_public, old_keys.wg_public, new_control_public, new_wg_public,
   )?
-  let proof = client.sign(keytool, old_seed, rotation_message, tmp_dir)?
+  let proof = client.sign(config.control_seed, rotation_message)?
   guard ctl.verify_binding(new_control_public, config.device, new_wg_public, new_binding)? else {
     return Err(xerr.XnetError.Denied("computed rotated WireGuard-key binding does not verify"))
   }
@@ -832,15 +821,15 @@ proc rotate_command(agent_path: Str, config: node.AgentConfig) -> Result[Unit, E
     return Err(xerr.XnetError.Denied("computed rotation proof does not verify"))
   }
   let snapshot = client.rotate(
-    anchor, ca_file, keytool, old_seed, config.device,
-    new_control_public, new_wg_public, new_binding, proof, tmp_dir,
+    anchor, ca_file, old_seed, config.device,
+    new_control_public, new_wg_public, new_binding, proof,
   )?
   apply.self_keys_match(snapshot.self, config.device, new_control_public, new_wg_public)?
   let map = ctl.apply(current_opt, .Full(snapshot), time.now())?
   let updated = node.AgentConfig(
     device: config.device, interface: config.interface, listen_port: config.listen_port,
     wg_private_key: wg.private, control_seed: ed.seed, controller: config.controller,
-    adapter_binary: config.adapter_binary, keytool_binary: config.keytool_binary,
+    adapter_binary: config.adapter_binary,
     state_dir: config.state_dir, wg_bind_base: config.wg_bind_base,
     underlay_bind_base: config.underlay_bind_base, lease_ms: config.lease_ms,
     underlay_peers: config.underlay_peers, relay_ca_file: config.relay_ca_file,
@@ -852,21 +841,18 @@ proc rotate_command(agent_path: Str, config: node.AgentConfig) -> Result[Unit, E
 }
 
 proc sync_command(config: node.AgentConfig, now_ms: Int, force_relay: Bool) -> Result[Unit, Error] {
-  lib.validate_binary_file(config.keytool_binary, "keytool_binary")?
   lib.validate_binary_file(config.adapter_binary, "adapter_binary")?
   lib.ensure_state_dir(config.state_dir)?
-  let keytool = fp"{config.keytool_binary}"
-  let tmp_dir = fp"{config.state_dir}"
   let digest = lib.ca_file_digest(config.controller.ca_file)?
   apply.verify_controller_ca(config.controller, digest)?
   let anchor = apply.controller_anchor(config.controller)?
   let seed = id.key_from_text(config.control_seed)?
-  let local = derive_local_keys(config, keytool)?
+  let local = derive_local_keys(config)?
   let stored_opt = load_map_for(config)?
   if let stored = stored_opt {
     apply.self_keys_match(stored.self, config.device, local.control_public, local.wg_public)?
   }
-  let acquired = acquire_map(config, anchor, seed, stored_opt, now_ms, keytool, tmp_dir, local)?
+  let acquired = acquire_map(config, anchor, seed, stored_opt, now_ms, local)?
   let current_map = acquired.map
   apply.self_keys_match(current_map.self, config.device, local.control_public, local.wg_public)?
   persist_map(config, current_map)?
@@ -961,14 +947,6 @@ proc status_command(config: node.AgentConfig, now_ms: Int, force_relay: Bool) ->
     Ok(_) => ()
     Err(problem) => { failures = [@failures, problem.message] }
   }
-  var keytool_ok = true
-  match lib.validate_binary_file(config.keytool_binary, "keytool_binary") {
-    Ok(_) => ()
-    Err(problem) => {
-      keytool_ok = false
-      failures = [@failures, problem.message]
-    }
-  }
   match lib.check_state_dir(config.state_dir) {
     Ok(_) => ()
     Err(problem) => { failures = [@failures, problem.message] }
@@ -988,11 +966,9 @@ proc status_command(config: node.AgentConfig, now_ms: Int, force_relay: Bool) ->
     Err(problem) => { failures = [@failures, f"sync error state: {describe_error(problem)}"] }
   }
   var local_keys_opt: LocalKeys? = null
-  if keytool_ok {
-    match derive_local_keys(config, fp"{config.keytool_binary}") {
-      Ok(found) => { local_keys_opt = found }
-      Err(problem) => { failures = [@failures, f"local keys: {describe_error(problem)}"] }
-    }
+  match derive_local_keys(config) {
+    Ok(found) => { local_keys_opt = found }
+    Err(problem) => { failures = [@failures, f"local keys: {describe_error(problem)}"] }
   }
   var map_opt: ctl.PeerMap? = null
   match load_map_for(config) {

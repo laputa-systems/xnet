@@ -2,7 +2,7 @@
 ##! writes, authenticated probe exchanges and the relay-ready loop.
 ##!
 ##! The agent binds one UDP probe socket, signs every challenge and answer with
-##! this device's Ed25519 control seed through keytool, verifies every incoming
+##! this device's Ed25519 control seed in process, verifies every incoming
 ##! probe against the peer's control public key, answers only authenticated
 ##! challenges, adopts only the UDP source of an authenticated answer, feeds
 ##! answered/failed probes and silence into `path.machine`, and publishes the
@@ -16,6 +16,7 @@ use contracts.control as ctl
 use contracts.error as xerr
 use contracts.identity as id
 use contracts.path as paths
+use control.keys as keys
 use discovery.probe as probe
 use fs
 use io
@@ -36,16 +37,13 @@ export const MAX_PROBE_INTERVAL_MS = 600000
 ## Bytes of the opaque payload carried by each probe challenge.
 export const PROBE_PAYLOAD_BYTES = 8
 
-## Most bytes one keytool invocation may print on one stream.
-export const MAX_KEYTOOL_OUTPUT_BYTES = 65536
-
 ## Most bytes an accepted path agent config file may contain.
 export const MAX_CONFIG_BYTES = 1048576
 
 ## Raw JSON document shape read from the path agent config file. `control_seed`
 ## is this device's base64 Ed25519 control seed, `peer_control_key` the peer's
-## base64 Ed25519 control public key, `keytool_binary` the reviewed keytool
-## path, and `fallback_mode` ("none" or "relay") the path file directive when
+## base64 Ed25519 control public key, and `fallback_mode` ("none" or "relay")
+## the path file directive when
 ## the machine authorizes no direct path. `direct_peer` optionally names the
 ## adapter underlay endpoint written to the path file when direct is
 ## authorized, when probes are answered by a separate responder port.
@@ -59,7 +57,6 @@ export type RawConfig = {
   probe_interval_ms: Int,
   control_seed: Str,
   peer_control_key: Str,
-  keytool_binary: Str,
   fallback_mode: Str? = null,
   direct_peer: Str? = null,
 }
@@ -75,7 +72,6 @@ export type Config = {
   probe_interval_ms: Int,
   control_seed: Bytes,
   peer_control_key: Bytes,
-  keytool_binary: Path,
   fallback_mode: Str,
   direct_peer: ctl.Endpoint?,
 }
@@ -99,8 +95,6 @@ type Pending = {
 }
 
 type FileSync = {last: Str?, writes: Int}
-
-type KeytoolRun = {status: Int, stdout: Str, stderr: Str}
 
 ## A safe absolute config path: rooted, no empty, `.` or `..` components and no
 ## whitespace or control separators.
@@ -180,9 +174,6 @@ export pure validate_raw(raw: RawConfig) -> Result[Config, Error] {
   guard id.ed25519_public_ok(peer_control_key) else {
     return Err(xerr.XnetError.Denied("peer_control_key is small-order or non-canonical"))
   }
-  if !safe_absolute_path(raw.keytool_binary) {
-    return Err(xerr.XnetError.Invalid(f"keytool_binary {raw.keytool_binary} is not a safe absolute path"))
-  }
   var fallback_mode = "none"
   if let mode = raw.fallback_mode {
     if mode != "relay" and mode != "none" {
@@ -200,7 +191,6 @@ export pure validate_raw(raw: RawConfig) -> Result[Config, Error] {
     probe_interval_ms: raw.probe_interval_ms,
     control_seed:,
     peer_control_key:,
-    keytool_binary: fp"{raw.keytool_binary}",
     fallback_mode:,
     direct_peer:,
   ))
@@ -351,125 +341,29 @@ export proc pid_alive(pid: Int) -> Result[Bool, Error] {
   Ok(false)
 }
 
-## Validates the configured keytool binary: regular file owned by the effective
-## user or root, not group or world writable, and owner executable.
-export proc validate_keytool_binary(path: Path) -> Result[Unit, Error] {
-  let meta = path.metadata()?
-  if meta.kind != "file" { return Err(xerr.XnetError.Invalid(f"keytool_binary {path} is a {meta.kind}, not a regular file")) }
-  let euid = (unix.id()?).euid
-  if meta.uid != euid and meta.uid != 0 {
-    return Err(xerr.XnetError.Invalid(f"keytool_binary {path} is owned by uid {meta.uid}"))
-  }
-  if meta.world_writable or group_write_set(permission_bits(meta.mode)) {
-    return Err(xerr.XnetError.Invalid(f"keytool_binary {path} is group or world writable"))
-  }
-  if !meta.owner_executable {
-    return Err(xerr.XnetError.Invalid(f"keytool_binary {path} is not executable"))
-  }
-  Ok(())
-}
-
-proc write_private_file(path: Path, data: Bytes) -> Result[Unit, Error] {
-  let handle = fs.open_file(path, writable: true, create: false)?
-  defer { let _ = handle.close() }
-  handle.write_at(0, data)?
-  Ok(())
-}
-
-proc keytool_capture(binary: Path, arguments: List[Str]) -> Result[KeytoolRun, Error] {
-  let command = process.command_argv(binary, arguments)
-  let outcome = process.capture(command, max_output: MAX_KEYTOOL_OUTPUT_BYTES)
-  let captured = match outcome {
-    Ok(value) => value
-    Err(failure) => {
-      return Err(xerr.XnetError.Denied(f"keytool failed to run: {failure.message}"))
-    }
-  }
-  let stdout = captured.stdout.utf8() ?? ""
-  let stderr = captured.stderr.utf8() ?? ""
-  if !captured.status.exited() {
-    return Err(xerr.XnetError.Denied(f"keytool terminated by a signal: {stderr.trim()}"))
-  }
-  let code = captured.status.exit_code() ?? -1
-  Ok(KeytoolRun(status: code, stdout:, stderr:))
-}
-
-pure parse_signature_text(output: Str) -> Result[Bytes, Error] {
-  for raw_line in output.split("\n") {
-    var line = raw_line
-    if line.ends_with("\r") { line = line[0..line.byte_len() - 1] }
-    if line.starts_with("signature=") {
-      let raw = line[10..line.byte_len()].base64_decode()?
-      if raw.len() != probe.AUTH_BYTES {
-        return Err(xerr.XnetError.Bounds(limit: probe.AUTH_BYTES, received: raw.len()))
-      }
-      return Ok(raw)
-    }
-  }
-  Err(xerr.XnetError.Invalid("keytool output is missing signature"))
-}
-
-## Signs `message` with the Ed25519 seed `seed_b64` through keytool. The seed
-## and message are written to private mode-0600 files under `tmp_dir` and
-## removed on every path; the keytool CLI reads the seed only from its file,
-## never from argv, and a keytool refusal fails closed.
-export proc sign_probe_message(binary: Path, seed_b64: Str, message: Bytes, tmp_dir: Path) -> Result[Bytes, Error] {
-  let seed = id.key_from_text(seed_b64)?
-  let kind = tmp_dir.kind()?
-  if kind != "dir" { return Err(xerr.XnetError.Invalid(f"{tmp_dir.display()} is not a directory")) }
-  let token = random.secure_bytes(12)?.hex()
-  let seed_path = tmp_dir / f"xnet-seed-{token}.tmp"
-  let message_path = tmp_dir / f"xnet-probe-{token}.tmp"
-  fs.mknod(seed_path, "file", 0o600)?
-  defer { let _ = seed_path.remove() }
-  write_private_file(seed_path, bytes.from_text(seed.base64()))?
-  fs.mknod(message_path, "file", 0o600)?
-  defer { let _ = message_path.remove() }
-  write_private_file(message_path, message)?
-  let outcome = keytool_capture(binary, ["xnet-keytool", "ed-sign", seed_path.display(), message_path.display()])?
-  if outcome.status != 0 {
-    let detail = outcome.stderr.trim()
-    return Err(xerr.XnetError.Denied(f"keytool ed-sign exited with {outcome.status}: {detail}"))
-  }
-  parse_signature_text(outcome.stdout)
-}
-
-proc signed_challenge_cli(binary: Path, seed_b64: Str, tmp_dir: Path, nonce: Bytes, payload: Bytes) -> Result[Bytes, Error] {
-  let placeholder = bytes.zero(probe.AUTH_BYTES)?
-  let unsigned = probe.ProbeMessage(kind: .Challenge, nonce:, endpoint: null, payload:, auth: placeholder)
-  let signed = probe.signing_bytes(unsigned)?
-  let auth = sign_probe_message(binary, seed_b64, signed, tmp_dir)?
-  probe.challenge_message(nonce, payload, auth)
-}
-
-proc signed_answer_cli(binary: Path, seed_b64: Str, tmp_dir: Path, request: Bytes, endpoint: ctl.Endpoint) -> Result[Bytes, Error] {
-  let decoded = probe.decode(request)?
-  if decoded.kind != .Challenge { return Err(xerr.XnetError.Invalid("probe request is not a challenge")) }
-  let placeholder = bytes.zero(probe.AUTH_BYTES)?
-  let unsigned = probe.ProbeMessage(kind: .Answer, nonce: decoded.nonce, endpoint:, payload: decoded.payload, auth: placeholder)
-  let signed = probe.signing_bytes(unsigned)?
-  let auth = sign_probe_message(binary, seed_b64, signed, tmp_dir)?
-  probe.answer_message(request, endpoint, auth)
+## Signs `message` in process with the Ed25519 control seed `seed_b64`.
+export proc sign_probe_message(seed_b64: Str, message: Bytes) -> Result[Bytes, Error] {
+  keys.sign(seed_b64, message)
 }
 
 ## Builds a signed challenge for `nonce` and opaque `payload`.
-export proc signed_challenge(binary: Path, seed_b64: Str, tmp_dir: Path, nonce: Bytes, payload: Bytes) -> Result[Bytes, Error] {
+export proc signed_challenge(seed_b64: Str, nonce: Bytes, payload: Bytes) -> Result[Bytes, Error] {
   let placeholder = bytes.zero(probe.AUTH_BYTES)?
   let unsigned = probe.ProbeMessage(kind: .Challenge, nonce:, endpoint: null, payload:, auth: placeholder)
   let signed = probe.signing_bytes(unsigned)?
-  let auth = sign_probe_message(binary, seed_b64, signed, tmp_dir)?
+  let auth = sign_probe_message(seed_b64, signed)?
   probe.challenge_message(nonce, payload, auth)
 }
 
 ## Builds a signed answer to the authenticated challenge `request` declaring
 ## the observed `endpoint`.
-export proc signed_answer(binary: Path, seed_b64: Str, tmp_dir: Path, request: Bytes, endpoint: ctl.Endpoint) -> Result[Bytes, Error] {
+export proc signed_answer(seed_b64: Str, request: Bytes, endpoint: ctl.Endpoint) -> Result[Bytes, Error] {
   let decoded = probe.decode(request)?
   if decoded.kind != .Challenge { return Err(xerr.XnetError.Invalid("probe request is not a challenge")) }
   let placeholder = bytes.zero(probe.AUTH_BYTES)?
   let unsigned = probe.ProbeMessage(kind: .Answer, nonce: decoded.nonce, endpoint:, payload: decoded.payload, auth: placeholder)
   let signed = probe.signing_bytes(unsigned)?
-  let auth = sign_probe_message(binary, seed_b64, signed, tmp_dir)?
+  let auth = sign_probe_message(seed_b64, signed)?
   probe.answer_message(request, endpoint, auth)
 }
 
@@ -517,7 +411,6 @@ pure endpoint_text(endpoint: ctl.Endpoint?) -> Str {
 export proc run_agent(
   config: Config,
   sock: UdpSocket,
-  tmp_dir: Path,
   rounds: Int,
   stop_file: Path?,
   check_adapter: Bool,
@@ -525,7 +418,6 @@ export proc run_agent(
   log: Bool,
 ) -> Result[RunSummary, Error] {
   if rounds < 0 { return Err(xerr.XnetError.Invalid("path agent round limit is not negative")) }
-  let _ = validate_keytool_binary(config.keytool_binary)?
   let seed_b64 = id.key_text(config.control_seed)?
   let peer_key = config.peer_control_key
   let started_ns = time.monotonic()?
@@ -576,7 +468,7 @@ export proc run_agent(
       for target in targets {
         attempted_this_round += 1
         let nonce = random.secure_bytes(probe.NONCE_BYTES)?
-        let message = signed_challenge_cli(config.keytool_binary, seed_b64, tmp_dir, nonce, payload)?
+        let message = signed_challenge(seed_b64, nonce, payload)?
         match sock.send_to(message, target.address, target.port) {
           Ok(sent) => {
             if sent == message.len() {
@@ -620,7 +512,7 @@ export proc run_agent(
                 if message.kind == .Challenge {
                   if id.ipv4_ok(packet.host) and probe.observed_endpoint_ok(ctl.Endpoint(address: packet.host, port: packet.port, family: .V4)) {
                     let observed = ctl.Endpoint(address: packet.host, port: packet.port, family: .V4)
-                    match signed_answer_cli(config.keytool_binary, seed_b64, tmp_dir, packet.data, observed) {
+                    match signed_answer(seed_b64, packet.data, observed) {
                       Ok(answer_bytes) => {
                         match sock.send_to(answer_bytes, packet.host, packet.port) {
                           Ok(sent) => {

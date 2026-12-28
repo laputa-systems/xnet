@@ -61,3 +61,14 @@ Also noted: fresh footprint measurement after the keytool migration (the earlier
 ### Follow-up 2026-12-28 (CoS 14:02Z)
 - **laputa-systems/laputa#282 merged** (head `e64297c`): `CONFIG_WIREGUARD=y` is in laputa master; the installed-VM work (`N6-F-UNIT-003`) now waits only on a build window/owner slot for the kernel/profile/image rebuild, not on the PR.
 - Priority between the two steering directions: **4b first** (`N6-F-UNIT-004`, unified continuously running node daemon; self-contained in xnet, owner listed it first), including relay recovery, the symmetric-NAT/session-discovery flake and the relay queue performance lead (262,144 B bounded queue; 79.61 vs 170.44 Mbps). **4a** (`N6-B-UNIT-002`, native-compilation reachable-closure consumer) runs in parallel at spec level, coordinating the reachable-closure/specialization contract with the XSH captain, not blocking on it.
+
+
+## Owner steering (2026-12-28, decision `3f223f0b`, relayed through the Chief of Staff; binding direction)
+
+Owner review of xnet "very happy" (97% of DERP relay, daemon 8/8, Laputa WG merged, native-compilation closure manifest+contract, keytool qualified). One additional direction:
+
+**Eliminate the remaining C/OpenSSL adapter as a long-term architectural dependency.** Investigate moving its transport operations into a narrow XSH runtime primitive backed by the fleet's vetted Rust networking and cryptographic foundations, linked against Crabc. Keep the WireGuard packet processing in the kernel. The adapter is ~39% of the deployed Linux closure (49.9 MiB total: 29.8 XSH runtime + 19.5 adapter + 0.6 src; daemon idle PSS 28.3–35.6 MiB vs ≤5 MiB), and the current build remains musl-based — this is now the convergence opportunity alongside native compilation. **Don't rewrite the cryptography or sacrifice the demonstrated transport performance.**
+
+Also: **no scope expansion**; immediate priority remains the installed Laputa VM proof (needs build window — owner); finish integration, reliability qualification, native compilation and dependency convergence before production migration.
+
+Recorded as workstream 5 in [docs/n5-n6-plan.md](n5-n6-plan.md) and planned case `N6-B-UNIT-003` (adapter convergence). Scoping only until existing lanes land.

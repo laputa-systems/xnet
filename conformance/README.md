@@ -43,7 +43,7 @@ Method labels:
 - `benchmark`
 - `manual review`
 
-State after N5 start: N0 (32/32), N1 (6/6), N2 (9/9), N4 (7/7: N4-A 4 and N4-B 3) are `passing`; N3 has 10/11 `passing` with `N3-E-BENCH-001` `implemented` (accepted-bounded). N5 is in progress: N5-B-UNIT-001, N5-E-FUZZ-001 and N5-E-MODEL-001 are `passing` with independent receipts under `dev/n5/`; N5-E-BENCH-001 (harness ready, measurement awaits a quiet window) and N5-E-REVIEW-001 remain `planned`. N6 and N7 remain planned skeletons. See the N2 and N3 baselines in `docs/acceptance.md` and the independent reviews under `docs/reviews/`.
+State after N5 close: N0 (32/32), N1 (6/6), N2 (9/9), N4 (7/7) are `passing`; N3 has 10/11 `passing` with `N3-E-BENCH-001` `implemented` (accepted-bounded, rerun at matched MTU recorded). N5 has 5/5 frozen cases `passing` (`N5-B-UNIT-001`, `N5-E-FUZZ-001`, `N5-E-MODEL-001`, `N5-E-BENCH-001`, `N5-E-REVIEW-001` — the second independent review of frozen candidate `055a508` returned fit for N5 close); `N5-E-BENCH-002` (owner steering closure gates) is `planned` because the 2 MiB size and 5 MiB idle-memory targets are unmet with the current XSH-runtime architecture (direct throughput passes at 101.06%/100.24%; tradeoff options in `docs/n5-n6-plan.md`). N6 has 6 planned cases (keytool convergence `N6-B-UNIT-001` blocked on XSH #1771/#1772 release; installed-VM integration `N6-F-UNIT-003` blocked on laputa kernel WireGuard, PR laputa#282) and N7 has 4 planned owner-gated cases.
 
 ## Status semantics
 

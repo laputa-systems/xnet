@@ -172,7 +172,7 @@ receipt="$receipts/direct-throughput.txt"
     echo "docker_command=ssh $host $docker_run_cmd"
     echo "workloads=rtt 64B x 500 at 1ms spacing; blast 1200B x 2000; blast 1200B x 20000; 3 repeats each phase (baseline, xnet)"
     echo "scope_note=measurement_only lab single-host in-container veth/bridge; qualification_claim=false; kernel memory not measured; relay queue finding (N5-E-BENCH-001 relay sink gap) is a separate relay-path issue, relay disabled here"
-    echo "relay_queue_context=N5-E-BENCH-001 matched-MTU quiet-window relay run: DERP sink 170.44 Mbps vs xnet relay sink 79.61 Mbps (276/2000); bounded relay outbound queue 262144 B, unpaced 2000x1200B forwarded 719/2000 backpressure=1281; this direct-path measurement does not use the relay"
+    echo "relay_queue_context=N5-E-BENCH-001 matched-MTU quiet-window relay run: DERP sink 170.44 Mbps vs xnet relay sink 79.61 Mbps (276/2000); bounded relay outbound queue 262144 B drained one chunk per tick (N5; fixed in N6 main 2e73a81: bound 1048576 B, batched drain; docs/n6-relay.md), unpaced 2000x1200B forwarded 719/2000 backpressure=1281; this direct-path measurement does not use the relay"
     echo "receipt_legend=measure phase=... lines are raw per repeat; summary/compare/GATE lines are computed from the raw rows; status PASS requires xnet median sink goodput >= 95.00% of baseline median sink goodput for both blast workloads; UNCONTESTED gate is load1 <= load_threshold before and after"
     echo
     echo "----- inside container -----"

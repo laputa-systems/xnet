@@ -94,7 +94,7 @@ sends 1200-byte payloads to one bound connection while recording the relay's
 - paced 1 packet per 1 ms, 200 frames: `200/200`, `backpressure=0`.
 
 This supports the relay bounded outbound queue (`src/relay/queue.xsh`
-`DEFAULT_LIMIT_BYTES = 262144`, drained one frame per loop tick with
+`DEFAULT_LIMIT_BYTES = 262144`, drained one frame per loop tick with (historical probe; the bound is now 1048576 with batched drain — docs/n6-relay.md)
 `send_some(head)`) as the burst-drop cause of the 73.69 vs 171.84 Mbps sink
 shortfall; `src/` is not changed in this lane. The full output is included in
 `dev/bench/receipts/n3-derp-tailscale-mtu-matched.md` and

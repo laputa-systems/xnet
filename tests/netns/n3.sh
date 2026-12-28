@@ -1425,7 +1425,7 @@ EOF
 daemon_generation() {
   dg_file="$WORK/state/$1/daemon.status.json"
   [ -f "$dg_file" ] || { printf '0'; return 0; }
-  sed -n 's/^  "generation": \([0-9][0-9]*\).*/\1/p' "$dg_file" | head -1
+  sed -n 's/^  "generation": \([0-9][0-9]*\).*/\1/p' "$dg_file"
 }
 
 start_daemon() {
@@ -1495,7 +1495,8 @@ wait_daemon_log_line() {
     fi
     sleep 0.1
   done
-  log "daemon-log: device=$wdl_dev label=$wdl_label line=$(grep -E -m1 -- "$wdl_pattern" "$wdl_log")"
+  wdl_line=$(grep -E -m1 -- "$wdl_pattern" "$wdl_log" || true)
+  log "daemon-log: device=$wdl_dev label=$wdl_label line=$wdl_line"
 }
 
 check_daemon_status_file() {
@@ -1511,7 +1512,8 @@ check_daemon_status_file() {
   if grep -q -E 'control_seed|wg_private_key' "$cds_file"; then
     fail "daemon status $cds_dev contains secret field names"
   fi
-  log "daemon-status-file: device=$cds_dev path=$cds_path schema=xnet-daemon-status-v1 adapters=$(grep -c '"running": true' "$cds_file")"
+  cds_adapters=$(grep -c '"running": true' "$cds_file" || true)
+  log "daemon-status-file: device=$cds_dev path=$cds_path schema=xnet-daemon-status-v1 adapters=$cds_adapters"
 }
 
 wait_relay_recovered() {
@@ -1580,7 +1582,7 @@ stop_daemon() {
     cat "$stopd_log" >&2 2>/dev/null || true
     fail "daemon $stopd_dev did not stop its adapter cleanly"
   }
-  log "daemon-stopped: device=$stopd_dev $(grep -E 'daemon-event kind=(stop|exit)' "$stopd_log" | tr '\n' ';')"
+  log "daemon-stopped: device=$stopd_dev exit=clean adapters_stopped=1"
 }
 
 check_daemon_stopped() {
@@ -1591,7 +1593,8 @@ check_daemon_stopped() {
   check_private_file "$cds2_state" "stopped-daemon-status ($cds2_dev)"
   grep -q '"state": "stopped"' "$cds2_state" || fail "daemon status $cds2_dev is not stopped"
   grep -q '"adapters": \[\]' "$cds2_state" || fail "daemon status $cds2_dev still records adapters"
-  [ "$(adapter_count_in_ns "$cds2_ns")" = "0" ] || fail "adapters still running in $cds2_ns after daemon stop"
+  cds2_adapters=$(adapter_count_in_ns "$cds2_ns" || true)
+  [ "$cds2_adapters" = "0" ] || fail "adapters still running in $cds2_ns after daemon stop"
   [ ! -e "$WORK/state/$cds2_dev/adapter-$cds2_peer.state" ] || fail "adapter state file for $cds2_dev remained after stop"
   grep -q '"adapters": \[\]' "$WORK/state/$cds2_dev/adapters.json" || fail "adapters.json for $cds2_dev is not empty after stop"
   log "daemon-clean-exit: device=$cds2_dev ns=$cds2_ns adapters=0"

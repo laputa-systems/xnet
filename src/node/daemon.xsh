@@ -56,7 +56,7 @@ type AdapterRuntime = {
 
 type PathSyncResult = {runtime: daemonlib.PathRuntime, changed: Bool, text: Str}
 
-type PeerStatusBundle = {peers: List[daemonlib.DaemonPeerStatus], path_mode: Str}
+type PeerStatusBundle = {peers: List[daemonlib.DaemonPeerStatus], path_mode: daemonlib.PathMode}
 
 pure default_adapter_runtime() -> AdapterRuntime {
   AdapterRuntime(
@@ -67,6 +67,7 @@ pure default_adapter_runtime() -> AdapterRuntime {
 proc usage() {
   eprint "usage: xsh src/node/daemon.xsh --agent PATH [--stop-file PATH] [--reload-file PATH] [--once] [--max-ticks N] [--tick-ms N] [--keep-adapters]"
   eprint "       --config PATH is accepted as an alias for --agent"
+  eprint "       INT/TERM stop after the current tick, stop supervised adapters and exit 0."
   exit 2
 }
 
@@ -115,6 +116,8 @@ while arg_index < args.len() {
     arg_index += 1
   } else if argument == "--help" or argument == "-h" {
     eprint "usage: xsh src/node/daemon.xsh --agent PATH [--stop-file PATH] [--reload-file PATH] [--once] [--max-ticks N] [--tick-ms N] [--keep-adapters]"
+    eprint "       --config PATH is accepted as an alias for --agent"
+    eprint "       INT/TERM stop after the current tick, stop supervised adapters and exit 0."
     exit 0
   } else {
     eprint f"unknown argument {argument}"
@@ -149,7 +152,7 @@ var stopping = false
 var sync_plan = daemonlib.timer_start(0)
 var rotate_plan = daemonlib.timer_start(0)
 var stun_plan = daemonlib.timer_start(0)
-var sync_outcome = "pending"
+var sync_outcome: daemonlib.SyncOutcome = .SyncPending
 var sync_last_attempt_ms: Int? = null
 var sync_last_ok_ms: Int? = null
 var sync_error_text: Str? = null
@@ -168,9 +171,9 @@ var relay_connects_total = 0
 var relay_errors_total = 0
 var current_adapters: List[daemonlib.DaemonAdapterStatus] = []
 var last_peers_status: List[daemonlib.DaemonPeerStatus] = []
-var last_path_mode = "none"
+var last_path_mode: daemonlib.PathMode = .PathNone
 var last_relay_doc = daemonlib.DaemonRelayStatus(
-  state: "none", name: null, address: null, port: null, connects: 0, errors: 0,
+  state: .RelayUnavailable, name: null, address: null, port: null, connects: 0, errors: 0,
 )
 var probe_sock: UdpSocket? = null
 var probe_sock_bind: Str? = null
@@ -246,7 +249,8 @@ proc refresh_map_status(current_opt: ctl.PeerMap?, now_ms: Int) {
 
 proc sync_path_runtime(runtime: daemonlib.PathRuntime, path_file: Str) -> Result[PathSyncResult, Error] {
   let text = pathex.path_file_text_for(
-    runtime.probe_machine.path, runtime.direct_peer, runtime.fallback_mode,
+    runtime.probe_machine.path, runtime.direct_peer,
+    daemonlib.fallback_mode_text(runtime.fallback_mode),
   )?
   var same = false
   if let last = runtime.last_text {
@@ -430,21 +434,22 @@ proc run_sync(now_ms: Int) {
       sync_plan = daemonlib.timer_success(
         sync_plan, now_ms, daemonlib.effective_sync_interval_ms(config),
       )
-      sync_outcome = if result.live { "ok" } else { "expired" }
+      let outcome_word = if result.live { "ok" } else { "expired" }
+      sync_outcome = if result.live { .SyncOk } else { .SyncExpired }
       sync_live = result.live
       sync_peers = result.peers
       sync_active = result.active
       sync_last_ok_ms = now_ms
       sync_error_text = null
       let relay_word = if result.relay_available { "available" } else { "none" }
-      emit(f"daemon-event kind=sync tick={tick_count} outcome={sync_outcome} generation={result.generation} peers={result.peers} active={result.active} live={result.live} relay={relay_word}")
+      emit(f"daemon-event kind=sync tick={tick_count} outcome={outcome_word} generation={result.generation} peers={result.peers} active={result.active} live={result.live} relay={relay_word}")
     }
     Err(problem) => {
       sync_plan = daemonlib.timer_failure(
         sync_plan, now_ms, daemonlib.SYNC_BACKOFF_BASE_MS, daemonlib.SYNC_BACKOFF_MAX_MS,
       )
       let message = agentlib.describe_error(problem)
-      sync_outcome = "error"
+      sync_outcome = .SyncFailed
       sync_error_text = message
       emit(f"daemon-event kind=sync tick={tick_count} outcome=error failures={sync_plan.failures} backoff_ms={sync_plan.backoff_ms} error={message}")
     }
@@ -899,10 +904,8 @@ proc adapter_tick(
             Err(_) => ()
           }
           let mode_field = daemonlib.state_field(text, "mode") ?? ""
-          var mode = mode_field
-          if mode == "" {
-            mode = if daemonlib.tokens_use_relay(plan.tokens) { "relay" } else { "direct" }
-          }
+          let planned_mode: daemonlib.PathMode = if daemonlib.tokens_use_relay(plan.tokens) { .PathRelay } else { .PathDirect }
+          let mode = daemonlib.parse_path_mode_state(mode_field, planned_mode)
           var ar_restarts = 0
           match adapter_runtime.get(plan.device) {
             Ok(found) => { ar_restarts = found.restarts }
@@ -955,9 +958,9 @@ proc adapter_tick(
 
 proc build_peer_status(desired: List[apply.DesiredPeer]) -> PeerStatusBundle {
   var peers_list: List[daemonlib.DaemonPeerStatus] = []
-  var modes: List[Str] = []
+  var modes: List[daemonlib.PathMode] = []
   for peer in desired {
-    let mode_text = if peer.mode == .Direct { "direct" } else { "relay" }
+    let mode_text: daemonlib.PathMode = if peer.mode == .Direct { .PathDirect } else { .PathRelay }
     var path_mode = mode_text
     var path_endpoint: Str? = null
     if peer.mode == .Direct {
@@ -972,11 +975,11 @@ proc build_peer_status(desired: List[apply.DesiredPeer]) -> PeerStatusBundle {
     var probe_failures = 0
     var candidates: List[Str] = []
     if let rt = rt_opt {
-      path_mode = daemonlib.path_kind_text(rt.probe_machine.path.kind)
+      path_mode = daemonlib.path_mode_for_kind(rt.probe_machine.path.kind)
       var endpoint_opt: ctl.Endpoint? = null
       if let override = rt.direct_peer { endpoint_opt = override } else { endpoint_opt = rt.probe_machine.path.endpoint }
       if let ep = endpoint_opt {
-        if path_mode == "direct" {
+        if path_mode == .PathDirect {
           path_endpoint = f"{ep.address}:{ep.port}"
         } else {
           path_endpoint = null
@@ -1011,9 +1014,9 @@ proc build_peer_status(desired: List[apply.DesiredPeer]) -> PeerStatusBundle {
 }
 
 proc write_status_document(
-  doc_state: Str,
+  doc_state: daemonlib.DaemonRunState,
   now_ms: Int,
-  path_mode: Str,
+  path_mode: daemonlib.PathMode,
   peers_list: List[daemonlib.DaemonPeerStatus],
   adapters_list: List[daemonlib.DaemonAdapterStatus],
   relay_doc: daemonlib.DaemonRelayStatus,
@@ -1255,7 +1258,7 @@ while !stopping {
     config.device, status_generation, status_peers, status_active, relay_state, bundle.path_mode,
   )
   emit(status_text)
-  write_status_document("running", now_ms, bundle.path_mode, bundle.peers, current_adapters, relay_doc)
+  write_status_document(.DaemonRunning, now_ms, bundle.path_mode, bundle.peers, current_adapters, relay_doc)
   if max_ticks > 0 and tick_count >= max_ticks {
     stopping = true
   }
@@ -1278,6 +1281,6 @@ if !keep_adapters {
 }
 if let sock = probe_sock { let _ = sock.close() }
 let final_now = time.now()
-write_status_document("stopped", final_now, last_path_mode, final_peers, current_adapters, last_relay_doc)
+write_status_document(.DaemonStopped, final_now, last_path_mode, final_peers, current_adapters, last_relay_doc)
 emit(f"daemon-event kind=exit tick={tick_count} adapters_stopped={stopped_adapters} keep_adapters={keep_adapters}")
 exit 0

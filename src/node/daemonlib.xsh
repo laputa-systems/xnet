@@ -15,6 +15,21 @@ use path.machine as machine
 ## Schema string of `state_dir/daemon.status.json`.
 export const DAEMON_STATUS_SCHEMA = "xnet-daemon-status-v1"
 
+## Lifecycle state of the daemon process in the status document.
+export enum DaemonRunState: Str { DaemonRunning = "running", DaemonStopped = "stopped" }
+
+## Outcome of the latest controller sync attempt.
+export enum SyncOutcome: Str { SyncPending = "pending", SyncOk = "ok", SyncExpired = "expired", SyncFailed = "error" }
+
+## Effective path carrying one peer's traffic.
+export enum PathMode: Str { PathNone = "none", PathRelay = "relay", PathDirect = "direct" }
+
+## Relay availability and transport health summary.
+export enum RelayState: Str { RelayUnavailable = "none", RelayReady = "ready", RelayDegraded = "degraded" }
+
+## Path-file fallback directive when no direct path is authorized.
+export enum FallbackMode: Str { FallbackNone = "none", FallbackRelay = "relay" }
+
 ## Default event-loop tick in milliseconds.
 export const DEFAULT_TICK_MS = 500
 
@@ -77,7 +92,7 @@ export type PathRuntime = {
   next_round_ms: Int,
   relay_known: Bool,
   direct_peer: ctl.Endpoint?,
-  fallback_mode: Str,
+  fallback_mode: FallbackMode,
   last_text: Str?,
   probes_sent: Int,
   answers_received: Int,
@@ -102,8 +117,8 @@ export type RelayTrack = {
 export type DaemonPeerStatus = {
   device: Str,
   active: Bool,
-  mode: Str,
-  path: Str,
+  mode: PathMode,
+  path: PathMode,
   path_endpoint: Str?,
   adapter_pid: Int?,
   adapter_running: Bool,
@@ -117,7 +132,7 @@ export type DaemonAdapterStatus = {
   device: Str,
   pid: Int?,
   running: Bool,
-  mode: Str,
+  mode: PathMode,
   relay_connects: Int,
   relay_errors: Int,
   restarts: Int,
@@ -125,7 +140,7 @@ export type DaemonAdapterStatus = {
 
 ## Controller sync summary in the daemon status file.
 export type DaemonSyncStatus = {
-  outcome: Str,
+  outcome: SyncOutcome,
   generation: Int,
   peers: Int,
   active: Int,
@@ -139,7 +154,7 @@ export type DaemonSyncStatus = {
 
 ## Relay summary in the daemon status file.
 export type DaemonRelayStatus = {
-  state: Str,
+  state: RelayState,
   name: Str?,
   address: Str?,
   port: Int?,
@@ -150,7 +165,7 @@ export type DaemonRelayStatus = {
 ## The `state_dir/daemon.status.json` document.
 export type DaemonStatusDocument = {
   schema: Str,
-  state: Str,
+  state: DaemonRunState,
   pid: Int,
   ticks: Int,
   started_ms: Int,
@@ -163,7 +178,7 @@ export type DaemonStatusDocument = {
   live: Bool,
   sync: DaemonSyncStatus,
   relay: DaemonRelayStatus,
-  path: Str,
+  path: PathMode,
   stun_observed: Str?,
   peers_list: List[DaemonPeerStatus],
   adapters: List[DaemonAdapterStatus],
@@ -262,29 +277,76 @@ export pure tokens_use_relay(tokens: List[Str]) -> Bool {
   "--relay" in tokens
 }
 
-## Human name of a path state kind.
+## Human name of a path state kind, for log and status rendering.
 export pure path_kind_text(kind: paths.PathKind) -> Str {
   if kind == .Direct { return "direct" }
   if kind == .Relay { return "relay" }
   "none"
 }
 
+## Maps a path contract kind to the daemon's closed path mode.
+export pure path_mode_for_kind(kind: paths.PathKind) -> PathMode {
+  if kind == .Direct { return .PathDirect }
+  if kind == .Relay { return .PathRelay }
+  .PathNone
+}
+
+## Renders a typed path mode as text for logs and path-file directives.
+export pure path_mode_text(mode: PathMode) -> Str {
+  match mode {
+    PathNone => "none"
+    PathRelay => "relay"
+    PathDirect => "direct"
+  }
+}
+
+## Maps a path-file fallback mode to its text directive.
+export pure fallback_mode_text(mode: FallbackMode) -> Str {
+  match mode {
+    FallbackNone => "none"
+    FallbackRelay => "relay"
+  }
+}
+
+## Parses a fallback mode text into its closed set, defaulting to none.
+export pure parse_fallback_mode(text: Str) -> FallbackMode {
+  if text == "relay" { .FallbackRelay } else { .FallbackNone }
+}
+
+## Parses an adapter state `mode` value into a path mode, falling back when
+## the field is absent or unrecognized.
+export pure parse_path_mode_state(text: Str, fallback: PathMode) -> PathMode {
+  if text == "direct" { return .PathDirect }
+  if text == "relay" { return .PathRelay }
+  if text == "none" { return .PathNone }
+  fallback
+}
+
 ## Aggregates per-peer path modes into one daemon path summary.
-export pure path_summary(modes: List[Str]) -> Str {
+export pure path_summary(modes: List[PathMode]) -> PathMode {
   var any_relay = false
   for mode in modes {
-    if mode == "direct" { return "direct" }
-    if mode == "relay" { any_relay = true }
+    if mode == .PathDirect { return .PathDirect }
+    if mode == .PathRelay { any_relay = true }
   }
-  if any_relay { return "relay" }
-  "none"
+  if any_relay { return .PathRelay }
+  .PathNone
 }
 
 ## Aggregates relay availability and degradation into a status state.
-export pure relay_state_for(available: Bool, degraded: Bool) -> Str {
-  if !available { return "none" }
-  if degraded { return "degraded" }
-  "ready"
+export pure relay_state_for(available: Bool, degraded: Bool) -> RelayState {
+  if !available { return .RelayUnavailable }
+  if degraded { return .RelayDegraded }
+  .RelayReady
+}
+
+## Renders a relay state as text for logs and status lines.
+export pure relay_state_text(state: RelayState) -> Str {
+  match state {
+    RelayUnavailable => "none"
+    RelayReady => "ready"
+    RelayDegraded => "degraded"
+  }
 }
 
 ## Deduplicates and caps candidate endpoints in input order.
@@ -374,10 +436,10 @@ export pure path_managed_for(
 
 ## Fallback path-file directive: explicit config value, else relay when a
 ## relay record exists, otherwise none.
-export pure fallback_mode_for(config: node.AgentConfig, relay_available: Bool) -> Str {
-  if let mode = config.path_fallback_mode { return mode }
-  if relay_available { return "relay" }
-  "none"
+export pure fallback_mode_for(config: node.AgentConfig, relay_available: Bool) -> FallbackMode {
+  if let mode = config.path_fallback_mode { return parse_fallback_mode(mode) }
+  if relay_available { return .FallbackRelay }
+  .FallbackNone
 }
 
 ## Initial per-peer path runtime with the candidate list and probe cadence.
@@ -385,7 +447,7 @@ export pure path_runtime_init(
   peer: Str,
   path_file: Str,
   direct_peer: ctl.Endpoint?,
-  fallback_mode: Str,
+  fallback_mode: FallbackMode,
   candidates: List[ctl.Endpoint],
   now_ms: Int,
 ) -> PathRuntime {
@@ -494,15 +556,15 @@ export pure status_line(
   generation: Int,
   peers: Int,
   active: Int,
-  relay_state: Str,
-  path_mode: Str,
+  relay_state: RelayState,
+  path_mode: PathMode,
 ) -> Str {
-  f"daemon device={device} generation={generation} peers={peers} active={active} relay={relay_state} path={path_mode}"
+  f"daemon device={device} generation={generation} peers={peers} active={active} relay={relay_state_text(relay_state)} path={path_mode_text(path_mode)}"
 }
 
 ## Builds the persisted status document from the current daemon counters.
 export pure status_document(
-  state: Str,
+  state: DaemonRunState,
   pid: Int,
   ticks: Int,
   started_ms: Int,
@@ -515,7 +577,7 @@ export pure status_document(
   live: Bool,
   sync_status: DaemonSyncStatus,
   relay: DaemonRelayStatus,
-  path_mode: Str,
+  path_mode: PathMode,
   stun_observed: Str?,
   peers_list: List[DaemonPeerStatus],
   adapters: List[DaemonAdapterStatus],

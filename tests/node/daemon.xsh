@@ -39,7 +39,7 @@ pure base_config() -> node.AgentConfig {
   )
 }
 
-pure sync_doc(outcome: Str, generation: Int) -> daemonlib.DaemonSyncStatus {
+pure sync_doc(outcome: daemonlib.SyncOutcome, generation: Int) -> daemonlib.DaemonSyncStatus {
   daemonlib.DaemonSyncStatus(
     outcome:, generation:, peers: 1, active: 1, last_attempt_ms: 1000, last_ok_ms: 1000,
     failures: 0, backoff_ms: 0, next_due_ms: 6000, error: null,
@@ -48,7 +48,7 @@ pure sync_doc(outcome: Str, generation: Int) -> daemonlib.DaemonSyncStatus {
 
 pure relay_doc() -> daemonlib.DaemonRelayStatus {
   daemonlib.DaemonRelayStatus(
-    state: "ready", name: "relay-a", address: "10.99.1.3", port: 443, connects: 2, errors: 1,
+    state: .RelayReady, name: "relay-a", address: "10.99.1.3", port: 443, connects: 2, errors: 1,
   )
 }
 
@@ -125,13 +125,25 @@ test adapter_state_parsing_and_relay_health {
   assert daemonlib.path_kind_text(.Direct) == "direct"
   assert daemonlib.path_kind_text(.Relay) == "relay"
   assert daemonlib.path_kind_text(.None) == "none"
-  assert daemonlib.path_summary([]) == "none"
-  assert daemonlib.path_summary(["relay", "none"]) == "relay"
-  assert daemonlib.path_summary(["relay", "direct"]) == "direct"
-  assert daemonlib.relay_state_for(false, true) == "none"
-  assert daemonlib.relay_state_for(true, false) == "ready"
-  assert daemonlib.relay_state_for(true, true) == "degraded"
-  assert daemonlib.status_line("alpha", 3, 1, 1, "ready", "direct") == "daemon device=alpha generation=3 peers=1 active=1 relay=ready path=direct"
+  assert daemonlib.path_mode_for_kind(.Direct) == .PathDirect
+  assert daemonlib.path_mode_for_kind(.Relay) == .PathRelay
+  assert daemonlib.path_mode_for_kind(.None) == .PathNone
+  assert daemonlib.path_mode_text(.PathDirect) == "direct"
+  assert daemonlib.fallback_mode_text(.FallbackRelay) == "relay"
+  assert daemonlib.fallback_mode_text(.FallbackNone) == "none"
+  assert daemonlib.parse_fallback_mode("relay") == .FallbackRelay
+  assert daemonlib.parse_fallback_mode("none") == .FallbackNone
+  assert daemonlib.parse_path_mode_state("direct", .PathNone) == .PathDirect
+  assert daemonlib.parse_path_mode_state("relay", .PathNone) == .PathRelay
+  assert daemonlib.parse_path_mode_state("", .PathNone) == .PathNone
+  assert daemonlib.parse_path_mode_state("bogus", .PathRelay) == .PathRelay
+  assert daemonlib.path_summary([]) == .PathNone
+  assert daemonlib.path_summary([.PathRelay, .PathNone]) == .PathRelay
+  assert daemonlib.path_summary([.PathRelay, .PathDirect]) == .PathDirect
+  assert daemonlib.relay_state_for(false, true) == .RelayUnavailable
+  assert daemonlib.relay_state_for(true, false) == .RelayReady
+  assert daemonlib.relay_state_for(true, true) == .RelayDegraded
+  assert daemonlib.status_line("alpha", 3, 1, 1, .RelayReady, .PathDirect) == "daemon device=alpha generation=3 peers=1 active=1 relay=ready path=direct"
 
   let t0 = daemonlib.relay_track_start()
   assert !t0.seen and !t0.degraded and !daemonlib.should_restart_relay_adapter(t0)
@@ -156,31 +168,31 @@ test adapter_state_parsing_and_relay_health {
 
 test status_document_json_shape {
   let peer_row = daemonlib.DaemonPeerStatus(
-    device: "beta", active: true, mode: "relay", path: "direct",
+    device: "beta", active: true, mode: .PathRelay, path: .PathDirect,
     path_endpoint: "10.99.1.12:31541", adapter_pid: 4321, adapter_running: true,
     probe_answers: 2, probe_failures: 1, candidates: ["10.99.1.12:32541"],
   )
   let adapter_row = daemonlib.DaemonAdapterStatus(
-    device: "beta", pid: 4321, running: true, mode: "direct",
+    device: "beta", pid: 4321, running: true, mode: .PathDirect,
     relay_connects: 2, relay_errors: 1, restarts: 1,
   )
   let doc = daemonlib.status_document(
-    "running", 999, 7, 1000, 2000, "alpha", "wg0", 5, 1, 1, true,
-    sync_doc("ok", 5), relay_doc(), "direct", "10.99.1.11:32540",
+    .DaemonRunning, 999, 7, 1000, 2000, "alpha", "wg0", 5, 1, 1, true,
+    sync_doc(.SyncOk, 5), relay_doc(), .PathDirect, "10.99.1.11:32540",
     [peer_row], [adapter_row],
   )
   assert doc.schema == daemonlib.DAEMON_STATUS_SCHEMA
   let encoded = json.encode(doc, pretty: true)?
   let decoded = json.decode(encoded)?.require(daemonlib.DaemonStatusDocument)?
   assert decoded.schema == "xnet-daemon-status-v1"
-  assert decoded.state == "running" and decoded.pid == 999 and decoded.ticks == 7
+  assert decoded.state == .DaemonRunning and decoded.pid == 999 and decoded.ticks == 7
   assert decoded.device == "alpha" and decoded.interface == "wg0"
   assert decoded.generation == 5 and decoded.peers == 1 and decoded.active == 1 and decoded.live
-  assert decoded.sync.outcome == "ok" and decoded.sync.generation == 5
+  assert decoded.sync.outcome == .SyncOk and decoded.sync.generation == 5
   assert decoded.sync.failures == 0 and decoded.sync.error == null
-  assert decoded.relay.state == "ready" and decoded.relay.name == "relay-a"
+  assert decoded.relay.state == .RelayReady and decoded.relay.name == "relay-a"
   assert decoded.relay.address == "10.99.1.3" and decoded.relay.port == 443
-  assert decoded.path == "direct" and decoded.stun_observed == "10.99.1.11:32540"
+  assert decoded.path == .PathDirect and decoded.stun_observed == "10.99.1.11:32540"
   assert decoded.peers_list.len() == 1 and decoded.peers_list[0].device == "beta"
   assert decoded.peers_list[0].path_endpoint == "10.99.1.12:31541"
   assert decoded.peers_list[0].adapter_pid == 4321 and decoded.peers_list[0].candidates.len() == 1
@@ -188,14 +200,14 @@ test status_document_json_shape {
   assert decoded.adapters[0].relay_errors == 1 and decoded.adapters[0].restarts == 1
 
   let empty = daemonlib.status_document(
-    "stopped", 1, 0, 1, 2, "alpha", "wg0", 0, 0, 0, false,
-    sync_doc("pending", 0), daemonlib.DaemonRelayStatus(
-      state: "none", name: null, address: null, port: null, connects: 0, errors: 0,
+    .DaemonStopped, 1, 0, 1, 2, "alpha", "wg0", 0, 0, 0, false,
+    sync_doc(.SyncPending, 0), daemonlib.DaemonRelayStatus(
+      state: .RelayUnavailable, name: null, address: null, port: null, connects: 0, errors: 0,
     ),
-    "none", null, [], [],
+    .PathNone, null, [], [],
   )
   let empty_decoded = json.decode(json.encode(empty)?)?.require(daemonlib.DaemonStatusDocument)?
-  assert empty_decoded.state == "stopped" and empty_decoded.relay.state == "none"
+  assert empty_decoded.state == .DaemonStopped and empty_decoded.relay.state == .RelayUnavailable
   assert empty_decoded.peers_list.is_empty() and empty_decoded.adapters.is_empty()
 }
 
@@ -253,10 +265,10 @@ test path_candidates_runtime_and_path_files {
     fail "direct_peer_for did not fall back to underlay_peers"
   }
   if daemonlib.direct_peer_for(cfg, "gamma") != null { fail "unexpected direct peer" }
-  assert daemonlib.fallback_mode_for(base_config(), true) == "relay"
-  assert daemonlib.fallback_mode_for(base_config(), false) == "none"
-  assert daemonlib.fallback_mode_for({...base_config(), path_fallback_mode: "none"}, true) == "none"
-  assert daemonlib.fallback_mode_for({...base_config(), path_fallback_mode: "relay"}, false) == "relay"
+  assert daemonlib.fallback_mode_for(base_config(), true) == .FallbackRelay
+  assert daemonlib.fallback_mode_for(base_config(), false) == .FallbackNone
+  assert daemonlib.fallback_mode_for({...base_config(), path_fallback_mode: "none"}, true) == .FallbackNone
+  assert daemonlib.fallback_mode_for({...base_config(), path_fallback_mode: "relay"}, false) == .FallbackRelay
 
   let e1 = pathex.parse_endpoint_text("10.99.1.12:32541")?
   let e2 = pathex.parse_endpoint_text("10.99.1.12:32542")?
@@ -267,7 +279,7 @@ test path_candidates_runtime_and_path_files {
   ]
   assert daemonlib.merge_endpoints([many]).len() == pathex.MAX_CANDIDATES
   let runtime = daemonlib.path_runtime_init(
-    "beta", "/run/xnet/path-beta.conf", direct, "relay", merged, 100,
+    "beta", "/run/xnet/path-beta.conf", direct, .FallbackRelay, merged, 100,
   )
   assert runtime.peer == "beta" and runtime.targets.len() == 2
   assert runtime.probe_machine.path.kind == .None
@@ -418,12 +430,12 @@ test daemon_smoke_once_missing_controller { |ctx| {
   let status_text = status_path.read_text()?
   assert status_text.find(ALPHA_SEED) == null
   let doc = json.decode(status_text)?.require(daemonlib.DaemonStatusDocument)?
-  assert doc.schema == "xnet-daemon-status-v1" and doc.state == "stopped"
+  assert doc.schema == "xnet-daemon-status-v1" and doc.state == .DaemonStopped
   assert doc.ticks == 1 and doc.pid > 0 and doc.device == "alpha"
   assert doc.generation == 0 and doc.peers == 0 and doc.active == 0 and !doc.live
-  assert doc.sync.outcome == "error" and doc.sync.failures == 1 and doc.sync.backoff_ms == 1000
+  assert doc.sync.outcome == .SyncFailed and doc.sync.failures == 1 and doc.sync.backoff_ms == 1000
   assert doc.sync.error != null
-  assert doc.relay.state == "none" and doc.path == "none"
+  assert doc.relay.state == .RelayUnavailable and doc.path == .PathNone
   assert doc.peers_list.is_empty() and doc.adapters.is_empty()
 }}
 
@@ -474,7 +486,7 @@ test daemon_stop_file_and_reload_file { |ctx| {
   assert stop_text.find("daemon-event kind=exit tick=1 adapters_stopped=0 keep_adapters=false") != null
   assert stop_text.find("daemon-event kind=sync") == null
   let stop_doc = json.decode(fp"{state_dir}/daemon.status.json".read_text()?)?.require(daemonlib.DaemonStatusDocument)?
-  assert stop_doc.state == "stopped" and stop_doc.ticks == 1 and stop_doc.sync.outcome == "pending"
+  assert stop_doc.state == .DaemonStopped and stop_doc.ticks == 1 and stop_doc.sync.outcome == .SyncPending
 
   let reload_log = fp"{dir}/reload.log"
   let reload_arg = fp"{dir}/reload.file"

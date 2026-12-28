@@ -27,7 +27,7 @@ xsh src/node/daemon.xsh --agent PATH [--config PATH]
 ```
 
 - `--agent PATH` / `--config PATH`: the `AgentConfig` JSON (same file enrollment writes). `--config` is an alias; if both are given they must name the same path.
-- `--stop-file PATH`: when the path exists (or a signal is captured) the daemon finishes the current work, stops its supervised adapters unless `--keep-adapters`, closes the probe socket, writes the final status and exits 0.
+- `--stop-file PATH`: when the path exists (or INT/TERM is captured) the daemon finishes the current tick, stops its supervised adapters unless `--keep-adapters`, closes the probe socket, writes the final status and exits 0. Signal handling is cooperative at tick boundaries; bounded network waits are at most one controller/adapter operation. `--help` prints this behavior.
 - `--reload-file PATH`: on existence the file is read bounded and removed. Content `rotate` (trimmed) reloads the config and runs one online rotation before syncing; any other content reloads the config only. Reload failures are logged and the running config is kept.
 - `--once`: runs exactly one tick, then exits like a clean stop. It is a diagnostic; with a live map it may spawn adapters for that tick and stops them on exit unless `--keep-adapters`.
 - `--max-ticks N`: stop after N ticks (`0`, the default, is unlimited). `--once` wins over `--max-ticks`.

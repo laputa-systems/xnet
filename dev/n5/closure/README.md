@@ -12,9 +12,21 @@ gates in [docs/n5-n6-plan.md](../../../docs/n5-n6-plan.md) section 3:
   long-running processes xnet has today — pinned XSH runtime idle loop,
   native `xnet-adapter` idle, idle relay and controller servers on scratch
   loopback ports — plus XSH CLI one-shot load peaks, vs the 5 MiB target.
+- **Direct throughput** (`receipts/direct-throughput.txt`, source `5f6a178`,
+  `qualification_claim=false`): matched-condition single-host netns benchmark
+  on threadripper (pinned Alpine container, kernel 7.3.9, MTU 1420, inner
+  100.64.0.1/.2, 3 repeats per workload): kernel WireGuard alone vs xnet
+  direct path (kernel `wg0` + one `xnet-adapter` per side, agent/controller
+  configured, relay disabled). Median sink goodput **168.64 vs 171.59 Mbps**
+  (1200 B x 2000, **98.28%**) and **170.75 vs 169.66 Mbps** (1200 B x 20000,
+  **100.64%**); offered ratio 98.28% / 100.64%; RTT p50 **58.10 vs 42.30 us**
+  (+15.80), p95 **81.20 vs 63.10 us** (+18.10); all packets delivered
+  (2000/2000 and 20000/20000 both phases); `GATE direct_throughput=PASS`
+  (>=95%), `uncontended=true` (load1 1.44 before / 1.36 after, threshold
+  8.00).
 
-The third closure gate (>=95% native WireGuard direct throughput) belongs to
-the `N5-E-BENCH-001` quiet benchmark window and is not measured here.
+The direct-throughput gate requires the `threadripper` quiet window and is
+driven separately by `direct-throughput.sh`; it is not part of `run.sh`.
 
 ## Honest scope notes
 
@@ -35,6 +47,15 @@ the `N5-E-BENCH-001` quiet benchmark window and is not measured here.
   No host networks, routes or DNS are modified. macOS reference processes bind
   loopback only and are stopped after measurement.
 - Kernel memory (kernel WireGuard interface/peer state) is not measured here.
+- Direct throughput is measured in-container over a same-host veth/bridge
+  (not a physical NIC or CPU-isolated pair). The `net_bench` blast is paced at
+  1 ms per 20 packets (~170 Mbps offered), so the comparison is matched
+  offered-rate goodput, not line rate. The xnet side runs the real
+  controller enrollment + `src/node/agent.xsh sync` and node-format adapters
+  in direct mode (no relay configured or started; adapter state shows
+  `mode=direct`, `relay_frames_*=0`, `drops=0`, `oversized=0`). The
+  N5-E-BENCH-001 relay sink gap (bounded relay outbound queue) is a separate
+  relay-path finding and does not apply to the direct path measured here.
 
 ## Re-run
 
@@ -45,6 +66,7 @@ sh dev/n5/closure/run.sh size           # closure-size.txt only
 sh dev/n5/closure/run.sh memory         # idle-memory.txt only
 sh dev/n5/closure/closure-size.sh       # standalone
 sh dev/n5/closure/idle-memory.sh        # standalone
+sh dev/n5/closure/direct-throughput.sh  # direct-throughput.txt (quiet-window gate)
 ```
 
 Targets:
@@ -72,5 +94,8 @@ removed on exit unless `XNET_KEEP_SCRATCH=1`.
   measurement bodies for the size receipt.
 - `inside-memory-linux.sh`, `inside-memory-macos.sh` —
   measurement bodies for the idle-memory receipt.
+- `direct-throughput.sh`, `inside-direct-throughput.sh` — host driver and
+  measurement body for the direct-throughput receipt.
 - `common.sh` — pinned digests, tool paths and staging helpers.
-- `receipts/closure-size.txt`, `receipts/idle-memory.txt` — generated receipts.
+- `receipts/closure-size.txt`, `receipts/idle-memory.txt`,
+  `receipts/direct-throughput.txt` — generated receipts.

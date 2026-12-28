@@ -2,8 +2,8 @@
 # Host driver for the N5 deployed-closure cheap gates (N5-E-BENCH-002,
 # measurement only; qualification_claim=false). Runs closure-size.sh and
 # idle-memory.sh, which each write their receipt under dev/n5/closure/receipts/.
-# The third closure gate (>=95% native WireGuard direct throughput) belongs to
-# the N5-E-BENCH-001 quiet bench window and is not measured here.
+# The third closure gate (>=95% native WireGuard direct throughput) needs the
+# threadripper quiet window and is driven separately by direct-throughput.sh.
 # Usage: sh dev/n5/closure/run.sh [all|size|memory]
 set -eu
 

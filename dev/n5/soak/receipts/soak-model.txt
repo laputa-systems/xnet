@@ -1,17 +1,16 @@
 # N5-E-MODEL-001 soak and model gate receipt
 
 case: N5-E-MODEL-001
-date: 2026-12-28T09:49:25Z
-source-commit: 108cfb156aae82c5940d454a3d8328fe896cc3c1
-merge-base-origin-main: be7eb8b59656ee1650f4c2fb8a7db24aba315dfe
+date: 2026-12-28T10:15:10Z
+source-commit: c725143e7688b529b6be11ce1a21ff3fc20ed40b
+merge-base-origin-main: 44f5ebcc347cca3e960cd960d6919984717bc803
 source-dirty: no
-run-note: pinned 12ec751eb xsh/xsht pair on both hosts; 2 netns iterations (6 section runs) instead of the default 3; src/ and tests/model/soak.xsh unchanged from the prior 38 PASS netns run; threadripper load recorded pre/iteration-post
 local-host: sentry Darwin 27.3.0 arm64
 local-toolchain: /Users/josh/repos/laputa-systems/xnet/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba
 local-xsh: xsh 0.0.1 (12ec751eb459b63b7dc98f3336f4f07507a530ba) sha256=e8b9e337bd7b75e2fe2e7a88faad4620fb7ffe444a32af971cbd27a743ea70a7
 local-xsht: xsht 0.0.1 (12ec751eb459b63b7dc98f3336f4f07507a530ba) sha256=4cbf6c90eb7f52387f64d04b65e798ab46dfdb820b69b569ef727bce8151b2ef
 seeds: 20261227 (+ cycle index); XNET_SOAK_CYCLES=1500
-local-wall-clock-seconds: 45
+local-wall-clock-seconds: 47
 local-soak-exit: 0
 local-raw-log: dev/n5/soak/receipts/soak-model-run.txt
 
@@ -28,14 +27,14 @@ status: PASS (exit=0)
 note: passed iterations=2
 remote-host: threadripper
 remote-kernel-pre: Linux 7.3.9-0-stable x86_64
-remote-load-avg-pre: 9.82 5.77 5.92 9/1933 108595
+remote-load-avg-pre: 8.50 8.19 7.76 10/1845 205010
 remote-toolchain: /home/josh/repos/boss/.work/tools/release-12ec751eb459b63b7dc98f3336f4f07507a530ba
 remote-xsh: xsh 0.0.1 (12ec751eb459b63b7dc98f3336f4f07507a530ba) sha256=b45f096f9ef065e94fb0ab8650437fc42a529ec2dfc43b5434a0268946285dfa expected-sha256=b45f096f9ef065e94fb0ab8650437fc42a529ec2dfc43b5434a0268946285dfa
 remote-xsht: xsht 0.0.1 (12ec751eb459b63b7dc98f3336f4f07507a530ba) sha256=611766bed8f86dac0ed4cc156fe37b1f6f015eb1e4c4c3ead9c1824285f7f807 expected-sha256=611766bed8f86dac0ed4cc156fe37b1f6f015eb1e4c4c3ead9c1824285f7f807
-image: xnet-netns:alpine3.25-n3 built-image-id=sha256:b8111068b13defe374106cd724013d027a8df956cb5b10889ccb7ba4924ffc38
+image: xnet-netns:alpine3.25-n3 built-image-id=sha256:6d7891dbd01c6981af9af39e7dbe50ea1571f13fa6310c1b69fb28ab83656292
 sections: n3-discovery-migration n3-impairment n3-outage-expiry
 iterations: 2
-netns-iter-1: exit=0 wall_seconds=55 load-avg-before="10.14 5.98 5.98 10/1902 111041" load-avg-after="9.40 6.49 6.16 8/1841 125804" pass=19 fail=0
+netns-iter-1: exit=0 wall_seconds=55 load-avg-before="8.34 8.16 7.76 10/1892 205736" load-avg-after="9.21 8.47 7.89 9/1857 217530" pass=19 fail=0
 PASS: N3-D-NETNS-002 discovery: STUN service observed the NAT external endpoints for fixed local sockets
 PASS: N3-D-NETNS-002 discovery: answered probes upgraded the path file and adapter to direct, mesh UDP/TCP worked over NAT
 PASS: N3-D-NETNS-002 migration: failed probes after NAT rebind fell back to relay and traffic continued
@@ -55,7 +54,7 @@ PASS: N3-E-NEG-001 expiry: controller outage bounded by lease expiry; peers/rout
 PASS: denied-udp: outage-after-restart-refused to 100.64.0.2:9871 dropped (no reply)
 PASS: N3-E-NEG-001 restart: controller restart did not silently renew an expired lease
 PASS: N3-E-NEG-001 outage/expiry qualification passed (generation 2 -> 6 after re-enrollment; stale self addresses removed)
-netns-iter-2: exit=0 wall_seconds=62 load-avg-before="9.40 6.49 6.16 9/1841 125911" load-avg-after="9.20 7.02 6.37 8/1844 138157" pass=19 fail=0
+netns-iter-2: exit=0 wall_seconds=56 load-avg-before="9.21 8.47 7.89 11/1848 217638" load-avg-after="9.03 8.55 7.95 9/1879 229141" pass=19 fail=0
 PASS: N3-D-NETNS-002 discovery: STUN service observed the NAT external endpoints for fixed local sockets
 PASS: N3-D-NETNS-002 discovery: answered probes upgraded the path file and adapter to direct, mesh UDP/TCP worked over NAT
 PASS: N3-D-NETNS-002 migration: failed probes after NAT rebind fell back to relay and traffic continued

@@ -95,3 +95,16 @@ Owner review after PR #4 merged (N6-F-UNIT-003 passing): *"very happy with the f
 
 CoS decision relayed 2026-12-29 13:18Z: **do NOT retire the C adapter yet** (`N6-B-UNIT-003`, milestone A3). The XSH loop is functionally at parity and passes the gates (relay 169.40 Mbps = 98.4% of C / 98.6% of DERP, matched-MTU 98.5% of DERP, direct 100.14%/99.44% of kernel WG, netns 7/7), but it runs interpreted at ~57× the C adapter's CPU per MiB; retiring now would swap a fast datapath for a CPU-heavy one while native compilation is pending. Keep `native/adapter` as default; record A3 as **unblocked-but-deferred pending native compilation** (`N6-B-UNIT-002` / XSH-733 M0 / XSH-737 record-construction + closure specialization). Tradeoff recorded for the owner: ledger −20,398,240 B Linux closure (≈ −20.4 MB, closure 52.28 MB → ~31.9 MB interpreted) vs CPU 49.8/49.0 ms/MiB XSH vs 2.19/1.75 ms/MiB C (relay), direct 73/72 vs 1.27/1.26 ms/MiB (≈57×). A4 remains blocked on XSH-729.
 
+## Owner review `82dd243e` (2026-12-29 ~20:09Z, relayed through the Chief of Staff)
+
+Owner verdict: **"Very happy with functional correctness and integration"** (76/85 recorded: `N6-F-UNIT-002` passing rollback drills 73/73 + 7/7 on workstation and maintained, six boots each, preserved enrollment, sync, encrypted TCP/UDP).
+
+Remaining critical path recorded: native compilation (blocked on XSH-733), Crabc-linked TLS (XSH-729), ≤2 MiB footprint / ≤5 MiB idle memory unmet, adapter CPU efficiency inadequate (C adapter kept), production migration not started; XSH-733 was P2.
+
+**Steering (two things only):**
+
+1. **XSH-733 elevated to P1.** The XSH captain is raising it and planning xnet native-compilation as a flagship consumer alongside xld; the surface spans effectful networking, crypto, timers, persistent state and long-running processes.
+2. **Fix the throughput measurement ceiling.** The interpreted benchmark generator saturates at ~170 Mbps including unmodified kernel WireGuard, so the 99–101% WG parity claims are insufficient evidence of dataplane capacity; use an independent compiled traffic generator and measure saturation goodput, CPU per GiB and packet loss. Tracks as `lane-throughput2`, results to `dev/n6/goodput/`.
+
+Otherwise: keep the C adapter until its XSH replacement is efficient; continue daemon soak qualification independently of compiler progress. No feature expansion.
+

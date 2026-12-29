@@ -48,6 +48,11 @@ const READ_CHUNK_BYTES = 65536
 const IDLE_SLICE_MAX_MS = 8
 const RELAY_RX_ROUNDS = 16
 
+# After a single event (one hop of an exchange) the loop hot-spins this many
+# microseconds with nonblocking polls before blocking, so the reply is picked
+# up on whichever channel it arrives on without waiting out a wait slice.
+const SPIN_BUDGET_US = 1200
+
 type RelayConfig = {
   host: Str,
   port: Int,
@@ -339,6 +344,7 @@ var relay_backoff = model.backoff_start()
 var stopping = false
 var dump_requested = false
 var prefer = CH_UNDERLAY
+var burst_prefer = false
 var idle_rounds = 0
 var session = RelaySession(
   conn: null, phase: .Idle, rx: empty_bytes, tx: empty_bytes, tx_off: 0, tx_kind: "",
@@ -533,14 +539,15 @@ proc relay_begin() {
   dirty = true
 }
 
-proc relay_process_rx() {
+proc relay_process_rx() -> Int {
+  var processed = 0
   while session.phase != .Idle and session.rx.len() > 0 {
     let decoded = model.decode_stream(session.rx)
-    if decoded.outcome == .Incomplete { return }
+    if decoded.outcome == .Incomplete { return processed }
     if decoded.outcome == .BadLength {
       count_drop()
       relay_fail()
-      return
+      return processed
     }
     if decoded.outcome == .BadFrame {
       count_drop()
@@ -548,8 +555,9 @@ proc relay_process_rx() {
       session = {...session, rx: session.rx.slice(decoded.consume, rest)}
       continue
     }
+    processed += 1
     if let frame = decoded.frame {
-      guard let config = relay_config else { return }
+      guard let config = relay_config else { return processed }
       let decision = model.frame_decision(
         session.phase, live_path.mode, frame, config.device, config.peer_device,
       )
@@ -563,7 +571,7 @@ proc relay_process_rx() {
       }
       if decision.action == .Fail {
         relay_fail()
-        return
+        return processed
       } else if decision.action == .AckBind {
         session = {...session, phase: .Bound, deadline_ms: 0}
         relay_backoff = model.backoff_bound()
@@ -591,47 +599,52 @@ proc relay_process_rx() {
     let rest = session.rx.len() - decoded.consume
     session = {...session, rx: session.rx.slice(decoded.consume, rest)}
   }
+  processed
 }
 
+# Drains ready relay TLS input and pending output without blocking. Returns
+# the number of frames handled when at least one frame was decoded, or 1 when
+# only output was flushed; 0 when nothing happened. Frame count (not byte
+# count) separates bursts from a single ping-pong delivery for `update_prefer`.
 proc relay_io_nonblocking() -> Int {
   if session.phase == .Idle { return 0 }
-  var activity = 0
+  var frames = 0
+  var flushed_only = 0
   var rounds = 0
   var reading = true
   while reading and rounds < RELAY_RX_ROUNDS and session.phase != .Idle {
     rounds += 1
-    guard let conn = session.conn else { return activity }
+    guard let conn = session.conn else { return if frames > 0 { frames } else { flushed_only } }
     let room = model.RX_CAPACITY - session.rx.len()
     if room <= 0 {
       relay_fail()
-      return activity
+      return if frames > 0 { frames } else { flushed_only }
     }
     let want = if room > READ_CHUNK_BYTES { READ_CHUNK_BYTES } else { room }
     match conn.recv(want, timeout: time.millis(0)) {
       Ok(chunk) => {
         if chunk.len() == 0 {
           relay_fail()
-          return activity
+          return if frames > 0 { frames } else { flushed_only }
         }
         session = {...session, rx: bytes.concat([session.rx, chunk])}
-        activity += chunk.len()
-        relay_process_rx()
+        frames += relay_process_rx()
       }
       Err(problem) => {
         if is_timeout(problem) {
           reading = false
         } else {
           relay_fail()
-          return activity
+          return if frames > 0 { frames } else { flushed_only }
         }
       }
     }
   }
   if session.phase != .Idle and session.tx_kind != "" {
     relay_flush_tx()
-    activity += 1
+    flushed_only = 1
   }
-  activity
+  if frames > 0 { frames } else { flushed_only }
 }
 
 proc relay_queue_send(data: Bytes) {
@@ -781,25 +794,33 @@ proc drain_underlay_nonblocking() -> Int {
 
 proc relay_active() -> Bool { session.phase != .Idle }
 
+# Chooses the channel the next blocking wait prefers. More than one event on
+# one channel is a burst, which keeps arriving on that channel; a single event
+# is one hop of an exchange, whose answer comes back on the other channel. In
+# direct mode the channels are wg and underlay, in relay mode wg and TLS.
 proc update_prefer(wg_n: Int, under_n: Int, tls_n: Int) {
+  burst_prefer = false
   if wg_n >= 2 and under_n == 0 and tls_n == 0 {
     prefer = CH_WG
+    burst_prefer = true
     return
   }
   if under_n >= 2 and wg_n == 0 and tls_n == 0 {
     prefer = CH_UNDERLAY
+    burst_prefer = true
     return
   }
   if tls_n >= 2 and wg_n == 0 and under_n == 0 {
     prefer = CH_TLS
-    return
-  }
-  if wg_n > 0 {
-    prefer = if relay_active() { CH_TLS } else { CH_UNDERLAY }
+    burst_prefer = true
     return
   }
   if tls_n > 0 {
     prefer = CH_WG
+    return
+  }
+  if wg_n > 0 {
+    prefer = if relay_active() { CH_TLS } else { CH_UNDERLAY }
     return
   }
   if under_n > 0 {
@@ -808,9 +829,9 @@ proc update_prefer(wg_n: Int, under_n: Int, tls_n: Int) {
 }
 
 proc next_prefer_channel() -> Int {
-  if prefer == CH_WG { return CH_UNDERLAY }
-  if prefer == CH_UNDERLAY { return if relay_active() { CH_TLS } else { CH_WG } }
-  return if relay_active() { CH_WG } else { CH_UNDERLAY }
+  if prefer != CH_WG { return CH_WG }
+  if relay_active() { return CH_TLS }
+  CH_UNDERLAY
 }
 
 proc idle_slice_ms() -> Int {
@@ -925,6 +946,22 @@ while !stopping {
     continue
   }
   idle_rounds += 1
+  if idle_rounds == 1 and !burst_prefer {
+    let spin_start = (time.monotonic() ?? started_ns)
+    var spun = false
+    while !spun and (time.monotonic() ?? started_ns) - spin_start < SPIN_BUDGET_US * 1000 {
+      let _ = time.sleep(time.millis(0))?
+      let spin_wg = drain_wg_nonblocking()
+      let spin_under = drain_underlay_nonblocking()
+      let spin_tls = relay_io_nonblocking()
+      update_prefer(spin_wg, spin_under, spin_tls)
+      if spin_wg + spin_under + spin_tls > 0 { spun = true }
+    }
+    if spun {
+      idle_rounds = 0
+      continue
+    }
+  }
   if wait_dispatch(idle_slice_ms()) {
     idle_rounds = 0
   }

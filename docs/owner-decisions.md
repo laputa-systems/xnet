@@ -72,3 +72,14 @@ Owner review of xnet "very happy" (97% of DERP relay, daemon 8/8, Laputa WG merg
 Also: **no scope expansion**; immediate priority remains the installed Laputa VM proof (needs build window — owner); finish integration, reliability qualification, native compilation and dependency convergence before production migration.
 
 Recorded as workstream 5 in [docs/n5-n6-plan.md](n5-n6-plan.md) and planned case `N6-B-UNIT-003` (adapter convergence). Scoping only until existing lanes land.
+
+## Owner directive (2026-12-29 02:40Z, relayed through the Chief of Staff; binding)
+
+**Stop using threadripper's `~/` as a dumping ground.** Convention: on threadripper all fleet scratch (logs, artifacts, scripts) goes under the owning repo's `.work/tmp/<lane>/` (worktrees under `.work/wt/`), never `~/` or system temp.
+
+xnet action taken: the eight xnet leftovers in `/home/josh/` on threadripper (`xnet-n1-c`, `xnet-lane-e`, the `xnet-*.json` policy inputs and `xnet-dev-Dockerfile`, Dec 27) were deleted after confirming every file was tracked in git or unreferenced; `/home/josh/repos/laputa-systems/xnet/.work/tmp/` was created for xnet scratch; the `tests/netns/README.md` receipt example no longer points at the deleted scratch dir.
+
+Follow-up (CoS 02:43Z): the xnet stage caches that sat under another repo's scratch (`/home/josh/repos/boss/.work/tmp/xnet-*`, plus the N3 DERP build tree, N4-B F stages and the adapter argv probe; 41 entries, 7.1 GB) were moved on threadripper to `/home/josh/repos/laputa-systems/xnet/.work/tmp/` (boss's `.work/tmp` keeps only its own `tr*.sh`), and the dev harness defaults (25 files: `dev/**/run.sh`, `dev/n4/*-pin-probe*.sh`, `dev/native/adapter-selftest.sh`, `dev/spike/*.sh`, `tests/netns/run-n*.sh`, `tests/netns/tailscale_bench_host.sh`, `tests/netns/README.md`) now point at `/home/josh/repos/laputa-systems/xnet/.work/tmp/`. Historical receipts keep the paths they recorded.
+
+Follow-up 2 (CoS 02:45Z): the pinned XSH tool cache `/home/josh/repos/boss/.work/tools/release-*` (4 releases, 293 MB) was moved on threadripper to `/home/josh/repos/laputa-systems/xnet/.work/tools/` and the 17 scripts' `XSH_LINUX_DIR`/`XNET_TOOLS_DIR`/`XNET_TR_TOOLS_DIR`/`XNET_SOAK_REMOTE_TOOLS`/`XNET_XSH` defaults and the README example now point there; boss's `.work/tools` keeps only its own `sources/`.
+

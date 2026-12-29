@@ -69,11 +69,15 @@ if proto == "udp" {
   let started = time.monotonic()?
   let deadline_ns = started + duration_s * 1000000000
   var running = true
+  var received = 0
   while running {
     if time.monotonic()? >= deadline_ns { break }
     if stopped(stop_file, stop_path) { break }
     match sock.recv_from(time.millis(UDP_WAIT_MS)) {
       Ok(packet) => {
+        received += 1
+        print f"echoed udp count={received} bytes={packet.data.len()} from={packet.host}"
+        let _ = io.flush_stdout()
         let _ = sock.send_to(packet.data, packet.host, packet.port)
       }
       Err(NetError.Timeout {..}) => ()

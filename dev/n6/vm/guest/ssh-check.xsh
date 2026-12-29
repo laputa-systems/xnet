@@ -50,7 +50,7 @@ proc attempt() -> Result[Str, Str] {
     user: user,
     key: fp"{key_text}",
     host_key: host_key,
-    timeout_ms: 5000,
+    timeout_ms: 15000,
   }
   let session = match ssh.connect(options) {
     Ok(value) => value,

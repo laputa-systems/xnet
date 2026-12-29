@@ -68,7 +68,7 @@ To capture a receipt exactly as committed:
 
 ```sh
 ssh -o BatchMode=yes threadripper \
-  'cd /home/josh/xnet-lane-e && sh tests/netns/run-host.sh' \
+  'cd ~/repos/laputa-systems/xnet && sh tests/netns/run-host.sh' \
   > tests/netns/receipts/threadripper-N0.txt
 ```
 

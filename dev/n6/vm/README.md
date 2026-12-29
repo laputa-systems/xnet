@@ -4,10 +4,16 @@ Design and harness skeleton for running xnet in a real installed VM (not the
 netns harness). Case `N6-F-UNIT-003` from
 [docs/n5-n6-plan.md](../../../docs/n5-n6-plan.md) section 2.
 
-**State of this lane:** design + skeleton only. No image was built and no VM
-was booted for this record. The image build is blocked on a Laputa kernel
-change (see [Blocker](#blocker-laputa-kernel-has-no-wireguard)); the host
-window and a laputa slot are needed from the CoS before any build or run.
+**State of this lane (2026-12-29):** stage 1 ran. The installed aarch64
+`qemu-maintained` disk from Laputa `4b677fcc` + `2b43cfec` (kernel 7.2.15 with
+built-in WireGuard 1.0.0) boots under QEMU/HVF on sentry with the xnet proof
+drill and the two-guest lab (`dev/n6/vm/run.sh lab-stage|lab-run|lab-all`):
+alpha is the installed node, beta a lab peer from the same disk, the host runs
+the scratch controller and relay on loopback (reachable at 10.0.2.2 through
+slirp). See [Stage-1 lab run record](#stage-1-lab-run-record) for what the
+drill exercises and the lab-only steps it needs. The design below is kept as
+written (the original skeleton scripts `guest-checks.sh` were replaced by the
+XSH guest drill in `dev/n6/vm/guest/`).
 
 Boundaries (unchanged): lab-only; no production defaults; scripted providers
 only; no live host enrollment/routes/DNS; no public Tailnet auth; no usr
@@ -18,9 +24,12 @@ admission bypass; consumer repositories are read-only from this lane.
 | Path | Purpose |
 | --- | --- |
 | `dev/n6/vm/README.md` | this design |
-| `dev/n6/vm/run.sh` | host-side QEMU driver skeleton (POSIX sh, fails closed, exit 3 when the image is missing) |
-| `dev/n6/vm/guest-checks.sh` | in-guest checks skeleton (POSIX sh; run as root from the proof disk on the installed disk) |
-| `dev/n6/vm/receipts/laputa-desktop-vm.txt` | qualification receipt (written only by a real run; not present yet) |
+| `dev/n6/vm/run.sh` | host-side QEMU driver: the original single-VM `plan`/`run`/`monitor` skeleton plus the stage-1 two-guest lab (`lab-stage`, `lab-run`, `lab-all`, `lab-status`, `lab-stop`) |
+| `dev/n6/vm/guest/setup.xsh` | proof-disk setup run as root by the Laputa CI hook: copies the payload to `/tmp/xnet-lab`, installs the drill to `/usr/lib/laputa/xnet-drill.xsh` |
+| `dev/n6/vm/guest/xnet-drill.xsh` | in-guest XSH drill (alpha and beta roles): boot, net, enroll, daemon sync, direct path, dataplane, roaming fallback, relay restart recovery, link restore, suspend/resume, DNS, idle memory, SSH; emits `XNET_EVENT` / `XNET_CHECK` lines on the serial console |
+| `dev/n6/vm/guest/{labnet,echo-servers,lan-serve,ssh-check,wgprobe,wgdiag}.xsh` | guest helpers: static LAN address over rtnetlink, echo servers, LAN file server for markers/fingerprints, native XSH SSH round trip, kernel WireGuard readback |
+| `dev/n6/vm/guest-checks.sh` | original in-guest checks skeleton (POSIX sh; superseded by the XSH drill, kept for the design record) |
+| `dev/n6/vm/receipts/laputa-desktop-vm.txt` | stage-1 qualification receipt written by `lab-run` |
 | `dev/n6/vm/receipts/probe-*.txt` | non-qualification probe logs (e.g. an image availability probe) |
 
 ## Blocker: Laputa kernel has no WireGuard
@@ -554,6 +563,51 @@ pcap_bytes=<n>
 The receipt is written only by a real run of `run.sh` on an actual image; a
 dry-run plan is not written there (`plan` prints to stdout or a
 `probe-*.txt` file). Never copy a probe receipt over the qualification path.
+
+## Stage-1 lab run record
+
+Run with `sh dev/n6/vm/run.sh lab-stage` then `lab-run` (macOS: put
+`/opt/homebrew/bin` on `PATH` for the aarch64 qemu). Inputs: the installed disk
+at `../laputa/target/laputa-installer-aarch64-qemu/laputa-target.img` and its
+kernel `target/laputa/qemu-maintained/current/vmlinuz`, the pinned aarch64
+`xsh` and `xnet-adapter` (built in the arm64 `xnet-netns:alpine3.25-n3-arm64`
+container), and the host tools (`mke2fs` from e2fsprogs, `openssl`,
+`ssh-keygen`).
+
+Topology: alpha = installed Laputa aarch64 VM (the node under test), beta = a
+lab peer from the same disk. Both boot the installed disk with `snapshot=on`;
+adjacent NICs are QEMU user-mode networking (slirp, 10.0.2.15, host at
+10.0.2.2) for the controller (10.0.2.2:8443) and relay (10.0.2.2:1443), plus a
+QEMU socket netdev point-to-point LAN (eth1, 10.99.1.11/10.99.1.12) for the
+direct path and credential-free markers. The host captures alpha's LAN NIC
+(`filter-dump`) for the zero-plaintext check.
+
+Lab-only steps inside the disposable VM copies (the installed disk image is
+never changed; each is recorded in the receipt header):
+
+- the drill replaces `/etc/nftables.conf` with an accept-all-input ruleset
+  (original saved in `/tmp/xnet-lab/nftables.conf.orig`) and applies it with
+  `nfcrt`: the maintained image's default input policy drops inbound underlay
+  UDP and the mesh interface, and the firewall oneshot reloads the file during
+  boot;
+- alpha appends the lab SSH key to `/etc/oxish/accounts` (backup and restore
+  at the end) and restarts `oxish` through `xinit`;
+- alpha serves LAN markers for "enrolled" (beta enrolls after it, so addresses
+  are deterministic: alpha 100.64.0.1), "stable" (beta's SSH check runs after
+  the disturbance checks) and "done"; beta serves "ssh-done".
+
+The drill's submit order on alpha: boot → lab firewall → net → fingerprint
+serve → enroll → daemon sync → direct path → dataplane UDP/TCP echo → flap
+(host `set_link nic1 off`) → relay fallback → relay restart (host stops and
+starts the relay) → link restore → direct recovery → host `stop`/`cont` 6 s
+suspend/resume → beta SSH gate → DNS (mesh name, split name, upstream stub) →
+idle memory (`smaps_rollup` PSS/RSS of the daemon) → restore. Beta: boot → lab
+firewall → net → wait "enrolled" → enroll → daemon sync → echo servers →
+direct path → wait "stable" → SSH into alpha's mesh address 100.64.0.1:22
+with the pinned host-key fingerprint → signal "ssh-done" → git
+`UNSUPPORTED` (the qemu-maintained image has no git) → wait "done".
+
+`docs/acceptance.md` records the receipt's results and residuals.
 
 ## Risks and blockers
 

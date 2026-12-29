@@ -1,0 +1,92 @@
+== xnet N6-F-UNIT-003 installed Laputa VM qualification (stage 1: qemu-maintained aarch64) ==
+case=N6-F-UNIT-003
+date=2026-12-29T02:54:54Z
+xnet-commit=bb29376ce24344b0f7ac316744e195671badb8f5
+laputa-commit=4b677fcc+2b43cfec (origin/master + PR #287 fix)
+profile=qemu-maintained arch=aarch64 accel=hvf qemu=QEMU emulator version 11.2.0
+kernel=/Users/josh/repos/laputa-systems/laputa/target/laputa/qemu-maintained/current/vmlinuz sha256=4768feaea294c7124ccb5dd97161991f49e24ad3a8088c185396353eb24c013e
+disk=/Users/josh/repos/laputa-systems/laputa/target/laputa-installer-aarch64-qemu/laputa-target.img sha256=b6f26d63609438127d9f0cf2b97b11002a2612222ff5bb6eb9e04084e511cc92
+topology=alpha installed node (10.99.1.11 on socket-netdev LAN, eth0 slirp) + beta lab peer (10.99.1.12); host lab controller 10.0.2.2:8443 relay 10.0.2.2:1443 over slirp
+proof=laputa CI hook (04-workstation-proof.boot): LAPUTA_PROOF_DISK=/dev/vda LAPUTA_PROOF_PROGRAM=xnet-drill.xsh -> /usr/lib/laputa/xnet-drill.xsh as root
+qualification_claim=installed-VM stage-1 receipt; lab-only scratch config under /tmp/xnet-lab on a disposable snapshot=on copy of the installed disk; the VM's /usr/lib/laputa/xnet-drill.xsh, /etc/nftables.conf (lab accepts input on the lab NIC/wg0 so the drill's underlay and mesh traffic is not filtered by the maintained image's drop policy), /etc/oxish/accounts (lab SSH key appended for the drill, restored at the end) and a service restart are VM-local lab steps, nothing on the installed disk image changes
+lab-steps=alpha/beta: proof hook stages payload to /tmp/xnet-lab and installs the drill; firewall oneshot reloads /etc/nftables.conf so the drill writes an accept-all-input ruleset (original saved to /tmp/xnet-lab/nftables.conf.orig) and applies it with nfcrt; alpha appends the lab key to /etc/oxish/accounts, restarts oxish via xinit, backs up and restores the file; beta waits for alpha's enrolled marker before enrolling, for the direct path after the flap, and for alpha's stable marker before the SSH check
+--- alpha console (XNET lines) ---
+wireguard: WireGuard 1.0.0 loaded. See www.wireguard.com for information.
+wireguard: Copyright (C) 2015-2019 Jason A. Donenfeld <Jason@zx2c4.com>. All Rights Reserved.
+LAPUTA_STATE_MOUNTED /dev/vdb5
+XNET_SETUP_OK payload=69
+XNET_MARKER XNET-VM-MARKER-ba49c63701bd
+LAPUTA_MAINTAINED_HEALTH_START
+XNET_CHECK boot PASS kernel=7.2.15 wireguard=1.0.0 role=alpha
+XNET_CHECK diag INFO lab-firewall=accept-all exit=0 unknown
+LAPUTA_DIAGNOSTICS_BOOT phase=boot generation= serial=0 failed= boot_id=240c07c3-e3a3-4a0b-b693-41e33f359235 boottime_ns=2941212876 wall_ns=1798512839529 services=dhcp-eth0=starting,dhcp6-eth0=starting,diagnostics=starting,firewall=running,laputa-timers=starting,logger=running,net=starting,oxish-hostkey=running,ra-eth0=starting first_userspace_boottime_ns=0 profile_marker_boottime_ns=0 service_ready_boottime_ns= markers=0
+LAPUTA_DIAGNOSTICS_PERSISTED phase=boot existing=0 appended=67 total=67 bytes=25250
+LAPUTA_DIAGNOSTICS_HISTORY phase=boot markers=0 entries= failed=
+LAPUTA_DIAGNOSTICS_BOUND phase=boot bytes=25253 max=393216 ok=true
+LAPUTA_DIAGNOSTICS_SECRET_ABSENT phase=boot
+LAPUTA_DIAGNOSTICS_BUNDLE phase=boot bytes=8440 sha256=1679fa3fa38f5c5e876034ef9c1183a2ff639da1f4f4d4486d9f30bdb4705571 omitted=network
+LAPUTA_DIAGNOSTICS_DONE phase=boot
+XNET_CHECK net PASS eth0=10.0.2.15 eth1=10.99.1.11
+XNET_CHECK diag INFO oxish-restart exit=0 unknown
+XNET_EVENT alpha-fingerprint-ready
+XNET_CHECK diag INFO alpha-self-ssh=exit=0_SSH_OK_marker=alpha-self-ssh
+XNET_CHECK join PASS device=alpha v4=100.64.0.1
+XNET_CHECK daemon-sync PASS generation=2 peers=1 active=1 pid=183
+XNET_CHECK direct-path PASS device=alpha generation=2 peers=1 active=1 relay=ready path=direct elapsed_ms=1203
+XNET_CHECK dataplane PASS proto=udp,tcp payload=XNET-VM-MARKER-ba49c63701bd elapsed_ms=5308 attempts=3
+XNET_EVENT flap-ready
+XNET_CHECK roam-fallback PASS path=relay echoes_ok=1 elapsed_ms=2715
+XNET_EVENT relay-restart-request
+XNET_CHECK relay-recovery PASS resumed_after_ms=105 reload=no invite_absent=yes echoes_ok=3 relay_connects=0
+XNET_EVENT link-restore-request
+XNET_CHECK roam-recover PASS path=direct elapsed_ms=2836 echoes_ok=28
+XNET_EVENT suspend-request
+XNET_CHECK suspend-resume PASS host_stop_cont=6s echoes_ok=1 resumed_after_ms=4
+XNET_CHECK diag INFO alpha-beta-ssh-gate=done elapsed_ms=506
+XNET_CHECK dns PASS name=svc.mesh.xnet answer=100.64.0.2 split=db.corp.example split_answer=192.0.2.99 upstream_hits=1 mesh_leaks=0 elapsed_ms=9
+XNET_CHECK idle-memory PASS pss_kB=22025 rss_kB=33380 target_kB=5120 status=over samples=3 pid=183
+XNET_CHECK diag INFO oxish-restart exit=0 unknown
+XNET_CHECK diag INFO oxish-status=oxish running pid=385 ready=true log=append desired=up restarts=0 cgroup=/sys/fs/cgroup/xinit/oxish 
+XNET_CHECK diag INFO oxish-log=
+XNET_CHECK diag INFO accounts-after=# account  key|probe ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl probe@laputa|
+XNET_CHECK summary pass=12 fail=0 unsupported=0
+XNET_GUEST_CHECKS_DONE
+--- beta console (XNET lines) ---
+LAPUTA_STATE_MOUNTED /dev/vdb5
+XNET_SETUP_OK payload=69
+XNET_CHECK boot PASS kernel=7.2.15 wireguard=1.0.0 role=beta
+LAPUTA_MAINTAINED_HEALTH_START
+XNET_CHECK diag INFO lab-firewall=accept-all exit=0 unknown
+LAPUTA_DIAGNOSTICS_BOOT phase=boot generation= serial=0 failed= boot_id=f8472bcf-9f0f-4652-b65f-0d0f592dbdd4 boottime_ns=2960300333 wall_ns=1798512840542 services=dhcp-eth0=starting,dhcp6-eth0=starting,diagnostics=starting,firewall=running,laputa-timers=running,logger=running,net=starting,oxish-hostkey=running,ra-eth0=starting first_userspace_boottime_ns=0 profile_marker_boottime_ns=0 service_ready_boottime_ns= markers=0
+LAPUTA_DIAGNOSTICS_PERSISTED phase=boot existing=0 appended=67 total=67 bytes=25249
+LAPUTA_DIAGNOSTICS_HISTORY phase=boot markers=0 entries= failed=
+LAPUTA_DIAGNOSTICS_BOUND phase=boot bytes=25252 max=393216 ok=true
+LAPUTA_DIAGNOSTICS_SECRET_ABSENT phase=boot
+LAPUTA_DIAGNOSTICS_BUNDLE phase=boot bytes=8528 sha256=cc5563a95d0ad54ad1a639188cda83118b9122422b53e4b95cf64558a58cc3a3 omitted=network
+LAPUTA_DIAGNOSTICS_DONE phase=boot
+XNET_CHECK net PASS eth0=10.0.2.15 eth1=10.99.1.12
+XNET_CHECK peer-join PASS device=beta v4=100.64.0.2
+XNET_CHECK peer-daemon-sync PASS generation=2 peers=1 active=1 pid=150
+XNET_EVENT beta-servers-ready udp=158 tcp=160
+XNET_CHECK peer-path PASS device=beta generation=2 peers=1 active=1 relay=ready path=direct elapsed_ms=2706
+XNET_CHECK diag INFO beta-wg=wgdiag_listen_port=51820_peers=1_wgdiag_peer_endpoint=127.0.0.1:51830_last_handshake_sec=1798512855_rx_bytes=1668_tx_bytes=1164_allowed=100.64.0.1/32,fd00::1/128
+XNET_CHECK diag INFO beta-dev-wg0=wg0:_1668_16_0_0_0_0_0_0_1164_12_0_0_0_0_0_0
+XNET_CHECK diag INFO beta-path=relay relay_connects=0
+XNET_CHECK diag INFO beta-echo-udp=echoed udp count=7 bytes=27 from=100.64.0.1
+XNET_CHECK diag INFO beta-echo-tcp=ready tcp 100.64.0.2 9822
+XNET_CHECK diag INFO beta-direct-after-flap path=direct elapsed_ms=3307
+XNET_CHECK diag INFO beta-wg=wgdiag_listen_port=51820_peers=1_wgdiag_peer_endpoint=127.0.0.1:51830_last_handshake_sec=1798512855_rx_bytes=4452_tx_bytes=3948_allowed=100.64.0.1/32,fd00::1/128
+XNET_CHECK diag INFO beta-dev-wg0=wg0:_4452_45_0_0_0_0_0_0_3948_41_0_0_0_0_0_0
+XNET_CHECK diag INFO beta-path=direct relay_connects=1
+XNET_CHECK diag INFO beta-echo-udp=echoed udp count=36 bytes=27 from=100.64.0.1
+XNET_CHECK diag INFO beta-echo-tcp=ready tcp 100.64.0.2 9822
+XNET_CHECK diag INFO beta-tcp22=connect-error_net.connect:_100.64.0.1:22:_timed_out
+XNET_CHECK diag INFO beta-alpha-stable=yes elapsed_ms=17142
+XNET_CHECK ssh PASS user=probe host=100.64.0.1 port=22 marker=XNET-SSH-MARKER-1798512884586-83 elapsed_ms=12
+XNET_CHECK git UNSUPPORTED reason=no-git-in-qemu-maintained-image
+XNET_CHECK summary pass=6 fail=0 unsupported=1
+XNET_GUEST_CHECKS_DONE
+--- host checks ---
+XNET_CHECK zero-plaintext-host PASS marker=XNET-VM-MARKER-ba49c63701bd pcap=/Users/josh/repos/laputa-systems/xnet/.work/wt/coordinator/.work/tmp/n6-vm/run/alpha-underlay.pcap bytes=63109
+--- summary ---
+alpha_pass=12 alpha_fail=0 alpha_unsupported=0 beta_pass=6 beta_fail=0 zero_plaintext=PASS

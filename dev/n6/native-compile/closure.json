@@ -150,13 +150,13 @@
       "path": "src/node/apply.xsh"
     },
     {
-      "bytes": 50341,
-      "lines": 1299,
+      "bytes": 51430,
+      "lines": 1362,
       "path": "src/node/daemon.xsh"
     },
     {
-      "bytes": 19034,
-      "lines": 590,
+      "bytes": 19305,
+      "lines": 596,
       "path": "src/node/daemonlib.xsh"
     },
     {
@@ -243,18 +243,18 @@
   "schema_version": 1,
   "totals": {
     "all": {
-      "bytes": 913005,
-      "lines": 23717,
+      "bytes": 917807,
+      "lines": 23885,
       "modules": 62
     },
     "reachable": {
-      "bytes": 699903,
-      "lines": 18074,
+      "bytes": 701263,
+      "lines": 18143,
       "modules": 44
     },
     "unreachable": {
-      "bytes": 213102,
-      "lines": 5643,
+      "bytes": 216544,
+      "lines": 5742,
       "modules": 18
     }
   },
@@ -325,18 +325,18 @@
       "path": "src/sdk/sdk.xsh"
     },
     {
-      "bytes": 46070,
-      "lines": 1178,
+      "bytes": 47463,
+      "lines": 1224,
       "path": "src/sdk/service.xsh"
     },
     {
-      "bytes": 20986,
-      "lines": 610,
+      "bytes": 21503,
+      "lines": 626,
       "path": "src/sdk/session.xsh"
     },
     {
-      "bytes": 12674,
-      "lines": 309,
+      "bytes": 14206,
+      "lines": 346,
       "path": "src/sdk/state.xsh"
     },
     {

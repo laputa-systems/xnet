@@ -456,13 +456,112 @@ proc run_sync(now_ms: Int) {
   }
 }
 
+proc handle_probe_packet(
+  sock: UdpSocket,
+  data: Bytes,
+  host: Str,
+  port: Int,
+  received_ms: Int,
+  active_peers: List[ctl.Peer],
+) -> Result[Unit, Error] {
+  match probe.decode(data) {
+    Ok(message) => {
+      var owner = ""
+      var verified = false
+      for peer in active_peers {
+        if !verified {
+          match probe.verify_auth(message, peer.control_key) {
+            Ok(ok) => { if ok { owner = peer.device; verified = true } }
+            Err(_) => ()
+          }
+        }
+      }
+      if verified {
+        var owner_opt: daemonlib.PathRuntime? = null
+        match path_runtimes.get(owner) {
+          Ok(found) => { owner_opt = found }
+          Err(_) => ()
+        }
+        if let current_rt = owner_opt {
+          var rt = current_rt
+          let path_file = apply.path_file_path(config.state_dir, owner)
+          if id.ipv4_ok(host) and port > 0 and port <= 65535 {
+            let source = ctl.Endpoint(address: host, port: port, family: .V4)
+            if probe.observed_endpoint_ok(source) {
+              if message.kind == .Challenge {
+                match pathex.signed_answer(config.control_seed, data, source) {
+                  Ok(answer) => {
+                    match sock.send_to(answer, host, port) {
+                      Ok(sent) => {
+                        if sent == answer.len() {
+                          rt = {...rt, answers_sent: rt.answers_sent + 1}
+                          path_runtimes[owner] = rt
+                        }
+                      }
+                      Err(_) => ()
+                    }
+                  }
+                  Err(_) => ()
+                }
+              } else if message.kind == .Answer {
+                let nonce_key = message.nonce.hex()
+                if nonce_key in rt.pending {
+                  match rt.pending.get(nonce_key) {
+                    Ok(entry) => {
+                      if message.payload == entry.payload {
+                        var answered_now = false
+                        if !rt.round_answered {
+                          rt = {...rt, round_answered: true}
+                          let rtt = daemonlib.probe_rtt_ms(entry.sent_ms, received_ms)
+                          rt = {
+                            ...rt,
+                            probe_machine: machine.probe_answered(
+                              rt.probe_machine, source, received_ms, rtt,
+                            ),
+                            last_answered_ms: received_ms,
+                            answers_received: rt.answers_received + 1,
+                          }
+                          rt = daemonlib.learn_target(rt, source)
+                          answered_now = true
+                          emit(f"daemon-event kind=probe tick={tick_count} peer={owner} outcome=answered rtt_ms={rtt} source={source.address}:{source.port}")
+                        } else {
+                          rt = {
+                            ...rt,
+                            answers_received: rt.answers_received + 1,
+                            last_answered_ms: received_ms,
+                          }
+                        }
+                        rt = {...rt, pending: rt.pending.remove(nonce_key)}
+                        if answered_now {
+                          let synced = sync_path_runtime(rt, path_file)?
+                          rt = synced.runtime
+                          if synced.changed {
+                            emit(f"daemon-event kind=path tick={tick_count} peer={owner} mode={daemonlib.path_kind_text(rt.probe_machine.path.kind)} file={synced.text.trim()}")
+                          }
+                        }
+                        path_runtimes[owner] = rt
+                      }
+                    }
+                    Err(_) => ()
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    Err(_) => ()
+  }
+  Ok(())
+}
+
 proc path_probe_tick(
   mono_ms: Int,
   active_peers: List[ctl.Peer],
   relay_available: Bool,
 ) -> Result[Unit, Error] {
   let interval = config.path_probe_interval_ms ?? 1000
-  let seed_b64 = config.control_seed
   var names: List[Str] = []
   for {key: name, value: rt} in path_runtimes {
     let _ = rt
@@ -508,12 +607,13 @@ proc path_probe_tick(
           var probes_sent = rt.probes_sent
           for target in rt.targets {
             let nonce = random.secure_bytes(probe.NONCE_BYTES)?
-            let message = pathex.signed_challenge(seed_b64, nonce, payload)?
+            let message = pathex.signed_challenge(config.control_seed, nonce, payload)?
             match sock.send_to(message, target.address, target.port) {
               Ok(sent) => {
                 if sent == message.len() {
+                  let sent_ms = (time.monotonic()? - started_ns) / 1000000
                   pending[nonce.hex()] = daemonlib.PendingProbe(
-                    endpoint: target, nonce_hex: nonce.hex(), sent_ms: mono_ms, payload:,
+                    endpoint: target, nonce_hex: nonce.hex(), sent_ms:, payload:,
                   )
                   probes_sent += 1
                   attempted += 1
@@ -548,100 +648,57 @@ proc path_probe_tick(
       match sock.recv_from(timeout: time.millis(1)) {
         Ok(packet) => {
           processed += 1
-          match probe.decode(packet.data) {
-            Ok(message) => {
-              var owner = ""
-              var verified = false
-              for peer in active_peers {
-                if !verified {
-                  match probe.verify_auth(message, peer.control_key) {
-                    Ok(ok) => { if ok { owner = peer.device; verified = true } }
-                    Err(_) => ()
-                  }
-                }
-              }
-              if verified {
-                var owner_opt: daemonlib.PathRuntime? = null
-                match path_runtimes.get(owner) {
-                  Ok(found) => { owner_opt = found }
-                  Err(_) => ()
-                }
-                if let current_rt = owner_opt {
-                  var rt = current_rt
-                  let path_file = apply.path_file_path(config.state_dir, owner)
-                  if id.ipv4_ok(packet.host) and packet.port > 0 and packet.port <= 65535 {
-                    let source = ctl.Endpoint(address: packet.host, port: packet.port, family: .V4)
-                    if probe.observed_endpoint_ok(source) {
-                      if message.kind == .Challenge {
-                        match pathex.signed_answer(seed_b64, packet.data, source) {
-                          Ok(answer) => {
-                            match sock.send_to(answer, packet.host, packet.port) {
-                              Ok(sent) => {
-                                if sent == answer.len() {
-                                  rt = {...rt, answers_sent: rt.answers_sent + 1}
-                                  path_runtimes[owner] = rt
-                                }
-                              }
-                              Err(_) => ()
-                            }
-                          }
-                          Err(_) => ()
-                        }
-                      } else if message.kind == .Answer {
-                        let nonce_key = message.nonce.hex()
-                        if nonce_key in rt.pending {
-                          match rt.pending.get(nonce_key) {
-                            Ok(entry) => {
-                              if message.payload == entry.payload {
-                                var answered_now = false
-                                if !rt.round_answered {
-                                  rt = {...rt, round_answered: true}
-                                  let rtt = if mono_ms > entry.sent_ms { mono_ms - entry.sent_ms } else { 0 }
-                                  rt = {
-                                    ...rt,
-                                    probe_machine: machine.probe_answered(
-                                      rt.probe_machine, source, mono_ms, rtt,
-                                    ),
-                                    last_answered_ms: mono_ms,
-                                    answers_received: rt.answers_received + 1,
-                                  }
-                                  rt = daemonlib.learn_target(rt, source)
-                                  answered_now = true
-                                  emit(f"daemon-event kind=probe tick={tick_count} peer={owner} outcome=answered rtt_ms={rtt} source={source.address}:{source.port}")
-                                } else {
-                                  rt = {
-                                    ...rt,
-                                    answers_received: rt.answers_received + 1,
-                                    last_answered_ms: mono_ms,
-                                  }
-                                }
-                                rt = {...rt, pending: rt.pending.remove(nonce_key)}
-                                if answered_now {
-                                  let synced = sync_path_runtime(rt, path_file)?
-                                  rt = synced.runtime
-                                  if synced.changed {
-                                    emit(f"daemon-event kind=path tick={tick_count} peer={owner} mode={daemonlib.path_kind_text(rt.probe_machine.path.kind)} file={synced.text.trim()}")
-                                  }
-                                }
-                                path_runtimes[owner] = rt
-                              }
-                            }
-                            Err(_) => ()
-                          }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-            Err(_) => ()
-          }
+          let received_ms = (time.monotonic()? - started_ns) / 1000000
+          handle_probe_packet(sock, packet.data, packet.host, packet.port, received_ms, active_peers)?
         }
         Err(_) => { break }
       }
     }
   }
+  Ok(())
+}
+
+proc wait_probe_socket(
+  sock: UdpSocket,
+  sleep_ms: Int,
+  active_peers: List[ctl.Peer],
+) -> Result[Unit, Error] {
+  let started = time.monotonic()?
+  var processed = 0
+  var waiting = true
+  while waiting {
+    let elapsed = (time.monotonic()? - started) / 1000000
+    let remaining = sleep_ms - elapsed
+    if remaining <= 0 {
+      waiting = false
+      break
+    }
+    if processed >= MAX_RX_PER_TICK {
+      let _ = time.sleep(time.millis(remaining))?
+      waiting = false
+      break
+    }
+    match sock.recv_from(timeout: time.millis(remaining)) {
+      Ok(packet) => {
+        processed += 1
+        let received_ms = (time.monotonic()? - started_ns) / 1000000
+        handle_probe_packet(sock, packet.data, packet.host, packet.port, received_ms, active_peers)?
+      }
+      Err(_) => {
+        let left = sleep_ms - (time.monotonic()? - started) / 1000000
+        if left > 0 { let _ = time.sleep(time.millis(left))? }
+        waiting = false
+      }
+    }
+  }
+  Ok(())
+}
+
+proc sleep_tick(sleep_ms: Int, active_peers: List[ctl.Peer]) -> Result[Unit, Error] {
+  if let sock = probe_sock {
+    return wait_probe_socket(sock, sleep_ms, active_peers)
+  }
+  let _ = time.sleep(time.millis(sleep_ms))?
   Ok(())
 }
 
@@ -1243,7 +1300,8 @@ while !stopping {
       active_peers = ctl.active_peers(current, now_ms)
     }
   }
-  match path_probe_tick(mono_ms, active_peers, relay_record != null) {
+  let probe_mono_ms = (time.monotonic()? - started_ns) / 1000000
+  match path_probe_tick(probe_mono_ms, active_peers, relay_record != null) {
     Ok(_) => ()
     Err(problem) => {
       emit(f"daemon-event kind=probe tick={tick_count} outcome=error error={agentlib.describe_error(problem)}")
@@ -1276,7 +1334,12 @@ while !stopping {
     stopping = true
   }
   if !stopping {
-    let _ = time.sleep(time.millis(tick_ms))? 
+    match sleep_tick(tick_ms, active_peers) {
+      Ok(_) => ()
+      Err(problem) => {
+        emit(f"daemon-event kind=probe tick={tick_count} outcome=error error={agentlib.describe_error(problem)}")
+      }
+    }
   }
 }
 var stopped_adapters = 0

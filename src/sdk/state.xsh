@@ -43,6 +43,9 @@ export type RelayState = {
 }
 
 ## Everything one SDK endpoint needs from its local node state.
+## `map_signature` and `persisted_high_water_ms` record the `map.bin` file
+## identity and high-water mark this state was loaded from or last wrote, so
+## periodic high-water persistence never overwrites a concurrent refresh.
 export type DeviceState = {
   device: Str,
   config: node.AgentConfig,
@@ -51,6 +54,8 @@ export type DeviceState = {
   relay: RelayState?,
   self_public: Bytes,
   wg_public: Bytes,
+  map_signature: Str,
+  persisted_high_water_ms: Int,
 }
 
 ## Outcome of one control-channel refresh.
@@ -121,10 +126,15 @@ proc file_signature(path_text: Str) -> Str {
   }
 }
 
+## Filesystem identity of `state_dir/map.bin`, or `-` when absent.
+export proc map_signature(config: node.AgentConfig) -> Str {
+  file_signature(apply.map_path(config.state_dir))
+}
+
 ## Fingerprint of the persisted map, policy, relay record and grant files, so
 ## a running endpoint notices a `sdk refresh` and reloads its state.
 export proc fingerprint(config: node.AgentConfig) -> Str {
-  f"{file_signature(apply.map_path(config.state_dir))}|{file_signature(apply.policy_path(config.state_dir))}|{file_signature(apply.relay_path(config.state_dir))}|{file_signature(apply.relay_grant_path(config.state_dir))}"
+  f"{map_signature(config)}|{file_signature(apply.policy_path(config.state_dir))}|{file_signature(apply.relay_path(config.state_dir))}|{file_signature(apply.relay_grant_path(config.state_dir))}"
 }
 
 ## Returns the state with its map high-water mark advanced to `now_ms` in
@@ -134,22 +144,38 @@ export pure observe_state(state_value: DeviceState, now_ms: Int) -> DeviceState 
 }
 
 ## Advances the map high-water mark and persists the map file so a later wall
-## clock step backwards cannot revive expired authority. No-op when state_dir
-## is not a usable directory (in-process callers without a bound state dir).
+## clock step backwards cannot revive expired authority. Writes only when the
+## observed high-water mark advanced beyond the persisted value and `map.bin`
+## still has the signature loaded with this state; if a concurrent `sdk
+## refresh` replaced the map, the write is skipped and the reload loop picks
+## up the newer map instead. No-op when state_dir is not a usable directory
+## (in-process callers without a bound state dir).
 export proc persist_high_water(state_value: DeviceState, now_ms: Int) -> Result[DeviceState, Error] {
   let observed = observe_state(state_value, now_ms)
   if !(lib.state_dir_usable(state_value.config.state_dir) ?? false) { return Ok(observed) }
+  if observed.map.high_water_ms <= state_value.persisted_high_water_ms {
+    return Ok(observed)
+  }
+  let path = apply.map_path(state_value.config.state_dir)
+  if file_signature(path) != state_value.map_signature {
+    return Ok(observed)
+  }
   let encoded = codecx.encode_map(observed.map)?
-  lib.write_atomic_private(apply.map_path(state_value.config.state_dir), encoded)?
-  Ok(observed)
+  lib.write_atomic_private(path, encoded)?
+  Ok({...observed,
+    map_signature: file_signature(path),
+    persisted_high_water_ms: observed.map.high_water_ms,
+  })
 }
 
 ## Re-reads the map, policy and relay state from the state directory and
-## verifies they still belong to this device, with the high-water mark
-## observed at `now_ms`. Used by a running listener or client to pick up
-## `sdk refresh` output without a restart.
+## verifies they still belong to this device, keeping the high-water mark at
+## least the previously observed value and observing `now_ms`. Used by a
+## running listener or client to pick up `sdk refresh` output without a
+## restart.
 export proc reload_state(state_value: DeviceState, now_ms: Int) -> Result[DeviceState, Error] {
   let config = state_value.config
+  let sig = map_signature(config)
   let map_opt = agentlib.load_map_for(config)?
   guard let map = map_opt else {
     return Err(xerr.XnetError.Invalid("sdk requires a peer map; enroll the device first"))
@@ -157,10 +183,12 @@ export proc reload_state(state_value: DeviceState, now_ms: Int) -> Result[Device
   apply.self_keys_match(map.self, config.device, state_value.self_public, state_value.wg_public)?
   let policy = load_policy(config.state_dir)?
   let relay = load_relay(config)?
-  let observed = ctl.observe(map, now_ms)
+  let high = ctl.effective_now(state_value.map, now_ms)
+  let observed = ctl.observe(map, high)
   Ok(DeviceState(
     device: config.device, config: config, map: observed, policy: policy, relay: relay,
     self_public: state_value.self_public, wg_public: state_value.wg_public,
+    map_signature: sig, persisted_high_water_ms: map.high_water_ms,
   ))
 }
 
@@ -169,6 +197,7 @@ export proc reload_state(state_value: DeviceState, now_ms: Int) -> Result[Device
 export proc load_state(agent_path: Str, now_ms: Int) -> Result[DeviceState, Error] {
   let config = load_config(agent_path)?
   lib.check_state_dir(config.state_dir)?
+  let sig = map_signature(config)
   let map_opt = agentlib.load_map_for(config)?
   guard let map = map_opt else {
     return Err(xerr.XnetError.Invalid("sdk requires a peer map; enroll the device first"))
@@ -179,12 +208,20 @@ export proc load_state(agent_path: Str, now_ms: Int) -> Result[DeviceState, Erro
   let policy = load_policy(config.state_dir)?
   let relay = load_relay(config)?
   let observed = ctl.observe(map, now_ms)
+  var map_sig = sig
+  var persisted_ms = map.high_water_ms
   if observed.high_water_ms > map.high_water_ms {
-    lib.write_atomic_private(apply.map_path(config.state_dir), codecx.encode_map(observed)?)?
+    let path = apply.map_path(config.state_dir)
+    if file_signature(path) == sig {
+      lib.write_atomic_private(path, codecx.encode_map(observed)?)?
+      map_sig = file_signature(path)
+      persisted_ms = observed.high_water_ms
+    }
   }
   Ok(DeviceState(
     device: config.device, config: config, map: observed, policy: policy, relay: relay,
     self_public: control_public, wg_public: wg_public,
+    map_signature: map_sig, persisted_high_water_ms: persisted_ms,
   ))
 }
 

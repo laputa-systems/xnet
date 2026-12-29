@@ -48,8 +48,16 @@ export const STATE_RELOAD_CHECK_MS = 100
 ## Interval between high-water mark persistence writes, in milliseconds.
 export const HIGH_WATER_PERSIST_MS = 1000
 
-## One cached Hello Reply.
-export type CachedHello = {hello: Bytes, reply: Bytes}
+## One cached Hello Reply bound to the accepted source address. Direct
+## sources carry host/port with an empty device; relay sources carry the
+## sending device with an empty host and port zero.
+export type CachedHello = {
+  hello: Bytes,
+  reply: Bytes,
+  host: Str,
+  port: Int,
+  device: Str,
+}
 
 ## Bounded process-lifetime Hello replay cache.
 export type HelloReplayCache = {entries: Map[Str, CachedHello], order: List[Str]}
@@ -350,14 +358,35 @@ pure replay_evict(cache: HelloReplayCache) -> HelloReplayCache {
 }
 
 # Records an accepted Hello and its identical signed Reply in the bounded cache.
-pure cache_hello(cache: HelloReplayCache, sid_hex: Str, hello: Bytes, reply: Bytes) -> HelloReplayCache {
+pure cache_hello(
+  cache: HelloReplayCache,
+  sid_hex: Str,
+  hello: Bytes,
+  reply: Bytes,
+  from_host: Str,
+  from_port: Int,
+  from_device: Str,
+) -> HelloReplayCache {
   var next = cache
   if !(sid_hex in next.entries) {
     if next.order.len() >= MAX_HELLO_REPLAY { next = replay_evict(next) }
     next.order += [sid_hex]
   }
-  next.entries[sid_hex] = CachedHello(hello: hello, reply: reply)
+  next.entries[sid_hex] = CachedHello(
+    hello: hello, reply: reply,
+    host: from_host, port: from_port, device: from_device,
+  )
   next
+}
+
+# Whether a cached Hello Reply was accepted from the same transport source.
+pure cached_source_matches(
+  cached: CachedHello,
+  from_host: Str,
+  from_port: Int,
+  from_device: Str,
+) -> Bool {
+  cached.host == from_host and cached.port == from_port and cached.device == from_device
 }
 
 ## A fresh Hello token bucket at burst capacity.
@@ -386,13 +415,9 @@ export pure charge_hello(rate: HelloRate, now_ms: Int) -> RateDecision {
   }
 }
 
-# Liveness, identity and policy verdict for an established session.
-pure revalidate_session(
-  state_value: state.DeviceState,
-  service: RegisteredService,
-  entry: ServiceSession,
-  now_ms: Int,
-) -> SessionVerdict {
+# Cheap liveness, revocation and identity verdict for one established session:
+# map/self/peer leases and the peer control key, without a policy scan.
+pure revalidate_session_liveness(state_value: state.DeviceState, entry: ServiceSession, now_ms: Int) -> SessionVerdict {
   match state.active_peer(state_value, entry.peer, now_ms) {
     Err(problem) => {
       let token = denial_token(problem)
@@ -406,21 +431,34 @@ pure revalidate_session(
       if peer.control_key.hex() != entry.peer_control_hex {
         SessionVerdict(ok: false, reason: .PeerUnknown, text: "peer identity changed")
       } else {
-        let spec = authz.ServiceSpec(name: service.name, port: service.port)
-        let decision = authz.authorize(
-          state_value.map, state_value.policy, state_value.device, entry.peer, spec, now_ms,
-        )
-        if decision.accept {
-          SessionVerdict(ok: true, reason: .Closed, text: "")
-        } else if decision.reason == wire.LeaseExpired {
-          SessionVerdict(ok: false, reason: .MapExpired, text: decision.text)
-        } else if decision.reason == wire.UnknownPeer {
-          SessionVerdict(ok: false, reason: .PeerUnknown, text: decision.text)
-        } else {
-          SessionVerdict(ok: false, reason: .Denied, text: decision.text)
-        }
+        SessionVerdict(ok: true, reason: .Closed, text: "")
       }
     }
+  }
+}
+
+# Full liveness and policy verdict for an established session, evaluated once
+# per tick; per-record revalidation uses the cheap liveness check above.
+pure revalidate_session(
+  state_value: state.DeviceState,
+  service: RegisteredService,
+  entry: ServiceSession,
+  now_ms: Int,
+) -> SessionVerdict {
+  let liveness = revalidate_session_liveness(state_value, entry, now_ms)
+  if !liveness.ok { return liveness }
+  let spec = authz.ServiceSpec(name: service.name, port: service.port)
+  let decision = authz.authorize(
+    state_value.map, state_value.policy, state_value.device, entry.peer, spec, now_ms,
+  )
+  if decision.accept {
+    SessionVerdict(ok: true, reason: .Closed, text: "")
+  } else if decision.reason == wire.LeaseExpired {
+    SessionVerdict(ok: false, reason: .MapExpired, text: decision.text)
+  } else if decision.reason == wire.UnknownPeer {
+    SessionVerdict(ok: false, reason: .PeerUnknown, text: decision.text)
+  } else {
+    SessionVerdict(ok: false, reason: .Denied, text: decision.text)
   }
 }
 
@@ -505,7 +543,7 @@ export proc ingest_payload(
           return IngestResult(sessions: next_sessions, replays: next_replays, rate: next_rate, events: events, outgoing: outgoing)
         }
         var entry = existing
-        let verdict = revalidate_session(state_value, service, entry, now_ms)
+        let verdict = revalidate_session_liveness(state_value, entry, now_ms)
         if !verdict.ok {
           entry.flow = sess.reset_stream(entry.flow, verdict.reason, verdict.text)
           entry.closing = true
@@ -555,8 +593,13 @@ export proc ingest_payload(
     match next_replays.entries.get(sid_hex) {
       Ok(cached) => {
         if cached.hello == payload {
-          events.duplicate_hello += 1
-          outgoing = append_reply(outgoing, transport_kind, from_host, from_port, from_device, cached.reply)
+          if cached_source_matches(cached, from_host, from_port, from_device) {
+            events.duplicate_hello += 1
+            outgoing = append_reply(outgoing, transport_kind, from_host, from_port, from_device, cached.reply)
+          } else {
+            # A cached Reply is only replayed to the source that had it accepted.
+            events.bad_hello += 1
+          }
         } else {
           events.bad_hello += 1
         }
@@ -677,7 +720,10 @@ export proc ingest_payload(
             max_pending: 0,
           )
           next_sessions[sid_hex] = entry
-          next_replays = cache_hello(next_replays, sid_hex, payload, accepted.reply)
+          next_replays = cache_hello(
+            next_replays, sid_hex, payload, accepted.reply,
+            from_host, from_port, from_device,
+          )
           events.accepted += 1
           outgoing = [@outgoing, reply_outbound(transport_kind, from_host, from_port, from_device, accepted.reply)]
           IngestResult(sessions: next_sessions, replays: next_replays, rate: next_rate, events: events, outgoing: outgoing)

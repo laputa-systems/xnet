@@ -310,6 +310,32 @@ test path_candidates_runtime_and_path_files {
   assert pathex.path_file_text_for(answered.path, direct, "relay")? == "mode=direct peer=10.99.1.12:31541\n"
 }
 
+test probe_rtt_uses_receive_timestamp_across_ticks {
+  assert daemonlib.DEFAULT_TICK_MS == 500
+  assert daemonlib.probe_rtt_ms(1000, 1004) == 4
+  assert daemonlib.probe_rtt_ms(1000, 1000) == 0
+  assert daemonlib.probe_rtt_ms(1000, 999) == 0
+  let sent_ms = 1000
+  let stale_tick_ms = sent_ms + daemonlib.DEFAULT_TICK_MS
+  let stale_rtt = daemonlib.probe_rtt_ms(sent_ms, stale_tick_ms)
+  assert stale_rtt == 500 and stale_rtt > paths.DIRECT_RTT_MS
+  let endpoint = pathex.parse_endpoint_text("10.99.1.12:52900")?
+  let relayed = machine.relay_ready(machine.start(100), 200)
+  let stale = machine.probe_answered(relayed, endpoint, stale_tick_ms, stale_rtt)
+  assert stale.path.kind == .Relay and stale.path.answers == 0
+  let first_received = sent_ms + 3
+  let first = machine.probe_answered(
+    relayed, endpoint, first_received, daemonlib.probe_rtt_ms(sent_ms, first_received),
+  )
+  assert first.path.kind == .Relay and first.path.answers == 1
+  let second_sent = 2000
+  let second_received = second_sent + 4
+  let second = machine.probe_answered(
+    first, endpoint, second_received, daemonlib.probe_rtt_ms(second_sent, second_received),
+  )
+  assert second.path.kind == .Direct and second.path.endpoint != null
+}
+
 test path_file_write_atomic_in_state_dir { |ctx| {
   let dir = fp"{ctx.temp_root}/daemon-state"
   dir.mkdir()?

@@ -656,7 +656,7 @@ proc run_all() -> Result[Unit, Error] {
   let relay_marker_b = bytes_contains(f"{work}/cap/relay-beta.pcap", marker)
   let relay_cap_a_ok = relay_pcap_a.valid and relay_pcap_a.packets >= 8 and relay_pcap_a.bytes >= 4096
   let relay_cap_b_ok = relay_pcap_b.valid and relay_pcap_b.packets >= 8 and relay_pcap_b.bytes >= 4096
-  let relay_cap_ok = (relay_cap_a_ok or relay_cap_b_ok) and !relay_marker_a and !relay_marker_b
+  let relay_cap_ok = relay_cap_a_ok and relay_cap_b_ok and !relay_marker_a and !relay_marker_b
   let cap_relay_a = read_text_opt(f"{work}/logs/cap-relay-alpha.log").trim().replace("\n", with: ";")
   let cap_relay_b = read_text_opt(f"{work}/logs/cap-relay-beta.log").trim().replace("\n", with: ";")
   check("relay_tls_no_plaintext", relay_cap_ok, f"alpha={relay_pcap_a.detail} marker_a={relay_marker_a} beta={relay_pcap_b.detail} marker_b={relay_marker_b} log_a={cap_relay_a} log_b={cap_relay_b}")

@@ -109,3 +109,84 @@ Fix lane: `lane-sdk-fix` (worktree `.work/wt/sdk-fix`), opened from main `996745
 SHOULD-FIX items folded in: periodic Ack/window updates and bounded Reset retries (`session.xsh`), process-lifetime Hello replay cache across session removal (`service.xsh`, `hello_replay_cache_survives_session_removal`, `tests/sdk/e2e.xsh::listener_replay_after_session_removal_does_not_reopen_target`), dead `authz.policy_devices` deleted (tests use `apply.devices_from_map`), post-FIN chunks ignored (`session.xsh`, `post_fin_chunks_are_ignored`), `MAX_BAD_RECORDS` reset on the 64th (`>=`; `bad_record_bound_resets_on_the_64th_invalid_record`, real-transport tamper/replay test), `judge_reply` exported and tested (`tests/sdk/client.xsh`), transport outbox drops tested (`tests/sdk/transport.xsh`), state permissions/reload tests (`tests/sdk/state.xsh`). Documented residuals: target `net.connect` can block up to 500 ms; sequential loop-mode relay connections reuse one single-use grant; mode-0600-only local socket (no peer credentials); bounded Hello replay cache; state reload does not rebind an active relay link. `docs/threat-model.md` updated for relay SDK frames, the rootless SDK boundary and the mode-0600 local socket.
 
 Remaining for re-review: independent reviewer re-run over `lane-sdk-fix` and the refreshed receipt; the two cases are set back to `passing` in `conformance/cases.json` with this resolution recorded, pending that re-review.
+
+## Re-review (2026-12-29, same independent reviewer `222995a3`, on main `ca75f36` after PR #12)
+
+**Verdict: APPROVE WITH NOTES.** All eight original MUST-FIX items are fixed and proven by code,
+tests (`tests/sdk` 46/46, `xsht check .` 200 files clean — rerun by the reviewer with the pinned
+`34d13701` toolchain) and the refreshed receipt (43 PASS / 0 FAIL / 10 SETUP). No remaining
+MUST-FIX. `N6-F-UNIT-001` and `N6-F-NEG-001` may stand as `passing`.
+
+Verified per item: M1 `service.xsh:638-687` signed `bad-request` for a low-order peer ephemeral,
+no target connect/session, ingest no longer returns Result (container probe
+`probe_low_order_ephemeral_signed_bad_request signed=true reason=bad-request`); M2 `service.xsh`
+per-record and per-tick revalidation + `state.reload_state` fingerprint every 100 ms + client
+lease revalidation, reset code 7 in `wire.xsh`; M3 `service.xsh:548-598` token bucket before
+crypto, silent drop of unknown/bad-signature Hellos, signed reasons only after `verify_hello`
+(probes: unknown/unauthenticated 0 replies); M4 5 ms relay-only wait + idle sleep; M5 high-water
+observed on load/each tick, persisted each second and on stop, rollback tests; M6 relay CA path +
+private read + SHA-256 pin at load and before TLS; M7 window-0 retransmit suppression,
+100→1600 ms backoff, 250 ms periodic Ack/window update, Reset bounded to 3 (`window_probe`
+retransmits=0 delays=100..1600 cap=1600); M8 pcap header/record parser with packet counts,
+explicit bound fields, state dir 0700, 10 SETUP separated, relay captures both sides with markers
+absent, negative-control plaintext capture shows the marker, and the added tests (replay cache,
+post-FIN, bad-record 64th, judge_reply, transport drops, tamper/replay injection, CLI denials).
+
+**New bounded SHOULD-FIX (not blocking):** high-water persistence can clobber a freshly refreshed
+map — `state.xsh:139-144` writes the in-memory map unconditionally while the listener checks the
+fingerprint every 100 ms and persists every 1 s (and on stop; client likewise). If `sdk refresh`
+rewrites `map.bin` between the fingerprint check and `persist_high_water`, the old map (with
+advanced high-water) overwrites the new one; the next reload then loads the pre-refresh map and
+discards revocations/generation until another refresh (bounded by lease expiry). Fix: persist only
+when `observed.high_water_ms > loaded.high_water_ms` and the on-disk map signature still equals the
+loaded signature; otherwise skip and let reload run.
+
+**Minor notes:** `dev/n6/sdk/run.xsh:661` `relay_cap_ok` accepts `alpha or beta` (receipt proves
+both; require both); `service.xsh:554-565` cached Reply on Hello replay is not source-bound (bind
+to the accepted source or drop on mismatch); `service.xsh:508` revalidation runs full
+`authorize`/policy scan per record (cheap lease check per record + per-tick full is enough);
+`session.xsh:287-292` periodic Ack continues every 250 ms after inbound is drained before FIN.
+Documented residuals (500 ms blocking target connect, sequential relay grant reuse, mode-0600
+socket, non-rebinding reload) are accurate and honest.
+
+Follow-up: the SHOULD-FIX race and the minor notes are scheduled in `lane-sdk-followup`; the
+verdict above stands for `ca75f36` and the cases remain `passing`.
+
+### Follow-up (lane-sdk-followup)
+
+Applied on `lane-sdk-followup` from main `c08899e` (SDK fix `8a6a561`, harness fix `9326548`,
+receipt `a58b676`; not merged to main at recording):
+
+- **High-water persistence race (SHOULD-FIX).** `state.DeviceState` now carries `map_signature`
+  and `persisted_high_water_ms`; `persist_high_water` writes only when the observed mark advanced
+  beyond the persisted baseline and `map.bin` still has the loaded signature, otherwise it skips
+  the stale write so the 100 ms reload picks up the refreshed map (covers service tick/stop, client
+  watch and `open_once`). `reload_state` keeps the high-water at least the previously observed
+  value and installs the refreshed generation/revocations. Test:
+  `tests/sdk/state.xsh::persist_high_water_does_not_clobber_refreshed_map` loads generation 1,
+  writes a generation 2 map revoking beta, runs persist tick and stop (generation 2 survives
+  untouched), reloads at a rolled-back time (high-water >= old observed, beta `unknown-peer`)
+  and persists the refreshed map with the conserved mark.
+- **Relay zero-plaintext capture.** `dev/n6/sdk/run.xsh` `relay_cap_ok` now requires both alpha and
+  beta pcaps valid with markers absent. Refreshed container receipt on threadripper: **43 PASS /
+  0 FAIL / 10 SETUP** (alpha 35 packets/16,338 B, beta 37 packets/16,467 B, markers false;
+  direct pcap 3,007 packets/2,380,170 B marker absent).
+- **Source-bound Hello replay.** `service.CachedHello` records the accepted direct host/port or
+  relay device; exact replays from the same source return the cached Reply, replays from another
+  source are dropped as `bad_hello`. Test:
+  `tests/sdk/service.xsh::hello_replay_reply_is_bound_to_accepted_source` (direct and relay
+  mismatches).
+- **Cheap per-record revalidation.** `ingest_payload` revalidates records with
+  `revalidate_session_liveness` (map/self/peer lease, revocation and peer control key) and the
+  full `authorize` policy scan stays per tick in `advance_sessions`. Tests: per-record revoked-peer
+  reset added to `established_session_resets_on_revocation_and_policy_change`; lease-expiry,
+  policy-change and e2e reset tests unchanged.
+- **Bounded periodic Ack.** `session.ByteStream.ack_repeats` bounds standalone periodic Ack/window
+  repeats to `ACK_REPEAT_LIMIT = 2` after a fresh Ack, stopping idle Acks once inbound is drained
+  before FIN while a fresh Ack still repeats for window 0 or recovery. Test:
+  `tests/sdk/session.xsh::periodic_ack_repeats_are_bounded_and_window_recovery_repeats`; existing
+  `lost_window_update_repeats_periodic_ack` and window-0 e2e pass.
+- Closure manifest refreshed for the `src/sdk/` line/byte changes; `xsht check .` clean (200
+  files), `xsht test` **431 passed, 0 failed, 0 skipped** (49 SDK tests: session 9, state 5,
+  service 7, e2e 14). Cases remain `passing`.
+

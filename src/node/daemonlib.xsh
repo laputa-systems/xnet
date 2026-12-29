@@ -78,6 +78,12 @@ export type PendingProbe = {
   payload: Bytes,
 }
 
+## Round-trip of one answered probe from its send timestamp to the monotonic
+## timestamp captured when the answer datagram was received.
+export pure probe_rtt_ms(sent_ms: Int, received_ms: Int) -> Int {
+  if received_ms > sent_ms { received_ms - sent_ms } else { 0 }
+}
+
 ## Per-peer in-process path discovery state carried across ticks.
 export type PathRuntime = {
   peer: Str,

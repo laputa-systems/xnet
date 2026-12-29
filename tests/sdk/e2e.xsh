@@ -80,6 +80,7 @@ proc device_state(device: Str, control_seed: Str, map: ctl.PeerMap, policy: pol.
   Ok(state.DeviceState(
     device: device, config: config, map: map, policy: policy, relay: relay,
     self_public: control_public, wg_public: wg_public,
+    map_signature: state.map_signature(config), persisted_high_water_ms: map.high_water_ms,
   ))
 }
 
@@ -251,6 +252,7 @@ proc synced_device_state(
   Ok(state.DeviceState(
     device: device, config: config, map: map, policy: policy, relay: null,
     self_public: control_public, wg_public: wg_public,
+    map_signature: state.map_signature(config), persisted_high_water_ms: map.high_water_ms,
   ))
 }
 
@@ -806,11 +808,15 @@ test relay_fallback_named_service_stream {
     device: states.alpha.device, config: alpha_config, map: states.alpha.map,
     policy: states.alpha.policy, relay: relay_alpha,
     self_public: states.alpha.self_public, wg_public: states.alpha.wg_public,
+    map_signature: state.map_signature(alpha_config),
+    persisted_high_water_ms: states.alpha.map.high_water_ms,
   )
   let beta_state = state.DeviceState(
     device: states.beta.device, config: beta_config, map: states.beta.map,
     policy: states.beta.policy, relay: relay_beta,
     self_public: states.beta.self_public, wg_public: states.beta.wg_public,
+    map_signature: state.map_signature(beta_config),
+    persisted_high_water_ms: states.beta.map.high_water_ms,
   )
   let payload = pattern_payload(4096)?
   let target_listener = net.listen("127.0.0.1", 0)?
@@ -1078,6 +1084,8 @@ test relay_only_listener_idle_tick_rate_is_bounded {
   let beta_state = state.DeviceState(
     device: "beta", config: beta_config, map: states.beta.map, policy: states.beta.policy,
     relay: relay_state, self_public: states.beta.self_public, wg_public: states.beta.wg_public,
+    map_signature: state.map_signature(beta_config),
+    persisted_high_water_ms: states.beta.map.high_water_ms,
   )
   var svc = service.default_config("beta", service.RegisteredService(
     name: "echo", port: 7000, target_host: "127.0.0.1", target_port: 1,

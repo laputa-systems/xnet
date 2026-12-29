@@ -274,11 +274,12 @@ proc start_target(run_dir: Str, expect_bytes: Int, delay_ms: Int, max_ms: Int, l
   Ok(TargetStart(pid: pid, port: port, ready: ready, stop: stop, log: log_path))
 }
 
-proc start_capture(ns: Str, iface: Str, pcap: Str, filter: Str, log_path: Str) -> Int {
+proc start_capture(ns: Str, iface: Str, pcap: Str, filter: Str, log_path: Str) -> Result[Int] {
   let script = f"exec ip netns exec {ns} tcpdump -i {iface} -nn -U -w {pcap} {filter}"
   let pid = spawn_shell(script, log_path)
   let _ = wait_text(log_path, "listening on", 3000)
-  pid
+  if !pid_alive(pid) { fail f"tcpdump capture did not stay running: {log_path}" }
+  Ok(pid)
 }
 
 proc run_all() -> Result[Unit, Error] {
@@ -456,8 +457,8 @@ proc run_all() -> Result[Unit, Error] {
   # ---- direct UDP named-service stream with stalled target and captures ----
   let run_direct = f"{work}/run-direct"
   let target_d = start_target(run_direct, payload_size, 500, 30000, f"{work}/logs/target-direct.log")?
-  let direct_cap = start_capture("alpha", "eth0", f"{work}/cap/direct.pcap", "udp port 52860", f"{work}/logs/cap-direct.log")
-  let control_cap = start_capture("alpha", "eth0", f"{work}/cap/control.pcap", "udp port 52999", f"{work}/logs/cap-control.log")
+  let direct_cap = start_capture("alpha", "eth0", f"{work}/cap/direct.pcap", "udp port 52860", f"{work}/logs/cap-direct.log")?
+  let control_cap = start_capture("alpha", "eth0", f"{work}/cap/control.pcap", "udp port 52999", f"{work}/logs/cap-control.log")?
   sleep_ms(150)
   let svc_d_pid = spawn_sdk_bg(
     "beta",
@@ -496,13 +497,20 @@ proc run_all() -> Result[Unit, Error] {
   let direct_pcap_bytes = file_size(f"{work}/cap/direct.pcap")
   let direct_marker = bytes_contains(f"{work}/cap/direct.pcap", marker)
   check("direct_underlay_no_plaintext", direct_pcap_bytes > 0 and !direct_marker, f"pcap_bytes={direct_pcap_bytes} marker_present={direct_marker} marker={marker}")
-  let udp_control = run_sdk_capture("alpha", f"{root_text}/dev/n6/sdk/udp_marker.xsh --to 10.99.1.2:52999 --marker {marker} --count 3", 5000)
-  sleep_ms(200)
+  var udp_ok = false
+  var control_marker = false
+  var control_rounds = 0
+  while !control_marker and control_rounds < 20 {
+    let udp_control = run_sdk_capture("alpha", f"{root_text}/dev/n6/sdk/udp_marker.xsh --to 10.99.1.2:52999 --marker {marker} --count 3", 5000)
+    if udp_control.exit == 0 { udp_ok = true }
+    sleep_ms(100)
+    control_marker = bytes_contains(f"{work}/cap/control.pcap", marker)
+    control_rounds += 1
+  }
   stop_pid(control_cap)
-  let control_marker = bytes_contains(f"{work}/cap/control.pcap", marker)
   let control_pcap_bytes = file_size(f"{work}/cap/control.pcap")
   let cap_control_log = read_text_opt(f"{work}/logs/cap-control.log").trim().replace("\n", with: ";")
-  check("control_plaintext_marker_visible", udp_control.exit == 0 and control_marker, "udp=" + udp_control.stdout.trim() + " marker_present=" + f"{control_marker}" + f" pcap_bytes={control_pcap_bytes}")
+  check("control_plaintext_marker_visible", udp_ok and control_marker, "udp_ok=" + f"{udp_ok}" + " marker_present=" + f"{control_marker}" + f" rounds={control_rounds} pcap_bytes={control_pcap_bytes} log=" + cap_control_log)
   let links_a = sh_capture("ip -n alpha -brief link", 5000).stdout
   let links_b = sh_capture("ip -n beta -brief link", 5000).stdout
   let no_virtual = links_a.find("eth0") != null and links_b.find("eth0") != null and links_a.find("wg") == null and links_b.find("wg") == null and links_a.find("tun") == null and links_b.find("tun") == null
@@ -514,7 +522,7 @@ proc run_all() -> Result[Unit, Error] {
   # ---- relay fallback named-service stream ----
   let run_relay = f"{work}/run-relay"
   let target_r = start_target(run_relay, 4096, 0, 25000, f"{work}/logs/target-relay.log")?
-  let relay_cap = start_capture("beta", "eth0", f"{work}/cap/relay.pcap", "tcp port 9443", f"{work}/logs/cap-relay.log")
+  let relay_cap = start_capture("beta", "eth0", f"{work}/cap/relay.pcap", "tcp port 9443", f"{work}/logs/cap-relay.log")?
   sleep_ms(150)
   let svc_r_pid = spawn_sdk_bg(
     "beta",

@@ -1597,6 +1597,10 @@ lab2_collect_receipt() {
   pass_b=${pass_b:-0}; fail_b=${fail_b:-0}; unsup_b=${unsup_b:-0}
   install=$(grep -h -m1 '^XNET_SETUP_OK' "$A1" "$B1" 2>/dev/null | sed -n 's/.*install=\([^ ]*\).*/\1/p' | head -1 || true)
   [ -n "$install" ] || install=unknown
+  unit_patch=$(grep -h -m1 '^XNET_SETUP_OK' "$A1" 2>/dev/null | sed -n 's/.*unit_patch=\(.*\) etc_xnet=.*/\1/p' | head -1 || true)
+  [ -n "$unit_patch" ] || unit_patch=unknown
+  trust_policy=$(grep -h -m1 '^XNET_SETUP_OK' "$A1" 2>/dev/null | sed -n 's/.*trust_policy=\([^ ]*\)\( [^ ]*\).*etc_xnet=.*/\1\2/p' | head -1 || true)
+  [ -n "$trust_policy" ] || trust_policy=unknown
   stage_word=2a
   [ "$PROFILE" = qemu-workstation ] && stage_word=2
   desktop_word=not-exercised
@@ -1611,13 +1615,30 @@ lab2_collect_receipt() {
     echo "xnet-commit=$(git -C "$repo" rev-parse HEAD 2>/dev/null || printf unknown)"
     echo "laputa-commit=$LAPUTA_COMMIT"
     echo "profile=$PROFILE arch=aarch64 accel=hvf qemu=$($QEMU_AARCH64 --version | head -1) stage=$stage_word"
-    echo "install=$install desktop_session=$desktop_word"
+    echo "install=$install desktop_session=$desktop_word unit_patch=$unit_patch trust_policy=$trust_policy"
     echo "kernel=$KERNEL sha256=$kernel_sha"
     echo "disk=$DISK sha256=$disk_sha format=$DISK_FORMAT"
     echo "overlays=$RUN/overlay-alpha.qcow2,$RUN/overlay-beta.qcow2 (qcow2 -F $DISK_FORMAT -b $DISK; same overlays across the reboot)"
     echo "topology=alpha installed node 100.64.0.1 (10.99.1.11 on socket-netdev LAN, eth0 slirp) + beta lab peer 100.64.0.2 (10.99.1.12); host lab controller 10.0.2.2:$CTRL_PORT relay 10.0.2.2:$RELAY_PORT over slirp"
     echo "proof=laputa CI hook (04-workstation-proof.boot): LAPUTA_PROOF_DISK=/dev/vda LAPUTA_PROOF_PROGRAM=stage2-drill.xsh -> /run/laputa-proof/setup.xsh (stage2-setup.xsh) stages the drill and lab inputs to /tmp/xnet-lab and /usr/lib/laputa/stage2-drill.xsh ONLY; the xnet daemon is started by the image xinit service xnet (never by the hook or the drill)"
-    echo "lab_steps=boot 1 lab writes /etc/xnet/agent.json (package ships /etc/xnet without config), lab CA /etc/xnet/ca.pem (confine read /etc) and stages the one-time invite; lab regularizes /etc/laputa/trust-policy (symlink to /var/lib/laputa/trust/active/trust-policy, outside the packaged unit confine.read) into a regular file of the same bytes, backup under /var/tmp/xnet-lab/trust-policy.{orig,link} (laputa should add /var/lib/laputa/trust to the unit read list); eth1 static lab address 10.99.1.11/12 via rtnetlink; lab SSH key appended to /etc/oxish/accounts only if absent (backup /var/tmp/xnet-lab/accounts.orig, restored at end of boot 2) and oxish restarted via xinit; /run/xnet created if absent; lab marker/fingerprint UDP servers inside 52840-52903; lab controller/relay/certs/DNS/echo tools on host loopback and proof disk; qcow2 overlays + host quit/relaunch for the reboot. NOT done: /etc/nftables.conf never edited, daemon never started by the drill, installed disk image never written"
+    case "$unit_patch" in
+      none*) case "$trust_policy" in
+          not-needed* | regular-file*)
+            echo "lab_steps=boot 1 lab writes /etc/xnet/agent.json (package ships /etc/xnet without config), lab CA /etc/xnet/ca.pem and stages the one-time invite; eth1 static lab address 10.99.1.11/12 via rtnetlink (guest/labnet.xsh); lab SSH key appended to /etc/oxish/accounts only if absent (backup /var/tmp/xnet-lab/accounts.orig, restored at end of boot 2) and oxish restarted via xinit; /run/xnet created if absent; lab marker/fingerprint UDP servers inside 52840-52903; Git server run as the unprivileged laputa account from a same-bytes copy of /etc/oxish/host_ed25519_key under /tmp/xnet-git; lab controller/relay/certs/DNS/echo tools on host loopback and proof disk; qcow2 overlays + host quit/relaunch for the reboot. Unit (/usr/lib/xinit/services/xnet.xsh) and /etc/laputa/trust-policy are as shipped: no unit patch, no trust-policy replacement. NOT done: /etc/nftables.conf never edited, daemon never started by the drill, installed disk image never written"
+            echo "qualification_caveat=none: packaged unit, trust policy, narrow firewall and git/oxish-client used as shipped; only the documented lab steps above"
+            ;;
+          *)
+            echo "lab_steps=boot 1 lab writes /etc/xnet/agent.json (package ships /etc/xnet without config), lab CA /etc/xnet/ca.pem and stages the one-time invite; lab regularizes /etc/laputa/trust-policy (symlink outside the unit confine.read) into a regular file of the same bytes, backup /var/tmp/xnet-lab/trust-policy.{orig,link}; eth1 static lab address 10.99.1.11/12 via rtnetlink; lab SSH key appended to /etc/oxish/accounts only if absent (backup /var/tmp/xnet-lab/accounts.orig, restored at end of boot 2) and oxish restarted via xinit; /run/xnet created if absent; lab marker/fingerprint UDP servers inside 52840-52903; Git server run as laputa from /tmp/xnet-git; lab controller/relay/certs/DNS/echo tools on host loopback and proof disk; qcow2 overlays + host quit/relaunch for the reboot. NOT done: /etc/nftables.conf never edited, daemon never started by the drill, installed disk image never written"
+            echo "qualification_caveat=trust policy replaced by a regular file in the lab overlay pending a unit that reads the symlink target; re-run on a rebuilt image to drop this lab step"
+            ;;
+        esac
+        ;;
+      *)
+        echo "lab_steps=boot 1 lab writes /etc/xnet/agent.json (package ships /etc/xnet without config), lab CA /etc/xnet/ca.pem and stages the one-time invite; lab regularizes /etc/laputa/trust-policy into a regular file (backup /var/tmp/xnet-lab/trust-policy.{orig,link}) and patches the installed xinit unit /usr/lib/xinit/services/xnet.xsh on the disposable overlay (original bytes /var/tmp/xnet-lab/xnet-unit.orig; unit_patch=$unit_patch); eth1 static lab address 10.99.1.11/12 via rtnetlink; lab SSH key appended to /etc/oxish/accounts only if absent (backup /var/tmp/xnet-lab/accounts.orig, restored at end of boot 2) and oxish restarted via xinit; /run/xnet created if absent; lab marker/fingerprint UDP servers inside 52840-52903; Git server run as laputa from /tmp/xnet-git; lab controller/relay/certs/DNS/echo tools on host loopback and proof disk; qcow2 overlays + host quit/relaunch for the reboot. NOT done: /etc/nftables.conf never edited, daemon never started by the drill, installed disk image never written"
+        echo "qualification_caveat=unit patched in lab overlay (unit_patch=$unit_patch trust_policy=$trust_policy) pending laputa rebuild; re-run on the rebuilt image to drop these lab steps and take the clean receipt"
+        ;;
+    esac
+
     echo "reboot=$([ "$l2r_rebooted" = 1 ] && echo quit-relaunch-same-overlays || echo not-rebooted)"
     echo "--- alpha boot 1 console (XNET/LAPUTA/xinit lines) ---"
     grep -E '^XNET_|^LAPUTA_|wireguard:|xinit-' "$A1" 2>/dev/null || true

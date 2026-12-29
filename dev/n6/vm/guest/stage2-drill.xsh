@@ -1103,6 +1103,16 @@ proc dump_dataplane_diag() {
   if ip_text.byte_len() > 0 { diag_line("fib-trie-bytes", f"{ip_text.byte_len()}") }
 }
 
+proc tcp_probe(host: Str, port: Int, timeout_ms: Int) -> Str {
+  match net.connect(host, port, timeout: time.millis(timeout_ms)) {
+    Ok(conn) => {
+      let _ = conn.close()
+      "connected"
+    }
+    Err(problem) => f"error:{short_token(problem.message)}",
+  }
+}
+
 proc alpha_dataplane() -> Bool {
   let started = time.now()
   let deadline = started + 45000
@@ -1656,6 +1666,70 @@ proc beta_start_echo_servers() {
   }
 }
 
+type Account = {name: Str, uid: Int, gid: Int, home: Str}
+
+proc lookup_account(name: Str) -> Account? {
+  let text = read_text_or_empty("/etc/passwd")
+  for raw in text.split("\n") {
+    let line = raw.trim()
+    if line.is_empty() or line.starts_with("#") { continue }
+    let fields = line.split(":")
+    if fields.len() >= 7 and fields[0] == name {
+      let uid = fields[2].parse_int() ?? -1
+      let gid = fields[3].parse_int() ?? -1
+      if uid >= 0 and gid >= 0 {
+        return Account(name: fields[0], uid: uid, gid: gid, home: fields[5])
+      }
+    }
+  }
+  null
+}
+
+proc pick_git_account() -> Result[Account, Error] {
+  ## oxish-server in Git mode refuses to run as root; the lab runs it as the
+  ## image's unprivileged laputa account (baselayout uid 1000), or the
+  ## first-boot operator when laputa is absent.
+  if let found = lookup_account("laputa") { return Ok(found) }
+  if let found = lookup_account("probe") { return Ok(found) }
+  fail "no unprivileged git account (laputa or probe) in /etc/passwd"
+}
+
+proc set_owner_tree(root_path: Path, uid: Int, gid: Int) -> Result[Int, Error] {
+  var count = 0
+  let _ = fs.set_owner(root_path, uid: uid, gid: gid)?
+  count += 1
+  if root_path.kind()? != "dir" { return Ok(count) }
+  for entry in fs.walk(root_path, gitignore: false, hidden: true)? {
+    let _ = fs.set_owner(entry.path, uid: uid, gid: gid)?
+    count += 1
+  }
+  Ok(count)
+}
+
+proc spawn_logged_as(argv: List[Str], log_path: Path, env_map: Record, uid: Int, gid: Int) -> Result[Int, Error] {
+  let _ = log_path.write("", mode: 0o600)?
+  let raw = process.command_argv(
+    argv[0], argv, cwd: lab_path(), env: env_map,
+    detach: true, new_session: true, ignore_hup: true,
+    stdout: log_path, stderr: log_path, stdout_append: true, stderr_append: true,
+  )
+  let command = process.with_credentials(raw, uid: uid, gid: gid, groups: [])?
+  let child = process.spawn(command)?
+  Ok(child.pid)
+}
+
+proc run_capture_as(argv: List[Str], timeout_ms: Int, env_map: Record, uid: Int, gid: Int) -> Result[ProcOut, Error] {
+  let raw = process.command_argv(
+    argv[0], argv, cwd: lab_path(), env: env_map, timeout: time.millis(timeout_ms),
+  )
+  let command = process.with_credentials(raw, uid: uid, gid: gid, groups: [])?
+  let result = process.capture(command)?
+  let out_text = result.stdout.utf8()?
+  let err_text = result.stderr.utf8()?
+  let code = if result.status.exited() { result.status.exit_code() ?? -1 } else { -1 }
+  Ok(ProcOut(exit: code, stdout: out_text, stderr: err_text))
+}
+
 proc beta_start_git_server() -> Bool {
   let missing = first_missing_path([
     "/usr/bin/oxish-server",
@@ -1679,9 +1753,30 @@ proc beta_start_git_server() -> Bool {
     check_fail("peer-git-server", f"reason=lab-pubkey-missing boot={boot}")
     return false
   }
-  let git_dir = lab_path() / "git"
+  let account = match pick_git_account() {
+    Ok(found) => found,
+    Err(_) => {
+      check_fail("peer-git-server", f"reason=no-unprivileged-git-account boot={boot} (oxish-server git mode refuses root)")
+      return false
+    },
+  }
+  ## /tmp/xnet-lab is 0700 root, so the unprivileged git account cannot reach
+  ## anything under it; the lab git dir lives at /tmp/xnet-git (tmpfs, owned
+  ## by that account) and is rebuilt on each boot.
+  let git_dir = fp"/tmp/xnet-git"
   let srv_dir = git_dir / "srv"
   let home_dir = git_dir / "home"
+  match git_dir.remove(missing_ok: true) {
+    Ok(_) => (),
+    Err(_) => (),
+  }
+  match git_dir.mkdir(parents: true) {
+    Ok(_) => (),
+    Err(problem) => {
+      check_fail("peer-git-server", f"reason=git-dir-failed boot={boot} detail={short_token(problem.message)}")
+      return false
+    },
+  }
   match srv_dir.mkdir(parents: true) {
     Ok(_) => (),
     Err(problem) => {
@@ -1702,24 +1797,22 @@ proc beta_start_git_server() -> Bool {
   let srv_text = srv_dir.display()
   let home_text = home_dir.display()
   let repo_text = f"{srv_text}/{GIT_REPO}"
-  remove_if_present(fp"{repo_text}")
-  let git_env = {
-    HOME: home_text,
-    GIT_CONFIG_NOSYSTEM: "1",
-    GIT_AUTHOR_NAME: "xnet-lab",
-    GIT_AUTHOR_EMAIL: "xnet-lab@example.invalid",
-    GIT_COMMITTER_NAME: "xnet-lab",
-    GIT_COMMITTER_EMAIL: "xnet-lab@example.invalid",
-  }
-  match run_capture(["/usr/bin/git", "init", "--quiet", "--bare", "-b", "main", repo_text], 20000, git_env) {
-    Ok(out) => {
-      if out.exit != 0 {
-        check_fail("peer-git-server", f"reason=git-init-failed boot={boot} exit={out.exit} detail={short_token(out.stderr + " " + out.stdout)}")
-        return false
-      }
-    }
+  ## The root-run oxish-server refuses to run as root, so the lab runs it as
+  ## the unprivileged laputa account: the host key is copied into the lab
+  ## git dir (same bytes, same fingerprint) and the repo, authorized_keys and
+  ## home are owned by that account.
+  let host_key_copy_text = f"{git_dir.display()}/host_key"
+  let host_key_bytes = match fp"{OXISH_HOST_KEY}".read_bytes() {
+    Ok(raw) => raw,
     Err(problem) => {
-      check_fail("peer-git-server", f"reason=git-init-error boot={boot} detail={short_token(problem.message)}")
+      check_fail("peer-git-server", f"reason=host-key-read-failed boot={boot} detail={short_token(problem.message)}")
+      return false
+    },
+  }
+  match fp"{host_key_copy_text}".write(host_key_bytes, mode: 0o600) {
+    Ok(_) => (),
+    Err(problem) => {
+      check_fail("peer-git-server", f"reason=host-key-copy-failed boot={boot} detail={short_token(problem.message)}")
       return false
     },
   }
@@ -1731,12 +1824,39 @@ proc beta_start_git_server() -> Bool {
       return false
     },
   }
-  let server_log_text = f"{git_dir.display()}/server.log"
+  match set_owner_tree(git_dir, account.uid, account.gid) {
+    Ok(_) => (),
+    Err(problem) => {
+      check_fail("peer-git-server", f"reason=git-chown-failed boot={boot} detail={short_token(problem.message)}")
+      return false
+    },
+  }
+  let git_env = {
+    HOME: home_text,
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_AUTHOR_NAME: "xnet-lab",
+    GIT_AUTHOR_EMAIL: "xnet-lab@example.invalid",
+    GIT_COMMITTER_NAME: "xnet-lab",
+    GIT_COMMITTER_EMAIL: "xnet-lab@example.invalid",
+  }
+  match run_capture_as(["/usr/bin/git", "init", "--quiet", "--bare", "-b", "main", repo_text], 20000, git_env, account.uid, account.gid) {
+    Ok(out) => {
+      if out.exit != 0 {
+        check_fail("peer-git-server", f"reason=git-init-failed boot={boot} exit={out.exit} detail={short_token(out.stderr + " " + out.stdout)}")
+        return false
+      }
+    }
+    Err(problem) => {
+      check_fail("peer-git-server", f"reason=git-init-error boot={boot} detail={short_token(problem.message)}")
+      return false
+    },
+  }
+  let server_log_text = f"{persist_dir_text}/git-server-boot{boot}.log"
   let argv = [
     "/usr/bin/oxish-server",
     "-p", f"{GIT_PORT}",
     "--bind", self_v4,
-    "--host-key-file", OXISH_HOST_KEY,
+    "--host-key-file", host_key_copy_text,
     "--repo-root", srv_text,
     "--git-dir", "/usr/bin",
     "--authorized-keys", auth_text,
@@ -1746,21 +1866,17 @@ proc beta_start_git_server() -> Bool {
   var bound = false
   var last_detail = "not-started"
   while time.now() - started < 120000 and !bound {
-    match spawn_logged(argv, fp"{server_log_text}", {HOME: home_text, PATH: "/usr/bin:/bin", RUST_LOG: "info"}) {
+    match spawn_logged_as(argv, fp"{server_log_text}", {HOME: home_text, PATH: "/usr/bin:/bin", RUST_LOG: "info"}, account.uid, account.gid) {
       Ok(pid) => {
         git_server_pid = pid
-        let probe_deadline = time.now() + 2500
+        let probe_deadline = time.now() + 5000
         while time.now() < probe_deadline {
           if !pid_alive(git_server_pid) { break }
-          match net.connect(self_v4, GIT_PORT, timeout: time.millis(300)) {
-            Ok(conn) => {
-              let _ = conn.close()
-              bound = true
-              break
-            }
-            Err(_) => (),
+          if read_text_or_empty(server_log_text).find("listening for connections") != null {
+            bound = true
+            break
           }
-          sleep_ms(150)
+          sleep_ms(100)
         }
         if !bound {
           last_detail = last_log_line(server_log_text)
@@ -1776,7 +1892,7 @@ proc beta_start_git_server() -> Bool {
     }
   }
   if !bound {
-    check_fail("peer-git-server", f"reason=git-server-did-not-bind boot={boot} bind={self_v4} port={GIT_PORT} detail={short_token(last_detail)}")
+    check_fail("peer-git-server", f"reason=git-server-did-not-bind boot={boot} bind={self_v4} port={GIT_PORT} user={account.name} detail={short_token(last_detail)}")
     return false
   }
   let fingerprint = read_oxish_fingerprint()
@@ -1792,7 +1908,7 @@ proc beta_start_git_server() -> Bool {
   }
   check_pass(
     "peer-git-server",
-    f"boot={boot} server=/usr/bin/oxish-server bind={self_v4} port={GIT_PORT} user={GIT_USER} repo_root={srv_text} bare_repo={GIT_REPO} host_key_fingerprint={fingerprint} authorized_key=lab git_access=write pid={git_server_pid}",
+    f"boot={boot} server=/usr/bin/oxish-server run_as={account.name} uid={account.uid} bind={self_v4} port={GIT_PORT} user={GIT_USER} repo_root={srv_text} bare_repo={GIT_REPO} host_key_copy={host_key_copy_text} host_key_fingerprint={fingerprint} authorized_key=lab git_access=write pid={git_server_pid}",
   )
   true
 }
@@ -1942,6 +2058,8 @@ proc alpha_check_git() -> Bool {
   let one_text = f"{work_text}/one"
   remove_if_present(fp"{one_text}")
   remove_if_present(fp"{work_text}/two")
+  let pre_status = read_status() ?? empty_status()
+  emit_check("diag", "INFO", f"alpha-pre-git path={pre_status.path} sync={short_token(pre_status.sync_outcome)} tcp2222={short_token(tcp_probe(peer_v4, GIT_PORT, 1500))} tcp22={short_token(tcp_probe(peer_v4, 22, 1500))} host_key={fingerprint} boot={boot}")
   let clone_started = time.now()
   let clone_err = git_step(["/usr/bin/git", "clone", "--quiet", remote, one_text], git_env)
   let clone_ms = time.now() - clone_started
@@ -2147,6 +2265,7 @@ proc beta_dump_diag() {
   if !detail.is_empty() { diag_line("beta-daemon-detail", detail) }
   diag_line("beta-echo-udp", last_log_line(f"{lab_dir_text}/echo-udp.log"))
   diag_line("beta-echo-tcp", last_log_line(f"{lab_dir_text}/echo-tcp.log"))
+  emit_check("diag", "INFO", f"beta-git-server-alive={bool_word(pid_alive(git_server_pid))} pid={git_server_pid} self_probe={short_token(tcp_probe(self_v4, GIT_PORT, 1500))} log={last_log_line(f"{persist_dir_text}/git-server-boot{boot}.log")}")
 }
 
 proc cleanup_echo_servers() {
@@ -2272,6 +2391,7 @@ proc run_beta() {
   beta_dump_diag()
   let _ = beta_wait_marker(ALPHA_STABLE_PORT, "stable", 180000, "alpha-stable")
   let ssh_ok = beta_check_ssh()
+  emit_check("diag", "INFO", f"beta-at-ssh-done git_server_alive={bool_word(pid_alive(git_server_pid))} self_probe={short_token(tcp_probe(self_v4, GIT_PORT, 1500))} tcp22={short_token(tcp_probe(peer_v4, 22, 1500))}")
   beta_signal_ssh_done(ssh_ok)
   if boot == 1 {
     let _ = beta_wait_marker(ALPHA_PHASE1_DONE_PORT, "done", 180000, "alpha-phase1-done")

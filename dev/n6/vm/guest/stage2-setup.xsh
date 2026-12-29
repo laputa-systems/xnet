@@ -49,6 +49,20 @@ const UNIT_PATH = "/usr/lib/xinit/services/xnet.xsh"
 ## daemon can run its TLS handshake. Remove once the unit reads
 ## /var/lib/laputa/trust.
 const TRUST_POLICY_PATH = "/etc/laputa/trust-policy"
+## Lab-side, recorded, disposable-overlay patch of the installed xnet xinit
+## unit pending laputa's rebuilt image:
+##   (a) the unit's Landlock read list lacks /dev/null, so the daemon's
+##       detached adapter spawn (stdin -> /dev/null) fails with EACCES;
+##   (b) the unit's `--tick-ms 500` exceeds the daemon's probe RTT budget
+##       (contracts.path.DIRECT_RTT_MS = 300; the daemon measures probe RTT at
+##       tick granularity), so the direct path never upgrades. Stage 1 and
+##       n3-daemon run the daemon at 200 ms.
+## Original bytes are kept under the persistent lab dir; idempotent across
+## boots (boot 2 sees the patched file). Remove once laputa ships both fixes.
+const UNIT_READ_NEEDLE = "read: [\"/usr\", \"/etc\", \"/proc\", \"/var/lib/xnet\""
+const UNIT_READ_REPLACEMENT = "read: [\"/usr\", \"/etc\", \"/proc\", \"/var/lib/xnet\", \"/dev/null\""
+const UNIT_TICK_NEEDLE = "tick_ms = 500,"
+const UNIT_TICK_REPLACEMENT = "tick_ms = 200,"
 
 type RequiredEntry = {path: Str, kind: Str}
 
@@ -96,7 +110,7 @@ export let service = {
       "--reload-file",
       "/run/xnet/reload",
       "--tick-ms",
-      "500",
+      "200",
     ],
     env: {XSH_MODULE_PATH: "/usr/lib/xnet/src", PATH: "/usr/bin:/bin"},
   ),
@@ -104,6 +118,11 @@ export let service = {
   dependencies: {need: ["firewall", "net"]},
   restart: {mode: "always", delay_ms: 1000, max_delay_ms: 30000, stable_after_ms: 10000},
   logging: "append",
+  confine: {
+    read: ["/usr", "/etc", "/proc", "/var/lib/xnet", "/var/lib/laputa/trust", "/dev/null"],
+    write: ["/etc/xnet", "/var/lib/xnet", "/run/xnet"],
+    network: true,
+  },
 }
 """
 }
@@ -246,6 +265,15 @@ proc install_drill() -> Result[Unit, Error] {
 }
 
 proc regularize_trust_policy() -> Result[Str, Error] {
+  ## A unit whose confine.read already covers the trust-policy symlink target
+  ## needs no lab step; leave the installed symlink untouched.
+  let unit_text = match fp"{UNIT_PATH}".read_text() {
+    Ok(value) => value,
+    Err(_) => "",
+  }
+  if unit_text.find("/var/lib/laputa/trust") != null {
+    return Ok("not-needed unit-reads-trust")
+  }
   let path_text = TRUST_POLICY_PATH
   let kind = fp"{path_text}".kind()?
   if kind == null { return Ok("absent") }
@@ -280,6 +308,68 @@ proc regularize_trust_policy() -> Result[Str, Error] {
   let after = fp"{path_text}".kind()?
   if after != "file" { fail f"{path_text} is not a regular file after regularization ({after ?? "absent"})" }
   Ok(f"regularized sha256={digest} link_target={target}")
+}
+
+proc patch_xnet_unit() -> Result[Str, Error] {
+  let path_text = UNIT_PATH
+  let kind = fp"{path_text}".kind()?
+  if kind == null { return Ok("absent") }
+  if kind != "file" { fail f"{path_text} is a {kind}, not a regular file" }
+  let original = fp"{path_text}".read_text()?
+  let has_null = original.find(UNIT_READ_REPLACEMENT) != null or original.find("\"/dev/null\"") != null
+  let has_tick = original.find(UNIT_TICK_REPLACEMENT) != null or original.find(UNIT_TICK_NEEDLE) == null
+  let before_sha = match hash.sha256(bytes.from_text(original)) {
+    Ok(value) => value.hex(),
+    Err(_) => "unknown",
+  }
+  if has_null and has_tick {
+    return Ok(f"none already-patched sha256={before_sha}")
+  }
+  var patched = original
+  var applied: List[Str] = []
+  if !has_null {
+    if patched.find(UNIT_READ_NEEDLE) == null {
+      return Ok(f"unmatched confine-read sha256={before_sha}")
+    }
+    patched = patched.replace(UNIT_READ_NEEDLE, with: UNIT_READ_REPLACEMENT)
+    applied = [@applied, "confine-read+dev-null"]
+  }
+  if !has_tick {
+    if patched.find(UNIT_TICK_NEEDLE) == null {
+      return Ok(f"unmatched tick sha256={before_sha}")
+    }
+    patched = patched.replace(UNIT_TICK_NEEDLE, with: UNIT_TICK_REPLACEMENT)
+    applied = [@applied, "tick-ms=200"]
+  }
+  let backup = fp"{PERSIST_DIR}/xnet-unit.orig"
+  if backup.kind()? == null {
+    match backup.write(original, mode: 0o600) {
+      Ok(_) => (),
+      Err(problem) => {
+        eprint f"setup: unit backup failed: {problem.message}"
+        return Ok(f"failed backup {short_line(problem.message)} sha256={before_sha}")
+      },
+    }
+  }
+  let meta = fp"{path_text}".metadata()?
+  let mode = meta.mode % 4096
+  match fp"{path_text}".write(patched, mode: mode) {
+    Ok(_) => (),
+    Err(problem) => {
+      eprint f"setup: unit patch write failed: {problem.message}"
+      return Ok(f"failed write {short_line(problem.message)} sha256={before_sha}")
+    },
+  }
+  let after_sha = match hash.sha256(bytes.from_text(patched)) {
+    Ok(value) => value.hex(),
+    Err(_) => "unknown",
+  }
+  Ok(f"applied={applied |> join(",")} sha256={after_sha} orig_sha256={before_sha} backup={PERSIST_DIR}/xnet-unit.orig")
+}
+
+proc short_line(text: Str) -> Str {
+  let joined = text.fields() |> join("_")
+  if joined.byte_len() > 120 { joined[0..120] } else { joined }
 }
 
 proc run_setup() -> Result[Str, Error] {
@@ -327,9 +417,10 @@ proc run_setup() -> Result[Str, Error] {
   let trust_action = regularize_trust_policy()?
   let state_created = ensure_dir_tracked(STATE_DIR, 0o700)?
   let _ = install_drill()?
+  let unit_patch = patch_xnet_unit()?
   let _ = fp"{LAB_DIR}/boot".write(f"{boot}\n", mode: 0o600)?
   let _ = fp"{LAB_DIR}/install-mode".write(f"{mode}\n", mode: 0o600)?
-  Ok(f"payload={files} boot={boot} install={mode} config={config_action} invite={invite_action} ca=staged trust_policy={trust_action} etc_xnet={dir_word(etc_created)} state_dir={dir_word(state_created)} run_dir={dir_word(run_created)}")
+  Ok(f"payload={files} boot={boot} install={mode} config={config_action} invite={invite_action} ca=staged trust_policy={trust_action} unit_patch={unit_patch} etc_xnet={dir_word(etc_created)} state_dir={dir_word(state_created)} run_dir={dir_word(run_created)}")
 }
 
 let outcome = try { run_setup()? }

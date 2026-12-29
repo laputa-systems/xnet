@@ -171,6 +171,19 @@ firewall exception is needed for the lab. The DNS split upstream stub binds
 alpha's own LAN address, so its packets arrive as loopback input (`iif lo
 accept`).
 
+**Stage-2a image state (2026-12-29):** laputa PR #296 head `9fbe0313` (built
+on `0deb6197`) ships the unit with `confine.read: ["/usr", "/etc", "/proc",
+"/var/lib/xnet", "/var/lib/laputa/trust", "/dev/null"]`, argv `--tick-ms 200`,
+the narrow nftables rules, `git` and `oxish-client`; installed disk sha256
+`26aac4beb84dee8b596f46483ea9fa6e04684f4c12d267dc9f8e5f416e0e9d05` (kernel
+`4768feae…`). With that unit the lab's trust-policy regularization and unit
+patch are skipped (`trust_policy=not-needed unit-reads-trust`,
+`unit_patch=none already-patched`). Earlier images (`f5e41efd…`) lacked
+`/var/lib/laputa/trust` and `/dev/null` in `confine.read` and used
+`--tick-ms 500`; the lab setup supports those with recorded overlay patches
+(`trust_policy=regularized`, `unit_patch=applied=…`), reported in the receipt
+header and caveat.
+
 `firewall-narrow` check (`alpha`, boot 1) is a read-only inspection of
 `/etc/nftables.conf` (the image has no `nft` binary; the firewall module's
 readback limit is already recorded in `docs/acceptance.md`): it records the
@@ -258,6 +271,12 @@ image is never changed):
    package).
 6. `/run/xnet` created by setup if absent (tmpfs); qcow2 overlays and the
    quit/relaunch reboot; `fs.sync()` before the reboot request.
+6b. Git server runs as the unprivileged `laputa` account (`oxish-server` Git
+   mode refuses root); its host key is a same-bytes copy of the installed
+   `/etc/oxish/host_ed25519_key` under `/tmp/xnet-git/host_key` and the bare
+   repo, authorized_keys and scratch HOME under `/tmp/xnet-git` are owned by
+   that account. Nothing installed is changed.
+
 7. Optional provisional lab install (`install=provisional-lab`): only when the
    image does not yet ship the package (`/usr/lib/xnet/src/node/daemon.xsh` or
    the unit missing); setup installs the staged payload into `/usr/lib/xnet`,
@@ -286,19 +305,30 @@ reboot, so boot 2 repeats the same check without edits.
 
 - Server (beta, lab-started on the mesh address after beta's daemon sync):
   `/usr/bin/oxish-server -p 2222 --bind 100.64.0.2 --host-key-file
-  /etc/oxish/host_ed25519_key --repo-root /tmp/xnet-lab/git/srv --git-dir
-  /usr/bin --authorized-keys /tmp/xnet-lab/git/authorized_keys --user git`.
+  /tmp/xnet-git/host_key --repo-root /tmp/xnet-git/srv --git-dir
+  /usr/bin --authorized-keys /tmp/xnet-git/authorized_keys --user git`.
   `--bind` is required (default is 127.0.0.1). `--git-dir /usr/bin` is the git
   install (`/usr/bin/git-upload-pack`, `/usr/bin/git-receive-pack`);
   `oxish-session` is found as a sibling of `oxish-server` in `/usr/bin`.
-  `authorized_keys` is `git-access="write" <lab pubkey>` (0600, root-owned in a
-  0700 dir, as oxish-server's private-file rule requires). Bare repo created
-  with `/usr/bin/git init --quiet --bare -b main
-  /tmp/xnet-lab/git/srv/app.git` (root-owned 0700 tree). Host key is beta's
+  **`oxish-server` Git mode refuses to run as root** (`Error: refusing to run
+  as root; use a dedicated unprivileged Git account`, `Server::new`), so the
+  lab spawns it as the image's unprivileged `laputa` account (uid 1000 from
+  `/etc/passwd`; `probe` fallback) via `process.with_credentials`, and copies
+  the host key bytes to `/tmp/xnet-git/host_key` (same key, same fingerprint)
+  with the whole `/tmp/xnet-git` tree owned by that account. `/tmp/xnet-git` is
+  tmpfs, separate from the 0700 `/tmp/xnet-lab`, because the unprivileged
+  account cannot traverse a 0700 root-only directory; the tree is rebuilt each
+  boot.
+  `authorized_keys` is `git-access="write" <lab pubkey>` (0600, owned by the
+  server user in its 0700 dir, as oxish-server's private-file rule requires).
+  Bare repo created by `/usr/bin/git init --quiet --bare -b main
+  /tmp/xnet-git/srv/app.git` run as that account. Host key is beta's
   installed `/etc/oxish/host_ed25519_key` (created by the `oxish-hostkey`
   oneshot, persisted on STATE `/etc`); beta serves `fp=SHA256:...` and
-  `pub=ssh-ed25519 ...` over the lab LAN UDP port 52856. Server readiness is a
-  TCP connect probe to 100.64.0.2:2222.
+  `pub=ssh-ed25519 ...` over the lab LAN UDP port 52856. Server readiness is
+  the log line `listening for connections` with the pid alive (a bare TCP
+  connect probe can succeed on the listener backlog after `Server::new` has
+  already refused root and exited).
 - Pin (alpha): fetch beta's key file over the LAN, recompute the fingerprint of
   the served public key with `/usr/bin/oxish-keygen -l -f`, refuse on mismatch
   (`reason=hostkey-fingerprint-mismatch`), and write `[100.64.0.2]:2222
@@ -472,6 +502,29 @@ restart policy, the two nftables rules, and `/etc/xnet` + `/var/lib/xnet`
 4. `qemu-workstation` still composes no `oxish` package (no SSH server) and the
    desktop session is blocked on aarch64; confirm the stage-2b workstation SSH
    server gap is recorded rather than blocking stage 2a.
+
+## xnet follow-ups found by the stage-2 run
+
+- **Daemon probe RTT is measured at tick granularity.** The daemon writes the
+  probe challenge on one tick and reads the answer on the next, so the measured
+  RTT is roughly the tick interval; `contracts.path.DIRECT_RTT_MS = 300`, so a
+  `--tick-ms 500` daemon never upgrades to direct even when the answer arrives
+  in ~5 ms (`daemon-event kind=probe … outcome=answered rtt_ms=530..590`). The
+  packaged unit runs `--tick-ms 200` (as stage 1 and `n3-daemon` did) and
+  upgrades in ~1–2 s. A proper fix is to schedule probe rounds inside the tick
+  budget or measure RTT from the socket receive time, so the daemon default
+  (500 ms) also reaches direct; tracked as a daemon follow-up
+  (`docs/n6-daemon.md` gaps).
+- **Confinement read list for a spawned adapter must include `/dev/null`**:
+  the daemon spawns `xnet-adapter` detached with stdin redirected to
+  `/dev/null`; xsh's `posix_spawn` opens `/dev/null` in the Landlock-confined
+  child, and a unit whose `confine.read` omits `/dev/null` fails the spawn with
+  `permission denied` (`daemon-event kind=adapter-error … outcome=spawn-failed`).
+  The rebuilt unit includes it.
+- **Git server user**: `oxish-server` Git mode refuses to run as root by
+  design (`Server::new`: "refusing to run as root; use a dedicated unprivileged
+  Git account"); a packaged lab must run the Git server as an unprivileged
+  account, not as root.
 
 ## Residuals and unverified items
 

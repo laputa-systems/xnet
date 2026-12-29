@@ -23,8 +23,10 @@ D=.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565
 
 Until a compiled artifact exists `N6-B-UNIT-002` stays `planned`. The
 committed manifest SHA-256 is
-`a77b859a299c34117e6c156b70e2c276ce1dc0e9e20b297d23bc4573d25bab1c`
-(42 reachable modules, 16,693 lines, 653,502 B).
+`41ab5aced419272e426eb0cb0d85de84a970c7fec04ff174918875de3c813a6c`
+(44 reachable modules, 18,074 lines, 699,903 B after `src/adapter/loop.xsh`
+joined the default entrypoints for `N6-B-UNIT-003`; `closure-manifest.txt`
+below records the earlier 42-module run).
 
 Every receipt is plain text with `key=value` lines and observed command output,
 and follows the repository evidence rules (`docs/acceptance.md`): exact source

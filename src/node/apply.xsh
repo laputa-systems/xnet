@@ -488,6 +488,25 @@ export pure relay_record_ok(record: RelayRecord) -> Result[RelayRecord, Error] {
   Ok(record)
 }
 
+## Whether the agent runs the XSH adapter loop (`adapter_mode: "xsh"`) instead
+## of the native `adapter_binary`.
+export pure adapter_is_xsh(mode: Str?) -> Bool {
+  if let value = mode { return value == "xsh" }
+  false
+}
+
+## The exact child argv for one adapter plan. The native adapter runs with
+## `tokens` (whose first entry is its `xnet-adapter` argv0); the XSH adapter
+## runs under `runtime` as `runtime script tokens...`, so the loop sees the
+## same tokens as its script arguments and the daemon can still match the
+## `xnet-adapter` argv tokens in the process list.
+export pure adapter_launch_argv(mode: Str?, runtime: Str, script: Str, tokens: List[Str]) -> List[Str] {
+  if !adapter_is_xsh(mode) { return tokens }
+  var out: List[Str] = [runtime, script]
+  for token in tokens { out = [@out, token] }
+  out
+}
+
 ## Builds the exact adapter argv tokens for one desired peer. Direct mode keeps
 ## the N1 flag order; relay mode adds the frozen relay flags and grant file.
 export pure adapter_tokens(

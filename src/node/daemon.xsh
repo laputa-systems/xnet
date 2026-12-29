@@ -814,29 +814,44 @@ proc adapter_tick(
             }
           }
           let log_text = apply.adapter_log_path(config.state_dir, plan.device)
-          let command = process.command_argv(
-            config.adapter_binary, plan.tokens,
-            detach: true, new_session: true, ignore_hup: true,
-            stdout: fp"{log_text}", stderr: fp"{log_text}",
-            stdout_append: true, stderr_append: true,
-          )
-          match process.spawn(command) {
-            Ok(child) => {
-              match lib.wait_adapter_ready(config.state_dir, plan.device, child.pid, state_text) {
-                Ok(_) => {
-                  let restarts = if ar.started { ar.restarts + 1 } else { ar.restarts }
-                  adapter_runtime[plan.device] = {
-                    ...ar,
-                    pid: child.pid,
-                    failures: 0,
-                    retry_after_ms: 0,
-                    restarts: restarts,
-                    last_error: null,
-                    started: true,
+          match agentlib.adapter_command(config, plan, log_text) {
+            Ok(command) => {
+              match process.spawn(command) {
+                Ok(child) => {
+                  match lib.wait_adapter_ready(config.state_dir, plan.device, child.pid, state_text) {
+                    Ok(_) => {
+                      let restarts = if ar.started { ar.restarts + 1 } else { ar.restarts }
+                      adapter_runtime[plan.device] = {
+                        ...ar,
+                        pid: child.pid,
+                        failures: 0,
+                        retry_after_ms: 0,
+                        restarts: restarts,
+                        last_error: null,
+                        started: true,
+                      }
+                      record_pids[plan.device] = child.pid
+                      let transport = if daemonlib.tokens_use_relay(plan.tokens) { "relay" } else { "direct" }
+                      emit(f"daemon-event kind=adapter-start tick={tick_count} peer={plan.device} pid={child.pid} transport={transport} restarts={restarts}")
+                    }
+                    Err(problem) => {
+                      let failures = ar.failures + 1
+                      let delay = daemonlib.backoff_delay(
+                        failures, daemonlib.ADAPTER_BACKOFF_BASE_MS, daemonlib.ADAPTER_BACKOFF_MAX_MS,
+                      )
+                      let message = agentlib.describe_error(problem)
+                      adapter_runtime[plan.device] = {
+                        ...ar,
+                        pid: null,
+                        failures: failures,
+                        retry_after_ms: now_ms + delay,
+                        last_error: message,
+                      }
+                      emit(f"daemon-event kind=adapter-error tick={tick_count} peer={plan.device} outcome=not-ready failures={failures} backoff_ms={delay} error={message}")
+                      let _ = try { lib.stop_pid(child.pid)? }
+                      let _ = try { lib.remove_state_file(config.state_dir, apply.adapter_state_name(plan.device))? }
+                    }
                   }
-                  record_pids[plan.device] = child.pid
-                  let transport = if daemonlib.tokens_use_relay(plan.tokens) { "relay" } else { "direct" }
-                  emit(f"daemon-event kind=adapter-start tick={tick_count} peer={plan.device} pid={child.pid} transport={transport} restarts={restarts}")
                 }
                 Err(problem) => {
                   let failures = ar.failures + 1
@@ -851,9 +866,7 @@ proc adapter_tick(
                     retry_after_ms: now_ms + delay,
                     last_error: message,
                   }
-                  emit(f"daemon-event kind=adapter-error tick={tick_count} peer={plan.device} outcome=not-ready failures={failures} backoff_ms={delay} error={message}")
-                  let _ = try { lib.stop_pid(child.pid)? }
-                  let _ = try { lib.remove_state_file(config.state_dir, apply.adapter_state_name(plan.device))? }
+                  emit(f"daemon-event kind=adapter-error tick={tick_count} peer={plan.device} outcome=spawn-failed failures={failures} backoff_ms={delay} error={message}")
                 }
               }
             }
@@ -870,7 +883,7 @@ proc adapter_tick(
                 retry_after_ms: now_ms + delay,
                 last_error: message,
               }
-              emit(f"daemon-event kind=adapter-error tick={tick_count} peer={plan.device} outcome=spawn-failed failures={failures} backoff_ms={delay} error={message}")
+              emit(f"daemon-event kind=adapter-error tick={tick_count} peer={plan.device} outcome=command-failed failures={failures} backoff_ms={delay} error={message}")
             }
           }
         }

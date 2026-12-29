@@ -1,0 +1,106 @@
+== environment ==
+source-commit: d910aace29bd09147b0c3b6de7400265b35273d5
+xnet-commit: 718b4090c56ac423099a8ca6e20d75ae7a63d47a
+xnet-image-id: sha256:a2a211cee65ed2cfae2e9a2b7774a1054c399f058cbbc514db7070ab77dc3a99
+xnet-root: /xnet
+base-image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+kernel: Linux 7.3.9-0-stable x86_64
+alpine-release: 3.25.1
+host-netns: net:[4026533178]
+host-links: lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> ;
+apk-iproute2: iproute2
+apk-iproute2-tc: iproute2-tc
+apk-wireguard-tools: wireguard-tools
+apk-nftables: nftables
+apk-tcpdump: tcpdump
+apk-openssl: openssl
+apk-build-base: build-base
+iproute2-version: ip utility, iproute2-7.3.0
+tc-version: tc utility, iproute2-7.3.0
+wg-version: wireguard-tools v1.0.20260223 - https://git.zx2c4.com/wireguard-tools/
+nft-version: nftables v1.1.7 (Commodore Bullmoose #8)
+tcpdump-version: tcpdump version 4.99.7
+openssl-version: OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)
+xsh-version: xsh 0.0.1 (34d13701b43f9850420efc98e68b0f87bec74565)
+xsh-sha256: 97807843b025a8194718a85f7beb5da2a6678261fa739e20995b1ab5bb6d4ad8
+wireguard-module: loaded
+== section: n3-bench ==
+$ ip -n hub link add br0 type bridge
+$ ip -n hub link set br0 type bridge stp_state 0 forward_delay 0
+$ ip -n hub link set p-a master br0
+$ ip -n hub link set p-b master br0
+$ ip -n hub link set p-s master br0
+topology: hub bridge; a=10.99.1.1/24 b=10.99.1.2/24 svc=10.99.1.3/24
+staging repository copy for native builds: /xnet -> /tmp/xnet-n3-n3-bench.afOANB/build-repo
+adapter-binary: /tmp/xnet-n3-n3-bench.afOANB/build-repo/native/adapter/xnet-adapter bytes=20398240
+ca: /tmp/xnet-n3-n3-bench.afOANB/certs/ca.pem ca-sha256=rxcUsIHQetsJrPFG4qCmn4cHV4nN1W5p2jfifWQU7Fg=
+certificate: name=ctrl san=DNS:ctrl chain=/tmp/xnet-n3-n3-bench.afOANB/certs/chain.pem
+certificate: name=relay-a san=DNS:relay-a chain=/tmp/xnet-n3-n3-bench.afOANB/certs/chain-relay-a.pem
+relay-config: /tmp/xnet-n3-n3-bench.afOANB/relay/relay.json relay=relay-a
+$ ip netns exec svc /xsh /xnet/src/relay/relay.xsh --config /tmp/xnet-n3-n3-bench.afOANB/relay/relay.json --stop-file /tmp/xnet-n3-n3-bench.afOANB/relay.stop &
+relay-ready: relay listening=0.0.0.0:443 relay=relay-a
+relay-started: pid=137 entry=/xnet/src/relay/relay.xsh
+controller-config: /tmp/xnet-n3-n3-bench.afOANB/ctrl/controller.json lease_ms=120000 db=/tmp/xnet-n3-n3-bench.afOANB/ctrl/registry.sqlite relay=relay-a
+$ ip netns exec svc /xsh /xnet/src/control/controller.xsh serve --config /tmp/xnet-n3-n3-bench.afOANB/ctrl/controller.json --stop-file /tmp/xnet-n3-n3-bench.afOANB/ctrl/stop --ready-file /tmp/xnet-n3-n3-bench.afOANB/ctrl/ready &
+controller-started: pid=149 ready=/tmp/xnet-n3-n3-bench.afOANB/ctrl/ready log=
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-bench.afOANB/ctrl/controller.json --device alpha --ttl-ms 120000 --name inv-alpha-1 --out /tmp/xnet-n3-n3-bench.afOANB/invite-alpha.bin
+invitation id=inv-alpha-1 expires_ms=1798518868007
+invitation: device=alpha out=/tmp/xnet-n3-n3-bench.afOANB/invite-alpha.bin mode=600 bytes=90
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-bench.afOANB/ctrl/controller.json --device beta --ttl-ms 120000 --name inv-beta-2 --out /tmp/xnet-n3-n3-bench.afOANB/invite-beta.bin
+invitation id=inv-beta-2 expires_ms=1798518868036
+invitation: device=beta out=/tmp/xnet-n3-n3-bench.afOANB/invite-beta.bin mode=600 bytes=89
+agent-perms: config=/tmp/xnet-n3-n3-bench.afOANB/config/alpha.json mode=600 state_dir=/tmp/xnet-n3-n3-bench.afOANB/state/alpha mode=700
+$ env XNET_AGENT_PATH=/tmp/xnet-n3-n3-bench.afOANB/config/alpha.json /xsh /xnet/tests/netns/validate_agent
+agent-ok device=alpha interface=wg0 controller=ctrl
+agent-config: device=alpha path=/tmp/xnet-n3-n3-bench.afOANB/config/alpha.json
+agent-perms: config=/tmp/xnet-n3-n3-bench.afOANB/config/beta.json mode=600 state_dir=/tmp/xnet-n3-n3-bench.afOANB/state/beta mode=700
+$ env XNET_AGENT_PATH=/tmp/xnet-n3-n3-bench.afOANB/config/beta.json /xsh /xnet/tests/netns/validate_agent
+agent-ok device=beta interface=wg0 controller=ctrl
+agent-config: device=beta path=/tmp/xnet-n3-n3-bench.afOANB/config/beta.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-bench.afOANB/config/alpha.json --invitation /tmp/xnet-n3-n3-bench.afOANB/invite-alpha.bin
+enrolled device=alpha v4=100.64.0.1 v6=fd00::1
+enrolled-addresses: device=alpha v4=100.64.0.1 v6=fd00::1
+enroll: device=alpha ns=a
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-bench.afOANB/config/beta.json --invitation /tmp/xnet-n3-n3-bench.afOANB/invite-beta.bin
+enrolled device=beta v4=100.64.0.2 v6=fd00::2
+enrolled-addresses: device=beta v4=100.64.0.2 v6=fd00::2
+enroll: device=beta ns=b
+$ /xsh /xnet/src/control/controller.xsh policy-set --config /tmp/xnet-n3-n3-bench.afOANB/ctrl/controller.json --policy /tmp/xnet-n3-n3-bench.afOANB/policy-all.json
+policy rules=1 stored=true
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-bench.afOANB/config/alpha.json
+sync device=alpha generation=2 peers=1 active=1
+sync: device=alpha generation=2
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-bench.afOANB/config/beta.json
+sync device=beta generation=2 peers=1 active=1
+sync: device=beta generation=2
+adapter-mode: alpha mode=relay state=/tmp/xnet-n3-n3-bench.afOANB/state/alpha/adapter-beta.state
+adapter-mode: beta mode=relay state=/tmp/xnet-n3-n3-bench.afOANB/state/beta/adapter-alpha.state
+$ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9881 6000 &
+probe-server-ready: ready 100.64.0.2 9881;
+$ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9881 XNET-N3-BENCH-WARMUP 6000
+ready 100.64.0.1 59481
+reply 20 match=yes
+udp-echo: a -> b delivered payload bytes=20
+probe-server-done: ready 100.64.0.2 9881;echoed 20;
+-- N3-E-BENCH-001: dev/bench driver self-test receipt --
+$ env PATH=/tmp/xnet-n3-n3-bench.afOANB/bench-bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin /xsh /xnet/dev/bench/run.xsh --scenario loopback-udp --payload-bytes 64 --mtu 1280 --concurrency 1 --samples 16 --format json --out /out/n3-loopback-selftest.json
+bench-selftest: /out/n3-loopback-selftest.json
+-- N3-E-BENCH-001: xnet relay RTT over mesh --
+bench-rtt-client: client sent=500 received=500 failed=0 bytes_tx=32000 rtt_us_min=221.0 rtt_us_p50=289.5 rtt_us_p95=880.4 rtt_us_max=3403.2 rtt_us_mean=381.214256
+bench-rtt-server: ready 100.64.0.2 9900;server received=500;
+-- N3-E-BENCH-001: xnet relay UDP goodput over mesh --
+$ ip netns exec a /xsh /xnet/tests/netns/net_bench blast 100.64.0.1 100.64.0.2 9901 1200 2000
+ready 100.64.0.1 52068
+blast sent=2000 bytes=2400000 elapsed_ms=113 offered_mbps=168.79058408056355
+bench-blast-client: blast sent=2000 bytes=2400000 elapsed_ms=113 offered_mbps=168.79058408056355
+bench-sink-server: sink received=2000 requested=2000 bytes=2400000 elapsed_ms=112 mbps=171.1418233036262
+bench-adapter-cpu: alpha_ms=6 beta_ms=3 blast_payload_bytes=2400000 blast_payload_mib=2.288 alpha_cpu_ms_per_mib=2.62 beta_cpu_ms_per_mib=1.31 adapter_mode=c
+bench-adapter-alpha: from_wg_pkts=2502;from_wg_bytes=2592228;from_underlay_pkts=502;from_underlay_bytes=64172;drops=0;oversized=0;relay_connects=1;relay_errors=0;relay_frames_tx=2503;relay_frames_rx=503;mode=relay;peer=;
+bench-adapter-beta: from_wg_pkts=502;from_wg_bytes=64172;from_underlay_pkts=2502;from_underlay_bytes=2592228;drops=0;oversized=0;relay_connects=1;relay_errors=0;relay_frames_tx=503;relay_frames_rx=2503;mode=relay;peer=;
+bench-relay-summary: accepted=2 binds=2 rejections=0 forwarded_frames=3004 forwarded_bytes=2704464 backpressure=0
+bench-baseline-rtt: rtt proto=udp samples=500 received=500 failed=0 timeout=0 payload=64 interval_us=1000 min_us=191.35 p50_us=660.06 p95_us=2952.53 p99_us=4967.79 max_us=7484.17 mean_us=1056.22;rtt proto=udp samples=500 received=500 failed=0 timeout=0 payload=64 interval_us=1000 min_us=155.34 p50_us=743.41 p95_us=3128.34 p99_us=4551.41 max_us=11602.26 mean_us=1136.84;rtt proto=udp samples=500 received=500 failed=0 timeout=0 payload=64 interval_us=1000 min_us=150.03 p50_us=413.21 p95_us=3916.49 p99_us=7848.55 max_us=11520.38 mean_us=1022.69;rtt proto=tcp samples=500 received=500 failed=0 timeout=0 payload=64 interval_us=1000 min_us=187.24 p50_us=554.67 p95_us=3493.30 p99_us=8774.16 max_us=18470.65 mean_us=1151.71;
+bench-baseline-tcp: "bits_per_second":217895575.07532269,;
+bench-conditions: isolated namespaces a/b/svc over veth bridge; kernel WireGuard MTU 1420; inner 64B UDP echo with 500 samples 1ms spacing; UDP 1200B blast 2000 datagrams one way; relay TLS 443; container host 7.3.9-0-stable
+bench-baseline-caveat: N0 receipts were iperf3 TCP -P4 / netmeasure RTT on the same kernel family with higher host load; RTT workload matches 64B 1ms echo, throughput workload is UDP blast and differs from iperf3 TCP
+derp-tailscale: unverified blocker=no pinned offline DERP/Tailscale binary or environment in the --network none container; no numbers inferred
+PASS: N3-E-BENCH-001 benchmark: relay RTT and goodput measured and schema receipt written; DERP/Tailscale recorded unverified with exact blocker

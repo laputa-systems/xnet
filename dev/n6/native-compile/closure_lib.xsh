@@ -17,6 +17,7 @@ const DEFAULT_ENTRIES = [
   "src/path/agent.xsh",
   "src/control/controller.xsh",
   "src/relay/relay.xsh",
+  "src/adapter/loop.xsh",
 ]
 
 # Default entrypoints that may be absent while another lane lands them; absence
@@ -58,6 +59,14 @@ type Capability = {name: Str, used_by: List[Str], symbols: List[Str]}
 type MethodCall = {name: Str, used_by: List[Str]}
 type Totals = {modules: Int, lines: Int, bytes: Int}
 type ManifestTotals = {reachable: Totals, unreachable: Totals, all: Totals}
+type AdapterRetirement = {
+  replacement: Str,
+  linux_x86_64_adapter_bytes: Int,
+  linux_aarch64_adapter_bytes: Int,
+  expected_linux_closure_reduction_bytes: Int,
+  macos_adapter: Str,
+  status: Str,
+}
 type Manifest = {
   schema_version: Int,
   generator: Str,
@@ -68,6 +77,7 @@ type Manifest = {
   xsh_modules: List[Capability],
   xsh_method_calls: List[MethodCall],
   totals: ManifestTotals,
+  adapter_retirement: AdapterRetirement,
 }
 
 proc usage_error(message: Str) {
@@ -310,6 +320,14 @@ proc build_manifest(root: Path, entries: List[Str], pending: List[Str]) -> Resul
       unreachable: totals_for(unreachable_rows),
       all: totals_for(all_rows),
     },
+    adapter_retirement: AdapterRetirement(
+      replacement: "src/adapter/loop.xsh",
+      linux_x86_64_adapter_bytes: 20398240,
+      linux_aarch64_adapter_bytes: 19804776,
+      expected_linux_closure_reduction_bytes: 20398240,
+      macos_adapter: "retained for its separate utun work",
+      status: "not retired; the C/OpenSSL adapter stays default until XSH adapter parity is accepted",
+    ),
   )
 }
 

@@ -270,6 +270,16 @@ D=.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565
 - XSH capabilities: **13 standard modules**, **17 receiver method names**
   discovered textually (see section 4).
 
+Update 2026-12-29 (`N6-B-UNIT-003`): `src/adapter/loop.xsh` joined the default
+entrypoints, so after the SDK merge the manifest reads total **62 modules,
+23,186 lines, 891,387 B**, reachable **44 modules, 18,074 lines, 699,903 B**
+(including `src/adapter/loop.xsh` 29,961 B and `src/adapter/looplib.xsh`
+11,368 B), unreachable 18 modules (the 9 earlier ones plus 9 `src/sdk/*`). The
+manifest also carries an `adapter_retirement` ledger: retiring the native
+adapter removes 20,398,240 B (x86_64) / 19,804,776 B (aarch64) from the Linux
+closure once XSH adapter parity is accepted; the macOS adapter stays for its
+separate utun work.
+
 ### 3.2 Entrypoints, shipped binaries and reachable sets
 
 Per-entrypoint closure (from `closure.xsh --entry <path>`). The unified node

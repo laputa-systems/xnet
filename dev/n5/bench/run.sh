@@ -389,7 +389,7 @@ stage_matched_mtu() {
     mr_expl_batch=1
     mr_expl_spacing=1000
   else
-    mr_prefix="n3-derp-tailscale-mtu-matched"
+    mr_prefix=${XNET_MTU_RECEIPT_PREFIX:-n3-derp-tailscale-mtu-matched}
     mr_remeasure=1
     mr_echo_samples=500
     mr_echo_warmup=5
@@ -405,6 +405,7 @@ stage_matched_mtu() {
   fi
   XNET_REMEASURE_XNET=$mr_remeasure \
   XNET_RECEIPT_PREFIX=$mr_prefix \
+  XNET_ADAPTER_MODE=${XNET_ADAPTER_MODE:-c} \
   XNET_RELAY_PROBE=1 \
   XNET_EXPLORATORY=$mr_exploratory \
   XNET_TSNET_MTU=1420 \

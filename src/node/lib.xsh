@@ -9,6 +9,7 @@ use contracts.identity as id
 use control.keys as keys
 use fs
 use hash
+use path
 use process
 use time
 use unix
@@ -288,6 +289,54 @@ export proc stop_pid(pid: Int) -> Result[Unit, Error] {
   fail f"process {pid} did not stop"
 }
 
+## The adapter argument tokens in one process argv: the native adapter's argv
+## starts at `xnet-adapter`; an XSH adapter process runs `runtime
+## .../adapter/loop.xsh` before the same tokens. Empty entries from an argv
+## string with leading or repeated spaces are ignored. Returns null for any
+## other process.
+export pure adapter_argv_tokens(tokens: List[Str]) -> List[Str]? {
+  var parts: List[Str] = []
+  for token in tokens {
+    if !token.is_empty() { parts = [@parts, token] }
+  }
+  if parts.is_empty() { return null }
+  if parts[0] == "xnet-adapter" { return parts }
+  if parts.len() >= 3 and parts[2] == "xnet-adapter" and parts[1].ends_with("/adapter/loop.xsh") {
+    var sliced: List[Str] = []
+    var index = 2
+    while index < parts.len() {
+      sliced = [@sliced, parts[index]]
+      index += 1
+    }
+    return sliced
+  }
+  null
+}
+
+## Resolves the executable that runs this process from the process list, for
+## launching the XSH adapter loop under the same runtime.
+export proc current_runtime_path() -> Result[Str, Error] {
+  let pid = process.current_pid()?
+  let listed = process.list()?
+  for entry in listed {
+    if entry.pid == pid {
+      if !entry.argv0.is_empty() { return Ok(entry.argv0) }
+      if !entry.command.is_empty() { return Ok(entry.command) }
+    }
+  }
+  Err(xerr.XnetError.Invalid("cannot resolve the current XSH runtime path"))
+}
+
+## Absolute path of the XSH adapter loop beside the running node script:
+## `src/node/<script>` maps to `src/adapter/loop.xsh` of the same source tree.
+export proc adapter_loop_path() -> Result[Str, Error] {
+  let script = process.script_path()?
+  let absolute = path.absolute(script)?
+  let parent = absolute.parent()
+  let candidate = path.absolute(fp"{parent}/../adapter/loop.xsh")?
+  Ok(candidate.normalize().display())
+}
+
 ## Scans live processes for adapter invocations whose state file lives under
 ## state_dir. Exact argv tokens are preserved for comparison.
 export proc adapter_processes(state_dir: Str) -> Result[List[AdapterProcess], Error] {
@@ -296,18 +345,20 @@ export proc adapter_processes(state_dir: Str) -> Result[List[AdapterProcess], Er
   var found: List[AdapterProcess] = []
   for entry in listed {
     if entry.status == "Z" or entry.status == "X" { continue }
-    let tokens = entry.argv.split(" ")
-    if tokens.len() < 3 or tokens[0] != "xnet-adapter" { continue }
-    var state_text = ""
-    var index = 1
-    while index + 1 < tokens.len() {
-      if tokens[index] == "--state" { state_text = tokens[index + 1] }
-      index += 1
+    let raw = entry.argv.split(" ")
+    if let tokens = adapter_argv_tokens(raw) {
+      if tokens.len() < 3 { continue }
+      var state_text = ""
+      var index = 1
+      while index + 1 < tokens.len() {
+        if tokens[index] == "--state" { state_text = tokens[index + 1] }
+        index += 1
+      }
+      if !state_text.starts_with(prefix) or !state_text.ends_with(".state") { continue }
+      let rest = state_text[prefix.byte_len()..state_text.byte_len() - 6]
+      if rest.is_empty() or "/" in rest or !id.name_ok(rest) { continue }
+      found = [@found, AdapterProcess(device: rest, pid: entry.pid, state_file: state_text, tokens:)]
     }
-    if !state_text.starts_with(prefix) or !state_text.ends_with(".state") { continue }
-    let rest = state_text[prefix.byte_len()..state_text.byte_len() - 6]
-    if rest.is_empty() or "/" in rest or !id.name_ok(rest) { continue }
-    found = [@found, AdapterProcess(device: rest, pid: entry.pid, state_file: state_text, tokens:)]
   }
   Ok(found)
 }

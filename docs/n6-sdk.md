@@ -209,7 +209,7 @@ Counters in `sdk-listen summary` and `sdk-connect summary` expose peaks
   (`dev/n6/sdk/run-host.xsh` drives it; image `xnet-netns:alpine3.25-n3`, kernel
   7.3.9, `--privileged --network none`, four netns hub/alpha/beta/svc, SDK
   processes as uid 65534 via `su nobody`, xsh sha256 `97807843…`): receipt
-  `dev/n6/sdk/receipts/n6-sdk.txt` at commit `6292fc8`, **42 PASS / 0 FAIL**.
+  `dev/n6/sdk/receipts/n6-sdk.txt` at commit `75a0082`, **42 PASS / 0 FAIL**.
   It proves end to end with the real CLI: controller serve + invite + enroll
   for alpha and beta over the pinned control TLS channel (uid 65534);
   `sdk refresh` fetching map/policy/relay grant (generation 2, peers 1,

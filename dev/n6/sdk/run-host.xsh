@@ -57,7 +57,7 @@ proc ssh_run(host: Str, script: Str, timeout_ms: Int) -> ProcOut {
   }
 }
 
-proc main() -> Result[Unit, Error] {
+proc run_host() -> Result[Unit, Error] {
   var options = Options(
     host: env.get("XNET_HOST") ?? "threadripper",
     image: env.get("XNET_N3_IMAGE") ?? "xnet-netns:alpine3.25-n3",
@@ -137,4 +137,4 @@ proc main() -> Result[Unit, Error] {
   Ok(())
 }
 
-let _ = main()?
+let _ = run_host()?

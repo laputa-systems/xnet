@@ -1,6 +1,6 @@
 # Continuous node daemon (`src/node/daemon.xsh`)
 
-Status: implementation merged on main `f20a5cd`/`f77f32a` (case `N6-F-UNIT-004`, still planned pending the installed-VM receipt and the idle-memory gate on the running daemon). Unit/integration tests pass with the pinned XSH pair (11 tests in `tests/node/daemon.xsh`); the `n3-daemon` netns section passed in the pinned container on threadripper: **8 PASS / 0 FAIL** (`tests/netns/receipts/n3-daemon.txt`: daemon sync + adapter spawn + in-process direct upgrade, UDP/TCP over the direct path with zero relay traffic, direct-drop fallback to relay, **relay restart recovery through daemon sync + adapter reconnect without re-enrollment**, direct-path recovery after the drop is removed, online key rotation via reload keeping traffic flowing (generation 2 -> 3), clean stop-file exit stopping every supervised adapter). `conformance/cases.json` and `docs/acceptance.md` are untouched.
+Status: implementation merged on main `f20a5cd`/`f77f32a` (case `N6-F-UNIT-004`, still planned pending the installed-VM receipt and the idle-memory gate on the running daemon). Unit/integration tests pass with the pinned XSH pair (11 tests in `tests/node/daemon.xsh`); the `n3-daemon` netns section passed in the pinned container on threadripper with the default 500 ms tick: **8 PASS / 0 FAIL** (`tests/netns/receipts/n3-daemon.txt`: daemon sync + adapter spawn + in-process direct upgrade, UDP/TCP over the direct path with zero relay traffic, direct-drop fallback to relay, **relay restart recovery through daemon sync + adapter reconnect without re-enrollment**, direct-path recovery after the drop is removed, online key rotation via reload keeping traffic flowing (generation 2 -> 3), clean stop-file exit stopping every supervised adapter). `conformance/cases.json` and `docs/acceptance.md` are untouched.
 
 ## What it is
 
@@ -31,7 +31,7 @@ xsh src/node/daemon.xsh --agent PATH [--config PATH]
 - `--reload-file PATH`: on existence the file is read bounded and removed. Content `rotate` (trimmed) reloads the config and runs one online rotation before syncing; any other content reloads the config only. Reload failures are logged and the running config is kept.
 - `--once`: runs exactly one tick, then exits like a clean stop. It is a diagnostic; with a live map it may spawn adapters for that tick and stops them on exit unless `--keep-adapters`.
 - `--max-ticks N`: stop after N ticks (`0`, the default, is unlimited). `--once` wins over `--max-ticks`.
-- `--tick-ms N`: event-loop tick length (default 500 ms; `n3-daemon` uses 200 ms).
+- `--tick-ms N`: event-loop tick length (default 500 ms; `n3-daemon` runs with the default).
 - `--keep-adapters`: leave adapter processes running on clean exit.
 - `--help`: print usage to stderr and exit 0.
 
@@ -57,7 +57,7 @@ Exit codes: 0 on clean stop/`--once` tick completion even when controller sync f
 
 ## Tick loop
 
-Each tick is bounded by the configured timeouts of the calls it makes (controller connect/TLS/IO timeouts in `control.client`, adapter readiness at most 2 s, probe socket reads at most 1 ms per drained packet up to 64 per tick). Order inside one tick:
+Each tick is bounded by the configured timeouts of the calls it makes (controller connect/TLS/IO timeouts in `control.client`, adapter readiness at most 2 s, probe socket waits bounded by the tick length and 64 datagrams per tick). Order inside one tick:
 
 1. Drain captured INT/TERM signals and check the stop file; consume the reload file if present; reload the config if the file existed.
 2. Ensure the probe socket matches `path_probe_bind` (bind or close; failed binds retry after 5 s and log once per attempt).
@@ -70,7 +70,7 @@ Each tick is bounded by the configured timeouts of the calls it makes (controlle
 9. Path probing (below).
 10. Optional STUN observation over the probe socket (400 ms wait, refresh 60 s, retry backoff 1 s..30 s); the observed local endpoint is recorded in `stun_observed`.
 11. Build peer/adapter summaries, print `daemon device=<name> generation=<G> peers=<N> active=<M> relay=<state> path=<direct|relay|none>` and write `daemon.status.json`.
-12. Sleep `tick_ms` unless stopping.
+12. Wait `tick_ms` unless stopping. When the probe socket is bound, the wait is a `recv_from` on that socket for the remaining tick time, handling and timestamping arriving probe datagrams immediately (bounded at 64 per tick) so answers are processed at receipt instead of at the next tick; without a probe socket it sleeps `tick_ms`.
 
 ### Sync and rotation
 
@@ -96,7 +96,7 @@ The controller issues a fresh single-use grant on every sync response, including
 
 - A peer's path file is managed when `path_probe_bind` is set and the peer has configured candidates, advertised map `peer.endpoints`, or a `path_direct_peers` entry. The managed set is recomputed each tick.
 - Candidate endpoints are merged and deduplicated (max 16) from `path_candidates` and the peer's map `endpoints`. Answered probe sources are added as learned targets. The path agent's `candidates` list is thus replaceable by daemon config or map advertisement; no separate path agent process is spawned.
-- The daemon binds one UDP probe socket (`path_probe_bind`) per device and runs `contracts.path` through `path.machine` per peer: relay starts first when a relay record exists, two answered probes with RTT <= 300 ms upgrade to direct, an answered probe can update the endpoint, three consecutive failed rounds or 15 s of silence fall back to relay (or none), and only authenticated probe-v2 messages are used (`path.agentlib.signed_challenge`/`signed_answer` and `discovery.probe.verify_auth`). Challenges are answered with the observed UDP source; answers are accepted only with the peer's control key, matching nonce/payload and observed endpoint.
+- The daemon binds one UDP probe socket (`path_probe_bind`) per device and runs `contracts.path` through `path.machine` per peer: relay starts first when a relay record exists, two answered probes with RTT <= 300 ms upgrade to direct, an answered probe can update the endpoint, three consecutive failed rounds or 15 s of silence fall back to relay (or none), and only authenticated probe-v2 messages are used (`path.agentlib.signed_challenge`/`signed_answer` and `discovery.probe.verify_auth`). Challenges are answered with the observed UDP source; answers are accepted only with the peer's control key, matching nonce/payload and observed endpoint. Probe RTT is the monotonic send-to-receipt time: the send timestamp is taken when the challenge is sent and the receive timestamp when the answer datagram arrives during the tick's probe-socket wait (`daemonlib.probe_rtt_ms`), so it does not include the event-loop tick length.
 - `path.agentlib.path_file_text_for` + `write_path_file` produce the atomic 0600 file: `mode=direct peer=<direct_peer>` when direct is authorized (using `path_direct_peers[peer]` or `underlay_peers[peer]`), `mode=relay` while relay is ready/fallback relay, otherwise `mode=none`. The file is written before the first adapter spawn for a peer and updated in place; adapters poll it every 200 ms.
 - Daemon status derives each peer's path mode directly from the in-process machine, so there is no separate adapter-state refresh race for path status.
 - `stun_server`, when configured, queries STUN over the probe socket and records the observed local public endpoint in `stun_observed`. There is currently no controller channel that publishes per-peer probe endpoints (`control.enroll` creates peers with `endpoints: []`); candidates therefore come from `path_candidates`, any future controller-advertised `peer.endpoints`, and endpoints learned from answered probes. This is recorded as a gap below.
@@ -242,9 +242,9 @@ For Laputa Desktop units use the same semantics: `ExecStart=xsh src/node/daemon.
 sh tests/netns/run-n3.sh n3-daemon
 ```
 
-or directly in the container (`sh /xnet/tests/netns/n3.sh n3-daemon`). It uses the hub topology (`a` 10.99.1.1, `b` 10.99.1.2, `svc` 10.99.1.3), the existing `n3_setup_services`/`n3_enroll_pair` helpers with additive daemon fields in the `AgentConfig` JSON, and starts `src/node/daemon.xsh --agent ... --stop-file ... --reload-file ... --tick-ms 200` in both peer namespaces as the only node orchestrator. It verifies:
+or directly in the container (`sh /xnet/tests/netns/n3.sh n3-daemon`). It uses the hub topology (`a` 10.99.1.1, `b` 10.99.1.2, `svc` 10.99.1.3), the existing `n3_setup_services`/`n3_enroll_pair` helpers with additive daemon fields in the `AgentConfig` JSON, and starts `src/node/daemon.xsh --agent ... --stop-file ... --reload-file ...` (default 500 ms tick) in both peer namespaces as the only node orchestrator. It verifies:
 
-1. daemon controller sync, in-process probe upgrade to direct, adapters started with `--path-file`, `daemon.status.json` shape/permissions (mode 0600, schema, running, path direct, adapter running, no secret fields);
+1. daemon controller sync, in-process probe upgrade to direct with logged answered-probe `rtt_ms <= 300` under the default 500 ms tick, adapters started with `--path-file`, `daemon.status.json` shape/permissions (mode 0600, schema, running, path direct, adapter running, no secret fields);
 2. direct mesh UDP/TCP echo and captures (`udp port 52840` present on both peer eth0s, zero TLS 443 on `svc`), using `wait_pcap_count` so traffic is captured before ending tcpdump;
 3. nftables drop of all UDP between a and b: in-process probe failures fall back to relay, path files/adapters switch to relay, mesh UDP/TCP continues;
 4. relay stop/restart while relay is the active path: daemon logs `relay outcome=degraded`, relay restarts, adapter reconnects (same process with `relay_connects` increase or recreated adapter with a fresh connect) with daemon-refreshed grant, status returns `relay=ready path=relay`, mesh UDP/TCP continues without re-enrollment;

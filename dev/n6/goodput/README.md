@@ -76,9 +76,23 @@ D=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-7455894643bc47e87b0b
 "$D/xsh" dev/n6/goodput/run-host.xsh
 # individual stages: --only ceiling|direct-c|direct-xsh|relay-c|relay-xsh
 # knobs: --repeats 5 --duration-ms 2000 --rtt-repeats 3 --max-wait-secs 600
+# stricter quiet run: --load-gate 1.5 (env XNET_GOODPUT_LOAD_GATE)
 ```
 
-Receipts land in `dev/n6/goodput/receipts/`:
+`--load-gate N` replaces the default `load1 <= cpus/4` threshold for that run;
+the wrapper records `load_gate`, `gate_source`, `load1_before`/`load1_after`,
+`quiet=` (`true` when load1 before the stage <= gate; `load1_after` includes
+the stage's own CPU) and `uncontended=` (load1 <= gate before and after), and
+the gate is passed into `measure.xsh` so the JSON `environment.load_gate`
+records it too. The quiet-host confirmation run (load1 <= 1.5, 7 repeats) is:
+
+```sh
+"$D/xsh" dev/n6/goodput/run-host.xsh --load-gate 1.5 --repeats 7 \
+  --receipt-dest dev/n6/goodput/receipts/quiet --max-wait-secs 600
+```
+
+Receipts land in `dev/n6/goodput/receipts/` (quiet-host confirmation run in
+`dev/n6/goodput/receipts/quiet/`, same file names plus a summary):
 
 - `ceiling.json` / `ceiling.txt` — generator selftest + loopback and raw veth
   ceilings

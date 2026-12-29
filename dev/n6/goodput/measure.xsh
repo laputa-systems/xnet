@@ -215,6 +215,7 @@ type Environment = {
   load1_after: Float,
   load5_after: Float,
   load15_after: Float,
+  load_gate: Float,
   topology: Str,
   mtu: Int,
   inner_src: Str,
@@ -1393,6 +1394,7 @@ proc write_receipt(root: Str, selftest_line: Str, env_before: List[Float], env_a
     load1_after: env_after[0],
     load5_after: env_after[1],
     load15_after: env_after[2],
+    load_gate: (env.get("XNET_LOAD_GATE") ?? "0").parse_float() ?? 0.0,
     topology: "hub bridge + veth pairs; a=10.99.1.1/24 b=10.99.1.2/24 svc=10.99.1.3/24; MTU 1420; container --network none; inner wg0 100.64.0.1/.2 MTU 1420",
     mtu: 1420,
     inner_src: "100.64.0.1",
@@ -1552,6 +1554,8 @@ proc main() {
   print f"goodput={bin_path} sha256={bin_sha_text}"
   print f"rmem_max={rmem_text} cgroup_cpu_stat={cgroup_cpu_stat_readable()}"
   print f"loadavg_start={load_start_text}"
+  let load_gate_text = env.get("XNET_LOAD_GATE") ?? "0"
+  print f"load_gate={load_gate_text}"
   let selftest_line = run_selftest()
   if phase == "ceiling" {
     run_ceiling_phase()

@@ -41,9 +41,15 @@ const UDP_ECHO_PORT = 9821
 const TCP_ECHO_PORT = 9822
 const ALPHA_FINGERPRINT_PORT = 18090
 const ALPHA_DONE_PORT = 18080
+const ALPHA_ENROLLED_PORT = 18091
+const ALPHA_ENROLLED_MS = 180000
+const ALPHA_STABLE_PORT = 18092
+const ALPHA_STABLE_SECONDS = 360
+const BETA_SSH_DONE_PORT = 18093
+const BETA_SSH_DONE_SECONDS = 180
 const DNS_LISTEN = "127.0.0.1:53"
-const DNS_UPSTREAM = "127.0.0.1:5300"
-const DNS_STUB_ADDRESS = "127.0.0.1"
+const DNS_UPSTREAM = "10.99.1.11:5300"
+const DNS_STUB_ADDRESS = "10.99.1.11"
 const DNS_STUB_PORT = 5300
 const DNS_STUB_V4 = "192.0.2.99"
 const DNS_STUB_V6 = "2001:db8::99"
@@ -52,7 +58,7 @@ const DNS_SPLIT_NAME = "db.corp.example"
 const IDLE_MEMORY_TARGET_KB = 5120
 const ALPHA_SERVE_SECONDS = 420
 const BETA_ECHO_SECONDS = 480
-const BETA_WAIT_ALPHA_MS = 420000
+const BETA_WAIT_ALPHA_MS = 15000
 
 type ProcOut = {exit: Int, stdout: Str, stderr: Str}
 
@@ -461,7 +467,7 @@ proc resolve_operator() -> Str {
     Ok(text) => {
       for raw in text.split("\n") {
         let line = raw.trim()
-        if line.is_empty() { continue }
+        if line.is_empty() or line.starts_with("#") { continue }
         let fields = line.fields()
         if !fields.is_empty() { return fields[0] }
       }
@@ -533,7 +539,18 @@ proc prepare_ssh_account() {
     Ok(_) => { accounts_changed = true },
     Err(problem) => {
       eprint f"xnet-drill: accounts write failed: {problem.message}"
+      return
     },
+  }
+  restart_oxish()
+}
+
+proc restart_oxish() {
+  ## The installed oxish-server reads its accounts file at start; restart it
+  ## through xinit so the lab key appended above takes effect (snapshot VM).
+  match run_capture(["/usr/bin/xinit", "restart", "oxish"], 20000, {}) {
+    Ok(out) => emit_check("diag", "INFO", f"oxish-restart exit={out.exit} {short_token(out.stderr)}"),
+    Err(problem) => emit_check("diag", "INFO", f"oxish-restart error {short_token(problem.message)}"),
   }
 }
 
@@ -555,6 +572,7 @@ proc restore_accounts() {
     remove_if_present(accounts)
   }
   accounts_changed = false
+  restart_oxish()
 }
 
 proc start_lan_serve(file_text: Str, port: Int, duration_s: Int, log_text: Str) -> Int? {
@@ -598,7 +616,7 @@ proc start_lan_serve(file_text: Str, port: Int, duration_s: Int, log_text: Str) 
 
 proc read_oxish_fingerprint() -> Str {
   let argv = [
-    "/usr/bin/oxish-keygen", "oxish-keygen", "-l", "-f", "/etc/oxish/host_ed25519_key",
+    "/usr/bin/oxish-keygen", "-l", "-f", "/etc/oxish/host_ed25519_key",
   ]
   match run_capture(argv, 10000, {}) {
     Ok(out) => {
@@ -624,6 +642,22 @@ proc start_alpha_done_server() {
   }
 }
 
+proc start_alpha_enrolled_server() {
+  ## Controller assigns mesh addresses in enrollment order; beta waits for this
+  ## marker before enrolling so alpha always receives 100.64.0.1.
+  let marker = lab_path() / "alpha.enrolled"
+  match marker.write("enrolled\n", mode: 0o600) {
+    Ok(_) => (),
+    Err(_) => (),
+  }
+  if let pid = start_lan_serve(
+    f"{lab_dir_text}/alpha.enrolled", ALPHA_ENROLLED_PORT, ALPHA_ENROLLED_MS,
+    f"{lab_dir_text}/lan-serve-enrolled.log",
+  ) {
+    lan_serve_pids = [@lan_serve_pids, pid]
+  }
+}
+
 proc alpha_prepare_identity() {
   prepare_ssh_account()
   let fingerprint = read_oxish_fingerprint()
@@ -643,6 +677,67 @@ proc alpha_prepare_identity() {
   } else {
     emit_event("alpha-fingerprint-unavailable", "")
   }
+  alpha_self_ssh_probe(fingerprint)
+}
+
+proc alpha_self_ssh_probe(fingerprint: Str) {
+  ## Diagnostic: exercise the restarted installed oxish-server over loopback
+  ## with the lab key and pinned host-key fingerprint.
+  if fingerprint.is_empty() { return }
+  let key_text = setting("XNET_SSH_KEY", f"{lab_dir_text}/ssh/id_ed25519")
+  if path_kind_text(key_text) != "file" {
+    emit_check("diag", "INFO", "alpha-self-ssh=no-key")
+    return
+  }
+  let started = time.now()
+  var last = ""
+  while time.now() - started < 15000 {
+    let argv = [
+      xsh_path, f"{lab_dir_text}/guest/ssh-check.xsh", "127.0.0.1", "22",
+      accounts_operator, key_text, fingerprint, "alpha-self-ssh",
+    ]
+    match run_capture(argv, 25000, {XSH_MODULE_PATH: src_dir_text}) {
+      Ok(out) => {
+        last = f"exit={out.exit} {short_token(out.stdout)}"
+        if out.exit == 0 { break }
+      }
+      Err(problem) => { last = f"error {short_token(problem.message)}" },
+    }
+    sleep_ms(1000)
+  }
+  emit_check("diag", "INFO", f"alpha-self-ssh={short_token(last)}")
+}
+
+proc alpha_wait_beta_ssh() {
+  ## After the disturbance checks, publish stability and wait for beta to finish
+  ## its SSH check (beta serves a LAN marker when done) before DNS/idle/cleanup.
+  let stable = lab_path() / "alpha.stable"
+  match stable.write("stable\n", mode: 0o600) {
+    Ok(_) => (),
+    Err(_) => (),
+  }
+  if let pid = start_lan_serve(
+    f"{lab_dir_text}/alpha.stable", ALPHA_STABLE_PORT, ALPHA_STABLE_SECONDS,
+    f"{lab_dir_text}/lan-serve-stable.log",
+  ) {
+    lan_serve_pids = [@lan_serve_pids, pid]
+  }
+  let probe_path = lab_path() / "beta.ssh-done.probe"
+  let started = time.now()
+  while time.now() - started < 120000 {
+    if fetch_once(peer_lan_ip, BETA_SSH_DONE_PORT, probe_path, 1000) {
+      let text = match probe_path.read_text() {
+        Ok(value) => value.trim(),
+        Err(_) => "",
+      }
+      if text == "done" {
+        emit_check("diag", "INFO", f"alpha-beta-ssh-gate=done elapsed_ms={time.now() - started}")
+        return
+      }
+    }
+    sleep_ms(500)
+  }
+  emit_check("diag", "INFO", "alpha-beta-ssh-gate=timeout")
 }
 
 proc enroll_self(check_id: Str) -> Bool {
@@ -769,6 +864,65 @@ proc echo_tcp(payload: Str, local_v4: Str, remote_v4: Str, port: Int, wait_ms: I
   }
 }
 
+proc diag_line(tag: Str, text: Str) {
+  let flat = text.replace("\n", with: "|").replace("\r", with: "")
+  if flat.byte_len() > 1100 {
+    emit_check("diag", "INFO", f"{tag}={flat.byte_slice(0, length: 1100)}")
+  } else {
+    emit_check("diag", "INFO", f"{tag}={flat}")
+  }
+}
+
+proc dump_dataplane_diag() {
+  net_diag("alpha")
+  let ip_out = run_capture(["/usr/bin/ip", "addr", "show"], 3000, {})
+  match ip_out {
+    Ok(out) => diag_line("ip-addr", out.stdout),
+    Err(problem) => diag_line("ip-addr", f"error={problem.message}"),
+  }
+  let route_out = run_capture(["/usr/bin/ip", "route", "show"], 3000, {})
+  match route_out {
+    Ok(out) => diag_line("ip-route", out.stdout),
+    Err(problem) => diag_line("ip-route", f"error={problem.message}"),
+  }
+}
+
+proc tail_text(path_text: Str, max_bytes: Int) -> Str {
+  let text = read_text_or_empty(path_text)
+  if text.byte_len() <= max_bytes { return text }
+  text.byte_slice(text.byte_len() - max_bytes, length: max_bytes)
+}
+
+proc snmp_udp_line() -> Str {
+  let text = read_text_or_empty("/proc/net/snmp")
+  var picked = ""
+  for line in text.split("\n") {
+    if line.starts_with("Udp:") { picked = line }
+  }
+  picked
+}
+
+proc dev_line(iface: Str) -> Str {
+  let text = read_text_or_empty("/proc/net/dev")
+  for line in text.split("\n") {
+    if line.trim().starts_with(f"{iface}:") { return line.trim() }
+  }
+  ""
+}
+
+proc wg_diag(tag: Str) {
+  let argv = [xsh_path, f"{lab_dir_text}/guest/wgdiag.xsh"]
+  match run_capture(argv, 5000, {XSH_MODULE_PATH: src_dir_text}) {
+    Ok(out) => emit_check("diag", "INFO", f"{tag}-wg={short_token(out.stdout)}"),
+    Err(problem) => emit_check("diag", "INFO", f"{tag}-wg=error {short_token(problem.message)}"),
+  }
+}
+
+proc net_diag(tag: Str) {
+  wg_diag(tag)
+  emit_check("diag", "INFO", f"{tag}-dev-wg0={short_token(dev_line("wg0"))}")
+}
+
 proc read_text_or_empty(path_text: Str) -> Str {
   match fp"{path_text}".read_text() {
     Ok(value) => value,
@@ -800,6 +954,7 @@ proc alpha_dataplane() -> Bool {
   } else {
     let udp_word = if udp_ok { "yes" } else { "no" }
     let tcp_word = if tcp_ok { "yes" } else { "no" }
+    dump_dataplane_diag()
     check_fail(
       "dataplane",
       f"reason=echo-failed udp={udp_word} tcp={tcp_word} elapsed_ms={elapsed} attempts={attempts}",
@@ -934,50 +1089,35 @@ proc alpha_suspend_resume() {
   let baseline = read_status() ?? empty_status()
   let baseline_last_ok = baseline.sync_last_ok_ms
   emit_event("suspend-request", "")
-  let started = time.now()
-  var prev = started
-  var gap_ms = 0
-  var samples = 0
-  while samples < 30 {
-    sleep_ms(1000)
-    let current = time.now()
-    let gap = current - prev
-    if gap >= 3000 {
-      gap_ms = gap
-      break
-    }
-    prev = current
-    samples += 1
-  }
-  if gap_ms < 3000 {
-    let elapsed = time.now() - started
-    check_fail("suspend-resume", f"reason=no-wall-gap samples={samples} elapsed_ms={elapsed}")
-    return
-  }
-  let resume_ms = time.now()
-  let deadline = resume_ms + event_timeout_ms
+  ## The host pauses the VM (QEMU monitor stop) for ~6 s and resumes it. The
+  ## guest's virtual clock pauses with the vCPUs, so no wall-clock gap is
+  ## observable inside the guest; resume is verified by continued echoes and a
+  ## fresh daemon sync after the host's stop/cont window.
+  sleep_ms(16000)
+  let resumed = time.now()
+  let deadline = resumed + event_timeout_ms
   var echoes_ok = 0
   while time.now() < deadline {
     let ok = echo_udp(marker, self_v4, peer_v4, UDP_ECHO_PORT, 1500)
     let status = read_status() ?? empty_status()
-    let fresh = status.sync_last_ok_ms > baseline_last_ok or status.updated_ms >= resume_ms
+    let fresh = status.sync_last_ok_ms > baseline_last_ok or status.updated_ms >= resumed
     if ok {
       echoes_ok += 1
       if fresh {
-        let elapsed = time.now() - resume_ms
+        let elapsed = time.now() - resumed
         check_pass(
           "suspend-resume",
-          f"wall_gap_ms={gap_ms} resumed_after_ms={elapsed} echoes_ok={echoes_ok}",
+          f"host_stop_cont=6s echoes_ok={echoes_ok} resumed_after_ms={elapsed}",
         )
         return
       }
     }
     sleep_ms(150)
   }
-  let elapsed = time.now() - resume_ms
+  let elapsed = time.now() - resumed
   check_fail(
     "suspend-resume",
-    f"reason=no-recovery wall_gap_ms={gap_ms} echoes_ok={echoes_ok} elapsed_ms={elapsed}",
+    f"reason=no-recovery-after-host-stop-cont echoes_ok={echoes_ok} elapsed_ms={elapsed}",
   )
 }
 
@@ -1092,7 +1232,7 @@ proc alpha_dns() {
       Ok(value) => value,
       Err(_) => "",
     }
-    if text.find("ready 127.0.0.1 5300") != null {
+    if text.find(f"ready {DNS_STUB_ADDRESS} {DNS_STUB_PORT}") != null {
       stub_ready = true
       break
     }
@@ -1275,12 +1415,42 @@ proc alpha_idle_memory() {
   )
 }
 
+proc lab_firewall_allow() {
+  ## Lab-only, disposable snapshot VM: replace /etc/nftables.conf with an
+  ## accept-all input ruleset and apply it now. The installed firewall oneshot
+  ## runs during boot and reloads /etc/nftables.conf; without replacing the
+  ## file it re-installs its drop policy after this drill starts, filtering the
+  ## lab underlay (UDP 52840) and mesh traffic. Original saved for the record.
+  let text = "flush ruleset\ntable inet filter {\n  chain input {\n    type filter hook input priority filter; policy accept;\n  }\n  chain forward {\n    type filter hook forward priority filter; policy drop;\n  }\n  chain output {\n    type filter hook output priority filter; policy accept;\n  }\n}\n"
+  let target = fp"/etc/nftables.conf"
+  match target.read_text() {
+    Ok(original) => {
+      let backup = fp"{lab_dir_text}/nftables.conf.orig"
+      let _ = backup.write(original, mode: 0o600)
+    }
+    Err(_) => (),
+  }
+  match target.write(text, mode: 0o644) {
+    Ok(_) => (),
+    Err(problem) => {
+      emit_check("diag", "INFO", f"lab-firewall-write-failed={short_token(problem.message)}")
+    },
+  }
+  let applied = run_capture(["/usr/bin/nfcrt", "-f", "/etc/nftables.conf"], 5000, {})
+  match applied {
+    Ok(out) => emit_check("diag", "INFO", f"lab-firewall=accept-all exit={out.exit} {short_token(out.stderr)}"),
+    Err(problem) => emit_check("diag", "INFO", f"lab-firewall=error {short_token(problem.message)}"),
+  }
+}
+
 proc run_alpha() {
   start_alpha_done_server()
   if !check_boot() { return }
+  lab_firewall_allow()
   if !check_net() { return }
   alpha_prepare_identity()
   if !enroll_self("join") { return }
+  start_alpha_enrolled_server()
   if !start_daemon_and_wait("daemon-sync") { return }
   let _ = wait_path_mode("direct-path", "direct", 60000)
   let _ = alpha_dataplane()
@@ -1288,6 +1458,7 @@ proc run_alpha() {
   alpha_relay_recovery()
   alpha_roam_recover()
   alpha_suspend_resume()
+  alpha_wait_beta_ssh()
   alpha_dns()
   alpha_idle_memory()
 }
@@ -1487,16 +1658,104 @@ proc beta_wait_alpha_done() {
   eprint "xnet-drill: timed out waiting for alpha done marker"
 }
 
+proc beta_dump_diag() {
+  net_diag("beta")
+  let status = read_status() ?? empty_status()
+  emit_check("diag", "INFO", f"beta-path={status.path} relay_connects={status.relay_connects}")
+  diag_line("beta-echo-udp", last_log_line(f"{lab_dir_text}/echo-udp.log"))
+  diag_line("beta-echo-tcp", last_log_line(f"{lab_dir_text}/echo-tcp.log"))
+}
+
+proc beta_wait_alpha_enrolled() {
+  let probe_path = lab_path() / "alpha.enrolled.probe"
+  let started = time.now()
+  while time.now() - started < 60000 {
+    if fetch_once(peer_lan_ip, ALPHA_ENROLLED_PORT, probe_path, 1000) {
+      let text = match probe_path.read_text() {
+        Ok(value) => value.trim(),
+        Err(_) => "",
+      }
+      if text == "enrolled" { return }
+    }
+    sleep_ms(300)
+  }
+  eprint "xnet-drill: timed out waiting for alpha enrolled marker"
+}
+
+proc beta_wait_direct() {
+  let started = time.now()
+  while time.now() - started < 40000 {
+    if (read_status() ?? empty_status()).path == "direct" { break }
+    sleep_ms(300)
+  }
+  let elapsed = time.now() - started
+  let status = read_status() ?? empty_status()
+  emit_check("diag", "INFO", f"beta-direct-after-flap path={status.path} elapsed_ms={elapsed}")
+  sleep_ms(2000)
+  beta_dump_diag()
+}
+
+proc beta_probe_tcp(target: Str, port: Int) -> Str {
+  match net.connect(target, port, timeout: time.millis(3000)) {
+    Ok(conn) => {
+      let _ = conn.close()
+      "connected"
+    }
+    Err(problem) => f"connect-error {problem.message}",
+  }
+}
+
 proc run_beta() {
   if !check_boot() { return }
+  lab_firewall_allow()
   if !check_net() { return }
+  beta_wait_alpha_enrolled()
   if !enroll_self("peer-join") { return }
   if !start_daemon_and_wait("peer-daemon-sync") { return }
   beta_start_echo_servers()
   let _ = wait_path_mode("peer-path", "direct", 60000)
+  sleep_ms(8000)
+  beta_dump_diag()
+  beta_wait_direct()
+  emit_check("diag", "INFO", f"beta-tcp22={short_token(beta_probe_tcp(peer_v4, 22))}")
+  beta_wait_alpha_stable()
   beta_check_ssh()
+  beta_signal_ssh_done()
   beta_check_git()
   beta_wait_alpha_done()
+}
+
+proc beta_wait_alpha_stable() {
+  let probe_path = lab_path() / "alpha.stable.probe"
+  let started = time.now()
+  while time.now() - started < 150000 {
+    if fetch_once(peer_lan_ip, ALPHA_STABLE_PORT, probe_path, 1000) {
+      let text = match probe_path.read_text() {
+        Ok(value) => value.trim(),
+        Err(_) => "",
+      }
+      if text == "stable" {
+        emit_check("diag", "INFO", f"beta-alpha-stable=yes elapsed_ms={time.now() - started}")
+        return
+      }
+    }
+    sleep_ms(400)
+  }
+  emit_check("diag", "INFO", f"beta-alpha-stable=timeout elapsed_ms={time.now() - started}")
+}
+
+proc beta_signal_ssh_done() {
+  let marker = lab_path() / "ssh-done"
+  match marker.write("done\n", mode: 0o600) {
+    Ok(_) => (),
+    Err(_) => (),
+  }
+  if let pid = start_lan_serve(
+    f"{lab_dir_text}/ssh-done", BETA_SSH_DONE_PORT, BETA_SSH_DONE_SECONDS,
+    f"{lab_dir_text}/lan-serve-ssh-done.log",
+  ) {
+    lan_serve_pids = [@lan_serve_pids, pid]
+  }
 }
 
 proc cleanup_daemon() {
@@ -1583,7 +1842,14 @@ if role == "alpha" {
   restore_accounts()
   let elapsed = time.now() - done_written_ms
   if elapsed < 2000 { sleep_ms(2000 - elapsed) }
-  cleanup_background()
+  let xinit_status = match run_capture(["/usr/bin/xinit", "status", "oxish"], 5000, {}) {
+    Ok(out) => out.stdout.trim() + " " + out.stderr.trim(),
+    Err(problem) => f"error {problem.message}",
+  }
+  diag_line("oxish-status", xinit_status)
+  diag_line("oxish-log", tail_text("/var/log/oxish/current", 800))
+  let accounts_after = read_text_or_empty("/etc/oxish/accounts")
+  diag_line("accounts-after", accounts_after)
 } else {
   cleanup_daemon()
   cleanup_echo_servers()

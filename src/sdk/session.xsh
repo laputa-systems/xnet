@@ -22,6 +22,15 @@ export const SEND_BUFFER_BYTES = 131072
 ## Time before an unacknowledged chunk is retransmitted.
 export const RETRANSMIT_MS = 100
 
+## Cap of the exponential retransmit backoff, in milliseconds.
+export const RETRANSMIT_MAX_MS = 1600
+
+## Interval of repeated standalone Ack/window updates, in milliseconds.
+export const ACK_INTERVAL_MS = 250
+
+## Bounded attempts to deliver a Reset frame to the peer.
+export const MAX_RESET_ATTEMPTS = 3
+
 ## Most chunks a receive buffer may hold ahead of the next expected sequence.
 export const MAX_CHUNKS_AHEAD = 64
 
@@ -84,6 +93,9 @@ export type ByteStream = {
   reset_out: wire.ResetInfo?,
   reset_in: wire.ResetInfo?,
   reset_sent: Bool,
+  reset_attempts: Int,
+  reset_last_ms: Int,
+  last_ack_ms: Int,
   ack_due: Bool,
   sent_chunks: Int,
   retransmits: Int,
@@ -192,7 +204,8 @@ export pure new_stream() -> ByteStream {
   ByteStream(
     outbound: Outbound(next_seq: 0, fin_seq: null, chunks: [], peer_window: wire.RECV_WINDOW_BYTES, closed: false),
     inbound: Inbound(expected: 0, ready: bytes.zero(0)?, ooo: {}, ooo_bytes: 0, fin_eof: false),
-    reset_out: null, reset_in: null, reset_sent: false, ack_due: false,
+    reset_out: null, reset_in: null, reset_sent: false, reset_attempts: 0,
+    reset_last_ms: 0, last_ack_ms: 0, ack_due: false,
     sent_chunks: 0, retransmits: 0, received_chunks: 0, duplicates: 0, drops: 0,
     acks_sent: 0, acks_received: 0, accepted_bytes: 0, delivered_bytes: 0,
     max_inbound: 0, max_outbound: 0,
@@ -246,11 +259,36 @@ export pure inbound_eof(flow: ByteStream) -> Bool {
   flow.inbound.fin_eof and flow.inbound.ready.len() == 0
 }
 
-## Whether both halves of the stream have ended or a reset closed it.
+## Whether both halves of the stream have ended or a reset closed it. A
+## Reset frame is retransmitted a bounded number of times before the stream
+## is considered finished.
 export pure stream_done(flow: ByteStream) -> Bool {
   if flow.reset_in != null { return true }
-  if flow.reset_out != null { return flow.reset_sent }
+  if flow.reset_out != null { return flow.reset_attempts >= MAX_RESET_ATTEMPTS }
   flow.outbound.closed and inbound_eof(flow)
+}
+
+## Exponential retransmit delay for a chunk sent `attempts` times, capped at
+## `RETRANSMIT_MAX_MS`.
+export pure retransmit_delay_ms(attempts: Int) -> Int {
+  var shift = attempts - 1
+  if shift < 0 { shift = 0 }
+  var delay = RETRANSMIT_MS
+  var step = 0
+  while step < shift and delay < RETRANSMIT_MAX_MS {
+    delay = delay * 2
+    step += 1
+  }
+  if delay > RETRANSMIT_MAX_MS { RETRANSMIT_MAX_MS } else { delay }
+}
+
+# Whether a standalone Ack/window update should repeat while the inbound
+# stream is open, so a lost window update cannot leave the peer stuck.
+pure ack_update_due(flow: ByteStream, now_ms: Int) -> Bool {
+  if flow.ack_due { return true }
+  if flow.received_chunks == 0 and flow.delivered_bytes == 0 { return false }
+  if inbound_eof(flow) { return false }
+  now_ms - flow.last_ack_ms >= ACK_INTERVAL_MS
 }
 
 ## Accepts up to `accept_limit` application bytes into bounded chunks; returns
@@ -311,14 +349,22 @@ export pure pump(flow: ByteStream, now_ms: Int) -> FrameBatch {
   var next = flow
   var frames: List[wire.Frame] = []
   if let info = next.reset_out {
-    if !next.reset_sent {
+    var send_reset = false
+    if next.reset_attempts == 0 {
+      send_reset = true
+    } else if next.reset_attempts < MAX_RESET_ATTEMPTS and now_ms - next.reset_last_ms >= retransmit_delay_ms(next.reset_attempts) {
+      send_reset = true
+    }
+    if send_reset {
       match wire.encode_reset_data(info) {
         Ok(raw) => {
           frames = [@frames, wire.Frame(kind: .Reset, seq: 0, ack: 0, window: 0, data: raw)]
+          next.reset_attempts += 1
+          next.reset_sent = true
+          next.reset_last_ms = now_ms
         }
-        Err(_) => ()
+        Err(_) => { next.reset_attempts = MAX_RESET_ATTEMPTS }
       }
-      next.reset_sent = true
       next.ack_due = false
     }
     return FrameBatch(flow: next, frames: frames)
@@ -328,12 +374,15 @@ export pure pump(flow: ByteStream, now_ms: Int) -> FrameBatch {
   }
   let ack = next.inbound.expected
   let window = inbound_window(next.inbound)
+  let peer_window = next.outbound.peer_window
   var chunks = next.outbound.chunks
   var idx = 0
   var retransmit_budget = 16
+  var offset = 0
   while idx < chunks.len() and retransmit_budget > 0 {
     let chunk = chunks[idx]
-    if chunk.sent and now_ms - chunk.sent_ms >= RETRANSMIT_MS {
+    let in_window = peer_window > 0 and (offset + chunk.data.len() <= peer_window or (chunk.fin and offset <= peer_window))
+    if chunk.sent and in_window and now_ms - chunk.sent_ms >= retransmit_delay_ms(chunk.attempts) {
       var updated = chunk
       updated.sent_ms = now_ms
       updated.attempts = chunk.attempts + 1
@@ -342,6 +391,7 @@ export pure pump(flow: ByteStream, now_ms: Int) -> FrameBatch {
       next.retransmits += 1
       retransmit_budget -= 1
     }
+    offset += chunk.data.len()
     idx += 1
   }
   var inflight = outbound_inflight_bytes(next.outbound)
@@ -350,7 +400,7 @@ export pure pump(flow: ByteStream, now_ms: Int) -> FrameBatch {
   while idx < chunks.len() and sending {
     let chunk = chunks[idx]
     if !chunk.sent {
-      if inflight + chunk.data.len() <= next.outbound.peer_window {
+      if inflight + chunk.data.len() <= peer_window {
         var updated = chunk
         updated.sent = true
         updated.sent_ms = now_ms
@@ -368,11 +418,13 @@ export pure pump(flow: ByteStream, now_ms: Int) -> FrameBatch {
   next.outbound.chunks = chunks
   if !frames.is_empty() {
     next.ack_due = false
-  } else if next.ack_due {
+    next.last_ack_ms = now_ms
+  } else if ack_update_due(next, now_ms) {
     let empty = bytes.zero(0)?
     frames = [@frames, wire.Frame(kind: .Ack, seq: 0, ack: ack, window: window, data: empty)]
     next.acks_sent += 1
     next.ack_due = false
+    next.last_ack_ms = now_ms
   }
   FrameBatch(flow: next, frames: frames)
 }
@@ -403,7 +455,8 @@ pure drain_inbound(flow: ByteStream) -> ByteStream {
   next
 }
 
-# Applies one Data or FIN chunk to the inbound half.
+# Applies one Data or FIN chunk to the inbound half. Chunks arriving after
+# the peer FIN are ignored, never buffered into the application stream.
 pure receive_chunk(flow: ByteStream, seq: Int, data: Bytes, fin: Bool) -> ByteStream {
   var next = flow
   var is_fin = fin
@@ -411,6 +464,11 @@ pure receive_chunk(flow: ByteStream, seq: Int, data: Bytes, fin: Bool) -> ByteSt
   let expected = next.inbound.expected
   if is_fin and next.inbound.fin_eof {
     next.duplicates += 1
+    next.ack_due = true
+    return next
+  }
+  if next.inbound.fin_eof {
+    next.drops += 1
     next.ack_due = true
     return next
   }
@@ -543,6 +601,8 @@ export pure reset_stream(flow: ByteStream, reason: wire.ResetReason, text: Str) 
   var next = flow
   next.reset_out = wire.ResetInfo(reason: reason, text: text)
   next.reset_sent = false
+  next.reset_attempts = 0
+  next.reset_last_ms = 0
   next.outbound.chunks = []
   next.outbound.closed = true
   next.ack_due = false

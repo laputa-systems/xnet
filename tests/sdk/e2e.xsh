@@ -3,6 +3,7 @@
 ##! and no TUN or privileged configuration in the process.
 
 use bytes
+use contracts.codec as codecx
 use contracts.control as ctl
 use contracts.error as xerr
 use contracts.identity as id
@@ -11,11 +12,16 @@ use contracts.policy as pol
 use contracts.relay as relay
 use control.keys as keys
 use fs
+use hash
+use json
 use net
+use node.apply as apply
 use node.lib as lib
 use relay.server as relay_server
 use sdk.client as client
+use sdk.handshake as handshake
 use sdk.service as service
+use sdk.session as sess
 use sdk.state as state
 use sdk.transport as transport
 use sdk.wire as wire
@@ -203,6 +209,209 @@ proc app_exchange(socket_path: Str, payload: Bytes, deadline_ms: Int) -> Result[
   }
   unix.close_fd(fd)
   Ok(AppResult(received: bytes.concat(chunks), blocked: blocked, eof: eof))
+}
+
+
+type BodyHello = {body: Bytes, hello: Bytes}
+
+proc wg_private_for(label: Str) -> Str {
+  hash.sha256(bytes.from_text(label)).base64()
+}
+
+proc make_peer_with_wg(control_seed: Str, wg_private: Str, device: Str, v4: Str, v6: Str, expires_ms: Int) -> Result[ctl.Peer] {
+  let control = id.key_from_text(keys.ed_public(control_seed)?)?
+  let wg_public = id.key_from_text(keys.wg_public(wg_private)?)?
+  let binding = keys.sign(control_seed, ctl.binding_message(device, wg_public)?)?
+  ctl.validate_peer(ctl.Peer(
+    device: device, control_key: control, wg_key: wg_public, binding: binding,
+    v4: v4, v6: v6, endpoints: [], expires_ms: expires_ms,
+  ))
+}
+
+proc synced_device_state(
+  device: Str,
+  control_seed: Str,
+  wg_private: Str,
+  map: ctl.PeerMap,
+  policy: pol.Policy,
+  state_dir: Str,
+) -> Result[state.DeviceState] {
+  let config = node.AgentConfig(
+    device: device, interface: "wg0", listen_port: 51820, wg_private_key: wg_private,
+    control_seed: control_seed,
+    controller: node.ControllerConfig(
+      address: "127.0.0.1", port: 1, server_name: "ctrl", ca_file: "/tmp/ca.pem", ca_sha256: CA_B64,
+    ),
+    adapter_binary: "/bin/true", state_dir: state_dir,
+    wg_bind_base: 51830, underlay_bind_base: 52840, lease_ms: 120000,
+    underlay_peers: {}, relay_ca_file: null,
+  )
+  let control_public = id.key_from_text(keys.ed_public(control_seed)?)?
+  let wg_public = id.key_from_text(keys.wg_public(wg_private)?)?
+  Ok(state.DeviceState(
+    device: device, config: config, map: map, policy: policy, relay: null,
+    self_public: control_public, wg_public: wg_public,
+  ))
+}
+
+proc write_state_files(state_dir: Str, map: ctl.PeerMap, policy: pol.Policy) -> Result[Unit, Error] {
+  lib.write_atomic_private(apply.map_path(state_dir), codecx.encode_map(map)?)?
+  lib.write_atomic_private(apply.policy_path(state_dir), bytes.from_text(json.encode(policy, pretty: true)? + "\n"))?
+  Ok(())
+}
+
+proc make_state_dir(parent: Str, name: Str) -> Result[Str, Error] {
+  let path_text = f"{parent}/{name}"
+  let path = fp"{path_text}"
+  path.mkdir()?
+  path.chmod(0o700)?
+  Ok(path_text)
+}
+
+proc hold_echo_target(listener: TcpListener, expected: Int, hold_ms: Int) -> Result[Str] {
+  let conn = listener.accept(timeout: 8s)?
+  defer { let _ = conn.close() }
+  var received = 0
+  var chunks: List[Bytes] = []
+  while received < expected {
+    match conn.recv(4096, timeout: 5000ms) {
+      Ok(chunk) => {
+        if chunk.len() == 0 {
+          received = expected
+        } else {
+          chunks = [@chunks, chunk]
+          received += chunk.len()
+        }
+      }
+      Err(NetError.Timeout { .. }) => { received = expected }
+      Err(_) => { received = expected }
+    }
+  }
+  let all = bytes.concat(chunks)
+  if all.len() > 0 { conn.send(all, timeout: 3s)? }
+  let started = time.monotonic()?
+  var holding = true
+  while holding {
+    match conn.recv(4096, timeout: 100ms) {
+      Ok(chunk) => {
+        if chunk.len() == 0 { holding = false }
+      }
+      Err(NetError.Timeout { .. }) => {
+        if (time.monotonic()? - started) / 1000000 >= hold_ms { holding = false }
+      }
+      Err(_) => { holding = false }
+    }
+  }
+  Ok(f"target received={received} echoed={all.len()}")
+}
+
+proc signed_low_order_hello(seed: Str, device: Str, service_name: Str, sid: Bytes) -> Result[BodyHello] {
+  let body = wire.encode_hello_fields(wire.HelloFields(
+    sid: sid, ephemeral: bytes.zero(32)?, device: device, service: service_name,
+  ))?
+  let auth = keys.sign(seed, handshake.hello_sign_input(body)?)?
+  Ok(BodyHello(body: body, hello: bytes.concat([body, auth])))
+}
+
+proc recv_reply_from(sock: UdpSocket, host: Str, port: Int, timeout_ms: Int) -> Result[Bytes?, Error] {
+  let started = time.monotonic()?
+  var found: Bytes? = null
+  var waiting = true
+  while waiting {
+    let elapsed = (time.monotonic()? - started) / 1000000
+    if elapsed >= timeout_ms { waiting = false } else {
+      let remaining = timeout_ms - elapsed
+      match sock.recv_from(timeout: time.millis(remaining)) {
+        Ok(packet) => {
+          if packet.host == host and packet.port == port {
+            found = packet.data
+            waiting = false
+          }
+        }
+        Err(NetError.Timeout { .. }) => { waiting = false }
+        Err(_) => { waiting = false }
+      }
+    }
+  }
+  Ok(found)
+}
+
+proc flip_last(data: Bytes) -> Result[Bytes, Error] {
+  let last = data.len() - 1
+  let value = data.byte_at(last) ?? 0
+  let flipped = if value == 255 { 254 } else { value + 1 }
+  Ok(bytes.concat([data.slice(0, last), bytes.from_ints([flipped])?]))
+}
+
+test authorized_low_order_ephemeral_and_silent_hellos_do_not_stop_service {
+  let now_ms = time.now()
+  let states = standard_states(now_ms, allow_policy(7000), ALPHA_SEED, BETA_SEED)?
+  let ctx = probe_configs(now_ms, states, "echo", 7000)?
+  var svc = ctx.svc
+  svc.max_ms = 12000
+  let ready_file = f"{ctx.root.host_path()?}/service.ready"
+  let stop_file = f"{ctx.root.host_path()?}/service.stop"
+  let results = [0, 1] |> par-map(jobs: 2) { |slot|
+    if slot == 0 {
+      let summary = service.run_service(svc, states.beta)?
+      SlotOut(service: summary, client: null, text: "service")
+    } else {
+      let present = wait_file(ready_file, 5000)?
+      if !present { fail "service ready file did not appear" }
+      let sock = net.udp_bind("127.0.0.1", 0)?
+      let port = ctx.port
+      let unknown = handshake.build_hello(GAMMA_SEED, "ghost", "echo")?
+      let _ = transport.udp_send(sock, "127.0.0.1", port, unknown.hello)?
+      let unknown_reply = recv_reply_from(sock, "127.0.0.1", port, 150)?
+      let forged = handshake.build_hello(GAMMA_SEED, "alpha", "echo")?
+      let _ = transport.udp_send(sock, "127.0.0.1", port, forged.hello)?
+      let forged_reply = recv_reply_from(sock, "127.0.0.1", port, 150)?
+      let sid = bytes.from_ints([5 for _ in range(wire.SID_BYTES)])?
+      let low = signed_low_order_hello(ALPHA_SEED, "alpha", "echo", sid)?
+      let _ = transport.udp_send(sock, "127.0.0.1", port, low.hello)?
+      let low_reply = recv_reply_from(sock, "127.0.0.1", port, 1000)?
+      var low_reason = "none"
+      if let reply_bytes = low_reply {
+        match handshake.verify_reply(reply_bytes, low.body, states.beta.map.self.control_key) {
+          Ok(verified) => { low_reason = wire.reason_token(verified.reply.reason) }
+          Err(_) => { low_reason = "bad-signature" }
+        }
+      }
+      # Flood unverified Hellos: silent drops, rate limited, no replies.
+      var flood = 0
+      while flood < 150 {
+        let _ = transport.udp_send(sock, "127.0.0.1", port, forged.hello)?
+        flood += 1
+      }
+      let flood_reply = recv_reply_from(sock, "127.0.0.1", port, 100)?
+      # Wait for the Hello bucket to refill, then a legitimate client succeeds.
+      let _ = time.sleep(1100ms)?
+      let outcome = client.open_once(ctx.cli, states.alpha, now_ms)?
+      var link_ok = false
+      if let link = outcome.link {
+        link_ok = true
+        client.close_link(link)
+      }
+      let _ = time.sleep(100ms)?
+      touch_file(stop_file)?
+      let _ = sock.close()
+      SlotOut(
+        service: null, client: null,
+        text: f"unknown={unknown_reply == null} forged={forged_reply == null} low={low_reason} flood={flood_reply == null} link={link_ok}",
+      )
+    }
+  } |> collect()
+  assert results[1].text == "unknown=true forged=true low=bad-request flood=true link=true"
+  let summary = results[0].service ?? service.empty_summary()
+  assert summary.accepted == 1
+  assert summary.denied_unknown_peer >= 1
+  assert summary.denied_unauthenticated >= 1
+  assert summary.denied_bad_request >= 1
+  assert summary.hello_rate_limited > 0
+  assert summary.denied_backpressure == 0
+  assert summary.target_failures == 0
+  let _ = ctx.listener.close()
+  let _ = ctx.root.close()
 }
 
 test direct_named_service_stream_without_tun {
@@ -402,16 +611,25 @@ test direct_unknown_service_unknown_peer_and_garbage_denials {
   let alpha_state = device_state("alpha", ALPHA_SEED, alpha_map, allow_policy(7000), null)?
   let beta_state = device_state("beta", BETA_SEED, beta_map, allow_policy(7000), null)?
   let ctx2 = probe_configs(now_ms, states, "echo", 7000)?
-  let result2 = probe_once(ctx2.svc, beta_state, ctx2.cli, alpha_state, now_ms, "")?
-  assert result2.text == "denied=true reason=unknown-peer link=false"
+  var cli2 = ctx2.cli
+  cli2.handshake_timeout_ms = 300
+  let result2 = probe_once(ctx2.svc, beta_state, cli2, alpha_state, now_ms, "")?
+  # An unknown peer is dropped silently: no signed reply, no oracle.
+  assert result2.text == "denied=false reason=unreachable link=false"
   let summary2 = result2.service ?? service.empty_summary()
-  assert summary2.denied_unknown_peer == 1
+  assert summary2.denied_unknown_peer >= 1
   assert summary2.accepted == 0
+  assert summary2.target_failures == 0
+  match ctx2.listener.accept(timeout: 100ms) {
+    Err(NetError.Timeout { .. }) => ()
+    Ok(conn) => { let _ = conn.close(); assert false }
+    Err(_) => assert false
+  }
   let _ = ctx2.listener.close()
   let _ = ctx2.root.close()
 }
 
-test direct_unauthenticated_wrong_key_is_denied {
+test direct_unauthenticated_wrong_key_is_dropped_silently {
   let now_ms = time.now()
   let map_expires = now_ms + 600000
   let alpha_real = make_peer(ALPHA_SEED, "alpha", "100.64.0.1", "fd00::1", map_expires)?
@@ -422,11 +640,19 @@ test direct_unauthenticated_wrong_key_is_denied {
   let alpha_state = device_state("alpha", ALPHA_SEED, alpha_map, allow_policy(7000), null)?
   let beta_state = device_state("beta", BETA_SEED, beta_map, allow_policy(7000), null)?
   let ctx = probe_configs(now_ms, PairStates(alpha: alpha_state, beta: beta_state), "echo", 7000)?
-  let result = probe_once(ctx.svc, beta_state, ctx.cli, alpha_state, now_ms, "")?
-  assert result.text == "denied=true reason=unauthenticated link=false"
+  var cli = ctx.cli
+  cli.handshake_timeout_ms = 300
+  let result = probe_once(ctx.svc, beta_state, cli, alpha_state, now_ms, "")?
+  assert result.text == "denied=false reason=unreachable link=false"
   let summary = result.service ?? service.empty_summary()
-  assert summary.denied_unauthenticated == 1
+  assert summary.denied_unauthenticated >= 1
   assert summary.accepted == 0
+  assert summary.target_failures == 0
+  match ctx.listener.accept(timeout: 100ms) {
+    Err(NetError.Timeout { .. }) => ()
+    Ok(conn) => { let _ = conn.close(); assert false }
+    Err(_) => assert false
+  }
   let _ = ctx.listener.close()
   let _ = ctx.root.close()
 }
@@ -560,21 +786,29 @@ test relay_fallback_named_service_stream {
     connections: 2, max_connections: 8, handshake_timeout_ms: 3000, idle_timeout_ms: 120000,
     deadline_ms: 20000, binding_ms: relay.MAX_BINDING_MS,
   )
+  let relay_ca_raw = fp"tests/relay/fixtures/ca.pem".read_bytes()?
+  let relay_ca_file = f"{dir}/relay-ca.pem"
+  let relay_ca_path = fp"{relay_ca_file}"
+  relay_ca_path.write(relay_ca_raw, mode: 0o600)?
+  relay_ca_path.chmod(0o600)?
+  let relay_ca_sha = hash.sha256(relay_ca_raw).base64()
   let relay_alpha = state.RelayState(
     name: "localhost", address: "127.0.0.1", port: relay_port,
-    ca_file: "tests/relay/fixtures/ca.pem", grant: grant_alpha,
+    ca_file: relay_ca_file, ca_sha256: relay_ca_sha, grant: grant_alpha,
   )
   let relay_beta = state.RelayState(
     name: "localhost", address: "127.0.0.1", port: relay_port,
-    ca_file: "tests/relay/fixtures/ca.pem", grant: grant_beta,
+    ca_file: relay_ca_file, ca_sha256: relay_ca_sha, grant: grant_beta,
   )
+  let alpha_config = {...states.alpha.config, relay_ca_file: relay_ca_file}
+  let beta_config = {...states.beta.config, relay_ca_file: relay_ca_file}
   let alpha_state = state.DeviceState(
-    device: states.alpha.device, config: states.alpha.config, map: states.alpha.map,
+    device: states.alpha.device, config: alpha_config, map: states.alpha.map,
     policy: states.alpha.policy, relay: relay_alpha,
     self_public: states.alpha.self_public, wg_public: states.alpha.wg_public,
   )
   let beta_state = state.DeviceState(
-    device: states.beta.device, config: states.beta.config, map: states.beta.map,
+    device: states.beta.device, config: beta_config, map: states.beta.map,
     policy: states.beta.policy, relay: relay_beta,
     self_public: states.beta.self_public, wg_public: states.beta.wg_public,
   )
@@ -715,4 +949,470 @@ test stalled_target_applies_bounded_end_to_end_backpressure {
   assert service_summary.max_outbound <= 131072
   assert service_summary.max_target_pending <= 65536
   assert service_summary.max_target_pending > 0
+}
+
+
+proc reset_reason_from_link(link: client.ClientLink) -> Result[Str] {
+  var reason = "none"
+  if let sock = link.sock {
+    match sock.recv_from(timeout: 500ms) {
+      Ok(packet) => {
+        match sess.open_record(link.crypto, packet.data) {
+          Ok(opened_record) => {
+            if opened_record.frame.kind == .Reset {
+              let info = wire.decode_reset_data(opened_record.frame.data)?
+              reason = wire.reset_token(info.reason)
+            }
+          }
+          Err(_) => ()
+        }
+      }
+      Err(_) => ()
+    }
+  }
+  Ok(reason)
+}
+
+proc tamper_exchange(
+  ctx: ProbeCtx,
+  states: PairStates,
+  now_ms: Int,
+  ready_file: Str,
+  stop_file: Str,
+) -> Result[Str] {
+  let present = wait_file(ready_file, 5000)?
+  if !present { fail "tamper service ready file did not appear" }
+  let sock = net.udp_bind("127.0.0.1", 0)?
+  let port = ctx.port
+  let built = handshake.build_hello(ALPHA_SEED, "alpha", "echo")?
+  let _ = transport.udp_send(sock, "127.0.0.1", port, built.hello)?
+  let reply = recv_reply_from(sock, "127.0.0.1", port, 1000)?
+  let reply_bytes = reply ?? bytes.zero(0)?
+  let decoded = handshake.verify_reply(reply_bytes, built.body, states.beta.map.self.control_key)?
+  assert decoded.reply.reason == .Accept
+  let keys_client = handshake.client_keys(
+    built.secret, decoded.reply.ephemeral, built.sid, built.body, decoded.body,
+  )?
+  var client_session = sess.new_session(built.sid, true, keys_client)
+  var flow = sess.new_stream()
+  let accepted = sess.accept_data(flow, bytes.from_text("hello"))
+  flow = accepted.flow
+  let pumped = sess.pump(flow, now_ms)
+  assert pumped.frames.len() == 1
+  let sealed = sess.seal_frame(client_session, pumped.frames[0])?
+  client_session = sealed.session
+  let _ = transport.udp_send(sock, "127.0.0.1", port, sealed.record)?
+  let _ = time.sleep(80ms)?
+  let _ = transport.udp_send(sock, "127.0.0.1", port, sealed.record)?
+  let tampered = flip_last(sealed.record)?
+  let _ = transport.udp_send(sock, "127.0.0.1", port, tampered)?
+  var duplicates = 0
+  while duplicates < 62 {
+    let _ = transport.udp_send(sock, "127.0.0.1", port, tampered)?
+    duplicates += 1
+  }
+  var reset_reason = "none"
+  var attempts = 0
+  while reset_reason == "none" and attempts < 6 {
+    let packet_opt = recv_reply_from(sock, "127.0.0.1", port, 400)?
+    if let packet = packet_opt {
+      match sess.open_record(client_session, packet) {
+        Ok(opened_record) => {
+          client_session = opened_record.session
+          if opened_record.frame.kind == .Reset {
+            let info = wire.decode_reset_data(opened_record.frame.data)?
+            reset_reason = wire.reset_token(info.reason)
+          }
+        }
+        Err(_) => ()
+      }
+    }
+    attempts += 1
+  }
+  let target_conn = ctx.listener.accept(timeout: 1500ms)?
+  let first_data = match target_conn.recv(1024, timeout: 1000ms) {
+    Ok(chunk) => chunk
+    Err(_) => bytes.zero(0)?
+  }
+  let extra_data = match target_conn.recv(1024, timeout: 300ms) {
+    Ok(chunk) => chunk
+    Err(_) => bytes.zero(0)?
+  }
+  let _ = target_conn.close()
+  let _ = time.sleep(80ms)?
+  touch_file(stop_file)?
+  let _ = sock.close()
+  Ok(f"reset={reset_reason} data={first_data.len()} extra={extra_data.len()}")
+}
+
+test relay_only_listener_idle_tick_rate_is_bounded {
+  let root = fs.tempdir()?
+  let dir = f"{root.host_path()?}"
+  let now_ms = time.now()
+  let states = standard_states(now_ms, allow_policy(7000), ALPHA_SEED, BETA_SEED)?
+  let grant_key = bytes.from_ints([(index * 19 + 7) % 256 for index in range(32)])?
+  let nonce_beta = bytes.from_ints([(index + 9) % 256 for index in range(relay.NONCE_BYTES)])?
+  let grant_beta = relay.issue_grant(grant_key, "localhost", "beta", nonce_beta, 1000, 3600000)?
+  let relay_listener = net.listen("127.0.0.1", 0)?
+  let relay_port = relay_listener.port
+  let endpoints: Map[ctl.Endpoint] = {
+    beta: ctl.Endpoint(address: "192.0.2.11", port: 51821, family: .V4),
+  }
+  let relay_cfg = relay_server.ServerConfig(
+    key: grant_key, relay: "localhost", now_ms: 2000, capacity: 10000000, per_second: 10000000,
+    queue_limit_bytes: 262144, endpoints: endpoints,
+    cert_chain: p"tests/relay/fixtures/server.pem", key_file: p"tests/relay/fixtures/server.key",
+    connections: 1, max_connections: 8, handshake_timeout_ms: 3000, idle_timeout_ms: 120000,
+    deadline_ms: 20000, binding_ms: relay.MAX_BINDING_MS,
+  )
+  let relay_ca_raw = fp"tests/relay/fixtures/ca.pem".read_bytes()?
+  let relay_ca_file = f"{dir}/relay-ca.pem"
+  let ca_path = fp"{relay_ca_file}"
+  ca_path.write(relay_ca_raw, mode: 0o600)?
+  ca_path.chmod(0o600)?
+  let relay_state = state.RelayState(
+    name: "localhost", address: "127.0.0.1", port: relay_port,
+    ca_file: relay_ca_file, ca_sha256: hash.sha256(relay_ca_raw).base64(), grant: grant_beta,
+  )
+  let beta_config = {...states.beta.config, relay_ca_file: relay_ca_file}
+  let beta_state = state.DeviceState(
+    device: "beta", config: beta_config, map: states.beta.map, policy: states.beta.policy,
+    relay: relay_state, self_public: states.beta.self_public, wg_public: states.beta.wg_public,
+  )
+  var svc = service.default_config("beta", service.RegisteredService(
+    name: "echo", port: 7000, target_host: "127.0.0.1", target_port: 1,
+  ))
+  svc.relay_enabled = true
+  svc.max_ms = 500
+  svc.ready_file = f"{dir}/relay-idle.ready"
+  let results = [0, 1] |> par-map(jobs: 2) { |slot|
+    if slot == 0 {
+      let summary = relay_server.serve(relay_listener, relay_cfg)?
+      SlotOut(service: null, client: null, text: f"relay accepted={summary.accepted}")
+    } else {
+      let summary = service.run_service(svc, beta_state)?
+      SlotOut(service: summary, client: null, text: "service")
+    }
+  } |> collect()
+  assert results[0].text.starts_with("relay accepted=1")
+  let summary = results[1].service ?? service.empty_summary()
+  assert summary.relay_bound
+  assert !summary.direct_bound
+  assert summary.relay_errors == 0
+  assert summary.ticks >= 10
+  assert summary.ticks <= 200
+  let _ = relay_listener.close()
+  let _ = root.close()
+}
+
+test listener_reloads_refreshed_map_and_resets_revoked_session {
+  let root = fs.tempdir()?
+  let dir = f"{root.host_path()?}"
+  let now_ms = time.now()
+  let expires = now_ms + 600000
+  let alpha_wg = wg_private_for("xnet-sdk-e2e-alpha-wg")
+  let beta_wg = wg_private_for("xnet-sdk-e2e-beta-wg")
+  let alpha_peer = make_peer_with_wg(ALPHA_SEED, alpha_wg, "alpha", "100.64.0.1", "fd00::1", expires)?
+  let beta_peer = make_peer_with_wg(BETA_SEED, beta_wg, "beta", "100.64.0.2", "fd00::2", expires)?
+  let alpha_map = build_map(now_ms, alpha_peer, [beta_peer], expires)?
+  let beta_map = build_map(now_ms, beta_peer, [alpha_peer], expires)?
+  let alpha_dir = make_state_dir(dir, "alpha-state")?
+  let beta_dir = make_state_dir(dir, "beta-state")?
+  let policy = allow_policy(7000)
+  write_state_files(alpha_dir, alpha_map, policy)?
+  write_state_files(beta_dir, beta_map, policy)?
+  let alpha_state = synced_device_state("alpha", ALPHA_SEED, alpha_wg, alpha_map, policy, alpha_dir)?
+  let beta_state = synced_device_state("beta", BETA_SEED, beta_wg, beta_map, policy, beta_dir)?
+  let port = reserve_udp_port()?
+  let target_listener = net.listen("127.0.0.1", 0)?
+  let ready = f"{dir}/reload.ready"
+  let stop = f"{dir}/reload.stop"
+  var svc = service.default_config("beta", service.RegisteredService(
+    name: "echo", port: 7000, target_host: "127.0.0.1", target_port: target_listener.port,
+  ))
+  svc.listen_host = "127.0.0.1"
+  svc.listen_port = port
+  svc.ready_file = ready
+  svc.stop_file = stop
+  svc.max_ms = 6000
+  var cli = client.default_config("alpha", "beta", "echo")
+  cli.peer_host = "127.0.0.1"
+  cli.peer_port = port
+  cli.transport = "direct"
+  cli.handshake_timeout_ms = 1200
+  let self_beta = make_peer_with_wg(BETA_SEED, beta_wg, "beta", "100.64.0.2", "fd00::2", expires)?
+  let snapshot = ctl.Snapshot(
+    generation: 2, issued_ms: now_ms - 500, expires_ms: expires,
+    self: self_beta, peers: [], continuity: [],
+  )
+  let reduced = ctl.apply(beta_map, .Full(snapshot), now_ms)?
+  let reduced_bytes = codecx.encode_map(reduced)?
+  let results = [0, 1] |> par-map(jobs: 2) { |slot|
+    if slot == 0 {
+      let summary = service.run_service(svc, beta_state)?
+      SlotOut(service: summary, client: null, text: "service")
+    } else {
+      let present = wait_file(ready, 5000)?
+      if !present { fail "reload service ready file did not appear" }
+      let opened = client.open_once(cli, alpha_state, now_ms)?
+      var first = false
+      if let link = opened.link {
+        first = true
+        lib.write_atomic_private(apply.map_path(beta_dir), reduced_bytes)?
+        let _ = time.sleep(500ms)?
+        client.close_link(link)
+      }
+      let _ = time.sleep(80ms)?
+      touch_file(stop)?
+      SlotOut(service: null, client: null, text: f"first={first}")
+    }
+  } |> collect()
+  assert results[1].text == "first=true"
+  let summary = results[0].service ?? service.empty_summary()
+  assert summary.accepted == 1
+  assert summary.state_reloads >= 1
+  assert summary.state_reload_errors == 0
+  assert summary.sessions_reset >= 1
+  assert summary.target_failures == 0
+  let _ = target_listener.close()
+  let _ = root.close()
+}
+
+test service_stream_resets_when_map_lease_expires_without_packets {
+  let root = fs.tempdir()?
+  let dir = f"{root.host_path()?}"
+  let now_ms = time.now()
+  let expires_soon = now_ms + 600
+  let expires_long = now_ms + 600000
+  let alpha_soon = make_peer(ALPHA_SEED, "alpha", "100.64.0.1", "fd00::1", expires_soon)?
+  let beta_soon = make_peer(BETA_SEED, "beta", "100.64.0.2", "fd00::2", expires_soon)?
+  let alpha_long = make_peer(ALPHA_SEED, "alpha", "100.64.0.1", "fd00::1", expires_long)?
+  let beta_long = make_peer(BETA_SEED, "beta", "100.64.0.2", "fd00::2", expires_long)?
+  let beta_map = build_map(now_ms, beta_soon, [alpha_soon], expires_soon)?
+  let alpha_map = build_map(now_ms, alpha_long, [beta_long], expires_long)?
+  let alpha_state = device_state("alpha", ALPHA_SEED, alpha_map, allow_policy(7000), null)?
+  let beta_state = device_state("beta", BETA_SEED, beta_map, allow_policy(7000), null)?
+  let port = reserve_udp_port()?
+  let target_listener = net.listen("127.0.0.1", 0)?
+  let ready = f"{dir}/lease.ready"
+  let stop = f"{dir}/lease.stop"
+  var svc = service.default_config("beta", service.RegisteredService(
+    name: "echo", port: 7000, target_host: "127.0.0.1", target_port: target_listener.port,
+  ))
+  svc.listen_host = "127.0.0.1"
+  svc.listen_port = port
+  svc.ready_file = ready
+  svc.stop_file = stop
+  svc.max_ms = 6000
+  var cli = client.default_config("alpha", "beta", "echo")
+  cli.peer_host = "127.0.0.1"
+  cli.peer_port = port
+  cli.transport = "direct"
+  cli.handshake_timeout_ms = 1200
+  let results = [0, 1] |> par-map(jobs: 2) { |slot|
+    if slot == 0 {
+      let summary = service.run_service(svc, beta_state)?
+      SlotOut(service: summary, client: null, text: "service")
+    } else {
+      let present = wait_file(ready, 5000)?
+      if !present { fail "lease service ready file did not appear" }
+      let opened = client.open_once(cli, alpha_state, now_ms)?
+      var detail = "no-link"
+      var first = false
+      if let link = opened.link {
+        first = true
+        let _ = time.sleep(1200ms)?
+        let reset_reason = reset_reason_from_link(link)?
+        detail = f"reset={reset_reason}"
+        client.close_link(link)
+      }
+      let _ = time.sleep(80ms)?
+      touch_file(stop)?
+      SlotOut(service: null, client: null, text: f"first={first} {detail}")
+    }
+  } |> collect()
+  assert results[1].text == "first=true reset=map-expired"
+  let summary = results[0].service ?? service.empty_summary()
+  assert summary.accepted == 1
+  assert summary.sessions_reset == 1
+  assert summary.resets_sent >= 1
+  assert summary.sessions_open == 0
+  let _ = target_listener.close()
+  let _ = root.close()
+}
+
+test client_stream_resets_when_local_lease_expires {
+  let root = fs.tempdir()?
+  let dir = f"{root.host_path()?}"
+  let now_ms = time.now()
+  let expires_soon = now_ms + 700
+  let expires_long = now_ms + 600000
+  let alpha_soon = make_peer(ALPHA_SEED, "alpha", "100.64.0.1", "fd00::1", expires_soon)?
+  let beta_soon = make_peer(BETA_SEED, "beta", "100.64.0.2", "fd00::2", expires_soon)?
+  let alpha_long = make_peer(ALPHA_SEED, "alpha", "100.64.0.1", "fd00::1", expires_long)?
+  let beta_long = make_peer(BETA_SEED, "beta", "100.64.0.2", "fd00::2", expires_long)?
+  let alpha_map = build_map(now_ms, alpha_soon, [beta_soon], expires_soon)?
+  let beta_map = build_map(now_ms, beta_long, [alpha_long], expires_long)?
+  let alpha_state = device_state("alpha", ALPHA_SEED, alpha_map, allow_policy(7000), null)?
+  let beta_state = device_state("beta", BETA_SEED, beta_map, allow_policy(7000), null)?
+  let service_port = reserve_udp_port()?
+  let target_listener = net.listen("127.0.0.1", 0)?
+  let target_port = target_listener.port
+  let socket_path = f"{dir}/lease-app.sock"
+  let service_ready = f"{dir}/lease-service.ready"
+  let stop_file = f"{dir}/lease-service.stop"
+  let payload = pattern_payload(256)?
+  var svc_cfg = service.default_config("beta", service.RegisteredService(
+    name: "echo", port: 7000, target_host: "127.0.0.1", target_port: target_port,
+  ))
+  svc_cfg.listen_host = "127.0.0.1"
+  svc_cfg.listen_port = service_port
+  svc_cfg.stop_file = stop_file
+  svc_cfg.ready_file = service_ready
+  svc_cfg.max_ms = 8000
+  var cli_cfg = client.default_config("alpha", "beta", "echo")
+  cli_cfg.peer_host = "127.0.0.1"
+  cli_cfg.peer_port = service_port
+  cli_cfg.transport = "direct"
+  cli_cfg.socket_path = socket_path
+  cli_cfg.once = true
+  cli_cfg.max_ms = 7000
+  cli_cfg.handshake_timeout_ms = 2000
+  let outcomes = [0, 1, 2, 3] |> par-map(jobs: 4) { |slot|
+    if slot == 0 {
+      let summary = service.run_service(svc_cfg, beta_state)?
+      SlotOut(service: summary, client: null, text: "service")
+    } else if slot == 1 {
+      let text = hold_echo_target(target_listener, payload.len(), 5000)?
+      SlotOut(service: null, client: null, text: text)
+    } else if slot == 2 {
+      let summary = client.run_client(cli_cfg, alpha_state)?
+      SlotOut(service: null, client: summary, text: "client")
+    } else {
+      let ready = wait_file(service_ready, 5000)?
+      if !ready { fail "lease client service ready file did not appear" }
+      let app = app_exchange(socket_path, payload, 5000)?
+      let _ = time.sleep(150ms)?
+      touch_file(stop_file)?
+      SlotOut(
+        service: null, client: null,
+        text: f"app received={app.received.len()} eof={app.eof} match={app.received == payload}",
+      )
+    }
+  } |> collect()
+  assert outcomes[1].text == f"target received={payload.len()} echoed={payload.len()}"
+  assert outcomes[3].text == f"app received={payload.len()} eof=true match=true"
+  let client_summary = outcomes[2].client ?? client.empty_summary()
+  assert client_summary.outcome == "reset"
+  assert client_summary.reason == "map-expired"
+  assert client_summary.bytes_tx == payload.len()
+  assert client_summary.bytes_rx == payload.len()
+  let service_summary = outcomes[0].service ?? service.empty_summary()
+  assert service_summary.accepted == 1
+  assert service_summary.sessions_reset >= 1
+  assert service_summary.bytes_to_peers == payload.len()
+  assert service_summary.bytes_to_target == payload.len()
+  let _ = target_listener.close()
+  let _ = root.close()
+}
+
+test real_transport_tamper_replay_injection_is_rejected {
+  let now_ms = time.now()
+  let states = standard_states(now_ms, allow_policy(7000), ALPHA_SEED, BETA_SEED)?
+  let ctx = probe_configs(now_ms, states, "echo", 7000)?
+  var svc = ctx.svc
+  svc.max_ms = 10000
+  let ready_file = f"{ctx.root.host_path()?}/service.ready"
+  let stop_file = f"{ctx.root.host_path()?}/service.stop"
+  let results = [0, 1] |> par-map(jobs: 2) { |slot|
+    if slot == 0 {
+      let summary = service.run_service(svc, states.beta)?
+      SlotOut(service: summary, client: null, text: "service")
+    } else {
+      let text = tamper_exchange(ctx, states, now_ms, ready_file, stop_file)?
+      SlotOut(service: null, client: null, text: text)
+    }
+  } |> collect()
+  assert results[1].text == "reset=protocol data=5 extra=0"
+  let summary = results[0].service ?? service.empty_summary()
+  assert summary.accepted == 1
+  assert summary.bad_records >= 64
+  assert summary.sessions_reset >= 1
+  assert summary.target_failures == 0
+  let _ = ctx.listener.close()
+  let _ = ctx.root.close()
+}
+
+test listener_replay_after_session_removal_does_not_reopen_target {
+  let now_ms = time.now()
+  let states = standard_states(now_ms, allow_policy(7000), ALPHA_SEED, BETA_SEED)?
+  let ctx = probe_configs(now_ms, states, "echo", 7000)?
+  var svc = ctx.svc
+  svc.max_ms = 8000
+  svc.idle_timeout_ms = 100
+  let ready_file = f"{ctx.root.host_path()?}/service.ready"
+  let stop_file = f"{ctx.root.host_path()?}/service.stop"
+  let results = [0, 1] |> par-map(jobs: 2) { |slot|
+    if slot == 0 {
+      let summary = service.run_service(svc, states.beta)?
+      SlotOut(service: summary, client: null, text: "service")
+    } else {
+      let present = wait_file(ready_file, 5000)?
+      if !present { fail "replay service ready file did not appear" }
+      let sock = net.udp_bind("127.0.0.1", 0)?
+      let port = ctx.port
+      let built = handshake.build_hello(ALPHA_SEED, "alpha", "echo")?
+      let _ = transport.udp_send(sock, "127.0.0.1", port, built.hello)?
+      let first_reply = recv_reply_from(sock, "127.0.0.1", port, 1000)?
+      let reply_bytes = first_reply ?? bytes.zero(0)?
+      assert reply_bytes.len() > 0
+      let first_target = ctx.listener.accept(timeout: 1500ms)?
+      let _ = time.sleep(800ms)?
+      # Drain the idle Reset retries still queued on the socket.
+      var draining = true
+      while draining {
+        match sock.recv_from(timeout: 50ms) {
+          Ok(_) => ()
+          Err(_) => { draining = false }
+        }
+      }
+      # Session is removed after its idle reset; replaying the exact Hello
+      # returns the cached Reply and never opens a second target connection.
+      let _ = transport.udp_send(sock, "127.0.0.1", port, built.hello)?
+      let replay_reply = recv_reply_from(sock, "127.0.0.1", port, 800)?
+      let replayed = replay_reply ?? bytes.zero(0)?
+      let replay_matches = replayed == reply_bytes and replayed.len() > 0
+      var second_target = false
+      match ctx.listener.accept(timeout: 200ms) {
+        Err(NetError.Timeout { .. }) => ()
+        Ok(conn) => { second_target = true; let _ = conn.close() }
+        Err(_) => ()
+      }
+      let fresh = handshake.build_hello(ALPHA_SEED, "alpha", "echo")?
+      let sock2 = net.udp_bind("127.0.0.1", 0)?
+      let _ = transport.udp_send(sock2, "127.0.0.1", port, fresh.hello)?
+      let fresh_reply = recv_reply_from(sock2, "127.0.0.1", port, 1000)?
+      let fresh_bytes = fresh_reply ?? bytes.zero(0)?
+      assert fresh_bytes.len() > 0
+      let fresh_target = ctx.listener.accept(timeout: 1500ms)?
+      let _ = fresh_target.close()
+      let _ = first_target.close()
+      let _ = sock.close()
+      let _ = sock2.close()
+      let _ = time.sleep(80ms)?
+      touch_file(stop_file)?
+      SlotOut(
+        service: null, client: null,
+        text: f"replay={replay_matches} second_target={second_target} fresh=true",
+      )
+    }
+  } |> collect()
+  assert results[1].text == "replay=true second_target=false fresh=true"
+  let summary = results[0].service ?? service.empty_summary()
+  assert summary.accepted == 2
+  assert summary.duplicate_hello >= 1
+  assert summary.sessions_reset >= 1
+  assert summary.target_failures == 0
+  let _ = ctx.listener.close()
+  let _ = ctx.root.close()
 }

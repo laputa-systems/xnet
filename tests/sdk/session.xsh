@@ -247,9 +247,20 @@ test fin_eof_reset_and_reset_frame {
   subject = reset_pump.flow
   assert reset_pump.frames.len() == 1
   assert reset_pump.frames[0].kind == .Reset
-  assert subject.reset_sent
+  assert subject.reset_sent and subject.reset_attempts == 1
+  assert !session.stream_done(subject)
+  # A Reset is retransmitted a bounded number of times with backoff.
+  let reset_retry1 = session.pump(subject, 5100)
+  subject = reset_retry1.flow
+  assert reset_retry1.frames.len() == 1 and reset_retry1.frames[0].kind == .Reset
+  assert subject.reset_attempts == 2
+  assert session.pump(subject, 5200).frames.is_empty()
+  let reset_retry2 = session.pump(subject, 5300)
+  subject = reset_retry2.flow
+  assert reset_retry2.frames.len() == 1 and reset_retry2.frames[0].kind == .Reset
+  assert subject.reset_attempts == session.MAX_RESET_ATTEMPTS
   assert session.stream_done(subject)
-  assert session.pump(subject, 5100).frames.is_empty()
+  assert session.pump(subject, 6000).frames.is_empty()
   var peer_flow = session.new_stream()
   peer_flow = session.receive_frame(peer_flow, reset_pump.frames[0])?
   assert session.stream_done(peer_flow)
@@ -363,6 +374,109 @@ test full_duplex_transfer_over_lossy_in_memory_channel {
   assert s_flow.max_inbound <= wire.RECV_WINDOW_BYTES
   assert c_flow.accepted_bytes == outbound_payload.len()
   assert s_flow.accepted_bytes == outbound_payload.len()
+}
+
+test window_zero_suppresses_retransmits_and_backoff_is_capped {
+  var flow = session.new_stream()
+  let accepted = session.accept_data(flow, pattern(4096)?)
+  flow = accepted.flow
+  let first = session.pump(flow, 1000)
+  flow = first.flow
+  assert first.frames.len() == 4 and flow.sent_chunks == 4
+  # The peer advertises a zero window: no data retransmit storm.
+  flow = session.receive_frame(flow, ack_frame(0, 0)?)?
+  assert flow.outbound.peer_window == 0
+  let before_retransmits = flow.retransmits
+  let stalled = session.pump(flow, 1000 + session.RETRANSMIT_MS * 4)
+  flow = stalled.flow
+  assert stalled.frames.is_empty()
+  assert flow.retransmits == before_retransmits
+  # A partially reopened window retransmits only chunks that fit in it.
+  flow = session.receive_frame(flow, ack_frame(0, 1500)?)?
+  let partial = session.pump(flow, 1000 + session.RETRANSMIT_MS * 4 + 10)
+  flow = partial.flow
+  assert partial.frames.len() == 1 and partial.frames[0].seq == 0
+  assert flow.retransmits == before_retransmits + 1
+  # Backoff grows exponentially from attempts and caps.
+  assert session.retransmit_delay_ms(1) == session.RETRANSMIT_MS
+  assert session.retransmit_delay_ms(2) == session.RETRANSMIT_MS * 2
+  assert session.retransmit_delay_ms(3) == session.RETRANSMIT_MS * 4
+  assert session.retransmit_delay_ms(5) == session.RETRANSMIT_MS * 16
+  assert session.retransmit_delay_ms(20) == session.RETRANSMIT_MAX_MS
+  var flow2 = session.new_stream()
+  let sent2 = session.accept_data(flow2, pattern(1024)?)
+  flow2 = sent2.flow
+  let p0 = session.pump(flow2, 1000)
+  flow2 = p0.flow
+  assert p0.frames.len() == 1
+  assert session.pump(flow2, 1050).frames.is_empty()
+  let p1 = session.pump(flow2, 1100)
+  flow2 = p1.flow
+  assert p1.frames.len() == 1 and flow2.retransmits == 1
+  assert flow2.outbound.chunks[0].attempts == 2
+  assert session.pump(flow2, 1250).frames.is_empty()
+  let p2 = session.pump(flow2, 1300)
+  flow2 = p2.flow
+  assert p2.frames.len() == 1 and flow2.outbound.chunks[0].attempts == 3
+  # A bounded retransmit budget per pump prevents a burst even on a full send buffer.
+  var flow3 = session.new_stream()
+  let sent3 = session.accept_data(flow3, pattern(session.SEND_BUFFER_BYTES)?)
+  flow3 = sent3.flow
+  let flood0 = session.pump(flow3, 2000)
+  flow3 = flood0.flow
+  assert flow3.outbound.chunks.len() == session.SEND_BUFFER_BYTES / wire.CHUNK_BYTES
+  let flood1 = session.pump(flow3, 2100)
+  flow3 = flood1.flow
+  assert flood1.frames.len() == 16
+  assert flow3.retransmits == 16
+}
+
+test lost_window_update_repeats_periodic_ack {
+  var flow = session.new_stream()
+  flow = session.receive_frame(flow, data_frame(0, fill(5, 100)?)?)?
+  let read = session.read_app(flow, 100)
+  flow = read.flow
+  assert read.data == fill(5, 100)?
+  let first = session.pump(flow, 1000)
+  flow = first.flow
+  assert first.frames.len() == 1 and first.frames[0].kind == .Ack
+  assert first.frames[0].ack == 1 and first.frames[0].window == wire.RECV_WINDOW_BYTES
+  assert flow.acks_sent == 1
+  # Simulate the standalone Ack being lost: the window update repeats on the interval.
+  assert session.pump(flow, 1100).frames.is_empty()
+  let repeat = session.pump(flow, 1000 + session.ACK_INTERVAL_MS)
+  flow = repeat.flow
+  assert repeat.frames.len() == 1 and repeat.frames[0].kind == .Ack
+  assert repeat.frames[0].ack == 1 and repeat.frames[0].window == wire.RECV_WINDOW_BYTES
+  assert flow.acks_sent == 2
+  # After the peer FIN and EOF, periodic window updates stop.
+  let fin = wire.Frame(kind: .Fin, seq: 1, ack: 0, window: wire.RECV_WINDOW_BYTES, data: bytes.zero(0)?)
+  flow = session.receive_frame(flow, fin)?
+  let eof = session.read_app(flow, 10)
+  flow = eof.flow
+  assert eof.eof
+  let final_ack = session.pump(flow, 1000 + session.ACK_INTERVAL_MS * 2)
+  flow = final_ack.flow
+  assert final_ack.frames.len() == 1 and final_ack.frames[0].kind == .Ack
+  assert session.pump(flow, 1000 + session.ACK_INTERVAL_MS * 4).frames.is_empty()
+}
+
+test post_fin_chunks_are_ignored {
+  var flow = session.new_stream()
+  flow = session.receive_frame(flow, data_frame(0, fill(1, 50)?)?)?
+  let fin = wire.Frame(kind: .Fin, seq: 1, ack: 0, window: wire.RECV_WINDOW_BYTES, data: bytes.zero(0)?)
+  flow = session.receive_frame(flow, fin)?
+  assert flow.inbound.fin_eof and flow.inbound.expected == 2
+  let drops_before = flow.drops
+  flow = session.receive_frame(flow, data_frame(2, fill(2, 40)?)?)?
+  assert flow.inbound.expected == 2
+  assert flow.inbound.ready == fill(1, 50)?
+  assert flow.drops == drops_before + 1
+  let second_fin = wire.Frame(kind: .Fin, seq: 2, ack: 0, window: wire.RECV_WINDOW_BYTES, data: bytes.zero(0)?)
+  flow = session.receive_frame(flow, second_fin)?
+  assert flow.inbound.expected == 2 and flow.inbound.fin_eof
+  let read = session.read_app(flow, 100)
+  assert read.data == fill(1, 50)? and read.flow.inbound.expected == 2
 }
 
 proc bytes_total(chunks: List[Bytes]) -> Int {

@@ -23,24 +23,6 @@ export type ServiceSpec = {name: Str, port: Int}
 ## Outcome of authorizing one named service request.
 export type Decision = {accept: Bool, reason: wire.Reason, text: Str}
 
-## Device addresses the policy engine sees: self and every map peer, active
-## exactly while the map, self lease and that peer's lease are live at `now_ms`.
-export pure policy_devices(map: ctl.PeerMap, now_ms: Int) -> List[pol.DeviceAddress] {
-  let now = ctl.effective_now(map, now_ms)
-  let map_live = ctl.map_live(map, now_ms)
-  let self_live = ctl.self_live(map, now_ms)
-  var devices: List[pol.DeviceAddress] = [pol.DeviceAddress(
-    device: map.self.device, v4: map.self.v4, v6: map.self.v6, active: map_live and self_live,
-  )]
-  for {key: name, value: peer} in map.peers {
-    let _ = name
-    devices = [@devices, pol.DeviceAddress(
-      device: peer.device, v4: peer.v4, v6: peer.v6, active: map_live and self_live and now < peer.expires_ms,
-    )]
-  }
-  devices
-}
-
 ## Authorizes `peer_device` opening `service` on `self_device` at `now_ms`.
 ## Accepts only when the map and self lease are live, the peer is an active
 ## map peer and `contracts.policy.decide` accepts; every other path denies with

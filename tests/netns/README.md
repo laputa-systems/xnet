@@ -352,6 +352,22 @@ Sections:
   online key rotation via the reload file (`rotate`) with continued traffic,
   and clean stop-file exit with every supervised adapter stopped and
   `daemon.status.json` in `stopped` state. Writes receipt `n3-daemon.txt`.
+- **`n3-soak`** (N6-E-UNIT-001, long-running, not in the default section list):
+  real-time daemon soak on the router/NAT topology with `alpha`/`beta` daemons
+  as the only node orchestrators (default 500 ms tick, C adapter). Chaos
+  events cycle NAT rebinding to fresh external identities (fallback to relay,
+  then endpoint advertisement via config reload and direct re-learn),
+  controller stop/restart (15–45 s, traffic must keep flowing), relay
+  stop/restart on a forced-relay path (10–30 s, then direct recovery), and
+  SIGSTOP/SIGCONT of one daemon plus its adapter (10–30 s). A background
+  sampler records echo reachability, daemon status fields, PSS/RSS, fd and
+  thread counts, schedstat CPU, state-dir size, file modes, key fingerprints
+  and event-log counters every 15 s (default). `dev/n6/soak/run.xsh render`
+  evaluates the gates and writes `n6-daemon-soak.txt` with the final
+  `N6_SOAK PASS|FAIL ...` line; raw `meta.txt`, `events.jsonl` and
+  `samples.jsonl` are written under `$XNET_SOAK_RAW_DIR` (default
+  `$XNET_RECEIPT_DIR/raw`). Driven by `xsh dev/n6/soak/run-host.xsh`
+  (`--smoke`, `--duration 14400`, `--detach`, `--status`, `--collect`).
 - **`n3-bench`** (N3-E-BENCH-001): runs `dev/bench/run.xsh` loopback self-test,
   measures relay RTT (64B, 500 samples, 1ms spacing) and UDP goodput
   (1200B blast/sink), writes schema-shaped `n3-bench.json` and `n3-bench.md`,

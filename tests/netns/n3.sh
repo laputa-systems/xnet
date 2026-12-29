@@ -3650,8 +3650,8 @@ n3_soak() {
   SOAK_NAT_INDEX=0
   soak_nat_apply 0
   n3_setup_services 600000
-  a_extra=$(soak_agent_extra 10.80.0.2 beta 32541 31541)
-  b_extra=$(soak_agent_extra 10.81.0.2 alpha 32540 31540)
+  a_extra=$(soak_agent_extra 10.80.0.2 beta "$SOAK_B_PR" "$SOAK_B_AD")
+  b_extra=$(soak_agent_extra 10.81.0.2 alpha "$SOAK_A_PR" "$SOAK_A_AD")
   n3_enroll_pair '{}' '{}' 600000 "$a_extra" "$b_extra"
   n3_allow_all_policy
   start_daemon a alpha

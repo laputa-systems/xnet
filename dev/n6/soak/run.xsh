@@ -384,6 +384,7 @@ proc render(raw_dir: Str, out_path: Str, partial: Bool) -> Int {
   )
 
   let window_s = if duration_s >= 7200 { 3600 } else if duration_s >= 6 { duration_s / 3 } else { 1 }
+  let warmup_s = if duration_s >= 1200 { 120 } else { duration_s / 10 }
   let last_window_start = if duration_s > window_s { duration_s - window_s } else { 0 }
   var a_first_sum = 0
   var a_first_n = 0
@@ -421,7 +422,7 @@ proc render(raw_dir: Str, out_path: Str, partial: Bool) -> Int {
     if sample.a_cfgmode != 600 or sample.a_dirmode != 700
       or sample.b_cfgmode != 600 or sample.b_dirmode != 700 { modes_ok = 0 }
     if sample.echo != 1 { echo_failures += 1 }
-    if sample.t <= window_s {
+    if sample.t >= warmup_s and sample.t <= warmup_s + window_s {
       a_first_sum += sample.a_dpss
       a_first_n += 1
       b_first_sum += sample.b_dpss
@@ -575,7 +576,7 @@ proc render(raw_dir: Str, out_path: Str, partial: Bool) -> Int {
   lines = [@lines, "## Health samples and bounded resources"]
   lines = [@lines, f"samples: count={sample_count} last_t_s={last_t} echo_failures={echo_failures} daemons-alive-all={alive_all}"]
   lines = [@lines, f"memory: pss_final_kb={pss_final_kb} (alpha={a_dpss_final} beta={b_dpss_final}) pss_peak_kb={pss_peak} bound_kb={max_daemon_pss_kb} adapter_pss_peak_kb={adapter_pss_peak} bound_kb={max_adapter_pss_kb} rss_max_kb={rss_max} bound_kb={max_rss_kb}"]
-  lines = [@lines, f"memory-creep: window_s={window_s} alpha_first_mean_kb={a_first_mean} alpha_last_mean_kb={a_last_mean} alpha_delta_kb={a_delta} alpha_allowed_kb={a_allowed} beta_first_mean_kb={b_first_mean} beta_last_mean_kb={b_last_mean} beta_delta_kb={b_delta} beta_allowed_kb={b_allowed} rule=+{creep_pct}%-or-{creep_floor_kb}kB"]
+  lines = [@lines, f"memory-creep: warmup_s={warmup_s} window_s={window_s} alpha_first_mean_kb={a_first_mean} alpha_last_mean_kb={a_last_mean} alpha_delta_kb={a_delta} alpha_allowed_kb={a_allowed} beta_first_mean_kb={b_first_mean} beta_last_mean_kb={b_last_mean} beta_delta_kb={b_delta} beta_allowed_kb={b_allowed} rule=+{creep_pct}%-or-{creep_floor_kb}kB"]
   lines = [@lines, f"cpu: mean_ms_per_s={cpu_mean} peak_ms_per_s={cpu_peak} bound_mean_ms_per_s={cpu_mean_bound}"]
   lines = [@lines, f"fd: max={fd_max} bound={fd_max_bound}"]
   lines = [@lines, f"threads: max={threads_max} bound={threads_max_bound}"]

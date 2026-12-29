@@ -129,7 +129,7 @@ range supported). Per sample:
 | `daemon-alive` | both daemons alive in every sample and clean stop at end |
 | `final-health` | final sample echo ok, both `state=running`, `path=direct`, `sync=ok`, `relay=ready`, adapters running |
 | `memory-pss` | daemon PSS peak ≤ 65536 kB, adapter PSS peak ≤ 32768 kB, RSS max ≤ 131072 kB |
-| `memory-creep` | last-window mean daemon PSS minus first-window mean ≤ max(+10%, +2048 kB) per peer; window is 3600 s for runs ≥ 2 h, else duration/3 |
+| `memory-creep` | last-window mean daemon PSS minus first-window mean ≤ max(+10%, +2048 kB) per peer; window is 3600 s for runs ≥ 2 h, else duration/3; the first window starts after a warmup skip (120 s for runs ≥ 20 min, else duration/10) so the startup ramp is excluded (the PSS peak bound covers startup) |
 | `fd` | max fd across daemon and adapter processes ≤ 128 |
 | `threads` | max threads ≤ 128 |
 | `cpu` | mean summed daemon+adapter CPU ≤ 100 ms/s of wall time |

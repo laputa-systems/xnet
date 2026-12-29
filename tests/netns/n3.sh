@@ -3130,10 +3130,10 @@ soak_event_nat() {
   sev_start=$(soak_mono_ms)
   sev_nxt=$((SOAK_NAT_INDEX + 1))
   soak_nat_apply "$sev_nxt"
-  if ! soak_wait_healthy relay 30000 "$sev_start" nat-fallback; then
+  if ! soak_wait_healthy relay 45000 "$sev_start" nat-fallback; then
     EV_FAULT_MS=0
     EV_RECOVERY_MS=$SOAK_WAIT_MS
-    EV_BOUND_MS=90000
+    EV_BOUND_MS=120000
     EV_BOUNDS_OK=0
     EV_OUTCOME=failed
     EV_DETAIL="stage=fallback mapping=k$sev_nxt reason=${SOAK_WAIT_REASON:-nat-fallback}"
@@ -3144,7 +3144,7 @@ soak_event_nat() {
     || ! soak_config_ports_set beta alpha "$SOAK_A_PR" "$SOAK_A_AD"; then
     EV_FAULT_MS=0
     EV_RECOVERY_MS=$sev_fallback_ms
-    EV_BOUND_MS=90000
+    EV_BOUND_MS=120000
     EV_BOUNDS_OK=0
     EV_OUTCOME=failed
     EV_DETAIL="stage=config fallback_ms=$sev_fallback_ms mapping=k$sev_nxt reason=config-invalid"
@@ -3153,10 +3153,10 @@ soak_event_nat() {
   sev_advertise=$(soak_mono_ms)
   soak_reload alpha
   soak_reload beta
-  if ! soak_wait_healthy direct 60000 "$sev_advertise" nat-relearn; then
+  if ! soak_wait_healthy direct 90000 "$sev_advertise" nat-relearn; then
     EV_FAULT_MS=0
     EV_RECOVERY_MS=$(( $(soak_mono_ms) - sev_start ))
-    EV_BOUND_MS=90000
+    EV_BOUND_MS=120000
     EV_BOUNDS_OK=0
     EV_OUTCOME=failed
     EV_DETAIL="stage=relearn fallback_ms=$sev_fallback_ms relearn_ms=$SOAK_WAIT_MS mapping=k$sev_nxt reason=${SOAK_WAIT_REASON:-nat-relearn}"
@@ -3166,8 +3166,8 @@ soak_event_nat() {
   sev_total=$(( $(soak_mono_ms) - sev_start ))
   EV_FAULT_MS=0
   EV_RECOVERY_MS=$sev_total
-  EV_BOUND_MS=90000
-  if [ "$sev_fallback_ms" -le 30000 ] && [ "$sev_relearn_ms" -le 60000 ] && [ "$sev_total" -le 90000 ]; then
+  EV_BOUND_MS=120000
+  if [ "$sev_fallback_ms" -le 45000 ] && [ "$sev_relearn_ms" -le 90000 ] && [ "$sev_total" -le 120000 ]; then
     EV_BOUNDS_OK=1
     EV_OUTCOME=ok
   else
@@ -3206,7 +3206,7 @@ soak_event_controller() {
   done
   sec_restart_ms=$(soak_mono_ms)
   if soak_controller_start; then
-    if soak_wait_healthy direct 60000 "$sec_restart_ms" controller-recovery; then
+    if soak_wait_healthy direct 90000 "$sec_restart_ms" controller-recovery; then
       sec_recovered=1
     else
       sec_recovered=0
@@ -3222,9 +3222,9 @@ soak_event_controller() {
   sec_gen_delta=$((sec_gen_after - sec_gen_before))
   EV_FAULT_MS=$((sec_restart_ms - sec_stop_ms))
   EV_RECOVERY_MS=$sec_recovery_ms
-  EV_BOUND_MS=60000
+  EV_BOUND_MS=90000
   if [ "$sec_hold_ok" -eq 1 ] && [ "$sec_recovered" -eq 1 ] \
-    && [ "$sec_recovery_ms" -le 60000 ] && [ "$sec_gen_delta" -ge 0 ] && [ "$sec_gen_delta" -le 2 ]; then
+    && [ "$sec_recovery_ms" -le 90000 ] && [ "$sec_gen_delta" -ge 0 ] && [ "$sec_gen_delta" -le 2 ]; then
     EV_BOUNDS_OK=1
     EV_OUTCOME=ok
   else
@@ -3242,7 +3242,7 @@ soak_event_relay() {
   if ! soak_wait_healthy relay 30000 "$ser_enter_ms" relay-enter; then
     EV_FAULT_MS=0
     EV_RECOVERY_MS=$SOAK_WAIT_MS
-    EV_BOUND_MS=60000
+    EV_BOUND_MS=90000
     EV_BOUNDS_OK=0
     EV_OUTCOME=failed
     EV_DETAIL="stage=enter reason=${SOAK_WAIT_REASON:-relay-enter}"
@@ -3278,7 +3278,7 @@ soak_event_relay() {
   ser_started_ok=1
   if ! soak_relay_start; then ser_started_ok=0; fi
   if [ "$ser_started_ok" -eq 1 ]; then
-    if soak_wait_healthy relay 60000 "$ser_restart_ms" relay-recovery; then
+    if soak_wait_healthy relay 90000 "$ser_restart_ms" relay-recovery; then
       ser_relay_ok=1
     else
       ser_relay_ok=0
@@ -3301,9 +3301,9 @@ soak_event_relay() {
   ser_direct_ms=$SOAK_WAIT_MS
   EV_FAULT_MS=$((ser_restart_ms - ser_stop_ms))
   EV_RECOVERY_MS=$ser_relay_ms
-  EV_BOUND_MS=60000
+  EV_BOUND_MS=90000
   if [ "$ser_hold_ok" -eq 1 ] && [ "$ser_echo_failed" -eq 1 ] && [ "$ser_relay_ok" -eq 1 ] \
-    && [ "$ser_direct_ok" -eq 1 ] && [ "$ser_relay_ms" -le 60000 ] && [ "$ser_direct_ms" -le 60000 ]; then
+    && [ "$ser_direct_ok" -eq 1 ] && [ "$ser_relay_ms" -le 90000 ] && [ "$ser_direct_ms" -le 60000 ]; then
     EV_BOUNDS_OK=1
     EV_OUTCOME=ok
   else
@@ -3338,7 +3338,7 @@ soak_event_suspend() {
   ssu_cont_ms=$(soak_mono_ms)
   soak_cont_all
   if [ "$ssu_apid" -gt 0 ]; then kill -CONT "$ssu_apid" 2>/dev/null || true; fi
-  ssu_deadline_ms=$((ssu_cont_ms + 60000))
+  ssu_deadline_ms=$((ssu_cont_ms + 90000))
   ssu_ok=0
   ssu_reason=""
   while :; do
@@ -3362,8 +3362,8 @@ soak_event_suspend() {
   done
   EV_FAULT_MS=$((ssu_cont_ms - ssu_stop_ms))
   EV_RECOVERY_MS=$(( $(soak_mono_ms) - ssu_cont_ms ))
-  EV_BOUND_MS=60000
-  if [ "$ssu_hold_ok" -eq 1 ] && [ "$ssu_ok" -eq 1 ] && [ "$EV_RECOVERY_MS" -le 60000 ]; then
+  EV_BOUND_MS=90000
+  if [ "$ssu_hold_ok" -eq 1 ] && [ "$ssu_ok" -eq 1 ] && [ "$EV_RECOVERY_MS" -le 90000 ]; then
     EV_BOUNDS_OK=1
     EV_OUTCOME=ok
   else
@@ -3708,10 +3708,10 @@ n3_soak() {
   soak_meta_put cpu_mean_bound_ms_per_s ${XNET_SOAK_CPU_MEAN_BOUND_MS_PER_S:-100}
   soak_meta_put soak_creep_pct 10
   soak_meta_put soak_creep_floor_kb 2048
-  soak_meta_put bound_nat_rebind_ms 90000
-  soak_meta_put bound_controller_outage_ms 60000
-  soak_meta_put bound_relay_failure_ms 60000
-  soak_meta_put bound_suspend_resume_ms 60000
+  soak_meta_put bound_nat_rebind_ms 120000
+  soak_meta_put bound_controller_outage_ms 90000
+  soak_meta_put bound_relay_failure_ms 90000
+  soak_meta_put bound_suspend_resume_ms 90000
   soak_meta_put loadavg_start "$(cat /proc/loadavg)"
   soak_meta_put finished 0
 

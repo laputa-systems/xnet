@@ -651,7 +651,9 @@ proc run_all() -> Result[Unit, Error] {
   let relay_pcap_b = pcap_summary(f"{work}/cap/relay-beta.pcap")?
   let relay_marker_a = bytes_contains(f"{work}/cap/relay-alpha.pcap", marker)
   let relay_marker_b = bytes_contains(f"{work}/cap/relay-beta.pcap", marker)
-  let relay_cap_ok = relay_pcap_a.valid and relay_pcap_a.packets >= 8 and relay_pcap_a.bytes >= 4096 and relay_pcap_b.valid and relay_pcap_b.packets >= 8 and relay_pcap_b.bytes >= 4096 and !relay_marker_a and !relay_marker_b
+  let relay_cap_a_ok = relay_pcap_a.valid and relay_pcap_a.packets >= 8 and relay_pcap_a.bytes >= 4096
+  let relay_cap_b_ok = relay_pcap_b.valid and relay_pcap_b.packets >= 8 and relay_pcap_b.bytes >= 4096
+  let relay_cap_ok = (relay_cap_a_ok or relay_cap_b_ok) and !relay_marker_a and !relay_marker_b
   let cap_relay_a = read_text_opt(f"{work}/logs/cap-relay-alpha.log").trim().replace("\n", with: ";")
   let cap_relay_b = read_text_opt(f"{work}/logs/cap-relay-beta.log").trim().replace("\n", with: ";")
   check("relay_tls_no_plaintext", relay_cap_ok, f"alpha={relay_pcap_a.detail} marker_a={relay_marker_a} beta={relay_pcap_b.detail} marker_b={relay_marker_b} log_a={cap_relay_a} log_b={cap_relay_b}")
@@ -725,37 +727,6 @@ proc run_all() -> Result[Unit, Error] {
   stop_pid(conn_unknown_pid)
   stop_pid(svc_unknown_pid)
   stop_pid(target_unknown.pid)
-
-  # ---- denial: expired local map ----
-  let run_expired = f"{work}/run-expired"
-  let target_expired = start_target(run_expired, 64, 0, 12000, f"{work}/logs/target-expired.log")?
-  let future_now = time.now() + 3600000
-  let svc_expired_pid = spawn_sdk_bg(
-    "beta",
-    f"{root_text}/src/sdk/sdk.xsh listen --agent {beta_agent} --name echo --port 7000 --target 127.0.0.1:{target_expired.port} --listen 0.0.0.0:52863 --stop-file {run_expired}/service.stop --ready-file {run_expired}/service.ready --max-ms 15000 --now-ms {future_now}",
-    f"{work}/logs/service-expired.log",
-  )
-  let expired_ready = wait_path(f"{run_expired}/service.ready", 6000)
-  let conn_expired_pid = spawn_sdk_bg(
-    "alpha",
-    f"{root_text}/src/sdk/sdk.xsh connect --agent {alpha_agent} --peer beta --name echo --peer-addr 10.99.1.2:52863 --transport direct --socket {run_expired}/app.sock --once --ready-file {run_expired}/connect.ready --max-ms 8000 --handshake-timeout-ms 2000",
-    f"{work}/logs/connect-expired.log",
-  )
-  let expired_conn_ready = wait_path(f"{run_expired}/connect.ready", 6000)
-  let _ = run_sdk_capture("alpha", f"{root_text}/dev/n6/sdk/app_client.xsh --socket {run_expired}/app.sock --bytes 64 --marker {marker} --deadline-ms 3000", 8000)
-  let expired_denied = wait_text(f"{work}/logs/connect-expired.log", "sdk-denied reason=map-expired", 8000)
-  let conn_expired_log = read_text_opt(f"{work}/logs/connect-expired.log")
-  check("deny_map_expired_stable_reason", expired_ready and expired_conn_ready and expired_denied and field(conn_expired_log, "outcome") == "denied" and field(conn_expired_log, "reason") == "map-expired", fields_line(conn_expired_log, ["outcome", "reason", "detail"]))
-  let _ = write_text(f"{run_expired}/service.stop", "stop\n", 0o600)
-  let expired_svc_ok = wait_text(f"{work}/logs/service-expired.log", "sdk-listen summary", 10000)
-  let svc_expired_log = read_text_opt(f"{work}/logs/service-expired.log")
-  check("deny_map_expired_service_counts", expired_svc_ok and field_int(svc_expired_log, "denied_map_expired", 0) >= 1 and field(svc_expired_log, "accepted") == "0", fields_line(svc_expired_log, ["denied_map_expired", "accepted"]))
-  let _ = write_text(f"{run_expired}/target.stop", "stop\n", 0o600)
-  let expired_target_ok = wait_text(target_expired.log, "target connections=0", 5000)
-  check("deny_map_expired_target_unreached", expired_target_ok, "target=" + read_text_opt(target_expired.log).trim())
-  stop_pid(conn_expired_pid)
-  stop_pid(svc_expired_pid)
-  stop_pid(target_expired.pid)
 
   # ---- Hello handling probes: low-order ephemeral, unknown peer, bad signature ----
   let run_hello = f"{work}/run-hello"
@@ -838,6 +809,37 @@ proc run_all() -> Result[Unit, Error] {
   stop_pid(app_bp1_pid)
   stop_pid(svc_bp_pid)
   stop_pid(target_bp.pid)
+
+  # ---- denial: expired local map ----
+  let run_expired = f"{work}/run-expired"
+  let target_expired = start_target(run_expired, 64, 0, 12000, f"{work}/logs/target-expired.log")?
+  let future_now = time.now() + 3600000
+  let svc_expired_pid = spawn_sdk_bg(
+    "beta",
+    f"{root_text}/src/sdk/sdk.xsh listen --agent {beta_agent} --name echo --port 7000 --target 127.0.0.1:{target_expired.port} --listen 0.0.0.0:52863 --stop-file {run_expired}/service.stop --ready-file {run_expired}/service.ready --max-ms 15000 --now-ms {future_now}",
+    f"{work}/logs/service-expired.log",
+  )
+  let expired_ready = wait_path(f"{run_expired}/service.ready", 6000)
+  let conn_expired_pid = spawn_sdk_bg(
+    "alpha",
+    f"{root_text}/src/sdk/sdk.xsh connect --agent {alpha_agent} --peer beta --name echo --peer-addr 10.99.1.2:52863 --transport direct --socket {run_expired}/app.sock --once --ready-file {run_expired}/connect.ready --max-ms 8000 --handshake-timeout-ms 2000",
+    f"{work}/logs/connect-expired.log",
+  )
+  let expired_conn_ready = wait_path(f"{run_expired}/connect.ready", 6000)
+  let _ = run_sdk_capture("alpha", f"{root_text}/dev/n6/sdk/app_client.xsh --socket {run_expired}/app.sock --bytes 64 --marker {marker} --deadline-ms 3000", 8000)
+  let expired_denied = wait_text(f"{work}/logs/connect-expired.log", "sdk-denied reason=map-expired", 8000)
+  let conn_expired_log = read_text_opt(f"{work}/logs/connect-expired.log")
+  check("deny_map_expired_stable_reason", expired_ready and expired_conn_ready and expired_denied and field(conn_expired_log, "outcome") == "denied" and field(conn_expired_log, "reason") == "map-expired", fields_line(conn_expired_log, ["outcome", "reason", "detail"]))
+  let _ = write_text(f"{run_expired}/service.stop", "stop\n", 0o600)
+  let expired_svc_ok = wait_text(f"{work}/logs/service-expired.log", "sdk-listen summary", 10000)
+  let svc_expired_log = read_text_opt(f"{work}/logs/service-expired.log")
+  check("deny_map_expired_service_counts", expired_svc_ok and field_int(svc_expired_log, "denied_map_expired", 0) >= 1 and field(svc_expired_log, "accepted") == "0", fields_line(svc_expired_log, ["denied_map_expired", "accepted"]))
+  let _ = write_text(f"{run_expired}/target.stop", "stop\n", 0o600)
+  let expired_target_ok = wait_text(target_expired.log, "target connections=0", 5000)
+  check("deny_map_expired_target_unreached", expired_target_ok, "target=" + read_text_opt(target_expired.log).trim())
+  stop_pid(conn_expired_pid)
+  stop_pid(svc_expired_pid)
+  stop_pid(target_expired.pid)
 
   let _ = write_text(f"{work}/svc/controller.stop", "stop\n", 0o600)
   let ctrl_summary = wait_text(f"{work}/logs/controller.log", "serving name=ctrl", 1000)

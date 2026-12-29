@@ -97,7 +97,7 @@ if timeout_ms < 1 { usage() }
 let target_opt = parse_host_port(to_text)?
 let target = target_opt
 let config = agentlib.load_agent_config(agent_path, true)?
-let sock = net.udp_bind("127.0.0.1", 0)?
+let sock = net.udp_bind("0.0.0.0", 0)?
 
 var hello = bytes.zero(0)?
 var verify_body = bytes.zero(0)?

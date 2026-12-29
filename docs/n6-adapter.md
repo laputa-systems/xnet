@@ -4,23 +4,31 @@ Status: the XSH adapter transport loop is implemented (`src/adapter/loop.xsh` +
 `src/adapter/looplib.xsh`), selectable in the node daemon and agent CLI with
 `AgentConfig.adapter_mode: "xsh"`, and passes unit/integration tests plus the
 `n6-adapter-xsh` netns section in the pinned Alpine container on threadripper
-(receipt `dev/n6/adapter/receipts/n6-adapter-xsh.txt`, 7 PASS). `native/adapter/`
-is **not** deleted and the native `xnet-adapter` stays the default: the
-C/OpenSSL adapter is retired (milestone A3) only after the XSH path meets the
-bar (relay at ≥95% of the C adapter, direct at ≥95% of kernel WireGuard, no
-unacceptable latency or CPU) or native compilation lands. The measured parity
-numbers are in [Parity benches](#parity-benches).
+(receipt `dev/n6/adapter/receipts/n6-adapter-xsh-wait-any.txt`, 7 PASS) with
+readiness on XSH-728 `net.wait_any`. `native/adapter/` is **not** deleted and
+the native `xnet-adapter` stays the default: the C/OpenSSL adapter is retired
+(milestone A3) only after the XSH path meets the bar (relay at ≥95% of the C
+adapter, direct at ≥95% of kernel WireGuard, no unacceptable latency or CPU) or
+native compilation lands. The measured parity numbers are in
+[Parity benches](#parity-benches).
 
-Status by milestone (`docs/n5-n6-plan.md` §5.4): **A0** done; **A1** done on the
-pinned runtime with the temporary `wait_event` fallback (not the XSH-728
-primitive yet); **A2** in progress (loop, daemon mode, tests, netns and benches
-recorded; the matched-MTU XSH relay bench is UNRUN while sentry is held); **A3**
-not started (`native/adapter/` kept); **A4** not started (XSH-729 unmeasured).
+Status by milestone (`docs/n5-n6-plan.md` §5.4): **A0** done; **A1** done (the
+temporary `wait_event` fallback on `release-34d13701…`, then swapped to XSH-728
+`net.wait_any`); **A2** in progress (the loop uses `net.wait_any`, validated
+with a local release build of XSH master `1ecebe825…`; the pinned
+`release-34d13701` predates it and the planned pin `release-554579b72` had not
+published when this was measured, so the pinned pair's `xsht check` reports
+`unknown module API net.wait_any` until the pin advances; the matched-MTU XSH
+relay bench is UNRUN while sentry is held); **A3** not started
+(`native/adapter/` kept); **A4** not started (XSH-729 unmeasured).
 
 The owner/captain direction for this lane (2026-12-29): land the fallback first
 and do not hold the branch for `net.wait_any`; when an XSH release carrying
 XSH-728 is pinned, switch `wait_event` (the one readiness helper) to
-`net.wait_any` and re-measure. The interpreted CPU per MiB (20–48× the C
+`net.wait_any` and re-measure. That swap is done; measurements below use a
+local release build of XSH master `1ecebe82515a8f483e75d4bdb7fb4f747d8c51d9`
+(xsh sha256 `559c4e22…`, xsht `b4740736…`) because no published tag contained
+`net.wait_any` at measurement time. The interpreted CPU per MiB (≈20–42× the C
 adapter) is expected and recorded as the case for native compilation
 (`N6-B-UNIT-002`).
 
@@ -60,81 +68,81 @@ Deliberate differences from the native adapter:
   the socket buffer can drop before the loop reads it;
 - relay connect and TLS handshake are blocking calls in the pinned runtime, so
   during a reconnect attempt the loop cannot service UDP sockets or signals for
-  up to 1.5 s + 1.5 s;
-- the readiness fallback below hot-spins 1.2 ms after a single event and then
-  blocks on one channel for a 1–8 ms slice; a reply that takes longer than the
-  spin to arrive on the other channel waits out the slice.
+  up to 1.5 s + 1.5 s.
 
 ## Readiness and XSH-728
 
-The pinned XSH release (`34d13701b043f9850420efc98e68b0f87bec74565`) has
-`net.wait_ready(readable: List[TcpConnection], writable, listeners, timeout,
-http2)`, so TLS connections can be waited on but `UdpSocket` (and files) cannot.
-The loop isolates every readiness decision behind one helper:
-`wait_event(slice_ms) -> ReadyEvent(channel, data, host, port)` in
-`src/adapter/loop.xsh`.
+The loop's only readiness helper is
+`wait_event(slice_ms) -> ReadyEvent(wg_ready, underlay_ready, tls_readable,
+tls_writable)` in `src/adapter/loop.xsh`. It calls XSH-728 `net.wait_any`
+(merged in XSH master `1ecebe82515a8f483e75d4bdb7fb4f747d8c51d9`, PR #1804; not
+in the pinned `release-34d13701`):
 
-The fallback works in three steps, none of them a busy-spin at idle:
+```text
+net.wait_any(
+  udp: [wg_sock, underlay_sock],
+  tls_readable: [conn],
+  tls_writable: [conn when a relay Send frame is pending],
+  timeout: time.millis(slice_ms),
+)
+```
 
-1. Each iteration drains both UDP sockets and the relay session nonblockingly
-   (`timeout: 0ms`), up to 64 datagrams per socket.
-2. When nothing was ready and the last activity was a *single* event (one hop
-   of a ping-pong exchange, or a relay delivery), it hot-spins for at most
-   `SPIN_BUDGET_US = 1200` µs with nonblocking polls and `time.sleep(0ms)` yields,
-   so the answer is taken on whichever channel it arrives on without waiting out
-   a slice. After a burst (≥2 frames/datagrams on one channel) it skips the spin
-   and blocks on that same channel, which the next burst arrives on.
-3. If the spin finds nothing, it blocks on the preferred channel for a slice
-   (1 ms, doubling at idle to 8 ms) and alternates between the active channels
-   (wg and TLS in relay mode, wg and underlay in direct mode) on timeouts.
-   Signals end a blocking wait.
+Positions index back into the lists passed: `0`/`1` of `udp_readable` are the
+wg and underlay sockets, and `0` of `readable`/`writable` is the relay TLS
+connection. On readiness the loop drains each reported UDP socket with
+`recv_from(timeout: 0ms)` until a timeout (`drain_wg_nonblocking` /
+`drain_underlay_nonblocking`), runs the existing TLS receive path for `readable`,
+and flushes the pending Send frame for `writable`. A timeout returns empty
+lists. `Err(NetError.Io)` (closed or foreign handle) stops the loop and exits
+cleanly.
 
-Without step 2 the 1 ms slice dominates sparse exchanges: local loopback relay
-RTT p50 was 4.55 ms, and the threadripper `n3-bench` showed 3537 µs against
-289.5 µs for the C adapter; with it the local loopback relay RTT p50 is 0.72 ms
-(direct 0.34 ms) and `n3-bench` RTT p50 is 461.3 µs against 289.5 µs for C with relay sink 164.42 vs 171.14 Mbps (96.1%). The spin costs CPU
-only within one idle round (1.2 ms) after activity; an idle adapter blocks.
+`tls_writable` is passed only while a relay Send frame is pending:
+`net.wait_any` reports a writable TCP socket immediately, so including it on
+every wait would spin; TLS records left queued by `send_some` are flushed by
+`wait_any` itself for any connection in `tls_readable`. The idle slice (1, 2, 4,
+8 ms as `idle_rounds` grows) remains only as the wait timeout so path-file
+(100 ms), state-write (5 s), relay bind-deadline (5 s) and captured-signal
+checks keep running.
 
-The exact XSH-728 shape the loop is written for (confirmed by the XSH captain
-2026-12-29T03:59Z as the new non-breaking call `net.wait_any`):
+The preference heuristic, channel alternation and 1 ms slice are gone. A short
+bounded nonblocking drain spin (`SPIN_BUDGET_US = 1200`) remains after activity
+(`idle_rounds == 1`): with only blocking `wait_any`, a paced 2000-datagram burst
+pays a poll wake per datagram and leaves a 10–30 ms delivery tail on
+threadripper (same-window interleaved runs under co-tenant load: sink 122 Mbps
+without the spin vs 138 Mbps with it, and RTT p50 637–650 vs 562–626 µs); idle
+still blocks in `wait_any`.
+
+History: the fallback used before XSH-728 was available drained UDP/TLS
+nonblockingly, hot-spun 1.2 ms after a single event and then blocked on one
+preferred channel for a 1–8 ms slice. It measured relay RTT p50 461.3 µs,
+CPU 51.14/52.01 ms/MiB and sink 164.42 Mbps (96.1% of C) on threadripper. The
+exact XSH-728 shape the loop was written for was confirmed by the XSH captain
+2026-12-29T03:59Z and shipped as:
 
 ```text
 net.wait_any(
   udp: List[UdpSocket],
-  tls_readable: List[TcpConnection],
-  tls_writable: List[TcpConnection],
-  listeners: List[TcpListener],
-  files: List[File],
-  timeout: Duration,
+  udp_writable: List[UdpSocket] = [],
+  tls_readable: List[TcpConnection] = [],
+  tls_writable: List[TcpConnection] = [],
+  listeners: List[TcpListener] = [],
+  files: List[FsFile] = [],
+  timeout: Duration = wait-until-ready,
 ) -> Result[{
-  udp_readable: List[Int], udp_writable: List[Int], readable: List[Int],
-  writable: List[Int], listeners: List[Int], files: List[Int],
+  files: List[Int], listeners: List[Int], readable: List[Int],
+  udp_readable: List[Int], udp_writable: List[Int], writable: List[Int],
 }, NetError]
 ```
 
-*(Update 2026-12-29T06:18Z: the XSH captain reports XSH-728 code-complete in XSH
-PR #1804, branch `feat/net-wait-ready` head `227b187f8`, not yet merged/released.
-Final shape: `net.wait_any(udp: List[UdpSocket], udp_writable: List[UdpSocket] = [],
-tls_readable: List[TcpConnection] = [], tls_writable: List[TcpConnection] = [],
-listeners: List[TcpListener] = [], files: List[FsFile] = [], timeout: Duration =
-wait-until-ready) -> Result[{files, listeners, readable, udp_readable,
-udp_writable, writable: List[Int]}, NetError]` — `udp` is the one required list,
-one `poll(2)` in 20 ms slices, timeout returns `Ok` with empty lists,
-`Duration.ZERO` is one nonblocking poll, closed/foreign handles return
-`Err(NetError.Io)` `net-closed`. xnet switches `wait_event` in
-`src/adapter/loop.xsh` when a pinned XSH release carries it and re-measures.)*
-
-Indices position back into the lists passed; a timeout returns `Ok` with empty
-lists; zero timeout is a nonblocking poll; TLS connections with queued records
-flush and report writable/readable. Replacing `wait_event`'s body with
-`net.wait_any([wg_sock, underlay_sock], tls_readable, tls_writable, [], [],
-time.millis(slice_ms))` plus one `recv_from(timeout: 0ms)` per reported UDP
-index removes the slice, the channel preference and the wrong-channel delay; the
-rest of the loop does not change.
+`udp` is the one required list; indices position back into the passed lists;
+timeout returns `Ok` with empty lists, `Duration.ZERO` is one nonblocking poll,
+and closed/foreign handles return `Err(NetError.Io)`.
 
 Further XSH gaps this loop surfaced (for XSH-728 and XSH-729):
 
-1. `net.wait_any` as above (the only change needed for exact poll multiplexing).
+1. `net.wait_any` — **done** in XSH master `1ecebe825` (XSH-728, PR #1804);
+   planned pin `release-554579b72` (master head `554579b72`, same
+   `net.wait_any`), not yet published/pinned at measurement time.
 2. Nonblocking connect/handshake: `net.connect` and `TcpConnection.tls_connect`
    are blocking deadline loops; the adapter cannot keep UDP forwarding alive
    during a relay reconnect. A nonblocking state (or readiness on a connecting
@@ -152,31 +160,50 @@ Further XSH gaps this loop surfaced (for XSH-728 and XSH-729):
 
 ## Parity benches
 
-All numbers on threadripper (32 vCPU, Alpine 3.25 container, pinned XSH
-`34d13701…` x86_64), receipts in `dev/n6/adapter/receipts/`. `qualification_claim=false`:
-these are lab measurements on one host, not a qualification claim.
+All numbers on threadripper (32 vCPU, Alpine 3.25 container
+`xnet-netns:alpine3.25-n3`, XSH x86_64), receipts in `dev/n6/adapter/receipts/`.
+`qualification_claim=false`: these are lab measurements on one host, not a
+qualification claim. The C and stage-1 XSH rows used pinned XSH release
+`34d13701…`; the `net.wait_any` XSH row used a local release build of XSH master
+`1ecebe825` (xsh sha256 `559c4e22…`, xsht `b4740736…`) because no published
+release carried `net.wait_any` at measurement time.
 
 ### Relay path (`tests/netns/n3-bench`, pinned `xnet-netns:alpine3.25-n3`)
 
 | Run | Receipt | RTT p50 (µs) | RTT p95 (µs) | Blast offered (Mbps) | Sink (Mbps) | Sink / 2000 | Adapter CPU (ms/MiB, α/β) |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | C adapter | `n3-bench-c.md` (source `d910aac`, commit `718b409`) | 289.5 | 880.4 | 168.79 | 171.14 | 2000/2000 | 2.62 / 1.31 |
-| XSH adapter | `n3-bench-xsh.md` (commit `63513c6`) | 461.3 | 1051.7 | 166.57 | 164.42 | 2000/2000 | 51.14 / 52.01 |
+| XSH adapter, fallback | `n3-bench-xsh.md` (commit `63513c6`) | 461.3 | 1051.7 | 166.57 | 164.42 | 2000/2000 | 51.14 / 52.01 |
+| XSH adapter, `net.wait_any` | `n3-bench-xsh-wait-any.md` (commit `fa810c0`, XSH `1ecebe825`) | 534.7 | 1023.5 | 165.93 | 138.94 | 2000/2000 | 51.57 / 55.07 |
 
-- Relay sink 164.42 Mbps is **96.1% of the C adapter's 171.14 Mbps** in the same
-  container class and 95.8% of the recorded DERP 171.65 Mbps (the ≥95% DERP gate
-  is 163.07 Mbps). Zero drops, `relay_errors=0`, one bind, `backpressure=0` in
-  both runs; frame counts match exactly (3004 forwarded frames).
-- RTT p50 461.3 µs vs 289.5 µs (+172 µs): the interpreter loop and the 1.2 ms
-  reply spin (below) add latency the C `poll()` loop does not pay.
-- CPU per MiB is 51–52 ms/MiB vs 1.3–2.6 ms/MiB (≈20–39×): the interpreted
+- Stage-1 fallback relay sink 164.42 Mbps is **96.1% of the C adapter's 171.14
+  Mbps** in the same container class and 95.8% of the recorded DERP 171.65 Mbps
+  (the ≥95% DERP gate is 163.07 Mbps). Zero drops, `relay_errors=0`, one bind,
+  `backpressure=0` in every run; frame counts match exactly (3004 forwarded
+  frames).
+- RTT p50 461.3 µs (fallback) and 534.7 µs (`wait_any` run) vs 289.5 µs for C:
+  the interpreter loop adds latency the C `poll()` loop does not pay.
+- CPU per MiB is 51–55 ms/MiB vs 1.3–2.6 ms/MiB (≈20–42×): the interpreted
   loop cost per frame, matching the earlier XSH relay-server finding that the
   interpreter costs multiples of C per MiB. The CPU line is the sum of
   `/proc/<pid>/task/*/schedstat` over the blast window (2.288 MiB payload).
+- The `net.wait_any` row ran while co-tenant lanes on threadripper kept 4+
+  cores at 100% and host load was 5.38/10.20/13.87; two final runs measured sink
+  138.94 and 138.80 Mbps, RTT p50 534.7/569.7 µs, CPU 51.6/55.1 and 51.1/54.2
+  ms/MiB. Interleaved same-window baseline-vs-`wait_any` runs under that load
+  measured 157.5 vs 153.5 and 151.5 vs 138.6 Mbps sink with identical CPU
+  (50.7/51.6–52.5 ms/MiB), while the `wait_any` loop without its active-drain
+  spin fell to 122 Mbps with a 156–157 ms delivery tail in both interleaved
+  pairs. The 138.94 Mbps figure is therefore host-load-bound and not a parity
+  verdict; the ≥95% relay gate needs a quiet-host rerun when the release
+  carrying XSH-728 is pinned.
 
 ### Direct path (`dev/n5/closure/direct-throughput.sh`)
 
-Same pinned container (`xnet-netns:alpine3.25-n3`, image `4701ff64…`), veth
+Not re-measured after the `net.wait_any` swap (the stage-1 XSH row below is the
+recorded direct evidence; the portal harness pins the `34d13701` tool digests
+and the host was contended during this lane). Same pinned container
+(`xnet-netns:alpine3.25-n3`, image `4701ff64…`), veth
 bridge MTU 1420, kernel WireGuard inside the container, 3 repeats per
 workload, 2.288 MiB payload per 1200x2000 blast and 22.88 MiB per
 1200x20000 blast. `qualification_claim=false`, `uncontended=false` on the C
@@ -283,29 +310,30 @@ record an `xnet-relay-adapter-cpu`/`xnet-adapter-cpu` line from
   variants), `adapter_launch_argv`, `adapter_argv_tokens` (native, XSH,
   macOS-style argv with an empty leading field, unrelated scripts), plans with
   `adapter_mode: "xsh"`.
-- Full suite after the SDK merge: `xsht check .` 194 files clean, `xsht test`
-  **405 passed, 0 failed, 0 skipped** on the pinned darwin pair; the closure
-  manifest check passes at 44 reachable modules.
+- Full suite with the XSH master `1ecebe825` pair (used for the `net.wait_any`
+  swap): `xsht check .` 204 files clean, `xsht test` **432 passed, 0 failed, 0
+  skipped**; `tests/adapter` 9/9. The pinned `release-34d13701` pair cannot
+  check the swapped file until the pin advances: `xsht check .` reports
+  `err[check.unknown-module-api]: unknown module API net.wait_any` (the API
+  registry and checker are compiled into `xsht`; there is no registry path
+  override). The closure manifest check passes at 44 reachable modules.
 - `tests/netns/n3.sh n6-adapter-xsh` (threadripper pinned container, receipt
-  `dev/n6/adapter/receipts/n6-adapter-xsh.txt`): daemons spawn XSH adapter loops
-  (`adapter-start`, cmdline contains `/src/adapter/loop.xsh`), direct path
-  UDP/TCP with advancing counters, direct-drop fallback to relay over TLS,
-  relay restart recovery without re-enrollment, direct recovery after the drop
-  is removed, stop-file clean exit with zero XSH adapters left in both
-  namespaces. 7 PASS / 0 FAIL.
+  `dev/n6/adapter/receipts/n6-adapter-xsh-wait-any.txt`): daemons spawn XSH
+  adapter loops (`adapter-start`, cmdline contains `/src/adapter/loop.xsh`),
+  direct path UDP/TCP with advancing counters, direct-drop fallback to relay
+  over TLS, relay restart recovery without re-enrollment, direct recovery after
+  the drop is removed, stop-file clean exit with zero XSH adapters left in
+  both namespaces. 7 PASS / 0 FAIL with XSH master `1ecebe825`.
 
 ## Limits and open gaps
 
 The XSH loop is implemented and selectable, but `N6-B-UNIT-003` is **not
 passing** and `native/adapter/` is not retired:
 
-1. **Wait multiplexing (XSH-728).** The pinned release cannot wait on a
-   `UdpSocket` together with a TLS connection. The fallback drains
-   nonblockingly, hot-spins 1.2 ms after single events and otherwise blocks on
-   one channel for a slice (1–8 ms). Its costs are visible in the numbers: relay
-   RTT +172 µs p50, and a sparse packet arriving on the non-preferred channel
-   during a slice waits up to the slice. `net.wait_any` (signature above) makes
-   this an exact poll and the swap is one function body (`wait_event`).
+1. **Wait multiplexing (XSH-728).** Resolved in XSH master `1ecebe825` (PR
+   #1804) and used by `wait_event`; the swap still needs the pin to advance to
+   a release carrying it (`release-554579b72` planned; `release-34d13701`
+   predates it and fails `xsht check` on `net.wait_any`).
 2. **Blocking connect/handshake.** `net.connect` and `TcpConnection.tls_connect`
    are blocking with 1.5 s deadlines in the loop; during a relay reconnect the
    loop cannot service UDP or signals for up to 3 s. The native adapter is
@@ -313,24 +341,29 @@ passing** and `native/adapter/` is not retired:
 3. **Socket buffers.** `net.udp_bind` leaves the kernel default buffers; the
    native adapter sets 4 MiB. Bursts larger than the default buffer can drop
    before the loop reads.
-4. **CPU per MiB.** ≈20–39× the C adapter on the relay path (51–52 vs
-   1.3–2.6 ms/MiB) and ≈48× on the direct path (80.7 vs 1.68 ms/MiB). This is
-   the interpreted loop cost per frame/datagram; the specialized
-   native-compilation closure (N6-B-UNIT-002) is the path to close it, and the
-   CPU lines are recorded so the gap stays visible.
-5. **Relay path throughput** is 96.1% of the C adapter at n3-bench (164.42 vs
-   171.14 Mbps; above 95% of DERP) and the direct path is in the table above.
+4. **CPU per MiB.** ≈20–42× the C adapter on the relay path (51.6/55.1 vs
+   2.6/1.3 ms/MiB in the `wait_any` run; the non-spin `wait_any` loop used
+   41.5/32.8–43.3/32.3 ms/MiB) and ≈48× on the direct path (80.7 vs
+   1.68 ms/MiB). This is the interpreted loop cost per frame/datagram; the
+   specialized native-compilation closure (N6-B-UNIT-002) is the path to close
+   it, and the CPU lines are recorded so the gap stays visible.
+5. **Relay path throughput** was 96.1% of the C adapter at n3-bench with the
+   stage-1 fallback (164.42 vs 171.14 Mbps, above 95% of DERP); the `wait_any`
+   rerun measured 138.94 Mbps under co-tenant host contention (see the relay
+   table note) and needs a quiet-host rerun to re-establish the gate.
 6. **XSH-729.** The TLS client stack inside a Crabc-linked `no_std` closure is
    still unmeasured, so the 49.86 MiB interpreted closure (29.8 runtime + 19.45
    adapter + 0.59 src) only falls toward ≤ 2 MiB once `native/adapter/` is
    retired and the closure is compiled.
 7. **Closure.** `dev/n6/native-compile/closure.json` now includes
-   `src/adapter/loop.xsh` as an entrypoint (reachable 44 modules, 699,903 B) and
+   `src/adapter/loop.xsh` as an entrypoint (reachable 44 modules, 699,545 B) and
    an `adapter_retirement` ledger: native adapter 20,398,240 B (x86_64) /
    19,804,776 B (aarch64), expected reduction −20,398,240 B on Linux when
    retired; macOS adapter retained for its separate utun work.
 
-Next steps for A2/A3: swap `wait_event` to `net.wait_any` when XSH lands
-2026-12-29, re-run the three benches; ask XSH for nonblocking connect and
-socket buffer options; if parity holds, retire `native/adapter/` (A3) and
-re-measure the closure; then A4 Crabc link.
+Next steps for A2/A3: when `release-554579b72` (or another release carrying
+XSH-728) publishes, pin xsh/xsht and re-run `xsht check`/`test`, the
+`n6-adapter-xsh` netns section and the relay/direct benches under the pinned
+pair on a quiet threadripper; ask XSH for nonblocking connect and socket buffer
+options; if parity holds, retire `native/adapter/` (A3) and re-measure the
+closure; then A4 Crabc link.

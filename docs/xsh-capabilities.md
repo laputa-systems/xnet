@@ -69,24 +69,33 @@ The native OpenSSL `xnet-keytool` was **deleted in the N6 migration (main `d06d3
 ## Adapter convergence asks (owner steering `3f223f0b`, case `N6-B-UNIT-003`)
 
 The XSH adapter transport loop (`src/adapter/loop.xsh`, `docs/n6-adapter.md`)
-runs on the pinned `release-34d13701…` by isolating readiness behind one helper.
-Asks to XSH for that loop (XSH-728 `net.wait_any`, XSH-729 Crabc-linked TLS
-closure), concrete signatures in `docs/n6-adapter.md` "Readiness and XSH-728":
+now uses XSH-728 `net.wait_any` in its one readiness helper `wait_event`.
+Status and remaining asks (XSH-729 Crabc-linked TLS closure), concrete
+signature in `docs/n6-adapter.md` "Readiness and XSH-728":
 
-- **XSH-728** `net.wait_any(udp: List[UdpSocket], tls_readable: List[TcpConnection],
-  tls_writable: List[TcpConnection], listeners: List[TcpListener], files: List[File],
-  timeout: Duration) -> Result[{udp_readable: List[Int], udp_writable: List[Int],
-  readable: List[Int], writable: List[Int], listeners: List[Int], files: List[Int]},
-  NetError]` — indices position back into the lists; timeout returns `Ok` with
-  empty lists; zero timeout is a nonblocking poll. One function body
-  (`wait_event`) switches to it.
+- **XSH-728 — done** (`net.wait_any`, PR #1804, merged in XSH master
+  `1ecebe82515a8f483e75d4bdb7fb4f747d8c51d9` on 2026-12-29; the planned pin is
+  `release-554579b72`, XSH master head `554579b72`, 17 commits after
+  `1ecebe825` with the same `net.wait_any`; the tag had not published at
+  measurement time). Signature:
+  `net.wait_any(udp: List[UdpSocket], udp_writable: List[UdpSocket] = [],
+  tls_readable: List[TcpConnection] = [], tls_writable: List[TcpConnection] = [],
+  listeners: List[TcpListener] = [], files: List[FsFile] = [], timeout: Duration =
+  wait-until-ready) -> Result[{files, listeners, readable, udp_readable,
+  udp_writable, writable: List[Int]}, NetError]`. `udp` is required; indices
+  position back into the passed lists; timeout returns `Ok` with empty lists;
+  `Duration.ZERO` is one nonblocking poll; closed/foreign handles return
+  `Err(NetError.Io)`. xnet swapped `wait_event` to it and measured the relay
+  adapter on a local release build of `1ecebe825` because the pinned
+  `release-34d13701` predates it: `xsht check .` 204 files clean and `xsht test`
+  432 passed with `1ecebe825`, while the pinned `34d13701` pair reports
+  `unknown module API net.wait_any` until the pin advances to a release carrying
+  XSH-728.
 - Nonblocking `net.connect` / `TcpConnection.tls_connect` states (or readiness on
   a connecting connection): both are blocking deadline loops today, so the
   adapter stalls UDP forwarding and signals for up to the connect/handshake
   timeout during a relay reconnect.
 - `net.udp_bind` socket buffer options (`recv_buffer`, `send_buffer`) to match
-  the native adapter's 4 MiB buffers; `TcpConnection.recv` into a reused buffer;
-  a `flush()`/`wants_write` accessor to poll TLS writability only when records
-  are queued.
+  the native adapter's 4 MiB buffers; `TcpConnection.recv` into a reused buffer.
 - **XSH-729** measure the TLS client stack inside a Crabc-linked `no_std`
   closure (size, handshake, echo throughput) before the C adapter is retired.

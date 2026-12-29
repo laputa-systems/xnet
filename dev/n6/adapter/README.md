@@ -16,6 +16,8 @@ the XSH-728 ask are in [docs/n6-adapter.md](../../../docs/n6-adapter.md).
 | `n3-bench-xsh.md` / `.json` / `.txt` / `-loopback-selftest.json` | same section with the XSH adapter (`XNET_ADAPTER_MODE=xsh`), commit `63513c6` | sink 2000/2000 = 164.42 Mbps (96.1% of C), RTT p50 461.3 µs, CPU 51.14 / 52.01 ms/MiB |
 | `direct-throughput-c.txt` | `dev/n5/closure/direct-throughput.sh` with the native adapter (`XNET_RECEIPT_NAME=direct-throughput-c.txt`), commit `f83cca8` | 106.63% / 106.87% of kernel WG, RTT p50 118.6 µs, CPU 1.68 / 1.60 ms/MiB (uncontended=false) |
 | `direct-throughput-xsh.txt` | same driver with the XSH adapter (`XNET_ADAPTER_MODE=xsh XNET_RECEIPT_NAME=direct-throughput-xsh.txt`), commit `fc051e2` | 99.69% / 99.98% of kernel WG (168.38 / 166.55 Mbps), RTT p50 215.4 µs, CPU 80.7 / 80.1 ms/MiB (uncontended=false) |
+| `n6-adapter-xsh-wait-any.txt` | `tests/netns/n3.sh n6-adapter-xsh` with `net.wait_any` (`src/adapter/loop.xsh` commit `fa810c0`), measured with a local release build of XSH master `1ecebe825` (`xsh` sha256 `559c4e22…`, `xsht` `b4740736…`; no release tag carried `net.wait_any` yet) | 7 PASS / 0 FAIL |
+| `n3-bench-xsh-wait-any.md` / `.json` / `.txt` / `-loopback-selftest.json` | same n3-bench section with `XNET_ADAPTER_MODE=xsh`, commit `fa810c0`, XSH `1ecebe825`; threadripper was contended by co-tenant lanes (load 5.38/10.20/13.87) | sink 2000/2000 = 138.94 Mbps, RTT p50 534.7 µs, CPU 51.57 / 55.07 ms/MiB; host-load-bound, see `docs/n6-adapter.md` |
 | (none) | matched-MTU relay with the XSH adapter (`XNET_ADAPTER_MODE=xsh XNET_MTU_RECEIPT_PREFIX=n6-adapter-xsh-mtu-matched sh dev/n5/bench/run.sh --only matched-mtu --out-dir .work/tmp/xsh-mtu`) | UNRUN: sentry held for Transfusion; command and duration in `docs/n6-adapter.md` |
 
 The tracked `n3-bench.*` and `direct-throughput.txt` receipts elsewhere in the
@@ -65,5 +67,10 @@ XNET_ADAPTER_MODE=xsh XNET_MTU_RECEIPT_PREFIX=n6-adapter-xsh-mtu-matched sh dev/
 - Adapter CPU per MiB is read from `/proc/<pid>/task/*/schedstat` (all threads,
   running ns) across the blast window; the XSH runtime runs the loop on a worker
   thread, so the process main thread alone shows zero.
-- The XSH adapter CPU includes the 1.2 ms reply hot-spin after single events.
-  `docs/n6-adapter.md` lists what remains before retiring the C adapter.
+- The XSH adapter CPU includes the 1.2 ms bounded active-drain spin after
+  activity; `wait_event` itself is `net.wait_any` (XSH-728). `docs/n6-adapter.md`
+  lists what remains before retiring the C adapter.
+- The `net.wait_any` receipts use a local build of XSH master `1ecebe825`
+  because pinned `release-34d13701` predates `net.wait_any` and
+  `release-554579b72` had not published; the pinned `xsht check .` reports
+  `unknown module API net.wait_any` until the pin advances.

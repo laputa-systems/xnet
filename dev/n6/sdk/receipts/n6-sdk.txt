@@ -1,0 +1,63 @@
+== environment ==
+xnet-commit=6292fc857f74d298b2b950ec464c0e6a36388efb source-commit=d910aace29bd09147b0c3b6de7400265b35273d5 image-id=sha256:e9ab4f600c76aa68fdabc0137207e8e15496c5aa6378ff98a42e3140b2096ba9
+env: Linux 7.3.9-0-stable x86_64
+env: 3.25.1
+env: 97807843b025a8194718a85f7beb5da2a6678261fa739e20995b1ab5bb6d4ad8
+env: 0
+mode: lab-only, container --network none, SDK processes run as uid 65534 with no capabilities
+PASS: topology bridge hub alpha=10.99.1.1 beta=10.99.1.2 svc=10.99.1.3 error=
+PASS: tls_certs ca=ca.pem leaves=ctrl,relay-a error=
+PASS: controller_started ready_file=/tmp/xnet-sdk-harness.PIppFb/svc/controller.ready
+PASS: relay_started log=relay listening=0.0.0.0:9443 relay=relay-a
+PASS: invite_alpha invitation id=inv-4ccbec6c expires_ms=1798520792125
+PASS: enroll_alpha stdout=enrolled device=alpha v4=100.64.0.1 v6=fd00::1 stderr=uid=65534
+PASS: invite_beta invitation id=inv-1d79912b expires_ms=1798520792449
+PASS: enroll_beta stdout=enrolled device=beta v4=100.64.0.2 v6=fd00::2 stderr=uid=65534
+PASS: policy_allows_echo_port_7000 stdout=policy rules=1 stored=true stderr=
+PASS: refresh_alpha stdout=sdk-refresh generation=2 peers=1 policy=true relay=true updated=true stderr=uid=65534
+PASS: refresh_beta stdout=sdk-refresh generation=2 peers=1 policy=true relay=true updated=false stderr=uid=65534
+PASS: sdk_state_private map.bin policy.json relay.json relay.grant mode=0600 uid=65534
+PASS: unprivileged_uid_available uid=65534
+PASS: direct_service_ready ready=direct=0.0.0.0:52860 relay=none
+PASS: direct_connect_ready uid_log=65534
+app-direct: app bytes=1048576 wrote=1048576 received=1048576 match=true blocked=8 eof=true
+PASS: direct_app_echo exit=0 blocked=8
+PASS: direct_backpressure_blocked_app blocked=8
+PASS: direct_connect_done outcome=done transport=direct bytes_tx=1048576 bytes_rx=1048576
+PASS: direct_client_bounded max_outbound=131072 max_inbound=8192 max_local_pending=4096
+PASS: direct_service_done accepted=1 sessions_completed=1 bytes_to_peers=1048576 bytes_to_target=1048576
+PASS: direct_service_bounded max_inbound=65536 max_outbound=8192 max_target_pending=4096
+PASS: direct_target_echoed target=uid=65534
+target listening=127.0.0.1:39427 expect_bytes=1048576 delay_ms=500
+target connections=1 received=1048576 echoed=1048576
+PASS: direct_underlay_no_plaintext pcap_bytes=2334380 marker_present=false marker=xnet-sdk-plaintext-marker-1798520193565
+PASS: control_plaintext_marker_visible udp_ok=true marker_present=true rounds=1 pcap_bytes=121 log=tcpdump: listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes;1 packet captured;3 packets received by filter;0 packets dropped by kernel
+PASS: direct_no_virtual_interface alpha=lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> ;eth0@if3         UP             2e:b8:60:c8:c9:63 <BROADCAST,MULTICAST,UP,LOWER_UP> beta=lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> ;eth0@if5         UP             4a:77:22:72:31:1a <BROADCAST,MULTICAST,UP,LOWER_UP>
+PASS: relay_service_ready ready=direct=none relay=relay-a
+PASS: relay_connect_ready log=uid=65534
+app-relay: app bytes=4096 wrote=4096 received=4096 match=true blocked=0 eof=true
+PASS: relay_app_echo exit=0
+PASS: relay_connect_done outcome=done transport=relay bytes_tx=4096 bytes_rx=4096
+PASS: relay_service_done relay_bound=true direct_bound=false accepted=1 sessions_completed=1
+PASS: relay_target_echoed target=uid=65534
+target listening=127.0.0.1:37005 expect_bytes=4096 delay_ms=0
+target connections=1 received=4096 echoed=4096
+PASS: relay_tls_no_plaintext pcap_bytes=24 marker_present=false
+PASS: relay_forwarded_opaque relay_summary=relay summary accepted=2 binds=2 rejections=0 forwarded_frames=17 forwarded_bytes=9668 backpressure=0
+PASS: deny_policy_stable_reason outcome=denied reason=policy detail=denied:
+PASS: deny_policy_service_counts denied_policy=1 accepted=0 target_failures=0
+PASS: deny_policy_target_unreached target=uid=65534
+target listening=127.0.0.1:38973 expect_bytes=64 delay_ms=0
+target connections=0 received=0 echoed=0
+PASS: deny_unknown_service_stable_reason outcome=denied reason=unknown-service detail=denied:
+PASS: deny_unknown_service_service_counts denied_unknown_service=1 accepted=0
+PASS: deny_unknown_service_target_unreached target=uid=65534
+target listening=127.0.0.1:45181 expect_bytes=64 delay_ms=0
+target connections=0 received=0 echoed=0
+PASS: deny_map_expired_stable_reason outcome=denied reason=map-expired detail=denied:
+PASS: deny_map_expired_service_counts denied_map_expired=1 accepted=0
+PASS: deny_map_expired_target_unreached target=uid=65534
+target listening=127.0.0.1:36109 expect_bytes=64 delay_ms=0
+target connections=0 received=0 echoed=0
+workdir=/tmp/xnet-sdk-harness.PIppFb
+harness-summary passed=42 failed=0

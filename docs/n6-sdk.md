@@ -189,28 +189,44 @@ Counters in `sdk-listen summary` and `sdk-connect summary` expose peaks
 
 ## Verified behaviour and evidence
 
-- `tests/sdk/wire.xsh`, `tests/sdk/handshake.xsh`, `tests/sdk/session.xsh`,
-  `tests/sdk/authz.xsh` (pure/unit across platforms) cover codec bounds,
-  signature and transcript binding, directional key derivation, record replay
-  and tamper refusal, flow-control windows, drops and retransmission, FIN/EOF
-  and Reset, and policy semantics identical to `contracts.policy` / the
-  firewall device list.
-- `tests/sdk/e2e.xsh` runs real loopback UDP and real TLS relay sessions
-  in-process: direct named stream without TUN, relay fallback stream, policy /
-  unknown-service / unknown-peer / unauthenticated / map-expired denials with
-  stable reason tokens and target never reached, session-capacity
-  backpressure denial, and a 1 MiB stalled-target transfer proving bounded
+- `tests/sdk/wire.xsh` (4 tests), `tests/sdk/handshake.xsh` (5),
+  `tests/sdk/session.xsh` (5), `tests/sdk/authz.xsh` (2) run in-process and on
+  every platform: codec bounds and trailing-byte refusal, signature and
+  transcript binding, directional key agreement, record replay/tamper refusal,
+  flow-control windows, drops and retransmission, FIN/EOF and Reset, and policy
+  decisions identical to `contracts.policy` / the firewall device list.
+- `tests/sdk/e2e.xsh` (7 tests) runs real loopback UDP and real TLS relay
+  sessions in-process: direct named stream without TUN (1 MiB through a stalled
+  target), relay fallback stream, policy / unknown-service / unknown-peer /
+  unauthenticated / map-expired denials with stable reason tokens and the
+  target never reached, session-capacity backpressure denial, and bounded
   buffers (`max_outbound <= 131072`, `max_inbound <= 65536`,
-  `max_target_pending <= 65536`, `max_local_pending <= 65536`) and blocked app
-  writes.
-- `dev/n6/sdk/run.xsh` in the pinned Alpine container on threadripper (two
-  network namespaces, `--network none`, existing `xnet-netns:alpine3.25-n3`
-  image) runs the CLI as an unprivileged uid: real controller enrollment and
-  map refresh, direct named stream through an echo target, relay fallback
-  stream, underlay packet captures with a plaintext marker absent, denial
-  receipts with stable reasons, bounded backpressure under a stalled target,
-  and no TUN interface. Receipts are committed under
-  `dev/n6/sdk/receipts/`.
+  `max_target_pending <= 65536`, `max_local_pending <= 65536`, blocked app
+  writes observed). Full suite on darwin with the pinned pair: `xsht check .`
+  clean (186 files), `xsht test` 389 passed, 0 failed, 0 skipped (23 new SDK
+  tests).
+- `dev/n6/sdk/run.xsh` in the pinned Alpine container on threadripper
+  (`dev/n6/sdk/run-host.xsh` drives it; image `xnet-netns:alpine3.25-n3`, kernel
+  7.3.9, `--privileged --network none`, four netns hub/alpha/beta/svc, SDK
+  processes as uid 65534 via `su nobody`, xsh sha256 `97807843…`): receipt
+  `dev/n6/sdk/receipts/n6-sdk.txt` at commit `6292fc8`, **42 PASS / 0 FAIL**.
+  It proves end to end with the real CLI: controller serve + invite + enroll
+  for alpha and beta over the pinned control TLS channel (uid 65534);
+  `sdk refresh` fetching map/policy/relay grant (generation 2, peers 1,
+  `policy=true relay=true`) with 0600 private state; direct UDP named-service
+  stream of 1 MiB through a 500 ms stalled echo target (app `match=true
+  eof=true blocked=8`, service/client `bytes_to_peers=bytes_to_target=1048576`,
+  bounds `max_outbound=131072`, `max_inbound=65536`, `max_local_pending=4096`,
+  `max_target_pending=4096`); underlay pcap on alpha eth0 2.4 MB with the
+  plaintext marker absent, and a plaintext UDP control capture where the marker
+  is visible; no wg/tun interface in alpha or beta; relay fallback stream
+  (relay `accepted=2 binds=2 forwarded_frames=16 forwarded_bytes=9588
+  backpressure=0`, relay TLS pcap marker absent, 4096-byte echo matched); and
+  three denials (`policy`, `unknown-service`, `map-expired`) each with the
+  stable reason token, `accepted=0`, and `target connections=0`.
+- The closure manifest (`dev/n6/native-compile/closure.json`) keeps the 42
+  reachable daemon modules unchanged; the 9 `src/sdk/` modules are listed as
+  unreachable from the shipped node entrypoints.
 
 ## Honest limitations and residuals
 

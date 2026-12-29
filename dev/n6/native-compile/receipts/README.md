@@ -2,8 +2,29 @@
 
 Receipts for the compiled XSH artifacts and the `N6-B-UNIT-002` gates
 (spec: [docs/n6-native-compilation.md](../../../../docs/n6-native-compilation.md)).
-No receipt exists for a compiled binary yet; the XSH compiler side has not
-delivered one. Until then `N6-B-UNIT-002` stays `planned`.
+No compiled artifact exists yet; the XSH compiler side has not delivered one.
+The measurement harness and manifest checker are in place and the interpreted
+baseline has been measured with them:
+
+```sh
+D=.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565
+# closure manifest: --check fails on drift; --write regenerates deterministically
+"$D/xsh" dev/n6/native-compile/closure-check.xsh --check
+"$D/xsh" dev/n6/native-compile/closure.xsh --write
+# interpreted baseline (size + idle memory + receipt throughput gate)
+"$D/xsh" dev/n6/native-compile/measure.xsh --mode interpreted-baseline \
+  --runtime "$D/xsh" --target x86_64-linux-musl --spawn \
+  --throughput-receipt dev/n5/closure/receipts/direct-throughput.txt
+# compiled candidate once XSH produces an artifact
+"$D/xsh" dev/n6/native-compile/measure.xsh --mode compiled-candidate \
+  --binary PATH [--adapter PATH] [--pid N | --spawn --spawn-arg V] \
+  [--throughput-receipt receipt.txt] --out receipt.txt
+```
+
+Until a compiled artifact exists `N6-B-UNIT-002` stays `planned`. The
+committed manifest SHA-256 is
+`a77b859a299c34117e6c156b70e2c276ce1dc0e9e20b297d23bc4573d25bab1c`
+(42 reachable modules, 16,693 lines, 653,502 B).
 
 Every receipt is plain text with `key=value` lines and observed command output,
 and follows the repository evidence rules (`docs/acceptance.md`): exact source
@@ -24,7 +45,9 @@ as `UNRUN`, never as PASS.
 
 | File | Content |
 | --- | --- |
-| `closure-manifest.txt` | Reachable-closure manifest evidence: pinned XSH pair digest, `closure.xsh --check` output (`tests/bootstrap/native_closure.xsh` runs the same check under `xsht test`), totals/capabilities summary, and the independent `xsht module-graph` cross-check (same reachable module set) |
+| `closure-manifest.txt` | Reachable-closure manifest evidence: pinned XSH pair digest, `closure-check.xsh`/`closure.xsh --check` and `--write` output (same SHA), `tests/bootstrap/native_closure.xsh` coverage (7 tests), totals/capabilities summary, and the independent six-entry `xsht module-graph` cross-check (same reachable module set) |
+| `baseline-interpreted.txt` | Interpreted-baseline harness proof (`measure.xsh --mode interpreted-baseline`, 2026-12-29, threadripper x86_64-linux-musl, source `13dd8c74`): size 31,960,612 B = pinned runtime 31,262,568 + src tree 698,044 (15.24× the 2 MiB target; adapter excluded and noted; recorded N5 closure with adapter 52,277,612 B), idle Pss 23,375,872 B (4.46× the 5 MiB target; distinct-inode runtime copy so PSS is not split with the harness), throughput receipt parsed `PASS` paced but `UNRUN` because the N5 receipt has no unpaced measurement; `GATE size=FAIL`, `GATE idle_memory=FAIL`, `GATE direct_throughput=UNRUN` |
+| `m0-probe.txt` | M0 readiness probe: XSH captain status (no M0 artifact), XSH-733 reference, prebuilt `native-lex package` smoke on hello (2/3 functions compiled) and xnet modules (wire 9/36, codec 21/100, node 44/181, relay 36/130; daemon/agent/controller fail on the stale Dec 27 binary), static pure/proc counts, what is missing for a whole-program daemon, build-skip reason, and the concrete M0 ask to XSH |
 | `compile-<target>.txt` | Compiled artifact receipt for one target: build command, XSH commit/release, xnet source commit + manifest SHA-256, artifact path/digest/bytes, static/no-dynamic-dependency check (`file`, `ldd`), reproducibility check (build twice, digest equality), compiler closure report vs manifest, size breakdown, interpreted/refused function report, size gate vs 2,097,152 B |
 | `idle-memory-<target>.txt` | Running compiled daemon idle private memory: command, config/state, isolation (`--network none` container or fresh netns, loopback only), settle/sampling window, `/proc/<pid>/smaps_rollup` and `/proc/<pid>/status` samples (`Pss`, `Private_Clean`, `Private_Dirty`, `VmRSS`, `VmHWM`), loadavg context, median/last vs 5,242,880 B; kernel WireGuard memory recorded as not measured |
 | `direct-throughput-<host>.txt` | Matched-condition throughput: host/image/kernel, load/uncontended evidence, MTU 1420 on veth and both `wg0`, inner 100.64.0.1/.2, baseline kernel WireGuard alone vs xnet compiled client direct path, paced workloads (1200 B×2000, 1200 B×20000) **and** the added unpaced/line-rate workload, repeats, offered/sink goodput, packet counts/loss, RTT p50/p95, ratio vs ≥95% gate |
@@ -51,10 +74,17 @@ compiler_closure_matches_manifest=PASS|FAIL
 interpreted_or_refused_functions=<count and list or "none">
 ```
 
-Suggested drivers (to be added/extended by the xnet native-compile lane when a
-compiled artifact exists): reuse `dev/n5/closure/closure-size.sh` for size,
-`dev/n5/closure/idle-memory.sh` for memory, and
-`dev/n5/closure/direct-throughput.sh` for throughput with the unpaced blast
-mode added. Run targets on the pinned environment (sentry macOS arm64 for the
-reference row; threadripper x86_64 and local aarch64 Alpine containers for the
-Linux gate rows).
+Drivers: `dev/n6/native-compile/measure.xsh` measures shipped size, samples idle
+private memory (`/proc/<pid>/smaps_rollup` Pss/Private on Linux, RSS via
+`process.stats` on the macOS reference), and parses the direct-throughput
+`GATE` lines from a `dev/n5/closure/direct-throughput.sh`-style receipt (it
+does not rerun the bench; an unpaced/line-rate measurement must be present in
+the receipt for `GATE direct_throughput=PASS`). The bench drivers stay
+`dev/n5/closure/closure-size.sh`, `idle-memory.sh` and `direct-throughput.sh`
+with the unpaced blast mode added for a compiled client. For the interpreted
+runtime floor on Linux, run the harness from a different XSH binary inode than
+the measured runtime copy (or measure an external `--pid` from a non-XSH
+driver): PSS splits pages shared with another process mapping the same
+executable inode. Run targets on the pinned environment (sentry macOS arm64
+for the reference row; threadripper x86_64 and local aarch64 Alpine containers
+for the Linux gate rows).

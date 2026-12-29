@@ -15,6 +15,8 @@
 #
 # Env: XNET_ADAPTER_MODE=c|xsh selects the adapter implementation for the
 # sections that spawn adapters (default c; n6-adapter-xsh forces xsh).
+# XNET_BENCH_RECEIPT_PREFIX names the n3-bench .json/.md receipts (default
+# n3-bench).
 #
 # Usage: sh tests/netns/n3.sh [section ...]
 # Receipts are written to $XNET_RECEIPT_DIR (default under $TMPDIR).
@@ -2635,6 +2637,7 @@ EOF
 
 n3_bench() {
   require_n3_bench
+  BENCH_PREFIX=${XNET_BENCH_RECEIPT_PREFIX:-n3-bench}
   hub_topology
   n3_setup_services 120000
   n3_enroll_pair '{}' '{}' 120000
@@ -2783,7 +2786,7 @@ n3_bench() {
   STATUS_V="failed"
   if [ "$RECEIVED_V" -gt 0 ] && [ "$FAILED_V" = "0" ]; then STATUS_V="ok"; fi
   [ "$RECEIVED_V" -gt 0 ] || fail "relay RTT benchmark received no echoes"
-  cat > "$RECEIPT_DIR/n3-bench.json" <<EOF
+  cat > "$RECEIPT_DIR/$BENCH_PREFIX.json" <<EOF
 {
   "schema": "xnet-bench-receipt-v1",
   "kind": "benchmark",
@@ -2852,7 +2855,7 @@ baseline-caveat: N0 baseline measured iperf3 TCP -P4 and netmeasure echo on thre
 derp-tailscale: unverified (blocker: no pinned offline DERP/Tailscale binary or environment in the --network none container; no invented numbers)
 loopback-selftest: $RECEIPT_DIR/n3-loopback-selftest.json
 EOF
-  } > "$RECEIPT_DIR/n3-bench.md"
+  } > "$RECEIPT_DIR/$BENCH_PREFIX.md"
   pass "N3-E-BENCH-001 benchmark: relay RTT and goodput measured and schema receipt written; DERP/Tailscale recorded unverified with exact blocker"
 }
 

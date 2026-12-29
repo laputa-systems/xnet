@@ -10,7 +10,8 @@
 # Sections default to: n3-direct-relay n3-discovery-migration n3-impairment
 #   n3-relay-zero-plaintext n3-outage-expiry n3-daemon n6-adapter-xsh n3-bench
 # Env: XNET_HOST, XNET_STAGE, XNET_TOOLS_DIR, XNET_N3_IMAGE, XNET_SECTIONS,
-#   XNET_ADAPTER_MODE=c|xsh (passed into the container for adapter sections)
+#   XNET_ADAPTER_MODE=c|xsh (passed into the container for adapter sections),
+#   XNET_RECEIPT_DEST (local receipt directory; default tests/netns/receipts)
 set -eu
 export COPYFILE_DISABLE=1
 
@@ -87,18 +88,22 @@ ssh -o BatchMode=yes "$host" "sudo -n docker run --rm --privileged --network non
 status=$?
 set -e
 
-mkdir -p "$root/tests/netns/receipts" "$root/dev/bench/receipts"
+receipt_dest=${XNET_RECEIPT_DEST:-$root/tests/netns/receipts}
+mkdir -p "$receipt_dest"
 if ssh -o BatchMode=yes "$host" "sudo -n chmod -R a+rX '$stage/out' 2>/dev/null || true; tar cf - -C '$stage/out' ." 2>/dev/null |
-  tar xf - -C "$root/tests/netns/receipts" 2>/dev/null; then
-  log "receipts: copied from $stage/out to tests/netns/receipts"
+  tar xf - -C "$receipt_dest" 2>/dev/null; then
+  log "receipts: copied from $stage/out to $receipt_dest"
 else
   log "receipts: copy failed or empty"
 fi
-for bench_receipt in n3-bench.md n3-bench.json n3-loopback-selftest.json; do
-  if [ -f "$root/tests/netns/receipts/$bench_receipt" ]; then
-    cp "$root/tests/netns/receipts/$bench_receipt" "$root/dev/bench/receipts/$bench_receipt"
-    log "bench-receipt: copied $bench_receipt to dev/bench/receipts"
-  fi
-done
+if [ "$receipt_dest" = "$root/tests/netns/receipts" ]; then
+  mkdir -p "$root/dev/bench/receipts"
+  for bench_receipt in n3-bench.md n3-bench.json n3-loopback-selftest.json; do
+    if [ -f "$root/tests/netns/receipts/$bench_receipt" ]; then
+      cp "$root/tests/netns/receipts/$bench_receipt" "$root/dev/bench/receipts/$bench_receipt"
+      log "bench-receipt: copied $bench_receipt to dev/bench/receipts"
+    fi
+  done
+fi
 log "run-n3: exit=$status"
 exit "$status"

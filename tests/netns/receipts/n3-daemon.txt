@@ -1,12 +1,12 @@
 == environment ==
-source-commit: 88f184494a02b9879759a1d15d1633abf7dee41c
-xnet-commit: 9f085d1845b62322f57dea1657776263190c096c
-xnet-image-id: sha256:77c6549d68a49f3714257a119dc669a63ff935785af957dc2d5309f3ac076d0f
+source-commit: a7e2bc79ecc1cdd44d9a01c178c9a552f47a39cf
+xnet-commit: 717e3d57dfed3ee749df9b40d146c952b3f2bf3e
+xnet-image-id: sha256:112cc03dfb3941004808ad8d1e38aa1b35d20f8926129a3987aa4e51be6ac16c
 xnet-root: /xnet
 base-image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
 kernel: Linux 7.3.9-0-stable x86_64
 alpine-release: 3.25.1
-host-netns: net:[4026532786]
+host-netns: net:[4026532991]
 host-links: lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> ;
 apk-iproute2: iproute2
 apk-iproute2-tc: iproute2-tc
@@ -31,78 +31,82 @@ $ ip -n hub link set p-a master br0
 $ ip -n hub link set p-b master br0
 $ ip -n hub link set p-s master br0
 topology: hub bridge; a=10.99.1.1/24 b=10.99.1.2/24 svc=10.99.1.3/24
-staging repository copy for native builds: /xnet -> /tmp/xnet-n3-n3-daemon.CMmKao/build-repo
-adapter-binary: /tmp/xnet-n3-n3-daemon.CMmKao/build-repo/native/adapter/xnet-adapter bytes=20398240
-ca: /tmp/xnet-n3-n3-daemon.CMmKao/certs/ca.pem ca-sha256=62zTx9WPjVNImh8cYufgKHw63XJSyAGCvcr8Snkoze4=
-certificate: name=ctrl san=DNS:ctrl chain=/tmp/xnet-n3-n3-daemon.CMmKao/certs/chain.pem
-certificate: name=relay-a san=DNS:relay-a chain=/tmp/xnet-n3-n3-daemon.CMmKao/certs/chain-relay-a.pem
-relay-config: /tmp/xnet-n3-n3-daemon.CMmKao/relay/relay.json relay=relay-a
-$ ip netns exec svc /xsh /xnet/src/relay/relay.xsh --config /tmp/xnet-n3-n3-daemon.CMmKao/relay/relay.json --stop-file /tmp/xnet-n3-n3-daemon.CMmKao/relay.stop &
+staging repository copy for native builds: /xnet -> /tmp/xnet-n3-n3-daemon.HeEIhC/build-repo
+adapter-binary: /tmp/xnet-n3-n3-daemon.HeEIhC/build-repo/native/adapter/xnet-adapter bytes=20398240
+ca: /tmp/xnet-n3-n3-daemon.HeEIhC/certs/ca.pem ca-sha256=naVEyNk+KWXVDaUvmHP3g1wkU6nBCAXr4ZakE9Cwzro=
+certificate: name=ctrl san=DNS:ctrl chain=/tmp/xnet-n3-n3-daemon.HeEIhC/certs/chain.pem
+certificate: name=relay-a san=DNS:relay-a chain=/tmp/xnet-n3-n3-daemon.HeEIhC/certs/chain-relay-a.pem
+relay-config: /tmp/xnet-n3-n3-daemon.HeEIhC/relay/relay.json relay=relay-a
+$ ip netns exec svc /xsh /xnet/src/relay/relay.xsh --config /tmp/xnet-n3-n3-daemon.HeEIhC/relay/relay.json --stop-file /tmp/xnet-n3-n3-daemon.HeEIhC/relay.stop &
 relay-ready: relay listening=0.0.0.0:443 relay=relay-a
 relay-started: pid=137 entry=/xnet/src/relay/relay.xsh
-controller-config: /tmp/xnet-n3-n3-daemon.CMmKao/ctrl/controller.json lease_ms=120000 db=/tmp/xnet-n3-n3-daemon.CMmKao/ctrl/registry.sqlite relay=relay-a
-$ ip netns exec svc /xsh /xnet/src/control/controller.xsh serve --config /tmp/xnet-n3-n3-daemon.CMmKao/ctrl/controller.json --stop-file /tmp/xnet-n3-n3-daemon.CMmKao/ctrl/stop --ready-file /tmp/xnet-n3-n3-daemon.CMmKao/ctrl/ready &
-controller-started: pid=149 ready=/tmp/xnet-n3-n3-daemon.CMmKao/ctrl/ready log=
-$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-daemon.CMmKao/ctrl/controller.json --device alpha --ttl-ms 120000 --name inv-alpha-1 --out /tmp/xnet-n3-n3-daemon.CMmKao/invite-alpha.bin
-invitation id=inv-alpha-1 expires_ms=1798468795538
-invitation: device=alpha out=/tmp/xnet-n3-n3-daemon.CMmKao/invite-alpha.bin mode=600 bytes=90
-$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-daemon.CMmKao/ctrl/controller.json --device beta --ttl-ms 120000 --name inv-beta-2 --out /tmp/xnet-n3-n3-daemon.CMmKao/invite-beta.bin
-invitation id=inv-beta-2 expires_ms=1798468795561
-invitation: device=beta out=/tmp/xnet-n3-n3-daemon.CMmKao/invite-beta.bin mode=600 bytes=89
-agent-perms: config=/tmp/xnet-n3-n3-daemon.CMmKao/config/alpha.json mode=600 state_dir=/tmp/xnet-n3-n3-daemon.CMmKao/state/alpha mode=700
-$ env XNET_AGENT_PATH=/tmp/xnet-n3-n3-daemon.CMmKao/config/alpha.json /xsh /xnet/tests/netns/validate_agent
+controller-config: /tmp/xnet-n3-n3-daemon.HeEIhC/ctrl/controller.json lease_ms=120000 db=/tmp/xnet-n3-n3-daemon.HeEIhC/ctrl/registry.sqlite relay=relay-a
+$ ip netns exec svc /xsh /xnet/src/control/controller.xsh serve --config /tmp/xnet-n3-n3-daemon.HeEIhC/ctrl/controller.json --stop-file /tmp/xnet-n3-n3-daemon.HeEIhC/ctrl/stop --ready-file /tmp/xnet-n3-n3-daemon.HeEIhC/ctrl/ready &
+controller-started: pid=149 ready=/tmp/xnet-n3-n3-daemon.HeEIhC/ctrl/ready log=
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-daemon.HeEIhC/ctrl/controller.json --device alpha --ttl-ms 120000 --name inv-alpha-1 --out /tmp/xnet-n3-n3-daemon.HeEIhC/invite-alpha.bin
+invitation id=inv-alpha-1 expires_ms=1798524955351
+invitation: device=alpha out=/tmp/xnet-n3-n3-daemon.HeEIhC/invite-alpha.bin mode=600 bytes=90
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-daemon.HeEIhC/ctrl/controller.json --device beta --ttl-ms 120000 --name inv-beta-2 --out /tmp/xnet-n3-n3-daemon.HeEIhC/invite-beta.bin
+invitation id=inv-beta-2 expires_ms=1798524955377
+invitation: device=beta out=/tmp/xnet-n3-n3-daemon.HeEIhC/invite-beta.bin mode=600 bytes=89
+agent-perms: config=/tmp/xnet-n3-n3-daemon.HeEIhC/config/alpha.json mode=600 state_dir=/tmp/xnet-n3-n3-daemon.HeEIhC/state/alpha mode=700
+$ env XNET_AGENT_PATH=/tmp/xnet-n3-n3-daemon.HeEIhC/config/alpha.json /xsh /xnet/tests/netns/validate_agent
 agent-ok device=alpha interface=wg0 controller=ctrl
-agent-config: device=alpha path=/tmp/xnet-n3-n3-daemon.CMmKao/config/alpha.json
-agent-perms: config=/tmp/xnet-n3-n3-daemon.CMmKao/config/beta.json mode=600 state_dir=/tmp/xnet-n3-n3-daemon.CMmKao/state/beta mode=700
-$ env XNET_AGENT_PATH=/tmp/xnet-n3-n3-daemon.CMmKao/config/beta.json /xsh /xnet/tests/netns/validate_agent
+agent-config: device=alpha path=/tmp/xnet-n3-n3-daemon.HeEIhC/config/alpha.json
+agent-perms: config=/tmp/xnet-n3-n3-daemon.HeEIhC/config/beta.json mode=600 state_dir=/tmp/xnet-n3-n3-daemon.HeEIhC/state/beta mode=700
+$ env XNET_AGENT_PATH=/tmp/xnet-n3-n3-daemon.HeEIhC/config/beta.json /xsh /xnet/tests/netns/validate_agent
 agent-ok device=beta interface=wg0 controller=ctrl
-agent-config: device=beta path=/tmp/xnet-n3-n3-daemon.CMmKao/config/beta.json
-$ ip netns exec a /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-daemon.CMmKao/config/alpha.json --invitation /tmp/xnet-n3-n3-daemon.CMmKao/invite-alpha.bin
+agent-config: device=beta path=/tmp/xnet-n3-n3-daemon.HeEIhC/config/beta.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-daemon.HeEIhC/config/alpha.json --invitation /tmp/xnet-n3-n3-daemon.HeEIhC/invite-alpha.bin
 enrolled device=alpha v4=100.64.0.1 v6=fd00::1
 enrolled-addresses: device=alpha v4=100.64.0.1 v6=fd00::1
 enroll: device=alpha ns=a
-$ ip netns exec b /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-daemon.CMmKao/config/beta.json --invitation /tmp/xnet-n3-n3-daemon.CMmKao/invite-beta.bin
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-daemon.HeEIhC/config/beta.json --invitation /tmp/xnet-n3-n3-daemon.HeEIhC/invite-beta.bin
 enrolled device=beta v4=100.64.0.2 v6=fd00::2
 enrolled-addresses: device=beta v4=100.64.0.2 v6=fd00::2
 enroll: device=beta ns=b
-$ /xsh /xnet/src/control/controller.xsh policy-set --config /tmp/xnet-n3-n3-daemon.CMmKao/ctrl/controller.json --policy /tmp/xnet-n3-n3-daemon.CMmKao/policy-all.json
+$ /xsh /xnet/src/control/controller.xsh policy-set --config /tmp/xnet-n3-n3-daemon.HeEIhC/ctrl/controller.json --policy /tmp/xnet-n3-n3-daemon.HeEIhC/policy-all.json
 policy rules=1 stored=true
 -- N3-DAEMON: start daemons as the only node orchestrators; sync, path upgrade and adapters --
-$ ip netns exec a /xsh /xnet/src/node/daemon.xsh --agent /tmp/xnet-n3-n3-daemon.CMmKao/config/alpha.json --stop-file /tmp/xnet-n3-n3-daemon.CMmKao/daemon-alpha.stop --reload-file /tmp/xnet-n3-n3-daemon.CMmKao/daemon-alpha.reload --tick-ms 200 &
-daemon-started: device=alpha ns=a pid=223 log=/tmp/xnet-n3-n3-daemon.CMmKao/daemon-alpha.log
-$ ip netns exec b /xsh /xnet/src/node/daemon.xsh --agent /tmp/xnet-n3-n3-daemon.CMmKao/config/beta.json --stop-file /tmp/xnet-n3-n3-daemon.CMmKao/daemon-beta.stop --reload-file /tmp/xnet-n3-n3-daemon.CMmKao/daemon-beta.reload --tick-ms 200 &
-daemon-started: device=beta ns=b pid=226 log=/tmp/xnet-n3-n3-daemon.CMmKao/daemon-beta.log
-private-file: daemon-status (alpha-direct-upgrade) path=/tmp/xnet-n3-n3-daemon.CMmKao/state/alpha/daemon.status.json kind=regular file mode=600
+$ ip netns exec a /xsh /xnet/src/node/daemon.xsh --agent /tmp/xnet-n3-n3-daemon.HeEIhC/config/alpha.json --stop-file /tmp/xnet-n3-n3-daemon.HeEIhC/daemon-alpha.stop --reload-file /tmp/xnet-n3-n3-daemon.HeEIhC/daemon-alpha.reload &
+daemon-started: device=alpha ns=a pid=223 tick_ms=default log=/tmp/xnet-n3-n3-daemon.HeEIhC/daemon-alpha.log
+$ ip netns exec b /xsh /xnet/src/node/daemon.xsh --agent /tmp/xnet-n3-n3-daemon.HeEIhC/config/beta.json --stop-file /tmp/xnet-n3-n3-daemon.HeEIhC/daemon-beta.stop --reload-file /tmp/xnet-n3-n3-daemon.HeEIhC/daemon-beta.reload &
+daemon-started: device=beta ns=b pid=228 tick_ms=default log=/tmp/xnet-n3-n3-daemon.HeEIhC/daemon-beta.log
+private-file: daemon-status (alpha-direct-upgrade) path=/tmp/xnet-n3-n3-daemon.HeEIhC/state/alpha/daemon.status.json kind=regular file mode=600
 daemon-status: device=alpha path=direct relay=ready label=alpha-direct-upgrade
-private-file: daemon-status (beta-direct-upgrade) path=/tmp/xnet-n3-n3-daemon.CMmKao/state/beta/daemon.status.json kind=regular file mode=600
+private-file: daemon-status (beta-direct-upgrade) path=/tmp/xnet-n3-n3-daemon.HeEIhC/state/beta/daemon.status.json kind=regular file mode=600
 daemon-status: device=beta path=direct relay=ready label=beta-direct-upgrade
-private-file: path-file (daemon-alpha-path) path=/tmp/xnet-n3-n3-daemon.CMmKao/state/alpha/path-beta.conf kind=regular file mode=600
+private-file: path-file (daemon-alpha-path) path=/tmp/xnet-n3-n3-daemon.HeEIhC/state/alpha/path-beta.conf kind=regular file mode=600
 path-mode: daemon-alpha-path mode=direct file=mode=direct peer=10.99.1.2:52840;
-private-file: path-file (daemon-beta-path) path=/tmp/xnet-n3-n3-daemon.CMmKao/state/beta/path-alpha.conf kind=regular file mode=600
+private-file: path-file (daemon-beta-path) path=/tmp/xnet-n3-n3-daemon.HeEIhC/state/beta/path-alpha.conf kind=regular file mode=600
 path-mode: daemon-beta-path mode=direct file=mode=direct peer=10.99.1.1:52840;
-adapter-mode: alpha mode=direct state=/tmp/xnet-n3-n3-daemon.CMmKao/state/alpha/adapter-beta.state
-adapter-mode: beta mode=direct state=/tmp/xnet-n3-n3-daemon.CMmKao/state/beta/adapter-alpha.state
-private-file: daemon-status (alpha) path=/tmp/xnet-n3-n3-daemon.CMmKao/state/alpha/daemon.status.json kind=regular file mode=600
+adapter-mode: alpha mode=direct state=/tmp/xnet-n3-n3-daemon.HeEIhC/state/alpha/adapter-beta.state
+adapter-mode: beta mode=direct state=/tmp/xnet-n3-n3-daemon.HeEIhC/state/beta/adapter-alpha.state
+private-file: daemon-status (alpha) path=/tmp/xnet-n3-n3-daemon.HeEIhC/state/alpha/daemon.status.json kind=regular file mode=600
 daemon-status-file: device=alpha path=direct schema=xnet-daemon-status-v1 adapters=1
-private-file: daemon-status (beta) path=/tmp/xnet-n3-n3-daemon.CMmKao/state/beta/daemon.status.json kind=regular file mode=600
+private-file: daemon-status (beta) path=/tmp/xnet-n3-n3-daemon.HeEIhC/state/beta/daemon.status.json kind=regular file mode=600
 daemon-status-file: device=beta path=direct schema=xnet-daemon-status-v1 adapters=1
 daemon-log: device=alpha label=alpha-sync-ok line=daemon-event kind=sync tick=1 outcome=ok generation=2 peers=1 active=1 live=true relay=available
-daemon-log: device=alpha label=alpha-adapter-start line=daemon-event kind=adapter-start tick=1 peer=beta pid=231 transport=relay restarts=0
-daemon-log: device=alpha label=alpha-path-direct line=daemon-event kind=path tick=7 peer=beta mode=direct file=mode=direct peer=10.99.1.2:52840
+daemon-log: device=alpha label=alpha-adapter-start line=daemon-event kind=adapter-start tick=1 peer=beta pid=232 transport=relay restarts=0
+daemon-log: device=alpha label=alpha-path-direct line=daemon-event kind=path tick=3 peer=beta mode=direct file=mode=direct peer=10.99.1.2:52840
+daemon-log: device=alpha label=probe-answered-alpha line=daemon-event kind=probe tick=1 peer=beta outcome=answered rtt_ms=24 source=10.99.1.2:52900
+daemon-probe-rtt: device=alpha peer=beta answers=2 rtt_ms_max=24 threshold_ms=300 tick_ms=500
+daemon-log: device=beta label=probe-answered-beta line=daemon-event kind=probe tick=1 peer=alpha outcome=answered rtt_ms=1 source=10.99.1.1:52900
+daemon-probe-rtt: device=beta peer=alpha answers=2 rtt_ms_max=1 threshold_ms=300 tick_ms=500
 PASS: N3-DAEMON: daemon synced the controller, spawned adapters with path files and upgraded direct in-process
 -- N3-DAEMON: direct path traffic and captures --
-$ ip netns exec a tcpdump -i eth0 -n -U -w /tmp/xnet-n3-n3-daemon.CMmKao/daemon-direct-a-eth0.pcap  &
-capture-started: a/eth0 pid=568
-$ ip netns exec b tcpdump -i eth0 -n -U -w /tmp/xnet-n3-n3-daemon.CMmKao/daemon-direct-b-eth0.pcap  &
-capture-started: b/eth0 pid=573
-$ ip netns exec svc tcpdump -i eth0 -n -U -w /tmp/xnet-n3-n3-daemon.CMmKao/daemon-direct-svc-eth0.pcap  &
-capture-started: svc/eth0 pid=578
-adapter-mode: alpha mode=direct state=/tmp/xnet-n3-n3-daemon.CMmKao/state/alpha/adapter-beta.state
-adapter-mode: beta mode=direct state=/tmp/xnet-n3-n3-daemon.CMmKao/state/beta/adapter-alpha.state
+$ ip netns exec a tcpdump -i eth0 -n -U -w /tmp/xnet-n3-n3-daemon.HeEIhC/daemon-direct-a-eth0.pcap  &
+capture-started: a/eth0 pid=579
+$ ip netns exec b tcpdump -i eth0 -n -U -w /tmp/xnet-n3-n3-daemon.HeEIhC/daemon-direct-b-eth0.pcap  &
+capture-started: b/eth0 pid=584
+$ ip netns exec svc tcpdump -i eth0 -n -U -w /tmp/xnet-n3-n3-daemon.HeEIhC/daemon-direct-svc-eth0.pcap  &
+capture-started: svc/eth0 pid=589
+adapter-mode: alpha mode=direct state=/tmp/xnet-n3-n3-daemon.HeEIhC/state/alpha/adapter-beta.state
+adapter-mode: beta mode=direct state=/tmp/xnet-n3-n3-daemon.HeEIhC/state/beta/adapter-alpha.state
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9881 6000 &
 probe-server-ready: ready 100.64.0.2 9881;
 $ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9881 XNET-N3-DAEMON-DIRECT 6000
-ready 100.64.0.1 44807
+ready 100.64.0.1 37684
 reply 21 match=yes
 udp-echo: a -> b delivered payload bytes=21
 probe-server-done: ready 100.64.0.2 9881;echoed 21;
@@ -112,30 +116,30 @@ $ ip netns exec a /xsh /xnet/tests/n1/probe tcp-client 100.64.0.1 100.64.0.2 988
 reply 25 match=yes
 tcp-echo: a -> b delivered payload bytes=25
 probe-server-done: ready 100.64.0.2 9882;echoed 25;
-capture-count: file=/tmp/xnet-n3-n3-daemon.CMmKao/daemon-direct-a-eth0.pcap filter='udp port 52840' count=14 min=1
-capture-count: file=/tmp/xnet-n3-n3-daemon.CMmKao/daemon-direct-b-eth0.pcap filter='udp port 52840' count=14 min=1
-capture-ended: daemon-direct-a bytes=9477
-capture-ended: daemon-direct-b bytes=16904
-capture-ended: daemon-direct-svc bytes=25142
-daemon-direct-capture: a-udp52840=14 b-udp52840=14 svc-tcp443=0
+capture-count: file=/tmp/xnet-n3-n3-daemon.HeEIhC/daemon-direct-a-eth0.pcap filter='udp port 52840' count=15 min=1
+capture-count: file=/tmp/xnet-n3-n3-daemon.HeEIhC/daemon-direct-b-eth0.pcap filter='udp port 52840' count=15 min=1
+capture-ended: daemon-direct-a bytes=9383
+capture-ended: daemon-direct-b bytes=16434
+capture-ended: daemon-direct-svc bytes=12880
+daemon-direct-capture: a-udp52840=15 b-udp52840=15 svc-tcp443=0
 PASS: N3-DAEMON: mesh UDP/TCP worked over the daemon-upgraded direct path with zero relay traffic
 -- N3-DAEMON: direct path drop falls back to relay --
 daemon-path-drop: direct UDP between a and b dropped by nftables
-private-file: daemon-status (alpha-fallback-relay) path=/tmp/xnet-n3-n3-daemon.CMmKao/state/alpha/daemon.status.json kind=regular file mode=600
+private-file: daemon-status (alpha-fallback-relay) path=/tmp/xnet-n3-n3-daemon.HeEIhC/state/alpha/daemon.status.json kind=regular file mode=600
 daemon-status: device=alpha path=relay relay=ready label=alpha-fallback-relay
-private-file: daemon-status (beta-fallback-relay) path=/tmp/xnet-n3-n3-daemon.CMmKao/state/beta/daemon.status.json kind=regular file mode=600
+private-file: daemon-status (beta-fallback-relay) path=/tmp/xnet-n3-n3-daemon.HeEIhC/state/beta/daemon.status.json kind=regular file mode=600
 daemon-status: device=beta path=relay relay=ready label=beta-fallback-relay
-private-file: path-file (daemon-alpha-fallback) path=/tmp/xnet-n3-n3-daemon.CMmKao/state/alpha/path-beta.conf kind=regular file mode=600
+private-file: path-file (daemon-alpha-fallback) path=/tmp/xnet-n3-n3-daemon.HeEIhC/state/alpha/path-beta.conf kind=regular file mode=600
 path-mode: daemon-alpha-fallback mode=relay file=mode=relay;
-private-file: path-file (daemon-beta-fallback) path=/tmp/xnet-n3-n3-daemon.CMmKao/state/beta/path-alpha.conf kind=regular file mode=600
+private-file: path-file (daemon-beta-fallback) path=/tmp/xnet-n3-n3-daemon.HeEIhC/state/beta/path-alpha.conf kind=regular file mode=600
 path-mode: daemon-beta-fallback mode=relay file=mode=relay;
-adapter-mode: alpha mode=relay state=/tmp/xnet-n3-n3-daemon.CMmKao/state/alpha/adapter-beta.state
-adapter-mode: beta mode=relay state=/tmp/xnet-n3-n3-daemon.CMmKao/state/beta/adapter-alpha.state
+adapter-mode: alpha mode=relay state=/tmp/xnet-n3-n3-daemon.HeEIhC/state/alpha/adapter-beta.state
+adapter-mode: beta mode=relay state=/tmp/xnet-n3-n3-daemon.HeEIhC/state/beta/adapter-alpha.state
 daemon-log: device=alpha label=alpha-path-relay line=daemon-event kind=path tick=1 peer=beta mode=relay file=mode=relay
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9883 6000 &
 probe-server-ready: ready 100.64.0.2 9883;
 $ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9883 XNET-N3-DAEMON-FALLBACK-RELAY 6000
-ready 100.64.0.1 60785
+ready 100.64.0.1 49716
 reply 29 match=yes
 udp-echo: a -> b delivered payload bytes=29
 probe-server-done: ready 100.64.0.2 9883;echoed 29;
@@ -147,31 +151,24 @@ tcp-echo: a -> b delivered payload bytes=33
 probe-server-done: ready 100.64.0.2 9884;echoed 33;
 PASS: N3-DAEMON: failed in-process probes fell back to relay and traffic continued
 -- N3-DAEMON: relay restart recovery without re-enrollment --
-daemon-relay-before: alpha-pid=231 connects=1 beta-pid=238 connects=1
-relay-stop: touched stop file /tmp/xnet-n3-n3-daemon.CMmKao/relay.stop
+daemon-relay-before: alpha-pid=232 connects=1 beta-pid=234 connects=1
+relay-stop: touched stop file /tmp/xnet-n3-n3-daemon.HeEIhC/relay.stop
 relay-stopped: pid=137 log=relay listening=0.0.0.0:443 relay=relay-a;relay frame kind=Bind device=alpha grant_bytes=79 result=BindAck;relay frame kind=Bind device=beta grant_bytes=78 result=BindAck;relay frame kind=Send device=alpha peer=beta payload_bytes=96 result=Deliver;relay frame kind=Deliver device=alpha peer=beta payload_bytes=96 result=Queued;relay frame kind=Send device=beta peer=alpha payload_bytes=96 result=Deliver;relay frame kind=Deliver device=beta peer=alpha payload_bytes=96 result=Queued;relay frame kind=Send device=alpha peer=beta payload_bytes=96 result=Deliver;relay frame kind=Deliver device=alpha peer=beta payload_bytes=96 result=Queued;relay frame kind=Send device=beta peer=alpha payload_bytes=96 result=Deliver;relay frame kind=Deliver device=beta peer=alpha payload_bytes=96 result=Queued;relay frame kind=Send device=alpha peer=beta payload_bytes=96 result=Deliver;relay frame kind=Deliver device=alpha peer=beta payload_bytes=96 result=Queued;relay frame kind=Send device=alpha peer=beta payload_bytes=128 result=Deliver;relay frame kind=Deliver device=alpha peer=beta payload_bytes=128 result=Queued;relay frame kind=Send device=beta peer=alpha payload_bytes=96 result=Deliver;relay frame kind=Deliver device=beta peer=alpha payload_bytes=96 result=Queued;relay frame kind=Send device=beta peer=alpha payload_bytes=128 result=Deliver;relay frame kind=Deliver device=beta peer=alpha payload_bytes=128 result=Queued;relay frame kind=Send device=beta peer=alpha payload_bytes=96 result=Deliver;relay frame kind=Deliver device=beta peer=alpha payload_bytes=96 result=Queued;relay frame kind=Send device=alpha peer=beta payload_bytes=96 result=Deliver;relay frame kind=Deliver device=alpha peer=beta payload_bytes=96 result=Queued;relay frame kind=Send device=alpha peer=beta payload_bytes=96 result=Deliver;relay frame kind=Deliver device=alpha peer=beta payload_bytes=96 result=Queued;relay frame kind=Send device=beta peer=alpha payload_bytes=96 result=Deliver;relay frame kind=Deliver device=beta peer=alpha payload_bytes=96 result=Queued;relay summary accepted=2 binds=2 rejections=0 forwarded_frames=12 forwarded_bytes=1408 backpressure=0;
-daemon-log: device=alpha label=alpha-relay-degraded line=daemon-event kind=relay tick=96 outcome=degraded peer=beta connects=1 errors=1
-daemon-log: device=beta label=beta-relay-degraded line=daemon-event kind=relay tick=96 outcome=degraded peer=alpha connects=1 errors=1
-$ ip netns exec svc /xsh /xnet/src/relay/relay.xsh --config /tmp/xnet-n3-n3-daemon.CMmKao/relay/relay.json --stop-file /tmp/xnet-n3-n3-daemon.CMmKao/relay.stop &
+daemon-log: device=alpha label=alpha-relay-degraded line=daemon-event kind=relay tick=41 outcome=degraded peer=beta connects=1 errors=1
+daemon-log: device=beta label=beta-relay-degraded line=daemon-event kind=relay tick=41 outcome=degraded peer=alpha connects=1 errors=1
+$ ip netns exec svc /xsh /xnet/src/relay/relay.xsh --config /tmp/xnet-n3-n3-daemon.HeEIhC/relay/relay.json --stop-file /tmp/xnet-n3-n3-daemon.HeEIhC/relay.stop &
 relay-ready: relay listening=0.0.0.0:443 relay=relay-a
-relay-started: pid=2045 entry=/xnet/src/relay/relay.xsh
-/xnet/tests/netns/n3.sh: line 250: can't open /proc/2264/cmdline: no such file
-/xnet/tests/netns/n3.sh: line 250: can't open /proc/2500/cmdline: no such file
-/xnet/tests/netns/n3.sh: line 250: can't open /proc/3024/cmdline: no such file
-relay-recovered: device=alpha adapter=recreated pid=3260 connects=1 label=alpha
-/xnet/tests/netns/n3.sh: line 250: can't open /proc/3847/cmdline: no such file
-/xnet/tests/netns/n3.sh: line 250: can't open /proc/4110/cmdline: no such file
-/xnet/tests/netns/n3.sh: line 250: can't open /proc/4373/cmdline: no such file
-/xnet/tests/netns/n3.sh: line 250: can't open /proc/4905/cmdline: no such file
-relay-recovered: device=beta adapter=recreated pid=5143 connects=1 label=beta
-private-file: daemon-status (alpha-relay-recovered) path=/tmp/xnet-n3-n3-daemon.CMmKao/state/alpha/daemon.status.json kind=regular file mode=600
+relay-started: pid=2055 entry=/xnet/src/relay/relay.xsh
+relay-recovered: device=alpha adapter=recreated pid=2294 connects=1 label=alpha
+relay-recovered: device=beta adapter=recreated pid=2292 connects=1 label=beta
+private-file: daemon-status (alpha-relay-recovered) path=/tmp/xnet-n3-n3-daemon.HeEIhC/state/alpha/daemon.status.json kind=regular file mode=600
 daemon-status: device=alpha path=relay relay=ready label=alpha-relay-recovered
-private-file: daemon-status (beta-relay-recovered) path=/tmp/xnet-n3-n3-daemon.CMmKao/state/beta/daemon.status.json kind=regular file mode=600
+private-file: daemon-status (beta-relay-recovered) path=/tmp/xnet-n3-n3-daemon.HeEIhC/state/beta/daemon.status.json kind=regular file mode=600
 daemon-status: device=beta path=relay relay=ready label=beta-relay-recovered
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9885 10000 &
 probe-server-ready: ready 100.64.0.2 9885;
 $ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9885 XNET-N3-DAEMON-RELAY-RESTARTED 10000
-ready 100.64.0.1 36704
+ready 100.64.0.1 55236
 reply 30 match=yes
 udp-echo: a -> b delivered payload bytes=30
 probe-server-done: ready 100.64.0.2 9885;echoed 30;
@@ -181,23 +178,23 @@ $ ip netns exec a /xsh /xnet/tests/n1/probe tcp-client 100.64.0.1 100.64.0.2 988
 reply 34 match=yes
 tcp-echo: a -> b delivered payload bytes=34
 probe-server-done: ready 100.64.0.2 9886;echoed 34;
-daemon-relay-after: alpha=from_wg_pkts=8;from_wg_bytes=732;from_underlay_pkts=8;from_underlay_bytes=788;drops=1;oversized=0;relay_connects=2;relay_errors=1;relay_frames_tx=10;relay_frames_rx=11;mode=relay;peer=; beta=from_wg_pkts=8;from_wg_bytes=788;from_underlay_pkts=7;from_underlay_bytes=700;drops=0;oversized=0;relay_connects=1;relay_errors=0;relay_frames_tx=9;relay_frames_rx=8;mode=relay;peer=;
+daemon-relay-after: alpha=from_wg_pkts=7;from_wg_bytes=704;from_underlay_pkts=6;from_underlay_bytes=608;drops=0;oversized=0;relay_connects=1;relay_errors=0;relay_frames_tx=8;relay_frames_rx=7;mode=relay;peer=; beta=from_wg_pkts=8;from_wg_bytes=788;from_underlay_pkts=8;from_underlay_bytes=796;drops=0;oversized=0;relay_connects=1;relay_errors=0;relay_frames_tx=9;relay_frames_rx=9;mode=relay;peer=;
 PASS: N3-DAEMON: relay restart recovered through daemon sync and adapter reconnect without re-enrollment
 -- N3-DAEMON: unblock direct UDP and recover the direct path --
-private-file: daemon-status (alpha-direct-recovered) path=/tmp/xnet-n3-n3-daemon.CMmKao/state/alpha/daemon.status.json kind=regular file mode=600
+private-file: daemon-status (alpha-direct-recovered) path=/tmp/xnet-n3-n3-daemon.HeEIhC/state/alpha/daemon.status.json kind=regular file mode=600
 daemon-status: device=alpha path=direct relay=ready label=alpha-direct-recovered
-private-file: daemon-status (beta-direct-recovered) path=/tmp/xnet-n3-n3-daemon.CMmKao/state/beta/daemon.status.json kind=regular file mode=600
+private-file: daemon-status (beta-direct-recovered) path=/tmp/xnet-n3-n3-daemon.HeEIhC/state/beta/daemon.status.json kind=regular file mode=600
 daemon-status: device=beta path=direct relay=ready label=beta-direct-recovered
-private-file: path-file (daemon-alpha-recovered) path=/tmp/xnet-n3-n3-daemon.CMmKao/state/alpha/path-beta.conf kind=regular file mode=600
+private-file: path-file (daemon-alpha-recovered) path=/tmp/xnet-n3-n3-daemon.HeEIhC/state/alpha/path-beta.conf kind=regular file mode=600
 path-mode: daemon-alpha-recovered mode=direct file=mode=direct peer=10.99.1.2:52840;
-private-file: path-file (daemon-beta-recovered) path=/tmp/xnet-n3-n3-daemon.CMmKao/state/beta/path-alpha.conf kind=regular file mode=600
+private-file: path-file (daemon-beta-recovered) path=/tmp/xnet-n3-n3-daemon.HeEIhC/state/beta/path-alpha.conf kind=regular file mode=600
 path-mode: daemon-beta-recovered mode=direct file=mode=direct peer=10.99.1.1:52840;
-adapter-mode: alpha mode=direct state=/tmp/xnet-n3-n3-daemon.CMmKao/state/alpha/adapter-beta.state
-adapter-mode: beta mode=direct state=/tmp/xnet-n3-n3-daemon.CMmKao/state/beta/adapter-alpha.state
+adapter-mode: alpha mode=direct state=/tmp/xnet-n3-n3-daemon.HeEIhC/state/alpha/adapter-beta.state
+adapter-mode: beta mode=direct state=/tmp/xnet-n3-n3-daemon.HeEIhC/state/beta/adapter-alpha.state
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9887 6000 &
 probe-server-ready: ready 100.64.0.2 9887;
 $ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9887 XNET-N3-DAEMON-DIRECT-RECOVERED 6000
-ready 100.64.0.1 34464
+ready 100.64.0.1 33792
 reply 31 match=yes
 udp-echo: a -> b delivered payload bytes=31
 probe-server-done: ready 100.64.0.2 9887;echoed 31;
@@ -209,18 +206,18 @@ tcp-echo: a -> b delivered payload bytes=35
 probe-server-done: ready 100.64.0.2 9888;echoed 35;
 PASS: N3-DAEMON: in-process probes recovered the direct path after the drop was removed
 -- N3-DAEMON: online key rotation via reload file --
-daemon-log: device=alpha label=alpha-rotate-ok line=daemon-event kind=rotate tick=162 outcome=ok reason=reload device=alpha
+daemon-log: device=alpha label=alpha-rotate-ok line=daemon-event kind=rotate tick=51 outcome=ok reason=reload device=alpha
 daemon-rotation: generation=2->3 config-sha-changed=yes
-private-file: daemon-status (alpha-after-rotate) path=/tmp/xnet-n3-n3-daemon.CMmKao/state/alpha/daemon.status.json kind=regular file mode=600
+private-file: daemon-status (alpha-after-rotate) path=/tmp/xnet-n3-n3-daemon.HeEIhC/state/alpha/daemon.status.json kind=regular file mode=600
 daemon-status: device=alpha path=direct relay=ready label=alpha-after-rotate
-private-file: daemon-status (beta-after-rotate) path=/tmp/xnet-n3-n3-daemon.CMmKao/state/beta/daemon.status.json kind=regular file mode=600
+private-file: daemon-status (beta-after-rotate) path=/tmp/xnet-n3-n3-daemon.HeEIhC/state/beta/daemon.status.json kind=regular file mode=600
 daemon-status: device=beta path=direct relay=ready label=beta-after-rotate
-adapter-mode: alpha mode=direct state=/tmp/xnet-n3-n3-daemon.CMmKao/state/alpha/adapter-beta.state
-adapter-mode: beta mode=direct state=/tmp/xnet-n3-n3-daemon.CMmKao/state/beta/adapter-alpha.state
+adapter-mode: alpha mode=direct state=/tmp/xnet-n3-n3-daemon.HeEIhC/state/alpha/adapter-beta.state
+adapter-mode: beta mode=direct state=/tmp/xnet-n3-n3-daemon.HeEIhC/state/beta/adapter-alpha.state
 $ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9889 10000 &
 probe-server-ready: ready 100.64.0.2 9889;
 $ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9889 XNET-N3-DAEMON-ROTATED 10000
-ready 100.64.0.1 37768
+ready 100.64.0.1 38172
 reply 22 match=yes
 udp-echo: a -> b delivered payload bytes=22
 probe-server-done: ready 100.64.0.2 9889;echoed 22;
@@ -232,13 +229,13 @@ tcp-echo: a -> b delivered payload bytes=26
 probe-server-done: ready 100.64.0.2 9890;echoed 26;
 PASS: N3-DAEMON: online key rotation via daemon reload kept traffic flowing (generation 2 -> 3)
 -- N3-DAEMON: stop via stop-file, verify clean exit and adapters stopped --
-daemon-stop: touched stop file /tmp/xnet-n3-n3-daemon.CMmKao/daemon-alpha.stop
+daemon-stop: touched stop file /tmp/xnet-n3-n3-daemon.HeEIhC/daemon-alpha.stop
 daemon-stopped: device=alpha exit=clean adapters_stopped=1
-daemon-stop: touched stop file /tmp/xnet-n3-n3-daemon.CMmKao/daemon-beta.stop
+daemon-stop: touched stop file /tmp/xnet-n3-n3-daemon.HeEIhC/daemon-beta.stop
 daemon-stopped: device=beta exit=clean adapters_stopped=1
-private-file: stopped-daemon-status (alpha) path=/tmp/xnet-n3-n3-daemon.CMmKao/state/alpha/daemon.status.json kind=regular file mode=600
+private-file: stopped-daemon-status (alpha) path=/tmp/xnet-n3-n3-daemon.HeEIhC/state/alpha/daemon.status.json kind=regular file mode=600
 daemon-clean-exit: device=alpha ns=a adapters=0
-private-file: stopped-daemon-status (beta) path=/tmp/xnet-n3-n3-daemon.CMmKao/state/beta/daemon.status.json kind=regular file mode=600
+private-file: stopped-daemon-status (beta) path=/tmp/xnet-n3-n3-daemon.HeEIhC/state/beta/daemon.status.json kind=regular file mode=600
 daemon-clean-exit: device=beta ns=b adapters=0
 PASS: N3-DAEMON: stop-file produced a clean exit and stopped every supervised adapter
 PASS: N6-F-UNIT-004 continuous node daemon qualification passed

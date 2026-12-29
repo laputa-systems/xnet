@@ -1178,6 +1178,7 @@ lab2_init() {
     *) lab_die "unsupported XNET_VM_PROFILE=$PROFILE for lab2-* (qemu-maintained or qemu-workstation)" ;;
   esac
   DISK=${XNET_VM_DISK:-$LAPUTA/target/laputa-installer-aarch64-qemu/laputa-target.img}
+  DISK_SOURCE=${XNET_VM_DISK_SOURCE:-$DISK}
   KERNEL=${XNET_VM_KERNEL:-$LAPUTA/target/laputa/$PROFILE/current/vmlinuz}
   DISK_FORMAT=${XNET_VM_DISK_FORMAT:-raw}
   case "$DISK_FORMAT" in
@@ -1621,6 +1622,7 @@ lab2_collect_receipt() {
     echo "install=$install desktop_session=$desktop_word unit_patch=$unit_patch trust_policy=$trust_policy"
     echo "kernel=$KERNEL sha256=$kernel_sha"
     echo "disk=$DISK sha256=$disk_sha format=$DISK_FORMAT"
+    echo "disk_source=$DISK_SOURCE"
     echo "overlays=$RUN/overlay-alpha.qcow2,$RUN/overlay-beta.qcow2 (qcow2 -F $DISK_FORMAT -b $DISK; same overlays across the reboot)"
     echo "topology=alpha installed node 100.64.0.1 (10.99.1.11 on socket-netdev LAN, eth0 slirp) + beta lab peer 100.64.0.2 (10.99.1.12); host lab controller 10.0.2.2:$CTRL_PORT relay 10.0.2.2:$RELAY_PORT over slirp"
     echo "proof=laputa CI hook (04-workstation-proof.boot): LAPUTA_PROOF_DISK=/dev/vda LAPUTA_PROOF_PROGRAM=stage2-drill.xsh -> /run/laputa-proof/setup.xsh (stage2-setup.xsh) stages the drill and lab inputs to /tmp/xnet-lab and /usr/lib/laputa/stage2-drill.xsh ONLY; the xnet daemon is started by the image xinit service xnet (never by the hook or the drill)"

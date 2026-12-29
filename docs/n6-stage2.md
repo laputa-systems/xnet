@@ -439,8 +439,15 @@ sh dev/n6/vm/run.sh lab2-run
 ```
 
 Override `XNET_VM_DISK` / `XNET_VM_KERNEL` when the installer image and
-profile kernel land elsewhere; `XNET_VM_WORK` moves the lab/run scratch; the
-sentry host holds no VM boots outside the agreed window.
+profile kernel land elsewhere (and `XNET_VM_DISK_SOURCE` to record the
+original image path when `XNET_VM_DISK` is a local copy; the receipt records
+both and the disk SHA-256); `XNET_VM_WORK` moves the lab/run scratch; the
+sentry host holds no VM boots outside the agreed window. `lab2-run` calls the
+staging step itself every run, so the controller registry, lab certs, the
+single-use invitations and the proof disks are always fresh (a consumed
+invitation is never reused); the qcow2 overlays are created fresh at the start
+of the run and reused only across the boot 1 -> boot 2 reboot inside that
+run.
 
 `lab2-run` creates fresh overlays
 (`qemu-img create -q -f qcow2 -F raw -b $DISK run2/overlay-<role>.qcow2`),

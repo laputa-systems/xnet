@@ -323,7 +323,7 @@ proc patch_xnet_unit() -> Result[Str, Error] {
     Err(_) => "unknown",
   }
   if has_null and has_tick {
-    return Ok(f"none already-patched sha256={before_sha}")
+    return Ok(f"none shipped-unit-ok sha256={before_sha}")
   }
   var patched = original
   var applied: List[Str] = []

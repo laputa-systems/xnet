@@ -1497,9 +1497,9 @@ start_daemon() {
   sd_log="$WORK/daemon-$sd_dev.log"
   rm -f "$sd_stop" "$sd_reload"
   : > "$sd_log"
-  log "\$ ip netns exec $sd_ns $XSH $ROOT/src/node/daemon.xsh --agent $sd_cfg --stop-file $sd_stop --reload-file $sd_reload --tick-ms 200 &"
+  log "\$ ip netns exec $sd_ns $XSH $ROOT/src/node/daemon.xsh --agent $sd_cfg --stop-file $sd_stop --reload-file $sd_reload &"
   ip netns exec "$sd_ns" "$XSH" "$ROOT/src/node/daemon.xsh" --agent "$sd_cfg" \
-    --stop-file "$sd_stop" --reload-file "$sd_reload" --tick-ms 200 >"$sd_log" 2>&1 &
+    --stop-file "$sd_stop" --reload-file "$sd_reload" >"$sd_log" 2>&1 &
   DAEMON_PID=$!
   BG_PIDS="$BG_PIDS $DAEMON_PID"
   sleep 0.2
@@ -1507,7 +1507,7 @@ start_daemon() {
     cat "$sd_log" >&2 2>/dev/null || true
     fail "daemon for $sd_dev exited before start"
   fi
-  log "daemon-started: device=$sd_dev ns=$sd_ns pid=$DAEMON_PID log=$sd_log"
+  log "daemon-started: device=$sd_dev ns=$sd_ns pid=$DAEMON_PID tick_ms=default log=$sd_log"
 }
 
 wait_daemon_ready() {
@@ -1557,6 +1557,32 @@ wait_daemon_log_line() {
   done
   wdl_line=$(grep -E -m1 -- "$wdl_pattern" "$wdl_log" || true)
   log "daemon-log: device=$wdl_dev label=$wdl_label line=$wdl_line"
+}
+
+check_daemon_probe_rtt() {
+  cpr_dev=$1
+  cpr_peer=$2
+  cpr_log="$WORK/daemon-$cpr_dev.log"
+  cpr_pattern="daemon-event kind=probe tick=[0-9][0-9]* peer=$cpr_peer outcome=answered rtt_ms=[0-9][0-9]*"
+  wait_daemon_log_line "$cpr_dev" "$cpr_pattern" "probe-answered-$cpr_dev"
+  cpr_stats=$(grep -E -- "$cpr_pattern" "$cpr_log" | awk '
+    {
+      for (i = 1; i <= NF; i++) {
+        if ($i ~ /^rtt_ms=/) {
+          split($i, parts, "=")
+          value = parts[2] + 0
+          count += 1
+          if (value > max) max = value
+        }
+      }
+    }
+    END { printf "%d %d", count + 0, max + 0 }
+  ')
+  cpr_count=${cpr_stats%% *}
+  cpr_max=${cpr_stats##* }
+  [ "$cpr_count" -gt 0 ] || fail "daemon $cpr_dev logged no probe answers for $cpr_peer"
+  log "daemon-probe-rtt: device=$cpr_dev peer=$cpr_peer answers=$cpr_count rtt_ms_max=$cpr_max threshold_ms=300 tick_ms=500"
+  [ "$cpr_max" -le 300 ] || fail "daemon $cpr_dev probe rtt_max=$cpr_max exceeds 300 ms with the default tick (answers=$cpr_count)"
 }
 
 check_daemon_status_file() {
@@ -2370,6 +2396,8 @@ n3_daemon() {
   wait_daemon_log_line alpha 'daemon-event kind=sync tick=[0-9][0-9]* outcome=ok' "alpha-sync-ok"
   wait_daemon_log_line alpha 'daemon-event kind=adapter-start' "alpha-adapter-start"
   wait_daemon_log_line alpha 'daemon-event kind=path .* mode=direct' "alpha-path-direct"
+  check_daemon_probe_rtt alpha beta
+  check_daemon_probe_rtt beta alpha
   pass "N3-DAEMON: daemon synced the controller, spawned adapters with path files and upgraded direct in-process"
 
   log "-- N3-DAEMON: direct path traffic and captures --"

@@ -15,6 +15,18 @@ drill exercises and the lab-only steps it needs. The design below is kept as
 written (the original skeleton scripts `guest-checks.sh` were replaced by the
 XSH guest drill in `dev/n6/vm/guest/`).
 
+**Stage 2 (2026-12-29):** packaged-xnet qualification `N6-F-UNIT-005` passed
+on both images — **stage 2a** headless aarch64 `qemu-maintained` (receipt
+`receipts/laputa-stage2a-qemu-maintained.txt`, `sh dev/n6/vm/run.sh
+lab2-stage|lab2-run|lab2-all`, documented in `docs/n6-stage2.md`) and **stage
+2b** x86_64 `qemu-workstation` desktop (receipt
+`receipts/laputa-workstation-stage2-x86_64.txt`,
+`XNET_VM_PROFILE=qemu-workstation XNET_VM_ARCH=x86_64 XNET_VM_HOST=threadripper
+sh dev/n6/vm/run.sh lab2-all`; OVMF boot, KVM+virgl, desktop session
+exercised with `LAPUTA_WORKSTATION_READY`/`OK`, SSH/Git out to a lab-staged
+x86_64 `oxish-server` on beta, IPv6 sysctl enabled by the lab because
+`qemu-workstation` omits `laputa-net-ipv6`).
+
 Boundaries (unchanged): lab-only; no production defaults; scripted providers
 only; no live host enrollment/routes/DNS; no public Tailnet auth; no usr
 admission bypass; consumer repositories are read-only from this lane.
@@ -30,9 +42,10 @@ admission bypass; consumer repositories are read-only from this lane.
 | `dev/n6/vm/guest/{labnet,echo-servers,lan-serve,ssh-check,wgprobe,wgdiag}.xsh` | guest helpers: static LAN address over rtnetlink, echo servers, LAN file server for markers/fingerprints, native XSH SSH round trip, kernel WireGuard readback |
 | `dev/n6/vm/guest-checks.sh` | original in-guest checks skeleton (POSIX sh; superseded by the XSH drill, kept for the design record) |
 | `dev/n6/vm/receipts/laputa-desktop-vm.txt` | stage-1 qualification receipt written by `lab-run` |
-| `dev/n6/vm/guest/{stage2-setup,stage2-drill,lan-serve-udp,digest}.xsh` | stage-2 guest setup and drill (N6-F-UNIT-005): packaged xnet under the image `xinit` service, narrow firewall read-only check, enrolment persisted across a quit/relaunch reboot on the same qcow2 overlays, SSH and Git over the mesh; lab markers over UDP 52850-52857 |
+| `dev/n6/vm/receipts/laputa-workstation-stage2-x86_64.txt` | stage-2b qualification receipt (`qemu-workstation` x86_64, threadripper KVM+virgl, desktop session exercised, `install=packaged`) written by `lab2-run` through the remote `XNET_VM_HOST=threadripper` wrapper (staged under `.work/tmp/n6-vm-2b/` there) |
+| `dev/n6/vm/guest/{stage2-setup,stage2-drill,lan-serve-udp,digest}.xsh` | stage-2 guest setup and drill (N6-F-UNIT-005): packaged xnet under the image `xinit` service, narrow firewall read-only check, enrolment persisted across a quit/relaunch reboot on the same qcow2 overlays, SSH and Git over the mesh; lab markers over UDP 52850-52857. Profile-aware via `lab.env` (`XNET_PROFILE`, `XNET_ARCH`): `qemu-workstation` adds `desktop-session` (tinyland compositor/bar in `/xinit/tinyland`, `/run/user/1000/tinyland-wayland-0.sock` + `wayland-0`, Tinyland control-socket window list), starts laputa's staged `qemu-workstation-proof.xsh` on boot 1, and flips SSH/Git: alpha runs `ssh-out` (oxish-client `/usr/bin/ssh`) and `git` out to beta over the mesh while beta runs lab-staged x86_64 `oxish-server` (login 22 as root, Git 2222 as `laputa`) and serves its host-key fingerprint; `stage2-setup.xsh` sets `disable_ipv6=0` in the disposable overlay (laputa-net ships 1; `qemu-workstation` omits `laputa-net-ipv6`) and installs the optional staged proof |
 | `docs/n6-stage2.md`, `dev/n6/vm/NFTABLES-xnet.md` | stage-2 contract (package layout, xinit argv, narrow nftables rules, durable enrolment, Git over xnet) and the narrow-rules requirement record for laputa |
-| `dev/n6/vm/run.sh` `lab2-stage`/`lab2-run`/`lab2-all`/`lab2-status`/`lab2-stop` | stage-2 host driver (fresh invitations per run, qcow2 overlays, reboot via quit/relaunch on the same overlays, receipt `receipts/laputa-stage2a-*.txt`) |
+| `dev/n6/vm/run.sh` `lab2-stage`/`lab2-run`/`lab2-all`/`lab2-status`/`lab2-stop` | stage-2 host driver (fresh invitations per run, qcow2 overlays, reboot via quit/relaunch on the same overlays, receipt `receipts/laputa-stage2a-*.txt`; `qemu-workstation` + `XNET_VM_ARCH=x86_64` builds the OVMF firmware + q35/KVM + virgl/venus + VirtioSnd argv, types `LAPUTA!` at `LAPUTA_WORKSTATION_READY`, fetches/stages the pinned x86_64 oxish 0.2.0 release for beta, and `XNET_VM_HOST=threadripper` stages the driver/pin to `.work/tmp/n6-vm-2b/` there, runs QEMU under `doas smolrunners-launcher … --memory-max 5500M` and copies the receipt back) |
 | `dev/n6/vm/receipts/probe-*.txt` | non-qualification probe logs (e.g. an image availability probe) |
 
 ## Blocker: Laputa kernel has no WireGuard

@@ -48,6 +48,78 @@ lab-staged x86_64 `oxish-server` (login 100.64.0.2:22, git mode 100.64.0.2:2222,
 lab accounts file). aarch64 workstation stays blocked laputa-side
 (chromium/play x86_64-only, epsh aarch64 link) and is recorded as a residual.
 
+**Stage 2b result (2026-12-29, x86_64, threadripper KVM + virgl): passed.**
+Receipt `dev/n6/vm/receipts/laputa-workstation-stage2-x86_64.txt` (xnet
+`9ae107d`, laputa `9fbe0313`, installed disk sha256 `d621f28a…`, kernel
+`ea6ad39a…`, QEMU 11.1.4, `install=packaged`, `desktop_session=exercised`,
+`unit_patch=none shipped-unit-ok`, `trust_policy=not-needed`,
+`xnet-pin=e591136c`, `launcher=launcher display=egl-headless`):
+**alpha 19 PASS / 0 FAIL boot 1 + 14 PASS / 0 FAIL boot 2 (33 total); beta
+9 + 9 PASS / 0 FAIL; zero-plaintext host PASS both boots** (markers absent
+from the 81,120 B and 90,022 B alpha underlay pcaps).
+
+- Boot: OVMF firmware (`-M q35,accel=kvm -vga none -cpu host -smp 4 -m 4G`,
+  `edk2-x86_64-code.fd` + `edk2-i386-vars.fd`), installed ESP EFI bundle loads
+  the profile kernel; the lab proof words travel in the SMBIOS OEM string
+  `laputa.cmdline-extra=LAPUTA_WORKSTATION_PROOF=1 LAPUTA_PROOF_DISK=/dev/vdb
+  LAPUTA_PROOF_PROGRAM=stage2-drill.xsh` (the installed EFI stub drops any
+  word that is not `LAPUTA_NAME=value`). Root overlay `/dev/vda`, proof disk
+  `/dev/vdb`. GPUs `virtio-gpu-pci` + `virtio-gpu-gl-pci,venus=on,blob=on,hostmem=256M`,
+  `-display egl-headless`, VirtioSnd WAV audio, virtio keyboard/tablet/mouse.
+  QEMU runs under `doas smolrunners-launcher --cgroup
+  /sys/fs/cgroup/experimental/qualification/xnet-2b-<role>-<boot>
+  --memory-max 5500M -- qemu-system-x86_64 …`.
+- Desktop session: guest `desktop-session PASS` on both boots (one `tinyland`
+  compositor + `tinyland-bar` in `/xinit/tinyland` as uid 1000,
+  `/run/user/1000/tinyland-wayland-0.sock` and `wayland-0`, Tinyland
+  control-socket state: 1 window Ghostty on workspace 1, tile, output
+  1280x800), and laputa's `qemu-workstation-proof.xsh` (staged from laputa
+  `guest/` into the proof payload and started by the drill on boot 1) driven
+  to `LAPUTA_WORKSTATION_READY` and `LAPUTA_WORKSTATION_OK`: the host sees
+  READY in the console and types `LAPUTA!` over the QEMU monitor (`sendkey`
+  caps_lock/l/a/p/u/t/a/caps_lock/shift-1/ret); the proof then reports the
+  empty desktop, compiled terminal, typed answer `!ATUPAL`, terminal+browser
+  windows, browser sandbox/compositing/GPU, tile/monocle/workspaces, browser
+  close and same-compositor session, ending `LAPUTA_WORKSTATION_OK`
+  (`host-workstation-proof READY=1 OK=1 FAILED=0`). The xnet daemon stays up
+  alongside the desktop (sync ok generation 2, direct path, dataplane).
+- SSH/Git direction flipped (the workstation image ships `oxish-client` and
+  `git`, no `oxish` server): beta runs a lab-staged x86_64 `oxish-server`
+  0.2.0 (`oxish-0.2.0-x86_64-unknown-linux-musl.tar.xz` from the pinned
+  ssh-build release `14ef69a2`, archive sha256 `b051a4da…`) from
+  `/tmp/xnet-ssh/bin`: login mode on `100.64.0.2:22` (root, lab
+  accounts/passwd/group files, lab host key persisted under
+  `/var/tmp/xnet-lab`, operator `netlab` with `/usr/bin/xsh-login`), Git mode
+  on `100.64.0.2:2222` as the unprivileged `laputa` account; beta serves its
+  host key fingerprint over the LAN (`beta.git.key`, port 52856). Alpha runs
+  the installed `/usr/bin/ssh` (oxish-client: `-i`, `--known-hosts`,
+  `-o StrictHostKeyChecking=yes -o BatchMode=yes -p 22 user@host command`)
+  and `/usr/bin/git` OUT to beta over the mesh: `ssh-out PASS` both boots
+  (198/99 ms), `git-clone-over-xnet`/`git-push-over-xnet`/`git-clone-roundtrip`
+  PASS both boots (247/173/223 ms boot 1, 249/169/256 ms boot 2) with
+  beta's fingerprint pinned in known_hosts. Beta also records
+  `desktop-session`, `peer-ssh-server`, `peer-git-server`.
+- Reboot on the same overlays: `state-preserved`, `daemon-persist`
+  (xinit-supervised, generation 2, path direct), `desktop-session`,
+  `dataplane`, `ssh-out`, Git and `enrollment-persist PASS`
+  (`enrolled_this_boot=no invite_absent=yes state_preserved=yes echo=ok
+  ssh=ok git=ok`); idle PSS 27,400 kB (over the 5,120 kB target, recorded).
+- Lab-only steps added for 2b (disposable overlay): IPv6 is enabled at runtime
+  (`net.ipv6.conf.{all,default}.disable_ipv6=0` in `stage2-setup.xsh`) because
+  `laputa-net` ships `1` and `qemu-workstation` (composed from
+  `qemu-developer`) omits `laputa-net-ipv6`, so xnet's `fd00::1/128` wg0
+  address failed with `EACCES`; beta's oxish binaries/host key/accounts are
+  staged by the lab; memory is 4G (`qemu-workstation` inherits
+  `qemu-tinyland-browser`'s 4096M; `-m 12G` hung this kernel in early boot on
+  threadripper) and each VM gets `--memory-max 5500M` (the shared 32G
+  experimental cgroup tree refused 2x12G admission).
+- Residuals: aarch64 `qemu-workstation` stays blocked laputa-side
+  (chromium/play x86_64-only, epsh aarch64 link); `laputa-net-ipv6` is not
+  composed into `qemu-workstation`/`qemu-developer`; the image pin
+  `e591136c` predates the daemon probe-RTT fix `f5999e4` (the unit's
+  `--tick-ms 200` still upgrades to direct); beta is a second VM from the
+  same disk as the lab SSH/Git peer; idle PSS over target.
+
 ## Package layout xnet expects installed
 
 | Path | Owner | Mode | Notes |
@@ -381,7 +453,9 @@ gap on the workstation disk).
 ## Stage-2 check list and mapping to N6-F-UNIT-005 gates
 
 Receipt: `dev/n6/vm/receipts/laputa-stage2a-qemu-maintained.txt` (stage 2a);
-`dev/n6/vm/receipts/laputa-workstation-stage2.txt` for the workstation disk.
+`dev/n6/vm/receipts/laputa-workstation-stage2-x86_64.txt` (stage 2b x86_64,
+passed 2026-12-29); `laputa-workstation-stage2.txt` for an aarch64
+workstation disk (blocked laputa-side).
 Every line is `XNET_CHECK <id> PASS|FAIL|UNSUPPORTED [boot=<n>] <fields>`;
 `XNET_EVENT`/`XNET_MARKER`/`XNET_SETUP_OK` lines are copied too. A skipped
 check is never counted as PASS.
@@ -391,7 +465,8 @@ check is never counted as PASS.
 | (a) packaged + xinit supervision | `package`, `peer-package`, `join`, `daemon-sync`, `peer-daemon-sync`, `daemon-persist`, `peer-daemon-persist` | `/usr/lib/xnet/{bin/xsh,bin/xnet-adapter,src/node/daemon.xsh}` and `/usr/lib/xinit/services/xnet.xsh` present (installed digests recorded), `/etc/xnet` 0755 and `/var/lib/xnet` 0700 dirs; enrollment via the packaged `agent.xsh`; `daemon.status.json` running, generation>=1, peers>=1 with pid == `xinit status xnet` pid, cgroup `/xinit/xnet`, cmdline `/usr/lib/xnet/src/node/daemon.xsh --agent /etc/xnet/agent.json`, `install=packaged` (or explicitly `provisional-lab`). No proof-hook daemon start, no daemon spawn by the drill |
 | (b) narrow firewall | `firewall-narrow` | `/etc/nftables.conf` (digest recorded) has input policy drop, forward drop, output accept, `tcp dport 22 accept`, `iifname "wg0" accept`, `udp dport 52840-52903 accept`; no accept-all input; the drill never writes the file |
 | (c) enrolment persisted across reboot | `state-preserved`, `peer-state-preserved`, `enrollment-persist`, boot-2 `daemon-persist`, `dataplane`, `ssh`, `git-*` | boot 2 (same qcow2 overlay): invitation absent, agent.json keys present, `/var/lib/xnet/map.bin` and `daemon.status.json` preserved, xinit-supervised daemon running and synced without any enrollment this boot, UDP/TCP echo, SSH beta->alpha and Git clone/push/clone round trip all pass; `enrollment-persist` PASS only when all four hold |
-| (d) SSH + Git over xnet on the installed profile | `ssh` (both boots), `peer-git-server` (both boots), `git-clone-over-xnet`, `git-push-over-xnet`, `git-clone-roundtrip` (both boots) | SSH into alpha's mesh address with the pinned oxish host-key fingerprint; Git over `ssh://git@100.64.0.2:2222/app.git` via `/usr/bin/ssh` with beta's host key pinned via fingerprint over the LAN; marker file round-trip sha256 matches. On stage 2a this is the installed `qemu-maintained` disk; `qemu-workstation` desktop session remains the stage-2b residual recorded in the receipt |
+| (d) SSH + Git over xnet on the installed profile | 2a: `ssh` (both boots), `peer-git-server` (both boots), `git-clone-over-xnet`, `git-push-over-xnet`, `git-clone-roundtrip` (both boots). 2b (`qemu-workstation`): `ssh-out`, `git-clone-over-xnet`, `git-push-over-xnet`, `git-clone-roundtrip` on alpha (both boots), `peer-ssh-server`, `peer-git-server` on beta | 2a: SSH into alpha's mesh address with the pinned oxish host-key fingerprint; Git over `ssh://git@100.64.0.2:2222/app.git` via `/usr/bin/ssh` with beta's host key pinned via fingerprint over the LAN; marker file round-trip sha256 matches. 2b: alpha (workstation, no oxish server) runs `/usr/bin/ssh` and `git` OUT to beta 100.64.0.2 over the mesh (login `ssh-out` port 22 as `netlab`, Git port 2222 as `git`); beta runs the lab-staged x86_64 `oxish-server`; same host-key pinning via served fingerprint in known_hosts and marker sha256 round trip |
+| (e) workstation desktop session (stage 2b only) | `desktop-session` (alpha and beta, both boots); host `host-workstation-proof` | `tinyland` compositor + bar as uid 1000 in `/xinit/tinyland`, `/run/user/1000/tinyland-wayland-0.sock` and `wayland-0` present, Tinyland control-socket state with >=1 window (Ghostty, tile, 1280x800); on alpha boot 1 laputa's `qemu-workstation-proof.xsh` prints `LAPUTA_WORKSTATION_READY`, the host types `LAPUTA!` over the monitor, and the proof ends `LAPUTA_WORKSTATION_OK` (host summary `READY=1 OK=1 FAILED=0`) |
 
 Also recorded on alpha boot 1: `boot` (kernel + built-in WireGuard),
 `net` (eth0 slirp DHCP, eth1 static lab address), `direct-path`,
@@ -416,16 +491,35 @@ sh dev/n6/vm/run.sh lab2-status | lab2-stop
 ```
 
 Inputs (env): `XNET_VM_DISK` (default
-`$LAPUTA/target/laputa-installer-aarch64-qemu/laputa-target.img`),
-`XNET_VM_KERNEL` (default `$LAPUTA/target/laputa/$XNET_VM_PROFILE/current/vmlinuz`),
+`$LAPUTA/target/laputa-installer-$XNET_VM_ARCH-qemu/laputa-target.img`),
+`XNET_VM_KERNEL` (default `$LAPUTA/target/laputa/$XNET_VM_PROFILE/current/vmlinuz`,
+the profile bundle kernel; on x86_64 the installed ESP EFI bundle is what
+actually loads the kernel, the file is checked and hashed for the receipt),
 `XNET_VM_PROFILE` (`qemu-maintained` stage 2a default; `qemu-workstation`
-stage 2b), `XNET_LAPUTA_DIR`, `XNET_VM_WORK` (default
-`<repo>/.work/tmp/n6-vm`; lab under `lab2/`, run under `run2/`),
-`XNET_VM_RECEIPT`, `XNET_VM_TIMEOUT` (default 1200 s), `XNET_VM_ADAPTER` /
+stage 2b), `XNET_VM_ARCH` (default aarch64 for `qemu-maintained`, x86_64 for
+`qemu-workstation`), `XNET_VM_HOST` (`local` default, or `threadripper`:
+`sh dev/n6/vm/run.sh lab2-*` on sentry stages `dev/n6/vm/run.sh`, `guest/`,
+`src/`, the lab tool XSH sources and the pinned x86_64 `xsh` under
+`/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-vm-2b/stage` on
+threadripper, runs the lab there with `XNET_VM_WORK`, and copies the receipt
+back; artifacts stay under `.work/tmp/`, never `$HOME`), `XNET_LAPUTA_DIR`,
+`XNET_VM_WORK` (default `<repo>/.work/tmp/n6-vm`; lab under `lab2/`, run under
+`run2/`), `XNET_VM_RECEIPT`, `XNET_VM_TIMEOUT` (default 1200 s), `XNET_VM_ADAPTER` /
 `XNET_VM_XSH_AARCH64` (provisional-lab payload only), `XNET_VM_LAB_INSTALL`
 (`auto` default: stage provisional payload if both binaries exist; `packaged`
-to forbid it; `provisional` to require it), `XNET_VM_LAN_PORT`, `XNET_VM_MEMORY`,
-`XNET_VM_SMP`, `XNET_VM_DISK_FORMAT` (`raw`).
+to forbid it; `provisional` to require it), `XNET_VM_LAN_PORT`, `XNET_VM_MEMORY`
+(default 1536M; `qemu-workstation` 4G, the profile bundle value),
+`XNET_VM_SMP` (default 2; `qemu-workstation` 4), `XNET_VM_DISK_FORMAT` (`raw`),
+`XNET_VM_FIRMWARE_DIR` (`/usr/share/qemu` on x86_64, `edk2-x86_64-code.fd` and
+`edk2-i386-vars.fd`), `XNET_QEMU_X86_64`, `XNET_VM_LAUNCHER` (default
+`smolrunners-launcher`; used on `threadripper` with `--memory-max
+$XNET_VM_MEMORY_MAX`), `XNET_VM_MEMORY_MAX` (default 5500M per VM on the
+threadripper launcher; the shared 32G experimental tree refused 2x12G),
+`XNET_QEMU_DISPLAY` (`egl-headless` default on x86_64), `XNET_VM_XNET_PKG`
+(the image xnet package artifact id recorded as `xnet-pin=` in the receipt
+header), `XNET_VM_OXISH_ARCHIVE` (optional pre-fetched x86_64 oxish release
+archive; otherwise fetched and sha256-checked against `b051a4da…`),
+`XNET_VM_DISK_SHA256` (recorded instead of hashing a 19.9 GB disk again).
 
 `lab2-stage` writes host lab configs under `lab2/`: dev-only openssl CA and
 leaf certs, controller config (10.0.2.2:8443, registry SQLite), relay config
@@ -465,6 +559,32 @@ single-use invitations and the proof disks are always fresh (a consumed
 invitation is never reused); the qcow2 overlays are created fresh at the start
 of the run and reused only across the boot 1 -> boot 2 reboot inside that
 run.
+
+**x86_64 workstation (stage 2b) driver path.** With
+`XNET_VM_PROFILE=qemu-workstation XNET_VM_ARCH=x86_64` the same `lab2-*`
+functions boot OVMF firmware (`-M q35,accel=kvm -vga none -cpu host -smp 4 -m 4G`,
+`-drive if=pflash` code read-only + vars `snapshot=on`, SMBIOS OEM
+`laputa.cmdline-extra=LAPUTA_WORKSTATION_PROOF=1 LAPUTA_PROOF_DISK=/dev/vdb
+LAPUTA_PROOF_PROGRAM=stage2-drill.xsh`), the root overlay and proof disk on
+`virtio-blk-pci` (`bootindex=0` on the root; the proof disk enumerates as
+`/dev/vdb`), both NICs (`user` + socket LAN) and `filter-dump` on alpha,
+`virtio-gpu-pci` + `virtio-gpu-gl-pci,venus=on,blob=on,hostmem=256M`,
+`-display egl-headless`, `virtio-sound-pci` WAV, virtio keyboard/tablet/mouse,
+`-serial file:` and a QEMU monitor socket. When the monitor sees
+`LAPUTA_WORKSTATION_READY` in alpha's console it types `LAPUTA!` (`sendkey`
+caps_lock l a p u t a caps_lock shift-1 ret) so laputa's proof reaches
+`LAPUTA_WORKSTATION_OK`; the receipt records the host `host-workstation-proof`
+counts and `desktop_session=exercised|failed|missing`. `lab2-stage` for
+`qemu-workstation` fetches the pinned x86_64 oxish 0.2.0 release archive
+(sha256 checked) and stages `oxish-keygen` on alpha and
+`oxish-server`/`oxish-keygen`/`oxish-session` on beta to `/tmp/xnet-lab/bin`
+(plus laputa's `guest/qemu-workstation-proof.xsh` as `guest/workstation-proof.xsh`
+when the laputa tree has it; `stage2-setup.xsh` installs it to
+`/usr/lib/laputa/qemu-workstation-proof.xsh` when present). On threadripper
+the driver runs QEMU inside `doas smolrunners-launcher --cgroup
+/sys/fs/cgroup/experimental/qualification/xnet-2b-<role>-<boot> --memory-max
+5500M -- …` (`XNET_VM_LAUNCHER=none` or `XNET_VM_HOST=local` runs QEMU
+directly).
 
 `lab2-run` creates fresh overlays
 (`qemu-img create -q -f qcow2 -F raw -b $DISK run2/overlay-<role>.qcow2`),
@@ -552,9 +672,26 @@ restart policy, the two nftables rules, and `/etc/xnet` + `/var/lib/xnet`
 
 ## Residuals and unverified items
 
-- Stage 2b (`qemu-workstation` aarch64 desktop session) is not run while that
-  image is blocked; the receipt records `profile=qemu-maintained stage=2a
+- Stage 2b x86_64 `qemu-workstation` passed (receipt
+  `dev/n6/vm/receipts/laputa-workstation-stage2-x86_64.txt`,
+  `desktop_session=exercised`). The aarch64 `qemu-workstation` desktop image
+  is still blocked laputa-side (chromium/play x86_64-only, epsh aarch64 link)
+  and is a recorded limitation, not a stage-2 gate: stage 2a's headless
+  aarch64 receipt records `profile=qemu-maintained stage=2a
   desktop_session=not-exercised`.
+- `qemu-workstation` omits `laputa-net-ipv6` while `laputa-net` turns IPv6
+  off; the lab enables IPv6 at runtime (sysctl) on the disposable overlay.
+  laputa should compose `laputa-net-ipv6` into `qemu-developer`/
+  `qemu-workstation` (their firewall `crabtables` already admits the mesh
+  interface).
+- The installed workstation image has no `oxish` server; stage 2b's SSH/Git
+  peer runs lab-staged `oxish-server`/`oxish-keygen`/`oxish-session` from the
+  pinned ssh-build release on a second workstation VM. A real workstation
+  acting as an SSH server would need the `oxish` package in the profile.
+- `smolrunners-launcher` admission in the shared 32G experimental cgroup tree
+  refused two 12G VMs; each 4G guest runs in a 5500M budget
+  (`XNET_VM_MEMORY_MAX`). `-m 12G` for `qemu-workstation` hung this kernel in
+  early boot on threadripper, so the lab uses the profile bundle's 4G.
 - The packaged unit's `confine.read` does not cover the trust-policy symlink
   target `/var/lib/laputa/trust/active/trust-policy`; the lab regularizes
   `/etc/laputa/trust-policy` on the disposable overlay (step 4b). laputa should

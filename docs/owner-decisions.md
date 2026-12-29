@@ -72,3 +72,10 @@ Owner review of xnet "very happy" (97% of DERP relay, daemon 8/8, Laputa WG merg
 Also: **no scope expansion**; immediate priority remains the installed Laputa VM proof (needs build window — owner); finish integration, reliability qualification, native compilation and dependency convergence before production migration.
 
 Recorded as workstream 5 in [docs/n5-n6-plan.md](n5-n6-plan.md) and planned case `N6-B-UNIT-003` (adapter convergence). Scoping only until existing lanes land.
+
+## Owner directive (2026-12-29 02:40Z, relayed through the Chief of Staff; binding)
+
+**Stop using threadripper's `~/` as a dumping ground.** Convention: on threadripper all fleet scratch (logs, artifacts, scripts) goes under the owning repo's `.work/tmp/<lane>/` (worktrees under `.work/wt/`), never `~/` or system temp.
+
+xnet action taken: the eight xnet leftovers in `/home/josh/` on threadripper (`xnet-n1-c`, `xnet-lane-e`, the `xnet-*.json` policy inputs and `xnet-dev-Dockerfile`, Dec 27) were deleted after confirming every file was tracked in git or unreferenced; `/home/josh/repos/laputa-systems/xnet/.work/tmp/` was created for xnet scratch; the `tests/netns/README.md` receipt example no longer points at the deleted scratch dir. The dev harnesses' stage caches still default to `/home/josh/repos/boss/.work/tmp/xnet-*` (a repo `.work/tmp`, not the home root) and can be repointed to xnet's `.work/tmp` if the owner wants that too.
+

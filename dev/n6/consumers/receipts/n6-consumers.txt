@@ -1,0 +1,59 @@
+== environment ==
+fixture=stats+lupata-generation fixture-kind=container-netns lab-only=yes
+xnet-commit=6d6c6e701ffd6b2b1dbd718d2aa4226205465f65 source-commit=6d6c6e701ffd6b2b1dbd718d2aa4226205465f65 image-id=sha256:63eaa9562112946147646bb5c8993aa029c623b726e4d0b86666870c514f964e
+env: Linux 7.3.9-0-stable x86_64
+env: 3.25.1
+env: 59f9f3455f6f5867a345bd06073fb6c884b74e09ce875e8336069499ccd65b36
+env: 0
+mode: lab-only, container --network none, SDK/app processes run as uid 65534 with no capabilities; boxes fixture is separate (integrations/n6/boxes-run.xsh)
+SETUP: topology bridge hub alpha=10.99.1.1 beta=10.99.1.2 svc=10.99.1.3 error=
+SETUP: tls_certs ca=ca.pem leaves=ctrl,relay-a error=
+SETUP: controller_started ready_file=present
+SETUP: relay_started log=relay listening=0.0.0.0:9443 relay=relay-a
+SETUP: invite_alpha invitation id=inv-36f18611 expires_ms=1798551587945
+SETUP: enroll_alpha stdout=enrolled device=alpha v4=100.64.0.1 v6=fd00::1 stderr=uid=65534
+SETUP: invite_beta invitation id=inv-d729e54a expires_ms=1798551588128
+SETUP: enroll_beta stdout=enrolled device=beta v4=100.64.0.2 v6=fd00::2 stderr=uid=65534
+SETUP: policy_allows_stats_ports stdout=policy rules=3 stored=true stderr=
+PASS: refresh_alpha stdout=sdk-refresh generation=2 peers=1 policy=true relay=true updated=true stderr=uid=65534
+PASS: refresh_beta stdout=sdk-refresh generation=2 peers=1 policy=true relay=true updated=false stderr=uid=65534
+SETUP: config_generation_2_active current=gen-2 previous=gen-1
+PASS: stats_collector_gen2_ready ready=port=35429 generation=2 raw_drain=false
+PASS: stats_service_gen2_ready ready=direct=0.0.0.0:52870 relay=none
+upload1: stats-producer outcome=ok generation=2 seq=1 samples=16 bytes_tx=465 bytes_rx=17 ack_generation=2 ack_seq=1 accepted=16 duplicates=0 ack_matches=true blocked=0 elapsed_ms=17
+PASS: stats_upload_gen2_delivered exit=0 generation=2 seq=1 samples=16 bytes_tx=465 ack_generation=2 accepted=16 duplicates=0 ack_matches=true blocked=0
+PASS: stats_upload_gen2_encrypted_stream outcome=done transport=direct bytes_tx=465 bytes_rx=17 max_inbound=17 max_outbound=465 max_local_pending=17
+PASS: stats_upload_over_cap_refused_locally exit=0 stats-producer outcome=refused reason=cap generation=2 seq=2 samples=200 bytes=4877 cap=4096 sent=0
+PASS: stats_collector_gen2_counts 1 generation=2 connections=1 accepted=16 samples=16 rejected=0 bytes=461
+PASS: stats_service_gen2_bounded_and_accounted accepted=1 sessions_completed=1 bytes_to_peers=17 bytes_to_target=465 max_inbound=465 max_outbound=17 max_target_pending=465
+SETUP: config_rollback_gen1_active current=gen-1 previous=gen-2
+PASS: stats_collector_gen1_running_after_rollback ready=port=37429 generation=1 raw_drain=false
+PASS: stats_service_gen1_ready_after_rollback ready=direct=0.0.0.0:52871 relay=none
+upload2-after-rollback: stats-producer outcome=ok generation=1 seq=3 samples=16 bytes_tx=465 bytes_rx=17 ack_generation=1 ack_seq=3 accepted=16 duplicates=0 ack_matches=true blocked=0 elapsed_ms=21
+PASS: stats_upload_gen1_after_rollback exit=0 generation=1 seq=3 samples=16 bytes_tx=465 ack_generation=1 accepted=16 ack_matches=true
+PASS: stats_rollback_reconnected_cleanly outcome=done transport=direct bytes_tx=465 bytes_rx=17 connects=1
+PASS: stats_collector_gen1_counts_after_rollback generation=1 connections=1 accepted=16 samples=16 rejected=0 bytes=461
+SETUP: stats_raw_collector_ready ready=port=42043 generation=1 raw_drain=true
+backlog: stats-producer mode=raw outcome=written generation=1 bytes=1048576 blocked=12 elapsed_ms=296
+PASS: stats_ledger_generation_transition lines=3 entries=collector-gen2-seq1,collector-gen1-seq3,raw-gen1-1MiB
+PASS: stats_backlog_delivered_all_bytes producer_bytes=1048576 collector_bytes=1048576 service_bytes_to_target=1048576
+PASS: stats_backlog_backpressure_bounded blocked=12 max_inbound=0 max_outbound=131072 max_local_pending=0 max_inbound=65536 max_outbound=0 max_target_pending=4096
+PASS: stats_underlay_no_plaintext packets=1307 captured_bytes=1188455 file_bytes=1209391 stream_marker_present=false backlog_marker_present=false
+PASS: control_plaintext_marker_visible udp_ok=true marker_present=true rounds=8 packets=24 captured_bytes=2064 file_bytes=2472
+== laputa generation fixture ==
+SETUP: laputa_record_initial laputa-generation command=init changed=true running=gen-1 current=gen-1 fallback=gen-1 pending=- pending_kind=none boot_attempts=0 failure=-
+SETUP: laputa_gen2_confirmed current=gen-2 fallback=gen-1 running=gen-2
+PASS: laputa_gen2_xnet_collector_ready ready=port=45285 generation=2 raw_drain=false
+laputa-gen2: stats-producer outcome=ok generation=2 seq=1 samples=16 bytes_tx=465 bytes_rx=17 ack_generation=2 ack_seq=1 accepted=16 duplicates=0 ack_matches=true blocked=0 elapsed_ms=17
+PASS: laputa_gen2_xnet_service_delivers exit=0 generation=2 seq=1 samples=16 bytes_tx=465 ack_generation=2 accepted=16 ack_matches=true
+SETUP: laputa_rollback_staged pending=gen-1 pending_kind=rollback current=gen-2
+SETUP: laputa_rollback_booted running=gen-1 current=gen-2 pending=gen-1 boot_attempts=1
+PASS: laputa_gen1_xnet_collector_restored ready=port=40793 generation=1 raw_drain=false
+PASS: laputa_gen1_xnet_service_restored ready=direct=0.0.0.0:52874 relay=none
+laputa-gen1-after-rollback: stats-producer outcome=ok generation=1 seq=2 samples=16 bytes_tx=465 bytes_rx=17 ack_generation=1 ack_seq=2 accepted=16 duplicates=0 ack_matches=true blocked=0 elapsed_ms=17
+PASS: laputa_rollback_service_restored_delivers exit=0 generation=1 seq=2 samples=16 bytes_tx=465 ack_generation=1 accepted=16 ack_matches=true
+laputa-record: running=gen-1 current=gen-1 fallback=gen-2 pending=- pending_kind=none boot_attempts=0 failure=-
+PASS: laputa_rollback_confirmed running=gen-1 current=gen-1 fallback=gen-2 pending=-
+PASS: laputa_unconfirmed_rollback_returns_to_confirmed laputa-generation command=boot changed=true running=gen-1 current=gen-1 fallback=gen-2 pending=- pending_kind=none boot_attempts=0 failure=gen-2
+workdir=/tmp/xnet-consumers.LhPMfo
+harness-summary passed=26 failed=0 setup=16

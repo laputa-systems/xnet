@@ -1143,9 +1143,579 @@ lab_main() {
   esac
 }
 
+
+# ---------------------------------------------------------------------------
+# Stage-2 installed-VM lab (lab2-stage | lab2-run | lab2-all | lab2-status | lab2-stop)
+# ---------------------------------------------------------------------------
+# N6-F-UNIT-005: packaged xnet on the installed disk from laputa (stage 2a:
+# updated qemu-maintained aarch64 with the xnet package, xinit unit, narrow
+# nftables rules, git and oxish-client; stage 2b: qemu-workstation). The proof
+# hook only stages the drill and lab inputs (stage2-setup.xsh); the daemon is
+# started by the image xinit service `xnet`. Boots fresh qcow2 overlays of the
+# installed disk, drives the stage-2 drill (role alpha/beta, two boots with a
+# host quit/relaunch on the same overlays for the reboot-persistence check),
+# and writes the stage-2 receipt. Never edits /etc/nftables.conf; the installed
+# disk image is never written. See docs/n6-stage2.md.
+#
+# Usage:
+#   sh dev/n6/vm/run.sh lab2-stage   # lab certs/configs/invites/ssh key + proof disks
+#   sh dev/n6/vm/run.sh lab2-run     # boot over overlays, drive events, reboot, receipt
+#   sh dev/n6/vm/run.sh lab2-all     # lab2-stage then lab2-run
+#   sh dev/n6/vm/run.sh lab2-status | lab2-stop
+#
+# Inputs (env): XNET_VM_DISK, XNET_VM_KERNEL, XNET_VM_PROFILE (qemu-maintained
+# default; qemu-workstation for stage 2b), XNET_LAPUTA_DIR, XNET_VM_WORK,
+# XNET_VM_RECEIPT, XNET_VM_TIMEOUT (1200), XNET_VM_ADAPTER /
+# XNET_VM_XSH_AARCH64 (provisional lab install payload only), XNET_VM_LAB_INSTALL
+# (auto|packaged|provisional), XNET_VM_LAN_PORT, XNET_VM_MEMORY, XNET_VM_SMP,
+# XNET_VM_DISK_FORMAT (raw), XNET_VM_DISK_SHA256, XNET_VM_LAPUTA_COMMIT.
+
+lab2_init() {
+  lab_init_params
+  PROFILE=${XNET_VM_PROFILE:-qemu-maintained}
+  case "$PROFILE" in
+    qemu-maintained | qemu-workstation | qemu-developer) ;;
+    *) lab_die "unsupported XNET_VM_PROFILE=$PROFILE for lab2-* (qemu-maintained or qemu-workstation)" ;;
+  esac
+  DISK=${XNET_VM_DISK:-$LAPUTA/target/laputa-installer-aarch64-qemu/laputa-target.img}
+  DISK_SOURCE=${XNET_VM_DISK_SOURCE:-$DISK}
+  KERNEL=${XNET_VM_KERNEL:-$LAPUTA/target/laputa/$PROFILE/current/vmlinuz}
+  DISK_FORMAT=${XNET_VM_DISK_FORMAT:-raw}
+  case "$DISK_FORMAT" in
+    raw | qcow2) ;;
+    *) lab_die "XNET_VM_DISK_FORMAT must be raw or qcow2" ;;
+  esac
+  LAB=$W/lab2
+  RUN=$W/run2
+  if [ -n "${XNET_VM_RECEIPT:-}" ]; then
+    RECEIPT=$XNET_VM_RECEIPT
+  elif [ "$PROFILE" = qemu-workstation ]; then
+    RECEIPT=$here/receipts/laputa-workstation-stage2.txt
+  else
+    RECEIPT=$here/receipts/laputa-stage2a-$PROFILE.txt
+  fi
+  PROOF_SIZE_BLOCKS=${XNET_VM_PROOF_BLOCKS:-102400}
+  LAB_INSTALL=${XNET_VM_LAB_INSTALL:-auto}
+  case "$LAB_INSTALL" in
+    auto | packaged | provisional) ;;
+    *) lab_die "XNET_VM_LAB_INSTALL must be auto, packaged or provisional" ;;
+  esac
+  XSH_AARCH64=${XNET_VM_XSH_AARCH64:-$XSH_G}
+  MEMORY=${XNET_VM_MEMORY:-1536M}
+  SMP=${XNET_VM_SMP:-2}
+  if [ "$PROFILE" = qemu-workstation ]; then
+    [ -n "${XNET_VM_MEMORY:-}" ] || MEMORY=4096M
+    [ -n "${XNET_VM_SMP:-}" ] || SMP=4
+  fi
+  LAPUTA_COMMIT=${XNET_VM_LAPUTA_COMMIT:-unknown}
+  LAB_TIMEOUT=${XNET_VM_TIMEOUT:-1200}
+  CMDLINE_STAGE2="console=ttyAMA0 root=PARTLABEL=LAPUTA_ROOT rootfstype=ext4 rootwait rootdelay=2 rw init=/init LAPUTA_PROOF_DISK=/dev/vda LAPUTA_PROOF_PROGRAM=stage2-drill.xsh"
+}
+
+lab2_write_agent_config() { # role out
+  role=$1 out=$2
+  case "$role" in
+    alpha) dev=alpha; peer=beta; lan=$ALPHA_LAN; peer_lan=$BETA_LAN ;;
+    beta) dev=beta; peer=alpha; lan=$BETA_LAN; peer_lan=$ALPHA_LAN ;;
+  esac
+  mkdir -p "$(dirname "$out")"
+  cat >"$out" <<EOF
+{
+  "device": "$dev",
+  "interface": "wg0",
+  "listen_port": 51820,
+  "wg_private_key": "",
+  "control_seed": "",
+  "controller": {
+    "address": "$HOST_LAB_IP",
+    "port": $CTRL_PORT,
+    "server_name": "ctrl",
+    "ca_file": "/etc/xnet/ca.pem",
+    "ca_sha256": "$CA_SHA256"
+  },
+  "adapter_binary": "/usr/lib/xnet/bin/xnet-adapter",
+  "state_dir": "/var/lib/xnet",
+  "wg_bind_base": 51830,
+  "underlay_bind_base": $UNDERLAY_PORT,
+  "lease_ms": 600000,
+  "underlay_peers": {},
+  "relay_ca_file": "/etc/xnet/ca.pem",
+  "path_probe_bind": "$lan:$PROBE_PORT",
+  "path_probe_interval_ms": 300,
+  "path_candidates": {"$peer": ["$peer_lan:$PROBE_PORT"]},
+  "path_direct_peers": {"$peer": "$peer_lan:$UNDERLAY_PORT"},
+  "path_fallback_mode": "relay",
+  "sync_interval_ms": 1000
+}
+EOF
+  chmod 600 "$out"
+}
+
+lab2_write_lab_env() { # role out
+  role=$1 out=$2
+  case "$role" in
+    alpha) dev=alpha; peer=beta; lan=$ALPHA_LAN; peer_lan=$BETA_LAN; peer_v4=100.64.0.2; ssh_host=100.64.0.1 ;;
+    beta) dev=beta; peer=alpha; lan=$BETA_LAN; peer_lan=$ALPHA_LAN; peer_v4=100.64.0.1; ssh_host=100.64.0.1 ;;
+  esac
+  marker="XNET-VM-MARKER-$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
+  cat >"$out" <<EOF
+XNET_ROLE=$role
+XNET_DEVICE=$dev
+XNET_ALPHA_V4=100.64.0.1
+XNET_BETA_V4=100.64.0.2
+XNET_PEER_V4=$peer_v4
+XNET_AGENT_CFG=/etc/xnet/agent.json
+XNET_INVITE=/tmp/xnet-lab/invite.bin
+XNET_CONTROLLER_HOST=$HOST_LAB_IP
+XNET_CONTROLLER_PORT=$CTRL_PORT
+XNET_RELAY_PORT=$RELAY_PORT
+XNET_LAN_IP=$lan
+XNET_PEER_LAN_IP=$peer_lan
+XNET_UNDERLAY_PORT=$UNDERLAY_PORT
+XNET_PROBE_PORT=$PROBE_PORT
+XNET_OPERATOR=
+XNET_SSH_PUBKEY=$SSH_PUBLINE
+XNET_SSH_KEY=/tmp/xnet-lab/ssh/id_ed25519
+XNET_SERVER_HOST=$ssh_host
+XNET_MARKER=$marker
+XNET_DNS_NAME=svc.mesh.xnet
+XNET_XSH=/usr/lib/xnet/bin/xsh
+XNET_SRC=/usr/lib/xnet/src
+XNET_LAB_DIR=/tmp/xnet-lab
+XNET_STATE=/var/lib/xnet
+XNET_DAEMON_STATUS=/var/lib/xnet/daemon.status.json
+XNET_PERSIST_DIR=/var/tmp/xnet-lab
+XNET_PROFILE=$PROFILE
+XNET_EVENT_TIMEOUT_S=45
+XNET_CHECK_TIMEOUT_S=20
+XNET_SERVE_SECONDS=900
+EOF
+  chmod 600 "$out"
+}
+
+lab2_stage() {
+  lab_need "$XSH_D" "darwin xsh pin at $XSH_D (run dev/acquire)"
+  lab_need_file "$DISK" "installed laputa disk ($PROFILE)"
+  lab_need_file "$KERNEL" "installed kernel ($PROFILE)"
+  lab_need "$MKFS" "e2fsprogs mke2fs"
+  lab_need_file "$here/guest/stage2-setup.xsh" "stage-2 guest setup script"
+  lab_need_file "$here/guest/stage2-drill.xsh" "stage-2 guest drill script"
+  stage_provisional=0
+  if [ "$LAB_INSTALL" = provisional ]; then
+    lab_need "$XSH_AARCH64" "aarch64 xsh pin for provisional lab install"
+    lab_need "$ADAPTER" "aarch64 xnet-adapter for provisional lab install"
+    stage_provisional=1
+  elif [ "$LAB_INSTALL" = auto ] && [ -x "$XSH_AARCH64" ] && [ -x "$ADAPTER" ]; then
+    stage_provisional=1
+  fi
+  lab_stop_controller 2>/dev/null || true
+  lab_stop_relay 2>/dev/null || true
+  mkdir -p "$LAB"
+  rm -f "$LAB/ctrl/registry.sqlite" "$LAB/ctrl/registry.sqlite-wal" "$LAB/ctrl/registry.sqlite-shm"
+  lab_gen_certs
+  C=$LAB/certs
+  lab_write_configs
+  for role in alpha beta; do
+    "$XSH_D" "$repo/src/control/controller.xsh" invite --config "$LAB/ctrl/controller.json" \
+      --device "$role" --ttl-ms 3600000 --name "inv-$role" --out "$LAB/invite-$role.bin" >"$LAB/invite-$role.log" 2>&1 ||
+      lab_die "controller invite failed for $role"
+    chmod 600 "$LAB/invite-$role.bin"
+    [ -s "$LAB/invite-$role.bin" ] || lab_die "invite not written for $role"
+  done
+  cat >"$LAB/policy-all.json" <<'EOF'
+{"rules": [
+  {"id": "allow-mesh", "sources": ["*"], "destinations": ["*"], "protocol": "any", "ports": [], "action": "accept"}
+]}
+EOF
+  chmod 600 "$LAB/policy-all.json"
+  "$XSH_D" "$repo/src/control/controller.xsh" policy-set --config "$LAB/ctrl/controller.json" \
+    --policy "$LAB/policy-all.json" >"$LAB/policy-set.log" 2>&1 || lab_die "controller policy-set allow-all failed"
+  mkdir -p "$LAB/ssh"; chmod 700 "$LAB/ssh"
+  rm -f "$LAB/ssh/id_ed25519" "$LAB/ssh/id_ed25519.pub"
+  ssh-keygen -q -t ed25519 -N '' -f "$LAB/ssh/id_ed25519" -C xnet-lab >/dev/null
+  SSH_PUBLINE="$(awk '{print $1 " " $2 " " $3}' "$LAB/ssh/id_ed25519.pub")"
+  for role in alpha beta; do
+    P=$LAB/proof/$role
+    rm -rf "$P"; mkdir -p "$P/payload/tools" "$P/payload/certs" "$P/payload/config" "$P/payload/guest" "$P/payload/ssh"
+    cp "$here/guest/stage2-setup.xsh" "$P/setup.xsh"
+    for g in "$here"/guest/*.xsh; do
+      [ "$(basename "$g")" = setup.xsh ] && continue
+      [ "$(basename "$g")" = stage2-setup.xsh ] && continue
+      cp "$g" "$P/payload/guest/"
+    done
+    cp "$repo/tests/n1/probe" "$P/payload/tools/probe"
+    cp "$repo/tests/netns/dns_client" "$P/payload/tools/dns_client"
+    cp "$repo/tests/netns/dns_stub" "$P/payload/tools/dns_stub"
+    cp "$C/ca.pem" "$P/payload/certs/ca.pem"
+    lab2_write_agent_config "$role" "$P/payload/config/agent.json"
+    cp "$LAB/invite-$role.bin" "$P/payload/invite.bin"
+    chmod 600 "$P/payload/invite.bin" "$P/payload/config/agent.json"
+    cp "$LAB/ssh/id_ed25519" "$P/payload/ssh/id_ed25519"
+    chmod 600 "$P/payload/ssh/id_ed25519"
+    lab2_write_lab_env "$role" "$P/payload/lab.env"
+    chmod 600 "$P/payload/lab.env"
+    if [ "$stage_provisional" = 1 ]; then
+      mkdir -p "$P/payload/package"
+      cp "$XSH_AARCH64" "$P/payload/package/xsh"
+      cp "$ADAPTER" "$P/payload/package/xnet-adapter"
+      chmod 755 "$P/payload/package/xsh" "$P/payload/package/xnet-adapter"
+      git -C "$repo" archive HEAD src | tar -x -C "$P/payload/package"
+    fi
+    img=$LAB/proof-$role.img
+    rm -f "$img"; truncate -s $((PROOF_SIZE_BLOCKS * 1024)) "$img"
+    "$MKFS" -q -t ext4 -b 1024 -F -L XNETLAB -d "$P" "$img" >/dev/null 2>&1 || lab_die "mke2fs failed for $role"
+    prov_word=packaged-only
+    [ "$stage_provisional" = 1 ] && prov_word=with-provisional-payload
+    lab_log "stage2 proof disk staged: $img ($(wc -c <"$img" | tr -d ' ') bytes) role=$role profile=$PROFILE payload=$prov_word marker=$(sed -n 's/^XNET_MARKER=//p' "$P/payload/lab.env")"
+  done
+  lab_log "stage2 stage complete: proof disks + lab configs under $LAB (controller/relay start in run)"
+}
+
+lab2_start_vm() { # role boot listen|connect
+  l2_role=$1 l2_boot=$2 l2_mode=$3
+  l2_proof=$LAB/proof-$l2_role.img
+  l2_overlay=$RUN/overlay-$l2_role.qcow2
+  if [ "$l2_boot" = 1 ]; then
+    l2_clog=$RUN/console-$l2_role.log
+    l2_mon=$RUN/mon-$l2_role.sock
+    l2_pidf=$RUN/qemu-$l2_role.pid
+    l2_cap=$RUN/alpha-underlay.pcap
+  else
+    l2_clog=$RUN/console-$l2_role-boot2.log
+    l2_mon=$RUN/mon-${l2_role}2.sock
+    l2_pidf=$RUN/qemu-$l2_role-boot2.pid
+    l2_cap=$RUN/alpha-underlay-boot2.pcap
+  fi
+  rm -f "$l2_mon"
+  if [ "$l2_mode" = listen ]; then
+    l2_lan="-netdev socket,id=net1,listen=127.0.0.1:$LAN_PORT -device virtio-net-pci,id=nic1,netdev=net1,mac=52:54:00:12:34:02"
+  else
+    l2_lan="-netdev socket,id=net1,connect=127.0.0.1:$LAN_PORT -device virtio-net-pci,id=nic1,netdev=net1,mac=52:54:00:12:34:03"
+  fi
+  l2_extra=""
+  if [ "$l2_role" = alpha ]; then
+    l2_extra="-object filter-dump,id=cap1,netdev=net1,file=$l2_cap"
+    l2_mac0=52:54:00:12:34:01
+  else
+    l2_mac0=52:54:00:12:34:04
+  fi
+  # shellcheck disable=SC2086
+  "$QEMU_AARCH64" -M virt,accel=hvf,highmem=on -cpu host -smp "$SMP" -m "$MEMORY" \
+    -kernel "$KERNEL" -append "$CMDLINE_STAGE2" \
+    -drive if=none,id=root,format=qcow2,file="$l2_overlay" -device virtio-blk-device,drive=root \
+    -drive if=none,id=proof,format=raw,readonly=on,file="$l2_proof" -device virtio-blk-device,drive=proof \
+    -netdev user,id=net0 -device virtio-net-pci,id=nic0,netdev=net0,mac=$l2_mac0 \
+    $l2_lan $l2_extra \
+    -display none -serial "file:$l2_clog" \
+    -monitor "unix:$l2_mon,server,nowait" \
+    >"$RUN/qemu-$l2_role-boot$l2_boot.log" 2>&1 &
+  echo $! >"$l2_pidf"
+  lab_log "started $l2_role boot $l2_boot qemu pid $(cat "$l2_pidf") log $l2_clog"
+}
+
+lab2_do_reboot() {
+  : >"$RUN/handled-reboot"
+  lab_log "reboot-request from both roles; quitting VMs and relaunching on the same overlays"
+  lab_mon "$RUN/mon-alpha.sock" quit
+  lab_mon "$RUN/mon-beta.sock" quit
+  l2_i=0
+  while [ "$l2_i" -lt 30 ]; do
+    l2_alive=0
+    for l2_f in "$RUN/qemu-alpha.pid" "$RUN/qemu-beta.pid"; do
+      [ -f "$l2_f" ] || continue
+      l2_p=$(cat "$l2_f" 2>/dev/null || true)
+      if [ -n "$l2_p" ] && kill -0 "$l2_p" 2>/dev/null; then l2_alive=1; fi
+    done
+    [ "$l2_alive" = 0 ] && break
+    sleep 0.5
+    l2_i=$((l2_i + 1))
+  done
+  lab_stop_pidfile "$RUN/qemu-alpha.pid"
+  lab_stop_pidfile "$RUN/qemu-beta.pid"
+  sleep 1
+  lab2_start_vm alpha 2 listen
+  sleep 1
+  lab2_start_vm beta 2 connect
+}
+
+lab2_wait_console() { # file pattern label timeout-seconds; returns 1 on drill failure marker or timeout
+  l2w_file=$1; l2w_pat=$2; l2w_label=$3; l2w_t=${4:-240}; l2w_i=0
+  while [ "$l2w_i" -lt $((l2w_t * 4)) ]; do
+    if grep -q "$l2w_pat" "$l2w_file" 2>/dev/null; then return 0; fi
+    if grep -q -E "XNET_GUEST_CHECKS_BOOT1_FAILED|XNET_GUEST_CHECKS_FAILED" "$l2w_file" 2>/dev/null; then
+      lab_log "$l2w_label drill reported a failure marker"
+      return 1
+    fi
+    if [ -f "$RUN/qemu-alpha.pid" ] && [ "$l2w_file" = "$RUN/console-alpha.log" ]; then
+      l2w_p=$(cat "$RUN/qemu-alpha.pid" 2>/dev/null || printf 0)
+      if ! kill -0 "$l2w_p" 2>/dev/null; then lab_log "$l2w_label qemu alpha exited"; return 1; fi
+    fi
+    if [ -f "$RUN/qemu-beta.pid" ] && [ "$l2w_file" = "$RUN/console-beta.log" ]; then
+      l2w_p=$(cat "$RUN/qemu-beta.pid" 2>/dev/null || printf 0)
+      if ! kill -0 "$l2w_p" 2>/dev/null; then lab_log "$l2w_label qemu beta exited"; return 1; fi
+    fi
+    l2w_i=$((l2w_i + 1))
+    sleep 0.25
+  done
+  printf '%s\n' "laputa-vm: timeout waiting for $l2w_label ($l2w_pat) in $l2w_file" >&2
+  tail -n 15 "$l2w_file" >&2 2>/dev/null || true
+  return 1
+}
+
+lab2_run() {
+  lab_need "$XSH_D" "darwin xsh pin at $XSH_D (run dev/acquire)"
+  lab_need_file "$DISK"
+  lab_need_file "$KERNEL"
+  # Fresh controller registry, invitations, lab certs and proof disks per run
+  # (invitations are single-use; the overlays are created fresh below and then
+  # reused only across boot 1 -> boot 2 inside this run).
+  lab2_stage
+  command -v "$QEMU_AARCH64" >/dev/null 2>&1 || lab_die "missing executable $QEMU_AARCH64 (put qemu-system-aarch64 on PATH or set XNET_QEMU_AARCH64)"
+  command -v qemu-img >/dev/null 2>&1 || lab_die "qemu-img not found"
+  rm -rf "$RUN"; mkdir -p "$RUN"
+  rm -f "$LAB/relay.stop" "$LAB/ctrl/stop"
+  C=$LAB/certs
+  for role in alpha beta; do
+    qemu-img create -q -f qcow2 -F "$DISK_FORMAT" -b "$DISK" "$RUN/overlay-$role.qcow2" ||
+      lab_die "qemu-img overlay failed for $role"
+  done
+  lab_start_controller
+  lab_start_relay
+  lab2_start_vm alpha 1 listen
+  sleep 1
+  lab2_start_vm beta 1 connect
+  if ! lab2_wait_console "$RUN/console-alpha.log" "XNET_CHECK boot PASS" "alpha boot 1" 240; then
+    lab_log "alpha boot 1 did not reach boot PASS; collecting receipt"
+  fi
+  if ! lab2_wait_console "$RUN/console-beta.log" "XNET_CHECK boot PASS" "beta boot 1" 240; then
+    lab_log "beta boot 1 did not reach boot PASS; collecting receipt"
+  fi
+  lab_log "both guests boot 1 wait finished"
+  deadline=$(($(date +%s) + LAB_TIMEOUT))
+  rebooted=0
+  while :; do
+    lab_handle_event flap-ready
+    lab_handle_event relay-restart-request
+    lab_handle_event link-restore-request
+    lab_handle_event suspend-request
+    if [ "$rebooted" = 0 ]; then
+      if grep -q "XNET_EVENT reboot-request" "$RUN/console-alpha.log" 2>/dev/null; then
+        l2_i=0
+        while ! grep -q "XNET_EVENT reboot-request" "$RUN/console-beta.log" 2>/dev/null; do
+          if grep -q -E "XNET_GUEST_CHECKS_BOOT1_FAILED|XNET_GUEST_CHECKS_FAILED" "$RUN/console-beta.log" 2>/dev/null; then break; fi
+          l2_i=$((l2_i + 1)); [ "$l2_i" -lt 120 ] || break
+          sleep 0.5
+        done
+        if grep -q "XNET_GUEST_CHECKS_BOOT1_FAILED" "$RUN/console-beta.log" 2>/dev/null; then
+          lab_log "beta boot 1 failed before reboot-request; collecting receipt without reboot"
+          break
+        fi
+        lab2_do_reboot
+        rebooted=1
+        if ! lab2_wait_console "$RUN/console-alpha-boot2.log" "XNET_EVENT boot-start boot=2" "alpha boot 2" 240; then
+          lab_log "alpha boot 2 did not report boot-start; collecting receipt"
+        fi
+        if ! lab2_wait_console "$RUN/console-beta-boot2.log" "XNET_EVENT boot-start boot=2" "beta boot 2" 240; then
+          lab_log "beta boot 2 did not report boot-start; collecting receipt"
+        fi
+        lab_log "both guests boot 2 wait finished (same overlays)"
+        continue
+      fi
+      if grep -q "XNET_GUEST_CHECKS_BOOT1_FAILED" "$RUN/console-alpha.log" 2>/dev/null; then
+        lab_log "alpha boot 1 drill failed; collecting receipt without reboot"
+        break
+      fi
+      if [ -f "$RUN/qemu-alpha.pid" ] && ! kill -0 "$(cat "$RUN/qemu-alpha.pid" 2>/dev/null || printf 0)" 2>/dev/null; then
+        lab_log "alpha qemu exited before reboot-request"
+        break
+      fi
+    else
+      if grep -q "XNET_GUEST_CHECKS_DONE\|XNET_GUEST_CHECKS_FAILED" "$RUN/console-alpha-boot2.log" 2>/dev/null; then
+        lab_log "alpha boot 2 drill finished"
+        break
+      fi
+      if [ -f "$RUN/qemu-alpha-boot2.pid" ] && ! kill -0 "$(cat "$RUN/qemu-alpha-boot2.pid" 2>/dev/null || printf 0)" 2>/dev/null; then
+        lab_log "alpha boot 2 qemu exited unexpectedly"
+        break
+      fi
+    fi
+    if [ "$(date +%s)" -ge "$deadline" ]; then lab_log "timeout waiting for drill (continuing to receipt)"; break; fi
+    sleep 0.5
+  done
+  if [ "$rebooted" = 1 ]; then
+    beta_log=$RUN/console-beta-boot2.log
+    beta_pat="XNET_GUEST_CHECKS_DONE|XNET_GUEST_CHECKS_FAILED"
+  else
+    beta_log=$RUN/console-beta.log
+    beta_pat="XNET_GUEST_CHECKS_BOOT1_DONE|XNET_GUEST_CHECKS_BOOT1_FAILED|XNET_GUEST_CHECKS_FAILED"
+  fi
+  bdeadline=$(($(date +%s) + 90))
+  while ! grep -q -E "$beta_pat" "$beta_log" 2>/dev/null; do
+    [ "$(date +%s)" -ge "$bdeadline" ] && { lab_log "timeout waiting for beta summary"; break; }
+    sleep 0.5
+  done
+  lab_log "beta drill summary seen or timeout"
+  sleep 2
+  if [ "$rebooted" = 1 ]; then
+    lab_mon "$RUN/mon-alpha2.sock" quit
+    lab_mon "$RUN/mon-beta2.sock" quit
+    sleep 2
+    lab_stop_pidfile "$RUN/qemu-alpha-boot2.pid"
+    lab_stop_pidfile "$RUN/qemu-beta-boot2.pid"
+  fi
+  lab_mon "$RUN/mon-alpha.sock" quit
+  lab_mon "$RUN/mon-beta.sock" quit
+  sleep 1
+  lab_stop_pidfile "$RUN/qemu-alpha.pid"
+  lab_stop_pidfile "$RUN/qemu-beta.pid"
+  lab_stop_relay 2>/dev/null || true
+  lab_stop_controller 2>/dev/null || true
+  lab2_collect_receipt "$rebooted"
+}
+
+lab2_collect_receipt() {
+  l2r_rebooted=${1:-0}
+  mkdir -p "$(dirname "$RECEIPT")"
+  A1=$RUN/console-alpha.log; A2=$RUN/console-alpha-boot2.log
+  B1=$RUN/console-beta.log; B2=$RUN/console-beta-boot2.log
+  [ -f "$A1" ] || : >"$A1"
+  [ -f "$B1" ] || : >"$B1"
+  [ -f "$A2" ] || A2=/dev/null
+  [ -f "$B2" ] || B2=/dev/null
+  marker=$(grep -m1 '^XNET_MARKER ' "$A1" 2>/dev/null | awk '{print $2}' || true)
+  zpt1=UNSUPPORTED
+  zpt2=UNSUPPORTED
+  if [ -n "$marker" ] && [ -s "$RUN/alpha-underlay.pcap" ]; then
+    if strings -a "$RUN/alpha-underlay.pcap" | grep -q -- "$marker"; then zpt1=FAIL; else zpt1=PASS; fi
+  fi
+  if [ -n "$marker" ] && [ -s "$RUN/alpha-underlay-boot2.pcap" ]; then
+    if strings -a "$RUN/alpha-underlay-boot2.pcap" | grep -q -- "$marker"; then zpt2=FAIL; else zpt2=PASS; fi
+  fi
+  pass_a=$(cat "$A1" "$A2" | grep -c '^XNET_CHECK .* PASS' 2>/dev/null || true)
+  fail_a=$(cat "$A1" "$A2" | grep -c '^XNET_CHECK .* FAIL' 2>/dev/null || true)
+  unsup_a=$(cat "$A1" "$A2" | grep -c '^XNET_CHECK .* UNSUPPORTED' 2>/dev/null || true)
+  pass_b=$(cat "$B1" "$B2" | grep -c '^XNET_CHECK .* PASS' 2>/dev/null || true)
+  fail_b=$(cat "$B1" "$B2" | grep -c '^XNET_CHECK .* FAIL' 2>/dev/null || true)
+  unsup_b=$(cat "$B1" "$B2" | grep -c '^XNET_CHECK .* UNSUPPORTED' 2>/dev/null || true)
+  pass_a=${pass_a:-0}; fail_a=${fail_a:-0}; unsup_a=${unsup_a:-0}
+  pass_b=${pass_b:-0}; fail_b=${fail_b:-0}; unsup_b=${unsup_b:-0}
+  install=$(grep -h -m1 '^XNET_SETUP_OK' "$A1" "$B1" 2>/dev/null | sed -n 's/.*install=\([^ ]*\).*/\1/p' | head -1 || true)
+  [ -n "$install" ] || install=unknown
+  unit_patch=$(grep -h -m1 '^XNET_SETUP_OK' "$A1" 2>/dev/null | sed -n 's/.*unit_patch=\(.*\) etc_xnet=.*/\1/p' | head -1 || true)
+  [ -n "$unit_patch" ] || unit_patch=unknown
+  trust_policy=$(grep -h -m1 '^XNET_SETUP_OK' "$A1" 2>/dev/null | sed -n 's/.*trust_policy=\([^ ]*\)\( [^ ]*\).*etc_xnet=.*/\1\2/p' | head -1 || true)
+  [ -n "$trust_policy" ] || trust_policy=unknown
+  stage_word=2a
+  [ "$PROFILE" = qemu-workstation ] && stage_word=2
+  desktop_word=not-exercised
+  [ "$PROFILE" = qemu-workstation ] && desktop_word=required-not-asserted
+  disk_sha=${XNET_VM_DISK_SHA256:-}
+  if [ -z "$disk_sha" ]; then disk_sha=$(sha256_file "$DISK" 2>/dev/null || printf cached); fi
+  kernel_sha=$(sha256_file "$KERNEL" 2>/dev/null || printf unknown)
+  {
+    echo "== xnet N6-F-UNIT-005 installed Laputa stage-$stage_word (packaged xnet) qualification =="
+    echo "case=N6-F-UNIT-005"
+    echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+    echo "xnet-commit=$(git -C "$repo" rev-parse HEAD 2>/dev/null || printf unknown)"
+    echo "laputa-commit=$LAPUTA_COMMIT"
+    echo "profile=$PROFILE arch=aarch64 accel=hvf qemu=$($QEMU_AARCH64 --version | head -1) stage=$stage_word"
+    echo "install=$install desktop_session=$desktop_word unit_patch=$unit_patch trust_policy=$trust_policy"
+    echo "kernel=$KERNEL sha256=$kernel_sha"
+    echo "disk=$DISK sha256=$disk_sha format=$DISK_FORMAT"
+    echo "disk_source=$DISK_SOURCE"
+    echo "overlays=$RUN/overlay-alpha.qcow2,$RUN/overlay-beta.qcow2 (qcow2 -F $DISK_FORMAT -b $DISK; same overlays across the reboot)"
+    echo "topology=alpha installed node 100.64.0.1 (10.99.1.11 on socket-netdev LAN, eth0 slirp) + beta lab peer 100.64.0.2 (10.99.1.12); host lab controller 10.0.2.2:$CTRL_PORT relay 10.0.2.2:$RELAY_PORT over slirp"
+    echo "proof=laputa CI hook (04-workstation-proof.boot): LAPUTA_PROOF_DISK=/dev/vda LAPUTA_PROOF_PROGRAM=stage2-drill.xsh -> /run/laputa-proof/setup.xsh (stage2-setup.xsh) stages the drill and lab inputs to /tmp/xnet-lab and /usr/lib/laputa/stage2-drill.xsh ONLY; the xnet daemon is started by the image xinit service xnet (never by the hook or the drill)"
+    case "$unit_patch" in
+      none*) case "$trust_policy" in
+          not-needed* | regular-file*)
+            echo "lab_steps=boot 1 lab writes /etc/xnet/agent.json (package ships /etc/xnet without config), lab CA /etc/xnet/ca.pem and stages the one-time invite; eth1 static lab address 10.99.1.11/12 via rtnetlink (guest/labnet.xsh); lab SSH key appended to /etc/oxish/accounts only if absent (backup /var/tmp/xnet-lab/accounts.orig, restored at end of boot 2) and oxish restarted via xinit; /run/xnet created if absent; lab marker/fingerprint UDP servers inside 52840-52903; Git server run as the unprivileged laputa account from a same-bytes copy of /etc/oxish/host_ed25519_key under /tmp/xnet-git; lab controller/relay/certs/DNS/echo tools on host loopback and proof disk; qcow2 overlays + host quit/relaunch for the reboot. Unit (/usr/lib/xinit/services/xnet.xsh) and /etc/laputa/trust-policy are as shipped: no unit patch, no trust-policy replacement. NOT done: /etc/nftables.conf never edited, daemon never started by the drill, installed disk image never written"
+            echo "qualification_caveat=none: packaged unit, trust policy, narrow firewall and git/oxish-client used as shipped; only the documented lab steps above"
+            ;;
+          *)
+            echo "lab_steps=boot 1 lab writes /etc/xnet/agent.json (package ships /etc/xnet without config), lab CA /etc/xnet/ca.pem and stages the one-time invite; lab regularizes /etc/laputa/trust-policy (symlink outside the unit confine.read) into a regular file of the same bytes, backup /var/tmp/xnet-lab/trust-policy.{orig,link}; eth1 static lab address 10.99.1.11/12 via rtnetlink; lab SSH key appended to /etc/oxish/accounts only if absent (backup /var/tmp/xnet-lab/accounts.orig, restored at end of boot 2) and oxish restarted via xinit; /run/xnet created if absent; lab marker/fingerprint UDP servers inside 52840-52903; Git server run as laputa from /tmp/xnet-git; lab controller/relay/certs/DNS/echo tools on host loopback and proof disk; qcow2 overlays + host quit/relaunch for the reboot. NOT done: /etc/nftables.conf never edited, daemon never started by the drill, installed disk image never written"
+            echo "qualification_caveat=trust policy replaced by a regular file in the lab overlay pending a unit that reads the symlink target; re-run on a rebuilt image to drop this lab step"
+            ;;
+        esac
+        ;;
+      *)
+        echo "lab_steps=boot 1 lab writes /etc/xnet/agent.json (package ships /etc/xnet without config), lab CA /etc/xnet/ca.pem and stages the one-time invite; lab regularizes /etc/laputa/trust-policy into a regular file (backup /var/tmp/xnet-lab/trust-policy.{orig,link}) and patches the installed xinit unit /usr/lib/xinit/services/xnet.xsh on the disposable overlay (original bytes /var/tmp/xnet-lab/xnet-unit.orig; unit_patch=$unit_patch); eth1 static lab address 10.99.1.11/12 via rtnetlink; lab SSH key appended to /etc/oxish/accounts only if absent (backup /var/tmp/xnet-lab/accounts.orig, restored at end of boot 2) and oxish restarted via xinit; /run/xnet created if absent; lab marker/fingerprint UDP servers inside 52840-52903; Git server run as laputa from /tmp/xnet-git; lab controller/relay/certs/DNS/echo tools on host loopback and proof disk; qcow2 overlays + host quit/relaunch for the reboot. NOT done: /etc/nftables.conf never edited, daemon never started by the drill, installed disk image never written"
+        echo "qualification_caveat=unit patched in lab overlay (unit_patch=$unit_patch trust_policy=$trust_policy) pending laputa rebuild; re-run on the rebuilt image to drop these lab steps and take the clean receipt"
+        ;;
+    esac
+
+    echo "reboot=$([ "$l2r_rebooted" = 1 ] && echo quit-relaunch-same-overlays || echo not-rebooted)"
+    echo "--- alpha boot 1 console (XNET/LAPUTA/xinit lines) ---"
+    grep -E '^XNET_|^LAPUTA_|wireguard:|xinit-' "$A1" 2>/dev/null || true
+    echo "--- alpha boot 2 console (XNET/LAPUTA/xinit lines) ---"
+    if [ "$l2r_rebooted" = 1 ]; then grep -E '^XNET_|^LAPUTA_|wireguard:|xinit-' "$A2" 2>/dev/null || true; else echo "(no boot 2)"; fi
+    echo "--- beta boot 1 console (XNET/LAPUTA/xinit lines) ---"
+    grep -E '^XNET_|^LAPUTA_|wireguard:|xinit-' "$B1" 2>/dev/null || true
+    echo "--- beta boot 2 console (XNET/LAPUTA/xinit lines) ---"
+    if [ "$l2r_rebooted" = 1 ]; then grep -E '^XNET_|^LAPUTA_|wireguard:|xinit-' "$B2" 2>/dev/null || true; else echo "(no boot 2)"; fi
+    echo "--- host checks ---"
+    echo "XNET_CHECK zero-plaintext-host $zpt1 boot=1 marker=$marker pcap=$RUN/alpha-underlay.pcap bytes=$(wc -c <"$RUN/alpha-underlay.pcap" 2>/dev/null | tr -d ' ' || printf 0)"
+    if [ "$l2r_rebooted" = 1 ]; then
+      echo "XNET_CHECK zero-plaintext-host $zpt2 boot=2 marker=$marker pcap=$RUN/alpha-underlay-boot2.pcap bytes=$(wc -c <"$RUN/alpha-underlay-boot2.pcap" 2>/dev/null | tr -d ' ' || printf 0)"
+    fi
+    echo "--- summary ---"
+    echo "alpha_pass=$pass_a alpha_fail=$fail_a alpha_unsupported=$unsup_a beta_pass=$pass_b beta_fail=$fail_b beta_unsupported=$unsup_b install=$install profile=$PROFILE reboot=$([ "$l2r_rebooted" = 1 ] && echo yes || echo no) zero_plaintext_boot1=$zpt1 zero_plaintext_boot2=$zpt2"
+    echo "--- alpha boot 1 raw tail ---"
+    tail -n 25 "$A1" 2>/dev/null | while IFS= read -r line; do echo "| $line"; done
+    if [ "$l2r_rebooted" = 1 ]; then
+      echo "--- alpha boot 2 raw tail ---"
+      tail -n 25 "$A2" 2>/dev/null | while IFS= read -r line; do echo "| $line"; done
+    fi
+  } >"$RECEIPT"
+  lab_log "stage2 receipt written: $RECEIPT (alpha pass=$pass_a fail=$fail_a unsup=$unsup_a; beta pass=$pass_b fail=$fail_b unsup=$unsup_b; install=$install; zero-plaintext=$zpt1/$zpt2)"
+}
+
+lab2_status() {
+  for f in "$LAB/ctrl/controller.pid" "$LAB/relay/relay.pid" "$RUN/qemu-alpha.pid" "$RUN/qemu-beta.pid" "$RUN/qemu-alpha-boot2.pid" "$RUN/qemu-beta-boot2.pid"; do
+    [ -f "$f" ] || continue
+    p=$(cat "$f"); if kill -0 "$p" 2>/dev/null; then echo "$f pid $p running"; else echo "$f pid $p dead"; fi
+  done
+}
+
+lab2_stop_all() {
+  for f in "$RUN/qemu-alpha.pid" "$RUN/qemu-beta.pid" "$RUN/qemu-alpha-boot2.pid" "$RUN/qemu-beta-boot2.pid"; do
+    [ -f "$f" ] || continue
+    base=$(basename "$f" .pid | sed 's/qemu-//')
+    sock=$RUN/mon-$base.sock
+    case "$base" in
+      alpha-boot2) sock=$RUN/mon-alpha2.sock ;;
+      beta-boot2) sock=$RUN/mon-beta2.sock ;;
+    esac
+    lab_mon "$sock" quit
+  done
+  sleep 1
+  for f in "$RUN/qemu-alpha.pid" "$RUN/qemu-beta.pid" "$RUN/qemu-alpha-boot2.pid" "$RUN/qemu-beta-boot2.pid"; do
+    lab_stop_pidfile "$f" 2>/dev/null || true
+  done
+  lab_stop_relay 2>/dev/null || true
+  lab_stop_controller 2>/dev/null || true
+}
+
+lab2_main() {
+  case "${1:-lab2-all}" in
+    lab2-stage) lab2_stage ;;
+    lab2-run) lab2_run ;;
+    lab2-all) lab2_stage; lab2_run ;;
+    lab2-status) lab2_status ;;
+    lab2-stop) lab2_stop_all ;;
+    *) lab_die "usage: sh dev/n6/vm/run.sh lab2-stage|lab2-run|lab2-all|lab2-status|lab2-stop" ;;
+  esac
+}
+
 if [ "${1:-}" = lab-stage ] || [ "${1:-}" = lab-run ] || [ "${1:-}" = lab-all ] || [ "${1:-}" = lab-status ] || [ "${1:-}" = lab-stop ]; then
   lab_init_params
   lab_main "$1"
+  exit 0
+fi
+
+if [ "${1:-}" = lab2-stage ] || [ "${1:-}" = lab2-run ] || [ "${1:-}" = lab2-all ] || [ "${1:-}" = lab2-status ] || [ "${1:-}" = lab2-stop ]; then
+  lab2_init
+  lab2_main "$1"
   exit 0
 fi
 

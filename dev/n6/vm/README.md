@@ -30,6 +30,9 @@ admission bypass; consumer repositories are read-only from this lane.
 | `dev/n6/vm/guest/{labnet,echo-servers,lan-serve,ssh-check,wgprobe,wgdiag}.xsh` | guest helpers: static LAN address over rtnetlink, echo servers, LAN file server for markers/fingerprints, native XSH SSH round trip, kernel WireGuard readback |
 | `dev/n6/vm/guest-checks.sh` | original in-guest checks skeleton (POSIX sh; superseded by the XSH drill, kept for the design record) |
 | `dev/n6/vm/receipts/laputa-desktop-vm.txt` | stage-1 qualification receipt written by `lab-run` |
+| `dev/n6/vm/guest/{stage2-setup,stage2-drill,lan-serve-udp,digest}.xsh` | stage-2 guest setup and drill (N6-F-UNIT-005): packaged xnet under the image `xinit` service, narrow firewall read-only check, enrolment persisted across a quit/relaunch reboot on the same qcow2 overlays, SSH and Git over the mesh; lab markers over UDP 52850-52857 |
+| `docs/n6-stage2.md`, `dev/n6/vm/NFTABLES-xnet.md` | stage-2 contract (package layout, xinit argv, narrow nftables rules, durable enrolment, Git over xnet) and the narrow-rules requirement record for laputa |
+| `dev/n6/vm/run.sh` `lab2-stage`/`lab2-run`/`lab2-all`/`lab2-status`/`lab2-stop` | stage-2 host driver (fresh invitations per run, qcow2 overlays, reboot via quit/relaunch on the same overlays, receipt `receipts/laputa-stage2a-*.txt`) |
 | `dev/n6/vm/receipts/probe-*.txt` | non-qualification probe logs (e.g. an image availability probe) |
 
 ## Blocker: Laputa kernel has no WireGuard

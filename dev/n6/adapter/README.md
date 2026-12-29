@@ -7,6 +7,17 @@ on threadripper (32 vCPU, Alpine 3.25, pinned XSH
 `xnet-netns:alpine3.25-n3`); `qualification_claim=false`. Design, limits and
 the XSH-728 notes are in [docs/n6-adapter.md](../../../docs/n6-adapter.md).
 
+> **Generator-limited (owner review `82dd243e`, 2026-12-29):** every throughput
+> and relay parity number in this directory was measured with the interpreted
+> `tests/netns/net_bench` probe, which paces blasts at ~170 Mbps offered, so
+> these receipts compare datapaths at the probe's own ceiling, not at
+> saturation. The compiled-generator re-measurement is in
+> `dev/n6/goodput/receipts/` and [docs/n6-goodput.md](../../../docs/n6-goodput.md):
+> kernel WireGuard 4.79–5.33 Gbps; xnet direct C adapter 81.0% of kernel WG,
+> xnet direct XSH adapter 12.0%; relay C 146.5 Mbps, XSH 135.2 Mbps = 92.3% of
+> C. The ≥95% direct and relay parity claims below do **not** hold at
+> saturation; the receipts here stay as historical paced measurements.
+
 ## Receipts
 
 | File | What it is | Result |

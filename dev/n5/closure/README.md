@@ -24,7 +24,12 @@ gates in [docs/n5-n6-plan.md](../../../docs/n5-n6-plan.md) section 3:
   (+15.80), p95 **81.20 vs 63.10 us** (+18.10); all packets delivered
   (2000/2000 and 20000/20000 both phases); `GATE direct_throughput=PASS`
   (>=95%), `uncontended=true` (load1 1.44 before / 1.36 after, threshold
-  8.00).
+  8.00). Generator-limited (owner review `82dd243e`, 2026-12-29): the paced
+  `net_bench` blast measured both datapaths at the probe's ~170 Mbps ceiling;
+  the compiled-generator saturation re-measurement (`dev/n6/goodput/receipts/`,
+  [docs/n6-goodput.md](../../../docs/n6-goodput.md)) gives kernel WireGuard
+  4.79–5.33 Gbps, C direct 81.0% of kernel WG, XSH direct 12.0% — the ≥95%
+  gate does not hold at saturation.
 
 The direct-throughput gate requires the `threadripper` quiet window and is
 driven separately by `direct-throughput.sh`; it is not part of `run.sh`.
@@ -52,7 +57,11 @@ driven separately by `direct-throughput.sh`; it is not part of `run.sh`.
 - Direct throughput is measured in-container over a same-host veth/bridge
   (not a physical NIC or CPU-isolated pair). The `net_bench` blast is paced at
   1 ms per 20 packets (~170 Mbps offered), so the comparison is matched
-  offered-rate goodput, not line rate. The xnet side runs the real
+  offered-rate goodput, not line rate; per owner review `82dd243e` those
+  parity numbers are generator-limited and the compiled-generator saturation
+  re-measurement is in `dev/n6/goodput/receipts/` and
+  [docs/n6-goodput.md](../../../docs/n6-goodput.md) (kernel WireGuard
+  4.79–5.33 Gbps; C direct 81.0% of kernel WG; XSH direct 12.0%). The xnet side runs the real
   controller enrollment + `src/node/agent.xsh sync` and node-format adapters
   in direct mode (no relay configured or started; adapter state shows
   `mode=direct`, `relay_frames_*=0`, `drops=0`, `oversized=0`). The

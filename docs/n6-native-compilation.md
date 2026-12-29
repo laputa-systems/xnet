@@ -58,13 +58,17 @@ From the N5 deployed-closure receipts (`dev/n5/closure/receipts/`, pinned XSH
   52,277,612 B closure includes the 20,398,240 B adapter), idle Pss
   **23,375,872 B** (4.46× the 5 MiB target; 3 samples on a distinct-inode copy
   of the pinned runtime, kernel 7.3.9), and direct-throughput `UNRUN` from the
-  N5 receipt (paced PASS 100.24%, unpaced measurement absent). `GATE
-  size=FAIL`, `GATE idle_memory=FAIL`, `GATE direct_throughput=UNRUN`.
+  N5 receipt (paced PASS 100.24%, unpaced measurement absent; the paced PASS
+  is generator-limited — compiled-generator saturation in `docs/n6-goodput.md`
+  gives kernel WireGuard 4.79–5.33 Gbps, C direct 81.0%, XSH direct 12.0%).
+  `GATE size=FAIL`, `GATE idle_memory=FAIL`, `GATE direct_throughput=UNRUN`.
 - **Direct throughput** (`direct-throughput.txt`, target ≥95% of kernel
   WireGuard direct): PASS in the lab condition at matched offered rate
   (1200 B×2000 101.06%, 1200 B×20000 100.24%, single-host in-container
-  veth/bridge, paced at ~170 Mbps offered). Unpaced/line-rate throughput is
-  unmeasured and is added to the N6 gate below.
+  veth/bridge, paced at ~170 Mbps offered; generator-limited per owner review
+  `82dd243e` — compiled-generator saturation in `docs/n6-goodput.md` gives C
+  direct 81.0% and XSH direct 12.0% of kernel WG). Unpaced/line-rate
+  throughput is unmeasured and is added to the N6 gate below.
 - **Adapter** (`native/adapter/adapter.c`, 1,125 lines + `relay_frame.h`, 152
   lines): C program providing direct UDP forwarding and a TLS relay client
   (`SSL_connect`/`SSL_read`/`SSL_write`), spawned per peer by the node; it does
@@ -541,7 +545,7 @@ Capabilities by binary:
 | --- | ---: | --- |
 | Standalone Linux client size | **≤ 2 MiB (2,097,152 B)**, including required runtime and all shipped pieces (binary + adapter if separate) | 52,277,612 B x86_64 (24.93×; N5 receipt, includes 20,398,240 B adapter); 45,041,428 B arm64 (21.48×); harness baseline without adapter 31,960,612 B (15.24×; runtime 31,262,568 + src 698,044) |
 | Idle private memory of running compiled daemon | **≤ 5 MiB (5,242,880 B)** PSS/RSS after steady state, no traffic | N5 x86_64: XSH idle 25,272,320 B, relay 30,707,712 B, controller 35,184,640 B, node daemon 37,347,328 B, adapter 2,031,616 B PASS; harness baseline XSH idle Pss 23,375,872 B (4.46×); no compiled daemon |
-| Direct throughput vs kernel WireGuard | **≥ 95%** of kernel WireGuard direct, matched conditions (MTU 1420, same payload/host), **including unpaced/line-rate** measurement | PASS in paced lab condition (101.06%/100.24%, ~170 Mbps offered); unpaced/line-rate unmeasured; harness parses receipt as `UNRUN` until unpaced exists |
+| Direct throughput vs kernel WireGuard | **≥ 95%** of kernel WireGuard direct, matched conditions (MTU 1420, same payload/host), **including unpaced/line-rate** measurement | PASS in paced lab condition (101.06%/100.24%, ~170 Mbps offered — generator-limited); compiled-generator saturation (`docs/n6-goodput.md`): C direct 81.0%, XSH direct 12.0% of kernel WireGuard — not met; harness parses receipt as `UNRUN` until unpaced exists |
 
 Size-gate implication for the adapter: because the static C adapter with
 static OpenSSL is 20.4 MB, the 2 MiB gate cannot pass with a separate

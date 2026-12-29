@@ -41,6 +41,22 @@ proc sh(script: Str, timeout_ms: Int) -> ProcOut {
   run_capture(["/bin/sh", "-c", script], timeout_ms)
 }
 
+proc ssh_run(host: Str, script: Str, timeout_ms: Int) -> ProcOut {
+  let command = process.command_argv(
+    "ssh", ["ssh", "-o", "BatchMode=yes", host, "/bin/sh", "-s"],
+    stdin: bytes.from_text(script), timeout: time.millis(timeout_ms),
+  )
+  match process.capture(command) {
+    Ok(result) => {
+      let out = match result.stdout.utf8() { Ok(value) => value, Err(_) => "" }
+      let err = match result.stderr.utf8() { Ok(value) => value, Err(_) => "" }
+      let code = if result.status.exited() { result.status.exit_code() ?? -1 } else { -1 }
+      ProcOut(exit: code, stdout: out, stderr: err)
+    }
+    Err(problem) => ProcOut(exit: -1, stdout: "", stderr: problem.message)
+  }
+}
+
 proc main() -> Result[Unit, Error] {
   var options = Options(
     host: env.get("XNET_HOST") ?? "threadripper",
@@ -88,8 +104,8 @@ proc main() -> Result[Unit, Error] {
   print f"tools={options.tools}"
   print f"image={options.image}"
 
-  let remote_prep = "set -eu; test -x '" + options.tools + "/xsh'; test \"$(sha256sum '" + options.tools + "/xsh' | cut -d' ' -f1)\" = '" + XSH_SHA_LINUX_X86_64 + "'; rm -rf '" + options.stage + "/repo' '" + options.stage + "/out'; mkdir -p '" + options.stage + "/repo' '" + options.stage + "/out'"
-  let verify = sh("ssh -o BatchMode=yes " + options.host + " " + remote_prep, 30000)
+  let remote_prep = "set -eu\ntest -x '" + options.tools + "/xsh'\ntest \"$(sha256sum '" + options.tools + "/xsh' | cut -d' ' -f1)\" = '" + XSH_SHA_LINUX_X86_64 + "'\nrm -rf '" + options.stage + "/repo' '" + options.stage + "/out'\nmkdir -p '" + options.stage + "/repo' '" + options.stage + "/out'\n"
+  let verify = ssh_run(options.host, remote_prep, 30000)
   if verify.exit != 0 {
     eprint f"run-host: remote prep failed: {verify.stderr.trim()}"
     exit verify.exit
@@ -100,7 +116,7 @@ proc main() -> Result[Unit, Error] {
     eprint f"run-host: staging failed: {packing.stderr.trim()}"
     exit packing.exit
   }
-  let image_id = sh("ssh -o BatchMode=yes " + options.host + " \"sudo -n docker image inspect '" + options.image + "' --format '{{.Id}}'\"", 15000).stdout.trim()
+  let image_id = ssh_run(options.host, "sudo -n docker image inspect '" + options.image + "' --format '{{.Id}}'\n", 15000).stdout.trim()
   print f"image-id={image_id}"
   let docker = "sudo -n docker run --rm --privileged --network none"
     + " -v " + options.stage + "/repo:/xnet:ro"
@@ -110,8 +126,8 @@ proc main() -> Result[Unit, Error] {
     + " -e XNET_COMMIT=" + commit
     + " -e XNET_SOURCE_COMMIT=" + source_commit
     + " -e XNET_IMAGE_ID=" + image_id
-    + " " + options.image + " /xsh /xnet/dev/n6/sdk/run.xsh"
-  let run_result = sh("ssh -o BatchMode=yes " + options.host + " \"" + docker + "\"", 240000)
+    + " " + options.image + " /xsh /xnet/dev/n6/sdk/run.xsh\n"
+  let run_result = ssh_run(options.host, docker, 240000)
   print $run_result.stdout
   if !run_result.stderr.trim().is_empty() { eprint $run_result.stderr.trim() }
   let copy_cmd = "mkdir -p '" + root + "/dev/n6/sdk/receipts'; ssh -o BatchMode=yes " + options.host + " \"sudo -n chmod -R a+rX '" + options.stage + "/out' 2>/dev/null || true; tar cf - -C '" + options.stage + "/out' .\" 2>/dev/null | tar xf - -C '" + root + "/dev/n6/sdk/receipts'"

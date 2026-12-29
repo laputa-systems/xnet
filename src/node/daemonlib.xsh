@@ -548,6 +548,14 @@ export pure should_restart_relay_adapter(track: RelayTrack) -> Bool {
   track.degraded and track.unhealthy_ticks >= RELAY_RESTART_TICKS
 }
 
+## Exponential backoff for repeated relay-unhealthy adapter recreations. The
+## caller keeps the count across respawns so a long relay outage cannot reset
+## the delay on every new adapter process; a healthy relay observation clears
+## the count.
+export pure relay_restart_delay(relay_failures: Int) -> Int {
+  backoff_delay(relay_failures, ADAPTER_BACKOFF_BASE_MS, ADAPTER_BACKOFF_MAX_MS)
+}
+
 ## Empty relay tracker for a peer with no relay adapter yet.
 export pure relay_track_start() -> RelayTrack {
   RelayTrack(

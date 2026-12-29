@@ -164,6 +164,15 @@ test adapter_state_parsing_and_relay_health {
   assert reset.seen and !reset.degraded and !reset.recovered and reset.unhealthy_ticks == 0
   let reset_bad = daemonlib.relay_health_step(t6, 0, 2)
   assert reset_bad.degraded and reset_bad.unhealthy_ticks == 1
+
+  assert daemonlib.relay_restart_delay(1) == 200
+  assert daemonlib.relay_restart_delay(2) == 400
+  assert daemonlib.relay_restart_delay(3) == 800
+  assert daemonlib.relay_restart_delay(4) == 1600
+  assert daemonlib.relay_restart_delay(5) == 3200
+  assert daemonlib.relay_restart_delay(6) == 6400
+  assert daemonlib.relay_restart_delay(7) == 10000
+  assert daemonlib.relay_restart_delay(50) == 10000
 }
 
 test status_document_json_shape {

@@ -344,10 +344,14 @@ enrollment fingerprints unchanged; config 600 / state 700; clean stop.
 
 Qualification gate: one continuous real-time soak of at least 14400 s (4 h)
 with at least 30 events (≥ 2 per kind) on the `qualification` profile,
-written to `dev/n6/soak/receipts/n6-daemon-soak.txt` (currently in progress;
-the case stays `implemented` until that receipt exists and passes). Longer
-multi-day runs reuse the same harness (`--duration 86400` or more) and record
-their own receipt; PASS is tied to the recorded duration.
+written to `dev/n6/soak/receipts/n6-daemon-soak.txt`. The first qualification
+attempt (2026-12-29, xnet `a267a953`, container `xnet-soak-soak-1798556012`)
+failed at event 11 (`relay_failure`, `relay_recovery_ms=90390` vs the 90 s
+bound) from the relay restart-backoff defect below; that run's raw data is
+kept in `dev/n6/soak/receipts/qualification-failed-run1/`. The fix and a fresh
+qualification run follow in this lane; longer multi-day runs reuse the same
+harness (`--duration 86400` or more) and record their own receipt; PASS is
+tied to the recorded duration.
 
 Harness findings recorded, not fixed in this lane:
 
@@ -361,10 +365,21 @@ Harness findings recorded, not fixed in this lane:
   targets the 16-entry `MAX_CANDIDATES` list is full, so the harness schedules
   at most 12 `nat_rebind` identities and substitutes `relay_failure` past the
   cap.
-- **Relay restart churn**: the 195 adapter restarts in the 15-minute smoke
-  come from relay-unhealthy restarts that reset `failures` after each
-  successful adapter start, so the daemon respawns the adapter every ~3 ticks
-  for the whole outage.
+- **Relay restart churn (fixed 2026-12-29)**: the 195 adapter restarts in the
+  15-minute smoke came from relay-unhealthy restarts that reset `failures`
+  after each successful adapter start, so the daemon respawned the adapter
+  every ~3 ticks for the whole outage. The first qualification attempt (event
+  `relay_failure` idx=11) then measured `relay_recovery_ms=90390` against the
+  90 s bound: a respawned adapter could not finish TLS connect + Bind inside
+  the 3-degraded-tick window under host load, so recovery depended on a lucky
+  attempt. Fixed in `src/node/daemonlib.xsh` (`relay_restart_delay`, escalating
+  `ADAPTER_BACKOFF_BASE_MS`..`ADAPTER_BACKOFF_MAX_MS` 200 ms → 10 s) and
+  `src/node/daemon.xsh` (`AdapterRuntime.relay_failures` persists across
+  adapter respawns and clears on a healthy relay observation or when the peer
+  is no longer planned on relay; the relay-unhealthy restart uses it instead of
+  the reset-on-start `failures` counter). Model test in `tests/node/daemon.xsh`.
+  The failed attempt's raw data is kept in
+  `dev/n6/soak/receipts/qualification-failed-run1/` (12 events, 1 failure).
 
 ## Gaps and follow-ups
 

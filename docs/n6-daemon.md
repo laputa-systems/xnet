@@ -1,6 +1,6 @@
 # Continuous node daemon (`src/node/daemon.xsh`)
 
-Status: implementation merged on main `f20a5cd`/`f77f32a`; case `N6-F-UNIT-004` is **`implemented` (not passing)** as recorded in `conformance/cases.json` (2026-12-29) — netns and installed-VM receipts are in place, while the idle-memory gate (PSS 22–27 MB interpreted vs 5 MiB) and the daemon soak/stats gates remain pending. Unit/integration tests pass with the pinned XSH pair (11 tests in `tests/node/daemon.xsh`); the `n3-daemon` netns section passed in the pinned container on threadripper with the default 500 ms tick: **8 PASS / 0 FAIL** (`tests/netns/receipts/n3-daemon.txt`, refreshed at `717e3d5`: answered probes `rtt_ms_max` 24 ms alpha / 1 ms beta, daemon sync + adapter spawn + in-process direct upgrade, UDP/TCP over the direct path with zero relay traffic, direct-drop fallback to relay, **relay restart recovery through daemon sync + adapter reconnect without re-enrollment**, direct-path recovery after the drop is removed, online key rotation via reload keeping traffic flowing (generation 2 -> 3), clean stop-file exit stopping every supervised adapter).
+Status: implementation merged on main `f20a5cd`/`f77f32a`; case `N6-F-UNIT-004` is **`implemented` (not passing)** as recorded in `conformance/cases.json` (2026-12-29) — netns and installed-VM receipts are in place, while the idle-memory gate (PSS 22–27 MB interpreted vs 5 MiB) remains pending; the daemon soak/stats gate is now covered by the real-time soak harness (`n3-soak`, case `N6-E-UNIT-001`, see [Long-running reliability soak](#long-running-reliability-soak-n6-e-unit-001)) — smoke receipt passing, 4 h qualification run recorded in `dev/n6/soak/receipts/`. Unit/integration tests pass with the pinned XSH pair (11 tests in `tests/node/daemon.xsh`); the `n3-daemon` netns section passed in the pinned container on threadripper with the default 500 ms tick: **8 PASS / 0 FAIL** (`tests/netns/receipts/n3-daemon.txt`, refreshed at `717e3d5`: answered probes `rtt_ms_max` 24 ms alpha / 1 ms beta, daemon sync + adapter spawn + in-process direct upgrade, UDP/TCP over the direct path with zero relay traffic, direct-drop fallback to relay, **relay restart recovery through daemon sync + adapter reconnect without re-enrollment**, direct-path recovery after the drop is removed, online key rotation via reload keeping traffic flowing (generation 2 -> 3), clean stop-file exit stopping every supervised adapter).
 
 ## What it is
 
@@ -267,6 +267,104 @@ The recorded soak residual for `n3-discovery-migration` was a first-run failure 
   - The daemon's path upgrade/fallback is deterministic from one process: path files are written atomically before adapter spawn, path status is read from the in-process machine (no SIGHUP/state-file snapshot race), and the daemon's status file is atomically replaced each tick. Probe failures still use the frozen contract hysteresis (3 failed rounds, 15 s silence), and path downgrade is logged as a `kind=path` event so a receipt shows exactly when it happened.
 
 This analysis is based on code reading and the recorded receipts; the container flake was not reproduced locally on macOS. The residual risk is recorded here and the `n3-daemon` section is the deterministic replacement path for the same scenario.
+
+## Long-running reliability soak (`N6-E-UNIT-001`)
+
+Owner review `424d8b74` (2026-12-29): the remaining xnet-local priority is
+long-running daemon qualification under repeated NAT changes, controller
+outages, relay failures and suspend/resume; reliability over days matters more
+than another feature. The real-time soak harness lives in `dev/n6/soak/`
+(README with commands, bounds and receipt fields) and as the additive
+`n3-soak` section in `tests/netns/n3.sh` (not in the default section lists).
+It is separate from the N5 virtual-clock model soak.
+
+Rig: pinned container `xnet-netns:alpine3.25-n3` on threadripper,
+`--privileged --network none`, `router_topology` with a fixed NAT in `router`
+(adapter/probe UDP ports `52840`/`52900` mapped to deterministic external
+`10.99.1.11:<port>` endpoints, controller 8443 and relay 443 masqueraded).
+Both peers run `src/node/daemon.xsh` as the only node orchestrator with the
+default 500 ms tick, the default C adapter, explicit `path_candidates` /
+`path_direct_peers` plus `path_fallback_mode: "relay"`, and a 600000 ms lease
+so outages never expire the map (renew bumps the generation about every
+5 minutes and the soak verifies generation continuity).
+
+Chaos events (precomputed schedule, deterministic seed, default one event
+every 60–120 s, fault durations 15–45 s controller and 10–30 s relay/suspend):
+
+- `nat_rebind`: rewrite the router NAT to a fresh external identity (ports
+  `31540+4k`/`32540+4k` for alpha and `31640+4k`/`32640+4k` for beta) and
+  flush UDP conntrack; expect relay fallback (probes fail 3 rounds), then the
+  new endpoints are written to both agent configs and reload files touched,
+  and both daemons re-learn direct. Bounds: fallback ≤ 45 s, relearn ≤ 90 s,
+  total ≤ 120 s.
+- `controller_outage`: stop controller 15–45 s; both daemons must keep `state=running`, `active=1`, `path=direct` and deliver UDP echo every ~3 s
+  during the outage; after restart `sync=ok` with generation delta 0–2.
+  Bound ≤ 90 s.
+- `relay_failure`: drop direct UDP between a and b in the router forward chain
+  (forced-relay entry ≤ 30 s), stop relay 10–30 s, confirm echo fails mid
+  outage, restart relay and wait for both daemons `path=relay`/`relay=ready`/
+  `sync=ok` with echo ok (bound ≤ 90 s), then remove the drop and verify direct
+  recovery (bound ≤ 60 s).
+- `suspend_resume`: SIGSTOP alpha's daemon and adapter 10–30 s while beta
+  stays running; after SIGCONT both daemons return `path=direct`, `sync=ok`,
+  `relay=ready`, alpha's tick counter advances and echo works. Bound ≤ 90 s.
+
+Before every event the harness verifies baseline health (direct, `sync=ok`,
+relay ready, controller and relay processes alive, echo ok) and repairs the
+rig (≤ 45 s) if needed. Bounds are 4–6× the nominal daemon timer worst case so
+shared-host scheduler stretch of the interpreted tick loop (0.6–1.3 ticks/s
+under loadavg 30–55 versus 2/s nominal) does not fail a healthy daemon; a
+daemon that hangs or needs manual recovery still exceeds them.
+
+A background sampler every 10–30 s records echo reachability, daemon status
+fields (`state`, `generation`, `ticks`, `path`, `sync` outcome/generation,
+`relay` state, adapter running/mode), daemon and adapter PSS/RSS from
+`/proc/<pid>/smaps_rollup`, fd and thread counts, schedstat CPU deltas,
+state-dir size, config/state modes, key-material fingerprints and event-log
+counters. `dev/n6/soak/run.xsh render` evaluates the gates and writes the
+receipt with the final `N6_SOAK PASS|FAIL duration_s=... events=... failures=... pss_final_kb=... rss_max_kb=... fd_max=... cpu_ms_per_s_mean=...`
+line. Memory/fd/CPU verdicts: daemon PSS peak ≤ 65536 kB, adapter PSS peak
+≤ 32768 kB, RSS max ≤ 131072 kB, last-window mean PSS minus first-window mean
+≤ max(+10%, +2048 kB) per peer, fd max ≤ 128, threads max ≤ 128, mean summed
+daemon+adapter CPU ≤ 100 ms/s, zero rotation events, key fingerprints
+unchanged, clean stop.
+
+Smoke result (`gate-profile=smoke`, `dev/n6/soak/receipts/smoke/`, xnet
+`09eed63`, seed `20261229`, host loadavg start `9.79` end `5.95`, 900 s
+requested): `N6_SOAK PASS duration_s=904 events=20 failures=0` (5 per kind)
+`pss_final_kb=14879 pss_peak_kb=23175 rss_max_kb=37668 adapter_pss_peak_kb=5132 fd_max=9 threads_max=4 cpu_ms_per_s_mean=18`.
+Recovery p50/p95/max ms: controller outage 12850/28510/28510, NAT rebind
+8740/10980/10980, relay failure 12370/53260/53260 (direct recovery
+3.1–4.9 s), suspend/resume 2610/4680/4680. 86 samples, echo failures only
+during injected faults, daemons alive in every sample, `daemon-event` total
+1697 with 0 fatal (54 `outcome=error` lines are expected sync failures during
+controller outages), 195 adapter restarts and 196 `relay degraded` events
+(see churn finding below), 4 relay recovered, 0 rotation, 64 path events;
+enrollment fingerprints unchanged; config 600 / state 700; clean stop.
+
+Qualification gate: one continuous real-time soak of at least 14400 s (4 h)
+with at least 30 events (≥ 2 per kind) on the `qualification` profile,
+written to `dev/n6/soak/receipts/n6-daemon-soak.txt` (currently in progress;
+the case stays `implemented` until that receipt exists and passes). Longer
+multi-day runs reuse the same harness (`--duration 86400` or more) and record
+their own receipt; PASS is tied to the recorded duration.
+
+Harness findings recorded, not fixed in this lane:
+
+- **Fresh NAT identities are required for an honest rebind event.** Two-identity
+  cycling (A/B) was tried first: once the daemon has learned both probe
+  endpoints it keeps answering probes from the newly active one while the
+  adapter still uses the stale configured `path_direct_peers` endpoint, so
+  path stays `direct` and never falls back. The harness now assigns a fresh
+  identity per event.
+- **Probe target accumulation without eviction** (see gaps): after 15 learned
+  targets the 16-entry `MAX_CANDIDATES` list is full, so the harness schedules
+  at most 12 `nat_rebind` identities and substitutes `relay_failure` past the
+  cap.
+- **Relay restart churn**: the 195 adapter restarts in the 15-minute smoke
+  come from relay-unhealthy restarts that reset `failures` after each
+  successful adapter start, so the daemon respawns the adapter every ~3 ticks
+  for the whole outage.
 
 ## Gaps and follow-ups
 

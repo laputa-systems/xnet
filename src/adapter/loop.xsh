@@ -882,11 +882,13 @@ proc wait_dispatch(slice_ms: Int) -> Bool {
   if event.channel == CH_WG {
     handle_wg_datagram(event.data, event.host, event.port)
     prefer = if relay_active() { CH_TLS } else { CH_UNDERLAY }
+    burst_prefer = false
     return true
   }
   if event.channel == CH_UNDERLAY {
     handle_underlay_datagram(event.data, event.host, event.port)
     prefer = CH_WG
+    burst_prefer = false
     return true
   }
   if event.channel == CH_TLS { return true }

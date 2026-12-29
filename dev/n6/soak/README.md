@@ -56,16 +56,26 @@ The container runs `tests/netns/n3.sh n3-soak` as root under
   every 5 minutes and the daemon applies those snapshots through the soak,
   which also checks `sync=ok` and generation continuity.
 
-NAT rebinding cycles between two external NAT mapping identities (`A`:
-adapter/probe ports 31540/32540 for alpha and 31541/32541 for beta; `B`:
-31640/32640 and 31641/32641). The NAT mapping is rewritten with conntrack
-flush; the daemon's internal probe target list is capped at 16 entries without
-eviction (`MAX_CANDIDATES`), so ever-new external endpoints would exhaust the
-learned target list after eight distinct changes. Cycling two identities still
-changes the peer-visible source address:port at every rebind and exercises the
-same relay fallback and direct re-learn path; endpoint advertisement arrives as
-an agent config reload (the controller does not advertise peer endpoints yet,
-recorded in `docs/n6-daemon.md` gaps). This limitation is recorded, not hidden.
+NAT rebinding assigns a **fresh external identity** at every event: identity
+`k` maps alpha's adapter/probe UDP ports to `31540+4k` / `32540+4k` and beta's
+to `31640+4k` / `32640+4k` behind `10.99.1.11`, so the peer-visible source
+address:port changes to endpoints never seen before. The NAT mapping is
+rewritten with conntrack flush. Endpoint advertisement arrives as an agent
+config reload (the controller does not advertise peer endpoints yet, recorded
+in `docs/n6-daemon.md` gaps).
+
+The daemon's per-peer probe target list is capped at 16 entries without
+eviction (`MAX_CANDIDATES`; `daemonlib.merge_endpoints`/`learn_target` keep
+old learned targets): each fresh identity adds one learned target per peer on
+top of the initially configured candidate, so the harness schedules at most
+12 `nat_rebind` identities per run and substitutes `relay_failure` events past
+that cap (recorded in `raw/meta.txt` as `nat_identities=fresh-per-rebind-max12`).
+Beyond the cap the daemon would stop learning new endpoints until it evicts
+stale targets; that daemon limitation is recorded in `docs/n6-daemon.md`.
+Cycling two identities was the first approach but proved dishonest: once the
+daemon has learned both probe endpoints, a rebind no longer forces relay
+fallback (a learned endpoint answers probes while the adapter's configured
+direct peer is stale), so the harness uses fresh identities instead.
 
 ## Chaos kinds and bounds
 

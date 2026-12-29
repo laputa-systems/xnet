@@ -2887,6 +2887,21 @@ soak_sleep_ms() {
   done
 }
 
+soak_identity_ports() {
+  sip_index=$1
+  SOAK_A_AD=$((31540 + sip_index * 4))
+  SOAK_A_PR=$((32540 + sip_index * 4))
+  SOAK_B_AD=$((31640 + sip_index * 4))
+  SOAK_B_PR=$((32640 + sip_index * 4))
+}
+
+soak_nat_apply() {
+  sna_index=$1
+  soak_identity_ports "$sna_index"
+  write_soak_nat "$SOAK_A_AD" "$SOAK_A_PR" "$SOAK_B_AD" "$SOAK_B_PR"
+  SOAK_NAT_INDEX=$sna_index
+}
+
 write_soak_nat() {
   wsn_a_ad=$1
   wsn_a_pr=$2
@@ -3076,13 +3091,9 @@ soak_repair_baseline() {
       return 1
     fi
   fi
-  if [ "$SOAK_NAT_CURRENT" = "A" ]; then
-    soak_config_ports_set alpha beta 32541 31541 || { SOAK_WAIT_REASON="config-alpha-failed"; return 1; }
-    soak_config_ports_set beta alpha 32540 31540 || { SOAK_WAIT_REASON="config-beta-failed"; return 1; }
-  else
-    soak_config_ports_set alpha beta 32641 31641 || { SOAK_WAIT_REASON="config-alpha-failed"; return 1; }
-    soak_config_ports_set beta alpha 32640 31640 || { SOAK_WAIT_REASON="config-beta-failed"; return 1; }
-  fi
+  soak_nat_apply "$SOAK_NAT_INDEX"
+  soak_config_ports_set alpha beta "$SOAK_B_PR" "$SOAK_B_AD" || { SOAK_WAIT_REASON="config-alpha-failed"; return 1; }
+  soak_config_ports_set beta alpha "$SOAK_A_PR" "$SOAK_A_AD" || { SOAK_WAIT_REASON="config-beta-failed"; return 1; }
   soak_reload alpha
   soak_reload beta
   soak_wait_healthy direct 45000 "$(soak_mono_ms)" repair
@@ -3117,37 +3128,26 @@ soak_append_event() {
 
 soak_event_nat() {
   sev_start=$(soak_mono_ms)
-  if [ "$SOAK_NAT_CURRENT" = "A" ]; then
-    sev_nxt=B
-    sev_a_ad=31640; sev_a_pr=32640; sev_b_ad=31641; sev_b_pr=32641
-    sev_cfg_a_pr=32641; sev_cfg_a_ad=31641
-    sev_cfg_b_pr=32640; sev_cfg_b_ad=31640
-  else
-    sev_nxt=A
-    sev_a_ad=31540; sev_a_pr=32540; sev_b_ad=31541; sev_b_pr=32541
-    sev_cfg_a_pr=32541; sev_cfg_a_ad=31541
-    sev_cfg_b_pr=32540; sev_cfg_b_ad=31540
-  fi
-  write_soak_nat "$sev_a_ad" "$sev_a_pr" "$sev_b_ad" "$sev_b_pr"
-  SOAK_NAT_CURRENT=$sev_nxt
+  sev_nxt=$((SOAK_NAT_INDEX + 1))
+  soak_nat_apply "$sev_nxt"
   if ! soak_wait_healthy relay 30000 "$sev_start" nat-fallback; then
     EV_FAULT_MS=0
     EV_RECOVERY_MS=$SOAK_WAIT_MS
     EV_BOUND_MS=90000
     EV_BOUNDS_OK=0
     EV_OUTCOME=failed
-    EV_DETAIL="stage=fallback mapping=$sev_nxt reason=${SOAK_WAIT_REASON:-nat-fallback}"
+    EV_DETAIL="stage=fallback mapping=k$sev_nxt reason=${SOAK_WAIT_REASON:-nat-fallback}"
     return 1
   fi
   sev_fallback_ms=$SOAK_WAIT_MS
-  if ! soak_config_ports_set alpha beta "$sev_cfg_a_pr" "$sev_cfg_a_ad" \
-    || ! soak_config_ports_set beta alpha "$sev_cfg_b_pr" "$sev_cfg_b_ad"; then
+  if ! soak_config_ports_set alpha beta "$SOAK_B_PR" "$SOAK_B_AD" \
+    || ! soak_config_ports_set beta alpha "$SOAK_A_PR" "$SOAK_A_AD"; then
     EV_FAULT_MS=0
     EV_RECOVERY_MS=$sev_fallback_ms
     EV_BOUND_MS=90000
     EV_BOUNDS_OK=0
     EV_OUTCOME=failed
-    EV_DETAIL="stage=config fallback_ms=$sev_fallback_ms mapping=$sev_nxt reason=config-invalid"
+    EV_DETAIL="stage=config fallback_ms=$sev_fallback_ms mapping=k$sev_nxt reason=config-invalid"
     return 1
   fi
   sev_advertise=$(soak_mono_ms)
@@ -3159,7 +3159,7 @@ soak_event_nat() {
     EV_BOUND_MS=90000
     EV_BOUNDS_OK=0
     EV_OUTCOME=failed
-    EV_DETAIL="stage=relearn fallback_ms=$sev_fallback_ms relearn_ms=$SOAK_WAIT_MS mapping=$sev_nxt reason=${SOAK_WAIT_REASON:-nat-relearn}"
+    EV_DETAIL="stage=relearn fallback_ms=$sev_fallback_ms relearn_ms=$SOAK_WAIT_MS mapping=k$sev_nxt reason=${SOAK_WAIT_REASON:-nat-relearn}"
     return 1
   fi
   sev_relearn_ms=$SOAK_WAIT_MS
@@ -3174,7 +3174,7 @@ soak_event_nat() {
     EV_BOUNDS_OK=0
     EV_OUTCOME=failed
   fi
-  EV_DETAIL="fallback_ms=$sev_fallback_ms relearn_ms=$sev_relearn_ms mapping=$sev_nxt"
+  EV_DETAIL="fallback_ms=$sev_fallback_ms relearn_ms=$sev_relearn_ms mapping=k$sev_nxt"
   [ "$EV_OUTCOME" = "ok" ]
 }
 
@@ -3377,6 +3377,11 @@ soak_event_suspend() {
 
 soak_write_schedule() {
   sws_count=$(( SOAK_DURATION_S / (SOAK_EVENT_MIN_S + 10) + 12 ))
+  # The daemon's per-peer probe target list is bounded at 16 entries without
+  # eviction (daemonlib.merge_endpoints/learn_target); each rebind identity adds
+  # one learned target per peer plus the initial configured candidate, so at
+  # most 12 fresh identities are scheduled before nat_rebind is replaced by a
+  # relay_failure event. Recorded in the receipt as nat-identity-cap.
   awk -v seed="$SOAK_SEED" -v min_gap="$SOAK_EVENT_MIN_S" -v max_gap="$SOAK_EVENT_MAX_S" -v count="$sws_count" '
     function lcg() { x = (x * 16807) % 2147483647; return x / 2147483647 }
     function between(lo, hi,    r) {
@@ -3392,6 +3397,7 @@ soak_write_schedule() {
       kinds[3] = "relay_failure"
       kinds[4] = "suspend_resume"
       out = 0
+      nat_used = 0
       while (out < count) {
         for (i = 1; i <= 4; i++) order[i] = i
         for (i = 4; i > 1; i--) {
@@ -3402,6 +3408,10 @@ soak_write_schedule() {
           out += 1
           k = kinds[order[i]]
           gap = between(min_gap, max_gap)
+          if (k == "nat_rebind") {
+            nat_used += 1
+            if (nat_used > 12) k = "relay_failure"
+          }
           if (k == "controller_outage") fault = between(15000, 45000)
           else if (k == "relay_failure") fault = between(10000, 30000)
           else if (k == "suspend_resume") fault = between(10000, 30000)
@@ -3637,7 +3647,8 @@ n3_soak() {
 
   log "-- N6-SOAK: start gate=$SOAK_GATE_PROFILE duration_s=$SOAK_DURATION_S gate_duration_s=$SOAK_GATE_DURATION_S seed=$SOAK_SEED gap=${SOAK_EVENT_MIN_S}-${SOAK_EVENT_MAX_S}s sample=${SOAK_SAMPLE_INTERVAL_S}s --"
   router_topology
-  write_soak_nat 31540 32540 31541 32541
+  SOAK_NAT_INDEX=0
+  soak_nat_apply 0
   n3_setup_services 600000
   a_extra=$(soak_agent_extra 10.80.0.2 beta 32541 31541)
   b_extra=$(soak_agent_extra 10.81.0.2 alpha 32540 31540)
@@ -3656,7 +3667,6 @@ n3_soak() {
   fi
   log "soak-initial: direct health reached"
 
-  SOAK_NAT_CURRENT=A
   SOAK_KEY_SHA_A=$(soak_cfg_key_sha "$WORK/config/alpha.json")
   SOAK_KEY_SHA_B=$(soak_cfg_key_sha "$WORK/config/beta.json")
   soak_write_schedule
@@ -3688,7 +3698,7 @@ n3_soak() {
   soak_meta_put sync_interval_ms 5000
   soak_meta_put lease_ms 600000
   soak_meta_put topology router-fixed-nat
-  soak_meta_put nat_identities A/B
+  soak_meta_put nat_identities fresh-per-rebind-max12
   soak_meta_put events_planned "$SOAK_EVENT_PLANNED"
   soak_meta_put max_daemon_pss_kb ${XNET_SOAK_MAX_DAEMON_PSS_KB:-65536}
   soak_meta_put max_adapter_pss_kb ${XNET_SOAK_MAX_ADAPTER_PSS_KB:-32768}

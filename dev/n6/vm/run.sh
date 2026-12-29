@@ -1442,7 +1442,7 @@ lab2_run() {
   [ -f "$LAB/proof-alpha.img" ] && [ -f "$LAB/proof-beta.img" ] || lab_die "run lab2-stage first"
   lab_need_file "$DISK"
   lab_need_file "$KERNEL"
-  lab_need "$QEMU_AARCH64"
+  command -v "$QEMU_AARCH64" >/dev/null 2>&1 || lab_die "missing executable $QEMU_AARCH64 (put qemu-system-aarch64 on PATH or set XNET_QEMU_AARCH64)"
   command -v qemu-img >/dev/null 2>&1 || lab_die "qemu-img not found"
   rm -rf "$RUN"; mkdir -p "$RUN"
   rm -f "$LAB/relay.stop" "$LAB/ctrl/stop"

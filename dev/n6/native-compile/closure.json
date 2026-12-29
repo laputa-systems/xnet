@@ -5,7 +5,7 @@
     "linux_x86_64_adapter_bytes": 20398240,
     "macos_adapter": "retained for its separate utun work",
     "replacement": "src/adapter/loop.xsh",
-    "status": "not retired; the C/OpenSSL adapter stays until XSH adapter parity is shown"
+    "status": "not retired; the C/OpenSSL adapter stays default until XSH adapter parity is accepted"
   },
   "entrypoints": [
     "src/adapter/loop.xsh",
@@ -243,9 +243,9 @@
   "schema_version": 1,
   "totals": {
     "all": {
-      "bytes": 744445,
-      "lines": 19316,
-      "modules": 53
+      "bytes": 891387,
+      "lines": 23186,
+      "modules": 62
     },
     "reachable": {
       "bytes": 699903,
@@ -253,9 +253,9 @@
       "modules": 44
     },
     "unreachable": {
-      "bytes": 44542,
-      "lines": 1242,
-      "modules": 9
+      "bytes": 191484,
+      "lines": 5112,
+      "modules": 18
     }
   },
   "unreachable_modules": [
@@ -303,6 +303,51 @@
       "bytes": 4668,
       "lines": 114,
       "path": "src/relay/client.xsh"
+    },
+    {
+      "bytes": 3956,
+      "lines": 95,
+      "path": "src/sdk/authz.xsh"
+    },
+    {
+      "bytes": 29376,
+      "lines": 823,
+      "path": "src/sdk/client.xsh"
+    },
+    {
+      "bytes": 6132,
+      "lines": 158,
+      "path": "src/sdk/handshake.xsh"
+    },
+    {
+      "bytes": 16605,
+      "lines": 330,
+      "path": "src/sdk/sdk.xsh"
+    },
+    {
+      "bytes": 34570,
+      "lines": 887,
+      "path": "src/sdk/service.xsh"
+    },
+    {
+      "bytes": 18687,
+      "lines": 550,
+      "path": "src/sdk/session.xsh"
+    },
+    {
+      "bytes": 9225,
+      "lines": 241,
+      "path": "src/sdk/state.xsh"
+    },
+    {
+      "bytes": 7908,
+      "lines": 231,
+      "path": "src/sdk/transport.xsh"
+    },
+    {
+      "bytes": 20483,
+      "lines": 555,
+      "path": "src/sdk/wire.xsh"
     }
   ],
   "xsh_method_calls": [

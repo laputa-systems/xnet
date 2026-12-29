@@ -19,6 +19,7 @@ use contracts.node as node
 use contracts.policy as pol
 use contracts.wire as cwire
 use control.client as client
+use fs
 use node.agentlib as agentlib
 use node.apply as apply
 use node.lib as lib
@@ -37,6 +38,7 @@ export type RelayState = {
   address: Str,
   port: Int,
   ca_file: Str,
+  ca_sha256: Str,
   grant: Bytes,
 }
 
@@ -81,30 +83,92 @@ export proc load_policy(state_dir: Str) -> Result[pol.Policy, Error] {
 
 ## Reads the relay record and grant when present; a record without its grant
 ## file is refused because the relay grant is single-use and required to bind.
-export proc load_relay(state_dir: Str) -> Result[RelayState?, Error] {
-  let record_opt = agentlib.read_relay_record(state_dir)?
+## The relay CA path must equal the agent's `relay_ca_file` and that file's
+## SHA-256 must match the controller-delivered `ca_sha256` pin.
+export proc load_relay(config: node.AgentConfig) -> Result[RelayState?, Error] {
+  let record_opt = agentlib.read_relay_record(config.state_dir)?
   guard let record = record_opt else {
     let absent: RelayState? = null
     return Ok(absent)
   }
+  guard let configured_ca = config.relay_ca_file else {
+    return Err(xerr.XnetError.Denied("relay record exists without relay_ca_file in agent config"))
+  }
+  if record.relay_ca_file != configured_ca {
+    return Err(xerr.XnetError.Denied("relay record relay_ca_file does not match agent config"))
+  }
+  let digest = lib.file_digest(configured_ca, "relay ca_file", 1048576, true)?
+  let offered = id.key_from_text(record.ca_sha256)?
+  apply.verify_relay_ca(offered, digest)?
   let grant = lib.read_regular_bytes(
-    apply.relay_grant_path(state_dir), "relay grant", MAX_GRANT_BYTES, true,
+    apply.relay_grant_path(config.state_dir), "relay grant", MAX_GRANT_BYTES, true,
   )?
   if grant.len() == 0 {
     return Err(xerr.XnetError.Invalid("relay grant file is empty"))
   }
   let found: RelayState? = RelayState(
     name: record.name, address: record.address, port: record.port,
-    ca_file: record.relay_ca_file, grant: grant,
+    ca_file: record.relay_ca_file, ca_sha256: record.ca_sha256, grant: grant,
   )
   Ok(found)
+}
+
+# Filesystem identity of one state file, empty when absent.
+proc file_signature(path_text: Str) -> Str {
+  match fs.stat(fp"{path_text}", follow_symlinks: false) {
+    Ok(info) => f"{info.mtime_ns}:{info.size}:{info.ino}:{info.dev}"
+    Err(_) => "-"
+  }
+}
+
+## Fingerprint of the persisted map, policy, relay record and grant files, so
+## a running endpoint notices a `sdk refresh` and reloads its state.
+export proc fingerprint(config: node.AgentConfig) -> Str {
+  f"{file_signature(apply.map_path(config.state_dir))}|{file_signature(apply.policy_path(config.state_dir))}|{file_signature(apply.relay_path(config.state_dir))}|{file_signature(apply.relay_grant_path(config.state_dir))}"
+}
+
+## Returns the state with its map high-water mark advanced to `now_ms` in
+## memory; nothing is written.
+export pure observe_state(state_value: DeviceState, now_ms: Int) -> DeviceState {
+  {...state_value, map: ctl.observe(state_value.map, now_ms)}
+}
+
+## Advances the map high-water mark and persists the map file so a later wall
+## clock step backwards cannot revive expired authority. No-op when state_dir
+## is not a usable directory (in-process callers without a bound state dir).
+export proc persist_high_water(state_value: DeviceState, now_ms: Int) -> Result[DeviceState, Error] {
+  let observed = observe_state(state_value, now_ms)
+  if !(lib.state_dir_usable(state_value.config.state_dir) ?? false) { return Ok(observed) }
+  let encoded = codecx.encode_map(observed.map)?
+  lib.write_atomic_private(apply.map_path(state_value.config.state_dir), encoded)?
+  Ok(observed)
+}
+
+## Re-reads the map, policy and relay state from the state directory and
+## verifies they still belong to this device, with the high-water mark
+## observed at `now_ms`. Used by a running listener or client to pick up
+## `sdk refresh` output without a restart.
+export proc reload_state(state_value: DeviceState, now_ms: Int) -> Result[DeviceState, Error] {
+  let config = state_value.config
+  let map_opt = agentlib.load_map_for(config)?
+  guard let map = map_opt else {
+    return Err(xerr.XnetError.Invalid("sdk requires a peer map; enroll the device first"))
+  }
+  apply.self_keys_match(map.self, config.device, state_value.self_public, state_value.wg_public)?
+  let policy = load_policy(config.state_dir)?
+  let relay = load_relay(config)?
+  let observed = ctl.observe(map, now_ms)
+  Ok(DeviceState(
+    device: config.device, config: config, map: observed, policy: policy, relay: relay,
+    self_public: state_value.self_public, wg_public: state_value.wg_public,
+  ))
 }
 
 ## Loads the device's local SDK state: identity keys, peer map, policy and
 ## optional relay state. No network, netlink or adapter access happens here.
 export proc load_state(agent_path: Str, now_ms: Int) -> Result[DeviceState, Error] {
-  let _ = now_ms
   let config = load_config(agent_path)?
+  lib.check_state_dir(config.state_dir)?
   let map_opt = agentlib.load_map_for(config)?
   guard let map = map_opt else {
     return Err(xerr.XnetError.Invalid("sdk requires a peer map; enroll the device first"))
@@ -113,9 +177,13 @@ export proc load_state(agent_path: Str, now_ms: Int) -> Result[DeviceState, Erro
   let wg_public = id.key_from_text(lib.derive_wg_public(config.wg_private_key)?)?
   apply.self_keys_match(map.self, config.device, control_public, wg_public)?
   let policy = load_policy(config.state_dir)?
-  let relay = load_relay(config.state_dir)?
+  let relay = load_relay(config)?
+  let observed = ctl.observe(map, now_ms)
+  if observed.high_water_ms > map.high_water_ms {
+    lib.write_atomic_private(apply.map_path(config.state_dir), codecx.encode_map(observed)?)?
+  }
   Ok(DeviceState(
-    device: config.device, config: config, map: map, policy: policy, relay: relay,
+    device: config.device, config: config, map: observed, policy: policy, relay: relay,
     self_public: control_public, wg_public: wg_public,
   ))
 }

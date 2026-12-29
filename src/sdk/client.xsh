@@ -32,8 +32,23 @@ export type ClientLink = {
   peer_host: Str,
   peer_port: Int,
   peer_device: Str,
+  peer_control_hex: Str,
   crypto: sess.Session,
   flow: sess.ByteStream,
+}
+
+## How often a client re-checks its state directory, in milliseconds.
+export const STATE_RELOAD_MS = 100
+
+## Interval between high-water mark persistence writes, in milliseconds.
+export const STATE_PERSIST_MS = 1000
+
+## Mutable state-watch progress carried through the client loops.
+export type ClientStateWatch = {
+  state: state.DeviceState,
+  sig: Str,
+  last_check_ns: Int,
+  last_persist_ns: Int,
 }
 
 ## Outcome of one transport handshake attempt sequence.
@@ -167,7 +182,9 @@ pure denial_token(problem: Error) -> Str {
   }
 }
 
-proc judge_reply(
+## Judges one verified server Reply against the exact Hello that was sent;
+## mismatched sid/device is a bounded `bad-request` denial.
+export proc judge_reply(
   decoded: wire.DecodedReply,
   built: handshake.BuiltHello,
   peer: ctl.Peer,
@@ -235,7 +252,8 @@ proc try_direct(
                     if let crypto_session = judged.session {
                       let link = ClientLink(
                         transport: "direct", sock: sock, relay: null, peer_host: host,
-                        peer_port: port, peer_device: peer.device, crypto: crypto_session,
+                        peer_port: port, peer_device: peer.device,
+                        peer_control_hex: peer.control_key.hex(), crypto: crypto_session,
                         flow: sess.new_stream(),
                       )
                       outcome = HandshakeOutcome(link: link, denied: false, reason: "accept", detail: "", attempts: attempts)
@@ -276,7 +294,7 @@ proc try_relay(
       link: null, denied: false, reason: "unreachable", detail: "no relay state", attempts: 0,
     ))
   }
-  let connected = match transport.relay_connect(relay_state, state_value.device) {
+  let connected = match transport.relay_connect(relay_state, state_value.device, state_value.config.relay_ca_file) {
     Ok(link) => link
     Err(problem) => {
       return Ok(HandshakeOutcome(
@@ -309,7 +327,8 @@ proc try_relay(
               if let crypto_session = judged.session {
                 let link = ClientLink(
                   transport: "relay", sock: null, relay: relay_link, peer_host: "",
-                  peer_port: 0, peer_device: peer.device, crypto: crypto_session,
+                  peer_port: 0, peer_device: peer.device,
+                  peer_control_hex: peer.control_key.hex(), crypto: crypto_session,
                   flow: sess.new_stream(),
                 )
                 outcome = HandshakeOutcome(link: link, denied: false, reason: "accept", detail: "", attempts: attempts)
@@ -375,7 +394,9 @@ proc open_link(
 ## binding a local socket; for diagnostics and tests. A denied pre-check or a
 ## denial Reply returns a HandshakeOutcome with a null link and stable reason.
 export proc open_once(config: ClientConfig, state_value: state.DeviceState, now_ms: Int) -> Result[HandshakeOutcome, Error] {
-  let peer_result = state.active_peer(state_value, config.peer, now_ms)
+  let observed = state.observe_state(state_value, now_ms)
+  let _ = state.persist_high_water(observed, now_ms)
+  let peer_result = state.active_peer(observed, config.peer, now_ms)
   let peer = match peer_result {
     Ok(found) => found
     Err(problem) => {
@@ -385,7 +406,7 @@ export proc open_once(config: ClientConfig, state_value: state.DeviceState, now_
       ))
     }
   }
-  open_link(config, state_value, peer, now_ms)
+  open_link(config, observed, peer, now_ms)
 }
 
 proc send_link_payload(link: ClientLink, payload: Bytes) -> Result[LinkSend, Error] {
@@ -479,15 +500,60 @@ proc should_stop(stop_path: Path?, started_ns: Int, max_ms: Int) -> Bool {
   false
 }
 
+proc watch_new(state_value: state.DeviceState, now_ms: Int) -> ClientStateWatch {
+  let observed = state.observe_state(state_value, now_ms)
+  let started = time.monotonic() ?? 0
+  ClientStateWatch(
+    state: observed, sig: state.fingerprint(observed.config),
+    last_check_ns: started, last_persist_ns: started,
+  )
+}
+
+# Observes the current time, reloads changed state files and persists the map
+# high-water mark on its interval. Reload errors keep the previous state.
+proc watch_tick(watch: ClientStateWatch, now_ms: Int, mono_ns: Int) -> ClientStateWatch {
+  var next = watch
+  next.state = state.observe_state(next.state, now_ms)
+  if mono_ns - next.last_check_ns >= STATE_RELOAD_MS * 1000000 {
+    next.last_check_ns = mono_ns
+    let sig = state.fingerprint(next.state.config)
+    if sig != next.sig {
+      match state.reload_state(next.state, now_ms) {
+        Ok(reloaded) => { next.state = reloaded }
+        Err(_) => ()
+      }
+      next.sig = sig
+    }
+  }
+  if mono_ns - next.last_persist_ns >= STATE_PERSIST_MS * 1000000 {
+    next.last_persist_ns = mono_ns
+    match state.persist_high_water(next.state, now_ms) {
+      Ok(observed) => { next.state = observed }
+      Err(_) => ()
+    }
+  }
+  next
+}
+
+# Persists the map high-water mark once, best effort.
+proc watch_persist(watch: ClientStateWatch, now_ms: Int) {
+  match state.persist_high_water(watch.state, now_ms) {
+    Ok(_) => ()
+    Err(_) => ()
+  }
+}
+
 # Bridges one accepted local app descriptor and one established peer link
 # until both directions end, a reset arrives, the local app closes or a stop
 # condition fires. All buffers stay bounded and reading stops on one side
 # when the other side cannot accept more.
 proc bridge_connection(
   config: ClientConfig,
+  state_value: state.DeviceState,
   link_initial: ClientLink,
   app_fd: Int,
 ) -> Result[ConnectionResult, Error] {
+  var watch = watch_new(state_value, config.now_ms ?? time.now())
   var link = link_initial
   var flow = link.flow
   var pending_local = bytes.zero(0)?
@@ -514,7 +580,36 @@ proc bridge_connection(
   }
   while !done {
     let now_ms = if let fixed = config.now_ms { fixed } else { time.now() }
+    let mono_ns = time.monotonic() ?? 0
+    watch = watch_tick(watch, now_ms, mono_ns)
     var activity = false
+    if flow.reset_out == null and flow.reset_in == null {
+      var lease_reset = false
+      match state.active_peer(watch.state, config.peer, now_ms) {
+        Ok(peer) => {
+          if peer.control_key.hex() != link.peer_control_hex {
+            flow = sess.reset_stream(flow, .PeerUnknown, "peer identity changed")
+            outcome = "reset"
+            reason = "unknown-peer"
+            detail = "peer identity changed"
+            lease_reset = true
+          }
+        }
+        Err(problem) => {
+          let token = denial_token(problem)
+          let reset_reason: wire.ResetReason = if token == "map-expired" { .MapExpired } else { .PeerUnknown }
+          flow = sess.reset_stream(flow, reset_reason, f"denied: {token}")
+          outcome = "reset"
+          reason = token
+          detail = f"denied: {token}"
+          lease_reset = true
+        }
+      }
+      if lease_reset and !app_closed {
+        unix.close_fd(app_fd)
+        app_closed = true
+      }
+    }
     let pumped = sess.pump(flow, now_ms)
     flow = pumped.flow
     for frame in pumped.frames {
@@ -632,7 +727,7 @@ proc bridge_connection(
           }
           Err(_) => {
             bad_records += 1
-            if bad_records > sess.MAX_BAD_RECORDS and flow.reset_out == null and flow.reset_in == null {
+            if bad_records >= sess.MAX_BAD_RECORDS and flow.reset_out == null and flow.reset_in == null {
               flow = sess.reset_stream(flow, .Protocol, "too many invalid records")
             }
           }
@@ -645,7 +740,7 @@ proc bridge_connection(
           done = true
         }
       }
-      if flow.reset_out != null and flow.reset_sent and flow.reset_in == null {
+      if flow.reset_out != null and sess.stream_done(flow) and flow.reset_in == null {
         let info = flow.reset_out ?? wire.ResetInfo(reason: .Closed, text: "")
         if outcome == "done" {
           outcome = "reset"
@@ -668,6 +763,7 @@ proc bridge_connection(
     }
   }
   if !app_closed { unix.close_fd(app_fd) }
+  watch_persist(watch, config.now_ms ?? time.now())
   if outcome == "stopped" and flow.reset_in == null and flow.reset_out == null {
     flow = sess.reset_stream(flow, .Closed, "client stopped")
     let pumped = sess.pump(flow, time.now())
@@ -758,6 +854,7 @@ export proc run_client(config: ClientConfig, state_value: state.DeviceState) -> 
   }
   var summary = empty_summary()
   let started_ns = time.monotonic()?
+  var watch = watch_new(state_value, if let fixed = config.now_ms { fixed } else { time.now() })
   var stop_path: Path? = null
   if let stop_text = config.stop_file {
     if !stop_text.is_empty() { stop_path = fp"{stop_text}" }
@@ -768,11 +865,13 @@ export proc run_client(config: ClientConfig, state_value: state.DeviceState) -> 
     var app_fd = -1
     var accepted = false
     while !accepted {
+      watch = watch_tick(watch, if let fixed = config.now_ms { fixed } else { time.now() }, time.monotonic() ?? 0)
       let ready = unix.poll_fds(entries: [{events: ["readable"], fd: listener}], timeout: 50ms)?
       if !ready.is_empty() {
         app_fd = unix.accept_stream(listener, 0ms)?
         accepted = true
       } else if should_stop(stop_path, started_ns, config.max_ms) {
+        watch_persist(watch, config.now_ms ?? time.now())
         summary.outcome = "stopped"
         summary.reason = "stop"
         summary.detail = "client stopped before a local connection"
@@ -780,7 +879,8 @@ export proc run_client(config: ClientConfig, state_value: state.DeviceState) -> 
       }
     }
     let now_ms = if let fixed = config.now_ms { fixed } else { time.now() }
-    let peer_result = state.active_peer(state_value, config.peer, now_ms)
+    watch = watch_tick(watch, now_ms, time.monotonic() ?? 0)
+    let peer_result = state.active_peer(watch.state, config.peer, now_ms)
     let peer = match peer_result {
       Ok(found) => found
       Err(problem) => {
@@ -789,8 +889,14 @@ export proc run_client(config: ClientConfig, state_value: state.DeviceState) -> 
         summary.outcome = "denied"
         summary.reason = token
         summary.detail = f"denied: {token}"
-        if config.once { return Ok(summary) }
-        if should_stop(stop_path, started_ns, config.max_ms) { return Ok(summary) }
+        if config.once {
+          watch_persist(watch, now_ms)
+          return Ok(summary)
+        }
+        if should_stop(stop_path, started_ns, config.max_ms) {
+          watch_persist(watch, now_ms)
+          return Ok(summary)
+        }
         # Skip the rest of this iteration and wait for the next connection.
         running = true
         let skipped = empty_connection("denied", token, summary.detail, false)
@@ -798,15 +904,19 @@ export proc run_client(config: ClientConfig, state_value: state.DeviceState) -> 
         continue
       }
     }
-    let opened = open_link(config, state_value, peer, now_ms)?
+    let opened = open_link(config, watch.state, peer, now_ms)?
     if let link = opened.link {
       summary.transport = link.transport
-      let connection = bridge_connection(config, link, app_fd)?
+      let connection = bridge_connection(config, watch.state, link, app_fd)?
       close_link(link)
       summary = absorb_connection(summary, connection, link.transport)
       summary.ticks += 1
-      if config.once { return Ok(summary) }
+      if config.once {
+        watch_persist(watch, config.now_ms ?? time.now())
+        return Ok(summary)
+      }
       if connection.stopped or connection.outcome == "stopped" or should_stop(stop_path, started_ns, config.max_ms) {
+        watch_persist(watch, config.now_ms ?? time.now())
         return Ok(summary)
       }
     } else {
@@ -814,7 +924,10 @@ export proc run_client(config: ClientConfig, state_value: state.DeviceState) -> 
       summary.outcome = if opened.denied { "denied" } else { "unreachable" }
       summary.reason = opened.reason
       summary.detail = opened.detail
-      if config.once or should_stop(stop_path, started_ns, config.max_ms) { return Ok(summary) }
+      if config.once or should_stop(stop_path, started_ns, config.max_ms) {
+        watch_persist(watch, now_ms)
+        return Ok(summary)
+      }
       let skipped = empty_connection(summary.outcome, opened.reason, opened.detail, false)
       summary = absorb_connection(summary, skipped, "")
     }

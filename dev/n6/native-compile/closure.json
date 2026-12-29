@@ -243,8 +243,8 @@
   "schema_version": 1,
   "totals": {
     "all": {
-      "bytes": 891387,
-      "lines": 23186,
+      "bytes": 913005,
+      "lines": 23717,
       "modules": 62
     },
     "reachable": {
@@ -253,8 +253,8 @@
       "modules": 44
     },
     "unreachable": {
-      "bytes": 191484,
-      "lines": 5112,
+      "bytes": 213102,
+      "lines": 5643,
       "modules": 18
     }
   },
@@ -305,13 +305,13 @@
       "path": "src/relay/client.xsh"
     },
     {
-      "bytes": 3956,
-      "lines": 95,
+      "bytes": 3178,
+      "lines": 77,
       "path": "src/sdk/authz.xsh"
     },
     {
-      "bytes": 29376,
-      "lines": 823,
+      "bytes": 33517,
+      "lines": 936,
       "path": "src/sdk/client.xsh"
     },
     {
@@ -320,33 +320,33 @@
       "path": "src/sdk/handshake.xsh"
     },
     {
-      "bytes": 16605,
+      "bytes": 16829,
       "lines": 330,
       "path": "src/sdk/sdk.xsh"
     },
     {
-      "bytes": 34570,
-      "lines": 887,
+      "bytes": 46070,
+      "lines": 1178,
       "path": "src/sdk/service.xsh"
     },
     {
-      "bytes": 18687,
-      "lines": 550,
+      "bytes": 20986,
+      "lines": 610,
       "path": "src/sdk/session.xsh"
     },
     {
-      "bytes": 9225,
-      "lines": 241,
+      "bytes": 12674,
+      "lines": 309,
       "path": "src/sdk/state.xsh"
     },
     {
-      "bytes": 7908,
-      "lines": 231,
+      "bytes": 8582,
+      "lines": 244,
       "path": "src/sdk/transport.xsh"
     },
     {
-      "bytes": 20483,
-      "lines": 555,
+      "bytes": 20592,
+      "lines": 559,
       "path": "src/sdk/wire.xsh"
     }
   ],

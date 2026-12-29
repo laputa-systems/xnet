@@ -83,6 +83,7 @@ export enum Reason: Str {
 export enum ResetReason: Str {
   Denied = "denied", UnknownService = "unknown-service", MapExpired = "map-expired",
   Backpressure = "backpressure", Protocol = "protocol", Closed = "closed",
+  PeerUnknown = "unknown-peer",
 }
 
 ## Stream frame family.
@@ -171,6 +172,7 @@ export pure reset_code(reason: ResetReason) -> Int {
     Backpressure => 4
     Protocol => 5
     Closed => 6
+    PeerUnknown => 7
   }
 }
 
@@ -183,6 +185,7 @@ export pure reset_from_code(code: Int) -> ResetReason? {
     4 => .Backpressure
     5 => .Protocol
     6 => .Closed
+    7 => .PeerUnknown
     else => null
   }
 }
@@ -196,6 +199,7 @@ export pure reset_token(reason: ResetReason) -> Str {
     Backpressure => "backpressure"
     Protocol => "protocol"
     Closed => "closed"
+    PeerUnknown => "unknown-peer"
   }
 }
 

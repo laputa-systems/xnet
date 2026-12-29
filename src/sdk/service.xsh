@@ -32,6 +32,37 @@ use unix
 ## the local `host:port` target the stream is proxied to.
 export type RegisteredService = {name: Str, port: Int, target_host: Str, target_port: Int}
 
+## Process-lifetime cache of accepted Hellos and their identical Replies, so a
+## replayed Hello after session removal never reopens a target connection.
+export const MAX_HELLO_REPLAY = 1024
+
+## Hello processing token bucket capacity.
+export const HELLO_RATE_BURST = 64
+
+## Hello token refill rate per second.
+export const HELLO_RATE_PER_SECOND = 64
+
+## Interval between state-directory fingerprint checks, in milliseconds.
+export const STATE_RELOAD_CHECK_MS = 100
+
+## Interval between high-water mark persistence writes, in milliseconds.
+export const HIGH_WATER_PERSIST_MS = 1000
+
+## One cached Hello Reply.
+export type CachedHello = {hello: Bytes, reply: Bytes}
+
+## Bounded process-lifetime Hello replay cache.
+export type HelloReplayCache = {entries: Map[Str, CachedHello], order: List[Str]}
+
+## Hello token bucket state.
+export type HelloRate = {tokens: Int, updated_ms: Int}
+
+## Result of charging one Hello against the token bucket.
+export type RateDecision = {rate: HelloRate, allowed: Bool}
+
+## A liveness and policy verdict for one established session.
+export type SessionVerdict = {ok: Bool, reason: wire.ResetReason, text: Str}
+
 ## Service listener configuration.
 export type ServiceConfig = {
   device: Str,
@@ -64,6 +95,7 @@ export type ServiceSession = {
   crypto: sess.Session,
   flow: sess.ByteStream,
   peer: Str,
+  peer_control_hex: Str,
   service: Str,
   transport: Str,
   peer_host: Str,
@@ -105,6 +137,7 @@ export type IngestEvents = {
   denied_bad_request: Int,
   bad_hello: Int,
   duplicate_hello: Int,
+  hello_rate_limited: Int,
   target_failures: Int,
   records_opened: Int,
   bad_records: Int,
@@ -116,6 +149,8 @@ export type IngestEvents = {
 ## Result of ingesting one payload.
 export type IngestResult = {
   sessions: Map[ServiceSession],
+  replays: HelloReplayCache,
+  rate: HelloRate,
   events: IngestEvents,
   outgoing: List[OutboundPayload],
 }
@@ -192,6 +227,11 @@ export type ServiceSummary = {
   relay_rejections: Int,
   relay_outbox_drops: Int,
   udp_send_failures: Int,
+  relay_errors: Int,
+  hello_rate_limited: Int,
+  state_reloads: Int,
+  state_reload_errors: Int,
+  state_persist_errors: Int,
 }
 
 ## A service listener configuration with relay transport off and no binds.
@@ -217,6 +257,8 @@ export pure empty_summary() -> ServiceSummary {
     drops: 0, acks_sent: 0, acks_received: 0, bytes_to_peers: 0, bytes_to_target: 0,
     max_sessions_open: 0, sessions_open: 0, max_inbound: 0, max_outbound: 0, max_target_pending: 0,
     relay_frames_rx: 0, relay_rejections: 0, relay_outbox_drops: 0, udp_send_failures: 0,
+    relay_errors: 0, hello_rate_limited: 0, state_reloads: 0, state_reload_errors: 0,
+    state_persist_errors: 0,
   )
 }
 
@@ -225,8 +267,8 @@ pure empty_ingest() -> IngestEvents {
     hello_received: 0, accepted: 0, denied_policy: 0, denied_unknown_peer: 0,
     denied_unauthenticated: 0, denied_unknown_service: 0, denied_map_expired: 0,
     denied_backpressure: 0, denied_bad_request: 0, bad_hello: 0, duplicate_hello: 0,
-    target_failures: 0, records_opened: 0, bad_records: 0, frames_received: 0,
-    application_bytes_in: 0, resets_received: 0,
+    hello_rate_limited: 0, target_failures: 0, records_opened: 0, bad_records: 0,
+    frames_received: 0, application_bytes_in: 0, resets_received: 0,
   )
 }
 
@@ -249,12 +291,137 @@ pure clip(text: Str) -> Str {
   }
 }
 
-# Builds one signed rejection Reply for an inbound Hello.
-proc reject_reply(state: state.DeviceState, hello_body: Bytes, sid: Bytes, reason: wire.Reason, text: Str) -> Result[Bytes, Error] {
-  let built = handshake.build_reply(
+# Builds one signed rejection Reply for an authenticated inbound Hello, or
+# null when signing fails (the caller then drops it without propagating).
+proc reject_reply(state: state.DeviceState, hello_body: Bytes, sid: Bytes, reason: wire.Reason, text: Str) -> Bytes? {
+  match handshake.build_reply(
     state.config.control_seed, state.device, hello_body, sid, reason, clip(text),
-  )?
-  Ok(built.reply)
+  ) {
+    Ok(built) => built.reply
+    Err(_) => null
+  }
+}
+
+# Appends a signed Reply to the outbound list when one was built.
+pure append_reply(
+  outgoing: List[OutboundPayload],
+  transport_kind: Str,
+  from_host: Str,
+  from_port: Int,
+  from_device: Str,
+  reply: Bytes?,
+) -> List[OutboundPayload] {
+  if let payload = reply {
+    [@outgoing, reply_outbound(transport_kind, from_host, from_port, from_device, payload)]
+  } else {
+    outgoing
+  }
+}
+
+# Stable denial token of a pre-dial or liveness error.
+pure denial_token(problem: Error) -> Str {
+  match problem {
+    xerr.XnetError.Denied { reason } => {
+      if reason.ends_with("map-expired") { "map-expired" } else { "unknown-peer" }
+    }
+    else => "unknown-peer"
+  }
+}
+
+## An empty process-lifetime Hello replay cache.
+export pure new_replay_cache() -> HelloReplayCache {
+  HelloReplayCache(entries: {}, order: [])
+}
+
+# Drops the oldest cache entry when the replay cache is full.
+pure replay_evict(cache: HelloReplayCache) -> HelloReplayCache {
+  if cache.order.len() == 0 { return cache }
+  let oldest = cache.order[0]
+  var rest: List[Str] = []
+  var index = 1
+  while index < cache.order.len() {
+    rest += [cache.order[index]]
+    index += 1
+  }
+  var next = cache
+  next.order = rest
+  next.entries = next.entries.remove(oldest)
+  next
+}
+
+# Records an accepted Hello and its identical signed Reply in the bounded cache.
+pure cache_hello(cache: HelloReplayCache, sid_hex: Str, hello: Bytes, reply: Bytes) -> HelloReplayCache {
+  var next = cache
+  if !(sid_hex in next.entries) {
+    if next.order.len() >= MAX_HELLO_REPLAY { next = replay_evict(next) }
+    next.order += [sid_hex]
+  }
+  next.entries[sid_hex] = CachedHello(hello: hello, reply: reply)
+  next
+}
+
+## A fresh Hello token bucket at burst capacity.
+export pure new_hello_rate() -> HelloRate {
+  HelloRate(tokens: HELLO_RATE_BURST, updated_ms: 0)
+}
+
+## Charges one Hello against the token bucket, refilling `HELLO_RATE_PER_SECOND`
+## per second up to `HELLO_RATE_BURST`. No clock rollback grants tokens.
+export pure charge_hello(rate: HelloRate, now_ms: Int) -> RateDecision {
+  var tokens = rate.tokens
+  var updated = rate.updated_ms
+  if now_ms > updated {
+    let elapsed = now_ms - updated
+    let gain = (elapsed * HELLO_RATE_PER_SECOND) / 1000
+    if gain > 0 {
+      tokens += gain
+      if tokens > HELLO_RATE_BURST { tokens = HELLO_RATE_BURST }
+      updated = now_ms
+    }
+  }
+  if tokens > 0 {
+    RateDecision(rate: HelloRate(tokens: tokens - 1, updated_ms: updated), allowed: true)
+  } else {
+    RateDecision(rate: HelloRate(tokens: 0, updated_ms: updated), allowed: false)
+  }
+}
+
+# Liveness, identity and policy verdict for an established session.
+pure revalidate_session(
+  state_value: state.DeviceState,
+  service: RegisteredService,
+  entry: ServiceSession,
+  now_ms: Int,
+) -> SessionVerdict {
+  match state.active_peer(state_value, entry.peer, now_ms) {
+    Err(problem) => {
+      let token = denial_token(problem)
+      if token == "map-expired" {
+        SessionVerdict(ok: false, reason: .MapExpired, text: "map lease expired")
+      } else {
+        SessionVerdict(ok: false, reason: .PeerUnknown, text: "peer is no longer in the map")
+      }
+    }
+    Ok(peer) => {
+      if peer.control_key.hex() != entry.peer_control_hex {
+        SessionVerdict(ok: false, reason: .PeerUnknown, text: "peer identity changed")
+      } else {
+        let spec = authz.ServiceSpec(name: service.name, port: service.port)
+        let decision = authz.authorize(
+          state_value.map, state_value.policy, state_value.device, entry.peer, spec, now_ms,
+        )
+        if decision.accept {
+          SessionVerdict(ok: true, reason: .Closed, text: "")
+        } else if decision.reason == wire.LeaseExpired {
+          SessionVerdict(ok: false, reason: .MapExpired, text: decision.text)
+        } else if decision.reason == wire.UnknownPeer {
+          SessionVerdict(ok: false, reason: .PeerUnknown, text: decision.text)
+        } else {
+          SessionVerdict(ok: false, reason: .Denied, text: decision.text)
+        }
+      }
+    }
+  }
 }
 
 # Builds one outbound payload addressed back along the transport that carried
@@ -280,14 +447,16 @@ pure authorize_hello(
 
 ## Ingests one inbound handshake or record payload on the service. Records for
 ## an open session are authenticated and applied to its stream; Hello messages
-## are decoded, authenticated by the claimed device's map key, authorized
-## through the policy contract and answered with a signed Reply. Nothing here
-## sends anything: replies and any later records are returned as outbound
-## payloads for the caller to transmit.
+## are decoded and rate limited, unknown or unauthenticated Hellos are dropped
+## silently (no signing, no reply), verified Hellos are authorized through
+## the policy contract and answered with a signed Reply. Nothing here sends
+## anything: replies and records are returned as outbound payloads for the
+## caller to transmit, and no crypto error escapes as an error value.
 export proc ingest_payload(
   state_value: state.DeviceState,
   service: RegisteredService,
   sessions: Map[ServiceSession],
+  replays: HelloReplayCache,
   max_sessions: Int,
   now_ms: Int,
   payload: Bytes,
@@ -295,93 +464,119 @@ export proc ingest_payload(
   from_host: Str,
   from_port: Int,
   from_device: Str,
-) -> Result[IngestResult, Error] {
+  rate: HelloRate,
+) -> IngestResult {
   var events = empty_ingest()
   var outgoing: List[OutboundPayload] = []
   var next_sessions = sessions
+  var next_replays = replays
+  var next_rate = rate
   if payload.len() < 1 + wire.SID_BYTES or payload.byte_at(0) != wire.VERSION {
     events.bad_hello += 1
-    return Ok(IngestResult(sessions: next_sessions, events: events, outgoing: outgoing))
+    return IngestResult(sessions: next_sessions, replays: next_replays, rate: next_rate, events: events, outgoing: outgoing)
   }
   let sid = payload.slice(1, wire.SID_BYTES)
   let sid_hex = sid.hex()
-  if sid_hex in sessions {
-    let existing = sessions.get(sid_hex)?
-    if existing.transport != transport_kind {
-      return Ok(IngestResult(sessions: next_sessions, events: events, outgoing: outgoing))
-    }
-    if transport_kind == "relay" {
-      if from_device != existing.peer {
-        return Ok(IngestResult(sessions: next_sessions, events: events, outgoing: outgoing))
-      }
-    } else if from_host != existing.peer_host or from_port != existing.peer_port {
-      return Ok(IngestResult(sessions: next_sessions, events: events, outgoing: outgoing))
-    }
-    if payload == existing.hello_bytes {
-      # A retried Hello: answer with the identical signed Reply.
-      events.duplicate_hello += 1
-      outgoing = [@outgoing, reply_outbound(
-        existing.transport, existing.peer_host, existing.peer_port, existing.peer, existing.reply,
-      )]
-      return Ok(IngestResult(sessions: next_sessions, events: events, outgoing: outgoing))
-    }
-    var entry = existing
-    match sess.open_record(entry.crypto, payload) {
-      Ok(opened) => {
-        entry.crypto = opened.session
-        entry.last_rx_ms = now_ms
-        events.records_opened += 1
-        if opened.frame.kind == .Reset {
-          events.resets_received += 1
+  var active_session = false
+  match sessions.get(sid_hex) {
+    Ok(_) => { active_session = true }
+    Err(_) => ()
+  }
+  if active_session {
+    match sessions.get(sid_hex) {
+      Err(_) => ()
+      Ok(existing) => {
+        if existing.transport != transport_kind {
+          return IngestResult(sessions: next_sessions, replays: next_replays, rate: next_rate, events: events, outgoing: outgoing)
         }
-        if opened.frame.kind == .Data {
-          events.application_bytes_in += opened.frame.data.len()
+        if transport_kind == "relay" {
+          if from_device != existing.peer {
+            return IngestResult(sessions: next_sessions, replays: next_replays, rate: next_rate, events: events, outgoing: outgoing)
+          }
+        } else if from_host != existing.peer_host or from_port != existing.peer_port {
+          return IngestResult(sessions: next_sessions, replays: next_replays, rate: next_rate, events: events, outgoing: outgoing)
         }
-        match sess.receive_frame(entry.flow, opened.frame) {
-          Ok(updated) => {
-            entry.flow = updated
-            events.frames_received += 1
+        if payload == existing.hello_bytes {
+          # A retried Hello: answer with the identical signed Reply.
+          events.duplicate_hello += 1
+          outgoing = [@outgoing, reply_outbound(
+            existing.transport, existing.peer_host, existing.peer_port, existing.peer, existing.reply,
+          )]
+          return IngestResult(sessions: next_sessions, replays: next_replays, rate: next_rate, events: events, outgoing: outgoing)
+        }
+        var entry = existing
+        let verdict = revalidate_session(state_value, service, entry, now_ms)
+        if !verdict.ok {
+          entry.flow = sess.reset_stream(entry.flow, verdict.reason, verdict.text)
+          entry.closing = true
+          next_sessions[sid_hex] = entry
+          return IngestResult(sessions: next_sessions, replays: next_replays, rate: next_rate, events: events, outgoing: outgoing)
+        }
+        match sess.open_record(entry.crypto, payload) {
+          Ok(opened) => {
+            entry.crypto = opened.session
+            entry.last_rx_ms = now_ms
+            events.records_opened += 1
+            if opened.frame.kind == .Reset { events.resets_received += 1 }
+            if opened.frame.kind == .Data { events.application_bytes_in += opened.frame.data.len() }
+            match sess.receive_frame(entry.flow, opened.frame) {
+              Ok(updated) => {
+                entry.flow = updated
+                events.frames_received += 1
+              }
+              Err(_) => {
+                entry.flow = sess.reset_stream(entry.flow, .Protocol, "protocol error")
+                entry.closing = true
+              }
+            }
+            next_sessions[sid_hex] = entry
           }
           Err(_) => {
-            entry.flow = sess.reset_stream(entry.flow, .Protocol, "protocol error")
-            entry.closing = true
+            entry.bad_records += 1
+            events.bad_records += 1
+            if entry.bad_records >= sess.MAX_BAD_RECORDS {
+              entry.flow = sess.reset_stream(entry.flow, .Protocol, "too many invalid records")
+              entry.closing = true
+            }
+            next_sessions[sid_hex] = entry
           }
         }
-        next_sessions[sid_hex] = entry
-      }
-      Err(_) => {
-        entry.bad_records += 1
-        events.bad_records += 1
-        if entry.bad_records > sess.MAX_BAD_RECORDS {
-          entry.flow = sess.reset_stream(entry.flow, .Protocol, "too many invalid records")
-          entry.closing = true
-        }
-        next_sessions[sid_hex] = entry
+        return IngestResult(sessions: next_sessions, replays: next_replays, rate: next_rate, events: events, outgoing: outgoing)
       }
     }
-    return Ok(IngestResult(sessions: next_sessions, events: events, outgoing: outgoing))
+  }
+  let decision = charge_hello(next_rate, now_ms)
+  next_rate = decision.rate
+  if !decision.allowed {
+    events.hello_rate_limited += 1
+    return IngestResult(sessions: next_sessions, replays: next_replays, rate: next_rate, events: events, outgoing: outgoing)
+  }
+  if sid_hex in next_replays.entries {
+    match next_replays.entries.get(sid_hex) {
+      Ok(cached) => {
+        if cached.hello == payload {
+          events.duplicate_hello += 1
+          outgoing = append_reply(outgoing, transport_kind, from_host, from_port, from_device, cached.reply)
+        } else {
+          events.bad_hello += 1
+        }
+      }
+      Err(_) => { events.bad_hello += 1 }
+    }
+    return IngestResult(sessions: next_sessions, replays: next_replays, rate: next_rate, events: events, outgoing: outgoing)
   }
   events.hello_received += 1
   let decoded = match wire.decode_hello(payload) {
     Ok(found) => found
     Err(_) => {
       events.bad_hello += 1
-      return Ok(IngestResult(sessions: next_sessions, events: events, outgoing: outgoing))
+      return IngestResult(sessions: next_sessions, replays: next_replays, rate: next_rate, events: events, outgoing: outgoing)
     }
   }
   let hello = decoded.hello
-  # Rejections before identity verification are signed by this device's key so
-  # a legitimate peer with a different map sees a stable reason; an unknown
-  # relay sender is dropped without a reply.
   if transport_kind == "relay" and from_device != hello.device {
     events.bad_hello += 1
-    return Ok(IngestResult(sessions: next_sessions, events: events, outgoing: outgoing))
-  }
-  if !ctl.map_live(state_value.map, now_ms) or !ctl.self_live(state_value.map, now_ms) {
-    events.denied_map_expired += 1
-    let reply = reject_reply(state_value, decoded.body, hello.sid, .LeaseExpired, "denied: local map lease is not live")?
-    outgoing = [@outgoing, reply_outbound(transport_kind, from_host, from_port, from_device, reply)]
-    return Ok(IngestResult(sessions: next_sessions, events: events, outgoing: outgoing))
+    return IngestResult(sessions: next_sessions, replays: next_replays, rate: next_rate, events: events, outgoing: outgoing)
   }
   var claimed: ctl.Peer? = null
   match state_value.map.peers.get(hello.device) {
@@ -389,36 +584,40 @@ export proc ingest_payload(
     Err(_) => ()
   }
   guard let peer = claimed else {
+    # Unknown devices are dropped silently: no reply, no signing, no oracle.
     events.denied_unknown_peer += 1
-    let reply = reject_reply(state_value, decoded.body, hello.sid, .UnknownPeer, "denied: peer is not in the peer map")?
-    outgoing = [@outgoing, reply_outbound(transport_kind, from_host, from_port, from_device, reply)]
-    return Ok(IngestResult(sessions: next_sessions, events: events, outgoing: outgoing))
-  }
-  let effective_now = ctl.effective_now(state_value.map, now_ms)
-  if effective_now >= peer.expires_ms {
-    events.denied_map_expired += 1
-    let reply = reject_reply(state_value, decoded.body, hello.sid, .LeaseExpired, "denied: peer lease has expired")?
-    outgoing = [@outgoing, reply_outbound(transport_kind, from_host, from_port, from_device, reply)]
-    return Ok(IngestResult(sessions: next_sessions, events: events, outgoing: outgoing))
+    return IngestResult(sessions: next_sessions, replays: next_replays, rate: next_rate, events: events, outgoing: outgoing)
   }
   match handshake.verify_hello(payload, peer.control_key) {
     Ok(_) => ()
     Err(_) => {
+      # Bad signatures are dropped silently before any Reply is signed.
       events.denied_unauthenticated += 1
-      let reply = reject_reply(state_value, decoded.body, hello.sid, .Unauthenticated, "denied: hello signature does not verify")?
-      outgoing = [@outgoing, reply_outbound(transport_kind, from_host, from_port, from_device, reply)]
-      return Ok(IngestResult(sessions: next_sessions, events: events, outgoing: outgoing))
+      return IngestResult(sessions: next_sessions, replays: next_replays, rate: next_rate, events: events, outgoing: outgoing)
     }
+  }
+  if !ctl.map_live(state_value.map, now_ms) or !ctl.self_live(state_value.map, now_ms) {
+    events.denied_map_expired += 1
+    let reply = reject_reply(state_value, decoded.body, hello.sid, .LeaseExpired, "denied: local map lease is not live")
+    outgoing = append_reply(outgoing, transport_kind, from_host, from_port, from_device, reply)
+    return IngestResult(sessions: next_sessions, replays: next_replays, rate: next_rate, events: events, outgoing: outgoing)
+  }
+  let effective_now = ctl.effective_now(state_value.map, now_ms)
+  if effective_now >= peer.expires_ms {
+    events.denied_map_expired += 1
+    let reply = reject_reply(state_value, decoded.body, hello.sid, .LeaseExpired, "denied: peer lease has expired")
+    outgoing = append_reply(outgoing, transport_kind, from_host, from_port, from_device, reply)
+    return IngestResult(sessions: next_sessions, replays: next_replays, rate: next_rate, events: events, outgoing: outgoing)
   }
   if hello.service != service.name {
     events.denied_unknown_service += 1
-    let reply = reject_reply(state_value, decoded.body, hello.sid, .ServiceNotFound, "denied: service is not registered")?
-    outgoing = [@outgoing, reply_outbound(transport_kind, from_host, from_port, from_device, reply)]
-    return Ok(IngestResult(sessions: next_sessions, events: events, outgoing: outgoing))
+    let reply = reject_reply(state_value, decoded.body, hello.sid, .ServiceNotFound, "denied: service is not registered")
+    outgoing = append_reply(outgoing, transport_kind, from_host, from_port, from_device, reply)
+    return IngestResult(sessions: next_sessions, replays: next_replays, rate: next_rate, events: events, outgoing: outgoing)
   }
-  let decision = authorize_hello(state_value, service, hello, now_ms)
-  if !decision.accept {
-    match decision.reason {
+  let policy_decision = authorize_hello(state_value, service, hello, now_ms)
+  if !policy_decision.accept {
+    match policy_decision.reason {
       wire.DeniedPolicy => { events.denied_policy += 1 }
       wire.UnknownPeer => { events.denied_unknown_peer += 1 }
       wire.LeaseExpired => { events.denied_map_expired += 1 }
@@ -426,48 +625,66 @@ export proc ingest_payload(
       wire.Capacity => { events.denied_backpressure += 1 }
       else => { events.denied_bad_request += 1 }
     }
-    let reply = reject_reply(state_value, decoded.body, hello.sid, decision.reason, decision.text)?
-    outgoing = [@outgoing, reply_outbound(transport_kind, from_host, from_port, from_device, reply)]
-    return Ok(IngestResult(sessions: next_sessions, events: events, outgoing: outgoing))
+    let reply = reject_reply(state_value, decoded.body, hello.sid, policy_decision.reason, policy_decision.text)
+    outgoing = append_reply(outgoing, transport_kind, from_host, from_port, from_device, reply)
+    return IngestResult(sessions: next_sessions, replays: next_replays, rate: next_rate, events: events, outgoing: outgoing)
   }
   if sessions.len() >= max_sessions {
     events.denied_backpressure += 1
-    let reply = reject_reply(state_value, decoded.body, hello.sid, .Capacity, "denied: session limit reached")?
-    outgoing = [@outgoing, reply_outbound(transport_kind, from_host, from_port, from_device, reply)]
-    return Ok(IngestResult(sessions: next_sessions, events: events, outgoing: outgoing))
+    let reply = reject_reply(state_value, decoded.body, hello.sid, .Capacity, "denied: session limit reached")
+    outgoing = append_reply(outgoing, transport_kind, from_host, from_port, from_device, reply)
+    return IngestResult(sessions: next_sessions, replays: next_replays, rate: next_rate, events: events, outgoing: outgoing)
   }
-  let accepted = handshake.build_reply(
+  match handshake.build_reply(
     state_value.config.control_seed, state_value.device, decoded.body, hello.sid, .Accept, "",
-  )?
-  let keys = handshake.server_keys(
-    accepted.secret, hello.ephemeral, hello.sid, decoded.body, accepted.body,
-  )?
-  var flow = sess.new_stream()
-  var target: TcpConnection? = null
-  var target_failed = false
-  match net.connect(service.target_host, service.target_port, timeout: 500ms) {
-    Ok(conn) => { target = conn }
+  ) {
     Err(_) => {
-      target_failed = true
-      flow = sess.reset_stream(flow, .Closed, "target unavailable")
+      events.bad_hello += 1
+      return IngestResult(sessions: next_sessions, replays: next_replays, rate: next_rate, events: events, outgoing: outgoing)
+    }
+    Ok(accepted) => {
+      match handshake.server_keys(accepted.secret, hello.ephemeral, hello.sid, decoded.body, accepted.body) {
+        Err(_) => {
+          # Low-order or invalid peer ephemeral: bounded signed bad-request, no session.
+          events.denied_bad_request += 1
+          let reply = reject_reply(state_value, decoded.body, hello.sid, .BadRequest, "denied: invalid ephemeral key")
+          outgoing = append_reply(outgoing, transport_kind, from_host, from_port, from_device, reply)
+          return IngestResult(sessions: next_sessions, replays: next_replays, rate: next_rate, events: events, outgoing: outgoing)
+        }
+        Ok(keys) => {
+          var flow = sess.new_stream()
+          var target: TcpConnection? = null
+          var target_failed = false
+          match net.connect(service.target_host, service.target_port, timeout: 500ms) {
+            Ok(conn) => { target = conn }
+            Err(_) => {
+              target_failed = true
+              flow = sess.reset_stream(flow, .Closed, "target unavailable")
+            }
+          }
+          if target_failed { events.target_failures += 1 }
+          let empty = bytes.zero(0)?
+          let entry = ServiceSession(
+            sid_hex: sid_hex, sid: sid, crypto: sess.new_session(hello.sid, false, keys), flow: flow,
+            peer: peer.device, peer_control_hex: peer.control_key.hex(), service: service.name,
+            transport: transport_kind, peer_host: from_host, peer_port: from_port,
+            reply: accepted.reply, hello_bytes: payload, target: target, target_pending: empty,
+            target_eof: false, target_shutdown: false, inbound_done: false, closing: false,
+            target_failed: target_failed, last_rx_ms: now_ms, created_ms: now_ms, bad_records: 0,
+            reported_sent: 0, reported_retransmits: 0, reported_received: 0,
+            reported_duplicates: 0, reported_drops: 0, reported_acks_sent: 0,
+            reported_acks_received: 0, reported_max_inbound: 0, reported_max_outbound: 0,
+            max_pending: 0,
+          )
+          next_sessions[sid_hex] = entry
+          next_replays = cache_hello(next_replays, sid_hex, payload, accepted.reply)
+          events.accepted += 1
+          outgoing = [@outgoing, reply_outbound(transport_kind, from_host, from_port, from_device, accepted.reply)]
+          IngestResult(sessions: next_sessions, replays: next_replays, rate: next_rate, events: events, outgoing: outgoing)
+        }
+      }
     }
   }
-  if target_failed { events.target_failures += 1 }
-  let empty = bytes.zero(0)?
-  let entry = ServiceSession(
-    sid_hex: sid_hex, sid: sid, crypto: sess.new_session(hello.sid, false, keys), flow: flow,
-    peer: peer.device, service: service.name, transport: transport_kind,
-    peer_host: from_host, peer_port: from_port, reply: accepted.reply, hello_bytes: payload,
-    target: target, target_pending: empty, target_eof: false, target_shutdown: false,
-    inbound_done: false, closing: false, target_failed: target_failed, last_rx_ms: now_ms,
-    created_ms: now_ms, bad_records: 0, reported_sent: 0, reported_retransmits: 0,
-    reported_received: 0, reported_duplicates: 0, reported_drops: 0, reported_acks_sent: 0,
-    reported_acks_received: 0, reported_max_inbound: 0, reported_max_outbound: 0, max_pending: 0,
-  )
-  next_sessions[sid_hex] = entry
-  events.accepted += 1
-  outgoing = [@outgoing, reply_outbound(transport_kind, from_host, from_port, from_device, accepted.reply)]
-  Ok(IngestResult(sessions: next_sessions, events: events, outgoing: outgoing))
 }
 
 # Closes an optional session target connection.
@@ -475,16 +692,21 @@ proc close_target(conn: TcpConnection?) {
   if let target = conn { let _ = target.close() }
 }
 
-## Advances every session one tick: drains target output into the stream (within
-## the advertised window), drains stream input into bounded target pending
-## bytes, half-closes the target when the peer FIN arrived, pumps frames
-## sealed into records, and removes finished or reset sessions. Peak buffer
-## sizes and counter deltas are reported in `TickEvents`.
+## Advances every session one tick: revalidates map/self/peer liveness and
+## policy, drains target output into the stream (within the advertised
+## window), drains stream input into bounded target pending bytes,
+## half-closes the target when the peer FIN arrived, pumps frames sealed into
+## records, and removes finished or reset sessions. A session whose lease
+## expired, whose peer was revoked or whose policy no longer accepts it is
+## reset even with no new packets. Peak buffer sizes and counter deltas are
+## reported in `TickEvents`.
 export proc advance_sessions(
+  state_value: state.DeviceState,
+  service: RegisteredService,
   sessions: Map[ServiceSession],
   now_ms: Int,
   idle_timeout_ms: Int,
-) -> Result[AdvanceResult, Error] {
+) -> AdvanceResult {
   var next_sessions: Map[ServiceSession] = {}
   var outgoing: List[OutboundPayload] = []
   var events = empty_tick()
@@ -498,6 +720,13 @@ export proc advance_sessions(
       events.sessions_reset += 1
       finished = true
     } else {
+      if flow.reset_out == null {
+        let verdict = revalidate_session(state_value, service, entry, now_ms)
+        if !verdict.ok {
+          flow = sess.reset_stream(flow, verdict.reason, verdict.text)
+          entry.closing = true
+        }
+      }
       if flow.reset_out == null and now_ms - entry.last_rx_ms > idle_timeout_ms {
         flow = sess.reset_stream(flow, .Closed, "idle timeout")
         entry.closing = true
@@ -567,9 +796,6 @@ export proc advance_sessions(
           }
         }
       }
-      if flow.reset_out != null {
-        # Pump below emits the Reset frame once.
-      }
       let sent_delta = flow.sent_chunks - entry.reported_sent
       if sent_delta > 0 { events.chunks_sent += sent_delta }
       entry.reported_sent = flow.sent_chunks
@@ -597,18 +823,29 @@ export proc advance_sessions(
       let pumped = sess.pump(flow, now_ms)
       flow = pumped.flow
       var crypto_session = entry.crypto
+      var seal_ok = true
       for frame in pumped.frames {
-        let sealed = sess.seal_frame(crypto_session, frame)?
-        crypto_session = sealed.session
-        outgoing = [@outgoing, OutboundPayload(
-          transport: entry.transport, host: entry.peer_host, port: entry.peer_port,
-          device: entry.peer, payload: sealed.record,
-        )]
-        events.frames_sealed += 1
-        if frame.kind == .Reset { events.resets_sent += 1 }
+        if seal_ok {
+          match sess.seal_frame(crypto_session, frame) {
+            Ok(sealed) => {
+              crypto_session = sealed.session
+              outgoing = [@outgoing, OutboundPayload(
+                transport: entry.transport, host: entry.peer_host, port: entry.peer_port,
+                device: entry.peer, payload: sealed.record,
+              )]
+              events.frames_sealed += 1
+              if frame.kind == .Reset { events.resets_sent += 1 }
+            }
+            Err(_) => { seal_ok = false }
+          }
+        }
       }
       entry.crypto = crypto_session
-      if flow.reset_out != null and flow.reset_sent {
+      if !seal_ok {
+        close_target(entry.target)
+        events.sessions_reset += 1
+        finished = true
+      } else if flow.reset_out != null and sess.stream_done(flow) {
         close_target(entry.target)
         events.sessions_reset += 1
         finished = true
@@ -628,7 +865,7 @@ export proc advance_sessions(
       next_sessions[sid_hex] = entry
     }
   }
-  Ok(AdvanceResult(sessions: next_sessions, outgoing: outgoing, events: events))
+  AdvanceResult(sessions: next_sessions, outgoing: outgoing, events: events)
 }
 
 # Sends one outbound payload on the transport it names, returning the updated
@@ -639,19 +876,24 @@ proc send_outbound(
   out: OutboundPayload,
   sock: UdpSocket?,
   relay: transport.RelayLink?,
-) -> Result[SendOutcome, Error] {
+) -> SendOutcome {
   if out.transport == "relay" {
     if let link = relay {
-      let queued = transport.relay_queue(link, out.device, out.payload)?
-      return Ok(SendOutcome(relay: queued.link, accepted: queued.accepted))
+      match transport.relay_queue(link, out.device, out.payload) {
+        Ok(queued) => SendOutcome(relay: queued.link, accepted: queued.accepted)
+        Err(_) => SendOutcome(relay: relay, accepted: false)
+      }
+    } else {
+      SendOutcome(relay: relay, accepted: false)
     }
-    return Ok(SendOutcome(relay: relay, accepted: false))
+  } else if let socket = sock {
+    match transport.udp_send(socket, out.host, out.port, out.payload) {
+      Ok(sent) => SendOutcome(relay: relay, accepted: sent)
+      Err(_) => SendOutcome(relay: relay, accepted: false)
+    }
+  } else {
+    SendOutcome(relay: relay, accepted: false)
   }
-  if let socket = sock {
-    let sent = transport.udp_send(socket, out.host, out.port, out.payload)?
-    return Ok(SendOutcome(relay: relay, accepted: sent))
-  }
-  Ok(SendOutcome(relay: relay, accepted: false))
 }
 
 # Adds one ingest event set into the running summary.
@@ -668,6 +910,7 @@ proc absorb_ingest(summary: ServiceSummary, e: IngestEvents) -> ServiceSummary {
     denied_bad_request: summary.denied_bad_request + e.denied_bad_request,
     bad_hello: summary.bad_hello + e.bad_hello,
     duplicate_hello: summary.duplicate_hello + e.duplicate_hello,
+    hello_rate_limited: summary.hello_rate_limited + e.hello_rate_limited,
     target_failures: summary.target_failures + e.target_failures,
     records_opened: summary.records_opened + e.records_opened,
     bad_records: summary.bad_records + e.bad_records,
@@ -711,11 +954,11 @@ proc dispatch_outgoing(
   sock: UdpSocket?,
   relay: transport.RelayLink?,
   summary: ServiceSummary,
-) -> Result[DispatchResult] {
+) -> DispatchResult {
   var link = relay
   var next_summary = summary
   for out in outgoing {
-    let sent = send_outbound(out, sock, link)?
+    let sent = send_outbound(out, sock, link)
     link = sent.relay
     if !sent.accepted {
       if out.transport == "relay" {
@@ -725,7 +968,7 @@ proc dispatch_outgoing(
       }
     }
   }
-  Ok(DispatchResult(relay: link, summary: next_summary))
+  DispatchResult(relay: link, summary: next_summary)
 }
 
 ## Runs the named-service listener until the stop file, a signal, the tick/time
@@ -753,6 +996,8 @@ export proc run_service(
     Err(_) => ()
   }
   var summary = empty_summary()
+  let initial_now = if let fixed = config.now_ms { fixed } else { time.now() }
+  var current_state = state.observe_state(state_value, initial_now)
   var sock: UdpSocket? = null
   var relay: transport.RelayLink? = null
   var relay_error = ""
@@ -767,8 +1012,8 @@ export proc run_service(
     }
   }
   if config.relay_enabled {
-    if let relay_state = state_value.relay {
-      match transport.relay_connect(relay_state, config.device) {
+    if let relay_state = current_state.relay {
+      match transport.relay_connect(relay_state, config.device, current_state.config.relay_ca_file) {
         Ok(link) => {
           relay = link
           summary.relay_bound = true
@@ -791,37 +1036,73 @@ export proc run_service(
   if let ready_text = config.ready_file {
     if !ready_text.is_empty() {
       let direct_text = if summary.direct_bound { f"{config.listen_host ?? "0.0.0.0"}:{summary.direct_port}" } else { "none" }
-      let relay_text = if summary.relay_bound { state_value.relay?.name ?? "relay" } else { "none" }
+      let relay_text = if summary.relay_bound { current_state.relay?.name ?? "relay" } else { "none" }
       lib.write_atomic_private(ready_text, bytes.from_text(f"direct={direct_text} relay={relay_text}\n"))?
     }
   }
   let started_ns = time.monotonic()?
+  var state_sig = state.fingerprint(current_state.config)
+  var last_state_check_ns = started_ns
+  var last_persist_ns = started_ns
   var sessions: Map[ServiceSession] = {}
+  var replays = new_replay_cache()
+  var hello_rate = new_hello_rate()
   var stopping = false
   while !stopping {
     let now_ms = if let fixed = config.now_ms { fixed } else { time.now() }
+    let mono_ns = time.monotonic() ?? started_ns
+    current_state = state.observe_state(current_state, now_ms)
+    if mono_ns - last_state_check_ns >= STATE_RELOAD_CHECK_MS * 1000000 {
+      last_state_check_ns = mono_ns
+      let sig = state.fingerprint(current_state.config)
+      if sig != state_sig {
+        match state.reload_state(current_state, now_ms) {
+          Ok(reloaded) => { current_state = reloaded; summary.state_reloads += 1 }
+          Err(_) => { summary.state_reload_errors += 1 }
+        }
+        state_sig = sig
+      }
+    }
+    if mono_ns - last_persist_ns >= HIGH_WATER_PERSIST_MS * 1000000 {
+      last_persist_ns = mono_ns
+      match state.persist_high_water(current_state, now_ms) {
+        Ok(observed) => { current_state = observed }
+        Err(_) => { summary.state_persist_errors += 1 }
+      }
+    }
     var activity = false
+    let relay_wait_ms = if sock == null { 5 } else { 0 }
     if let link = relay {
-      let inbound = transport.relay_pump(link, 0)?
-      relay = inbound.link
-      summary.relay_frames_rx += inbound.messages.len()
-      for text in inbound.rejection_texts {
-        let _ = text
-        summary.relay_rejections += 1
+      match transport.relay_pump(link, relay_wait_ms) {
+        Ok(inbound) => {
+          relay = inbound.link
+          summary.relay_frames_rx += inbound.messages.len()
+          for text in inbound.rejection_texts {
+            let _ = text
+            summary.relay_rejections += 1
+          }
+          for message in inbound.messages {
+            activity = true
+            let ingested = ingest_payload(
+              current_state, config.service, sessions, replays, config.max_sessions, now_ms,
+              message.payload, "relay", "", 0, message.from, hello_rate,
+            )
+            sessions = ingested.sessions
+            replays = ingested.replays
+            hello_rate = ingested.rate
+            summary = absorb_ingest(summary, ingested.events)
+            let dispatched = dispatch_outgoing(ingested.outgoing, sock, relay, summary)
+            relay = dispatched.relay
+            summary = dispatched.summary
+          }
+          if inbound.link.closed { relay = null; summary.relay_bound = false }
+        }
+        Err(_) => {
+          summary.relay_errors += 1
+          relay = null
+          summary.relay_bound = false
+        }
       }
-      for message in inbound.messages {
-        activity = true
-        let ingested = ingest_payload(
-          state_value, config.service, sessions, config.max_sessions, now_ms,
-          message.payload, "relay", "", 0, message.from,
-        )?
-        sessions = ingested.sessions
-        summary = absorb_ingest(summary, ingested.events)
-        let dispatched = dispatch_outgoing(ingested.outgoing, sock, relay, summary)?
-        relay = dispatched.relay
-        summary = dispatched.summary
-      }
-      if inbound.link.closed { relay = null; summary.relay_bound = false }
     }
     if let socket = sock {
       var budget = 64
@@ -841,12 +1122,14 @@ export proc run_service(
             budget -= 1
             activity = true
             let ingested = ingest_payload(
-              state_value, config.service, sessions, config.max_sessions, now_ms,
-              packet.data, "direct", packet.host, packet.port, "",
-            )?
+              current_state, config.service, sessions, replays, config.max_sessions, now_ms,
+              packet.data, "direct", packet.host, packet.port, "", hello_rate,
+            )
             sessions = ingested.sessions
+            replays = ingested.replays
+            hello_rate = ingested.rate
             summary = absorb_ingest(summary, ingested.events)
-            let dispatched = dispatch_outgoing(ingested.outgoing, sock, relay, summary)?
+            let dispatched = dispatch_outgoing(ingested.outgoing, sock, relay, summary)
             relay = dispatched.relay
             summary = dispatched.summary
           }
@@ -857,25 +1140,33 @@ export proc run_service(
     } else if relay == null {
       let _ = time.sleep(5ms)
     }
-    let advanced = advance_sessions(sessions, now_ms, config.idle_timeout_ms)?
+    let advanced = advance_sessions(current_state, config.service, sessions, now_ms, config.idle_timeout_ms)
     sessions = advanced.sessions
     summary = absorb_tick(summary, advanced.events)
-    let dispatched = dispatch_outgoing(advanced.outgoing, sock, relay, summary)?
+    let dispatched = dispatch_outgoing(advanced.outgoing, sock, relay, summary)
     relay = dispatched.relay
     summary = dispatched.summary
     summary.sessions_open = sessions.len()
     if sessions.len() > summary.max_sessions_open { summary.max_sessions_open = sessions.len() }
     summary.ticks += 1
     if let stop = stop_path {
-      let kind = stop.kind()?
+      let kind = match stop.kind() {
+        Ok(value) => value
+        Err(_) => null
+      }
       if kind != null { stopping = true }
     }
     let signals = unix.take_signals() ?? []
     if !signals.is_empty() { stopping = true }
     if config.max_ticks > 0 and summary.ticks >= config.max_ticks { stopping = true }
-    if config.max_ms > 0 and (time.monotonic()? - started_ns) / 1000000 >= config.max_ms {
+    if config.max_ms > 0 and ((time.monotonic() ?? started_ns) - started_ns) / 1000000 >= config.max_ms {
       stopping = true
     }
+  }
+  let final_now = if let fixed = config.now_ms { fixed } else { time.now() }
+  match state.persist_high_water(current_state, final_now) {
+    Ok(_) => ()
+    Err(_) => { summary.state_persist_errors += 1 }
   }
   for {key: sid_hex, value: entry} in sessions {
     let _ = sid_hex

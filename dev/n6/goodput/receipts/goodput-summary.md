@@ -1,0 +1,111 @@
+# Compiled-generator goodput receipts (summary)
+
+Measurement requested by owner review `82dd243e` (2026-12-29): the interpreted
+`tests/netns/net_bench` generator saturates at ~170 Mbps, so earlier parity
+claims (99–101% kernel WireGuard direct, 98.4%/98.6% relay, 98.5%/96.99%
+matched-MTU DERP) are generator-limited. This directory holds the
+re-measurement with the compiled generator in `dev/n6/goodput/`.
+`qualification_claim=false`; lab single-host in-container veth/bridge.
+
+## Inputs
+
+- Generator: `dev/n6/goodput` (std-only Rust crate, committed `Cargo.lock`,
+  no dependencies; batched `sendmmsg`/`recvmmsg`, `SO_RCVBUFFORCE` 16 MiB),
+  built on threadripper with pinned stable Rust `rustc 1.99.1 (58cf8f9c3
+  2026-10-13)`, binary sha256
+  `d8b35f0bd3854865e7334498c596bfec0849bdfe4bf8551ba0bfd8f22bbc137d`
+  (same binary in every receipt).
+- Container: `xnet-netns:alpine3.25-n3`, image id
+  `sha256:63eaa9562112946147646bb5c8993aa029c623b726e4d0b86666870c514f964e`,
+  kernel `7.3.9-0-stable`, `--privileged --network none`, hub bridge +
+  namespaces a/b/svc, MTU 1420, inner `wg0` 100.64.0.1/.2 MTU 1420.
+- Workload: 4 parallel UDP flows, 1200-byte payloads (first 8 bytes =
+  little-endian sequence number), uncapped blast for 2000 ms, 5 repeats per
+  path (ceiling: 3 repeats 4-flow plus one single-flow run). Sink-received
+  goodput over each flow's first-to-last received packet window; loss =
+  `1 - unique/sent`; generator CPU = `getrusage` of blast+sink processes;
+  adapter/relay CPU = `/proc/<pid>/task/*/schedstat` running ns; container
+  CPU = `/sys/fs/cgroup/cpu.stat` `usage_usec` delta.
+- Source commits: `f0b9fff` (ceiling, direct-c, relay-c, relay-xsh) and
+  `f1448de` (direct-xsh; the only difference is the relay CA `chmod 0600`
+  fix, which does not affect direct or ceiling phases).
+- Quiet window: all five wrappers record `uncontended=true` (threadripper
+  load1 before/after ≤ 8.00 = 32/4): ceiling 6.39→5.93, direct-c 6.76→7.07,
+  direct-xsh 7.73→6.86, relay-c 4.70→5.71, relay-xsh 7.07→7.55.
+  (A contended direct-xsh rerun at 5.93→9.95 was discarded; the
+  uncontended f1448de receipt stands.)
+
+## Generator ceiling (`ceiling.json` / `ceiling.txt`)
+
+| Path | Flows | Sink goodput median Mbps (range) | Loss % | Offered Mbps | Generator CPU ms/GiB | Container CPU ms/GiB |
+| --- | --- | --- | --- | --- | --- | --- |
+| loopback (same ns) | 1 | 11269.61 | 0 | 11269.01 | 755.30 | 758.78 |
+| loopback (same ns) | 4 | 36917.96 (36643.64–36934.48) | 0 | 36915.55 | 986.02 | 988.81 |
+| raw veth/bridge (a→b, no WG) | 4 | 28726.70 (28666.50–28971.51) | 0 | 28724.43 | 1094.06 | 1098.00 |
+
+The generator saturates at ≥28.7 Gbps over the same raw veth/bridge path and
+≥36.6 Gbps on loopback (4 flows) at ~1.0–1.1 s CPU per GiB, i.e. more than 5×
+every measured datapath below. Generator selftest PASS in every phase
+(`result mode=selftest status=PASS blast_sent=19999 sink_unique=19999
+sink_seq_gaps=1 sink_duplicates=0 sink_out_of_order=0 echo_received=100`).
+
+## Saturation goodput (`direct-c.json`, `direct-xsh.json`, `relay-c.json`, `relay-xsh.json`)
+
+All runs offer 25–34 Gbps into the datapath, far above its capacity, so the
+recorded loss is drop-tail at saturation (offered ≫ capacity); goodput is
+sink-received, not offered. CPU columns are medians: generator ms/GiB of
+delivered payload (and, in parentheses, normalized to the bytes it offered,
+i.e. its own cost ~1.1–1.4 s/GiB); adapter per-side and total
+(`alpha`/`beta`/total); relay process; total measured userspace = generator +
+adapter both sides + relay; container = cgroup `cpu.stat` delta. Kernel
+softirq work is not separable (host `ksoftirqd` is outside the container
+cgroup).
+
+| Path | Adapter | Repeats | Sink goodput median Mbps (range) | Loss % (median) | Offered Mbps | Gen CPU ms/GiB (offered-norm) | Adapter CPU ms/GiB α/β/total | Relay CPU ms/GiB | Total userspace ms/GiB | Container ms/GiB | vs kernel WG |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| kernel WireGuard alone | – | 5 | 4784.74 (4688.50–4821.49) | 82.58 | 30256 | 7106 (1239) | – | – | 7106 | 7132 | 100% |
+| xnet direct | C | 5 | 3875.95 (3843.12–4012.48) | 83.89 | 26694 | 8743 (1406) | 1219/1050/2268 | – | 11004 | 11047 | 81.0% |
+| kernel WireGuard alone | – | 5 | 5330.95 (5260.01–5527.53) | 82.65 | 34068 | 6546 (1134) | – | – | 6546 | 6567 | 100% |
+| xnet direct | XSH | 5 | 637.38 (630.58–648.27) | 97.32 | 26410 | 48196 (1282) | 11143/10927/22089 | – | 70285 | 70498 | 12.0% |
+| xnet relay | C | 5 | 146.49 (107.85–148.76) | 99.36 | 27794 | 186538 (1190) | 1300/1548/2836 | 53961 | 242967 | 243967 | reference |
+| xnet relay | XSH | 5 | 135.23 (130.11–135.59) | 99.38 | 25442 | 211348 (1305) | 53060/51707/104767 | 58167 | 373126 | 374085 | 92.3% of C relay |
+
+The kernel WireGuard baselines differ between the two direct receipts
+(4.78 vs 5.33 Gbps) because they were run in different quiet windows (the
+XSH receipt's window was quieter); each direct adapter is compared with its
+own same-receipt baseline.
+
+RTT (64 B echo, 500 samples at 1 ms spacing, median p50/p95 µs):
+kernel WG 49.5/114.5 and 46.2/72.1; xnet direct C 65.6/113.5; xnet direct XSH
+123.3/349.2; xnet relay C 640.4/1440.4; xnet relay XSH 516.5/1344.4.
+
+## Interpreted `net_bench` side-by-side on the same kernel WireGuard baseline
+
+In the direct-c phase, `tests/netns/net_bench` 1200 B × 20000 on the kernel
+WireGuard baseline (3 repeats) delivered sink 169.59 / 170.09 / 170.91 Mbps
+(median 170.09, offered 169.42–170.73). The compiled generator on the same
+baseline delivered 4784.74 Mbps median — **28.1×** the interpreted probe.
+The old ~170 Mbps number was the probe's own paced ceiling (1 ms per 20
+packets), not the datapath.
+
+## What the earlier claims actually measured, and what holds at saturation
+
+| Earlier claim (receipts in `dev/n6/adapter/receipts/`, `dev/bench/receipts/`) | Measured with | At saturation (this receipt set) |
+| --- | --- | --- |
+| direct XSH 100.14% / 99.44% of kernel WG | paced net_bench, ~170 Mbps offered | XSH 637.38 vs kernel WG 5330.95 Mbps = **12.0%** — gate not met |
+| direct C 100.78% / 99.88% of kernel WG | paced net_bench, ~170 Mbps offered | C 3875.95 vs kernel WG 4784.74 Mbps = **81.0%** — gate not met |
+| relay XSH 169.40 vs C 172.20 = 98.4% of C | paced net_bench, ~170 Mbps offered | XSH 135.23 vs C 146.49 Mbps = **92.3% of C** — gate not met |
+| relay 98.6% of DERP / matched-MTU 98.5% / 96.99% of DERP | paced net_bench + paced tsudp (~168 Mbps) | DERP saturation not measured; xnet relay saturation is 135–146 Mbps, bounded by the interpreted relay server process (~54–58 s CPU/GiB ≈ 15–17k frames/s at 1276 B/frame) |
+
+Relative order at saturation: kernel WireGuard (4.8–5.3 Gbps) > C adapter
+direct (3.9 Gbps, 81%) ≫ XSH adapter direct (0.64 Gbps, 12%); relay: C
+adapter 146.5 Mbps > XSH adapter 135.2 Mbps (92.3%), both bounded by the XSH
+relay server's single-core per-frame cost, with the XSH adapter's own
+interpreted loop also near one core per side (~53/52 s CPU/GiB). The XSH
+adapter's CPU cost per GiB of delivered payload at saturation is ~10× the C
+adapter's on the direct path and ~37× on the relay path.
+
+Unmeasured remains: cross-host/WAN, kernel WireGuard crypto/softirq CPU per
+GiB (not separable from the container cgroup), DERP saturation with a compiled
+generator, multi-flow scaling beyond 4 flows, and a tuned socket-buffer XSH
+adapter variant.

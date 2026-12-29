@@ -649,7 +649,6 @@ lab_init_params() {
   TOOLS=$main_root/.work/tools/$REL
   XSH_D=$TOOLS/xsh
   XSH_G=$TOOLS/xsh-$REL-aarch64-linux-musl
-  XSH_X86_64=$TOOLS/xsh-$REL-x86_64-linux-musl
   ADAPTER=${XNET_VM_ADAPTER:-$W/build/xnet-adapter}
   if [ -n "${XNET_MKFS:-}" ]; then
     MKFS=$XNET_MKFS
@@ -1877,20 +1876,24 @@ lab2_remote_run() { # lab2-command
   lab_need "$l2r_tools" "x86_64 xsh pin for remote host $l2r_host"
   lab_need_file "$repo/dev/n6/vm/run.sh"
   lab_log "remote $l2r_host: staging driver and x86_64 xsh pin under $l2r_stage"
+  # shellcheck disable=SC2029  # remote paths expand on the client into single-quoted words
   COPYFILE_DISABLE=1 tar -cf - -C "$repo" dev/n6/vm/run.sh dev/n6/vm/guest src tests/n1/probe tests/netns/dns_client tests/netns/dns_stub |
     ssh "$l2r_host" "rm -rf '$l2r_stage/repo' && mkdir -p '$l2r_stage/repo' && tar -xf - -C '$l2r_stage/repo'" 2>/dev/null
+  # shellcheck disable=SC2029
   ssh "$l2r_host" "mkdir -p '$l2r_stage/repo/.work/tools/$REL' && cat > '$l2r_stage/repo/.work/tools/$REL/xsh' && chmod 755 '$l2r_stage/repo/.work/tools/$REL/xsh'" <"$l2r_tools"
+  # shellcheck disable=SC2029
   ssh "$l2r_host" "mkdir -p '$l2r_root/work' '$l2r_root/receipts'"
   l2r_work=${XNET_VM_WORK:-$l2r_root/work}
   l2r_receipt=$l2r_root/receipts/$(basename "$RECEIPT")
   l2r_xnet_commit=${XNET_VM_XNET_COMMIT:-$(git -C "$repo" rev-parse HEAD 2>/dev/null || printf unknown)}
   l2r_disk_sha=${XNET_VM_DISK_SHA256:-}
   l2r_env="XNET_VM_PROFILE=$PROFILE XNET_VM_ARCH=$ARCH XNET_VM_HOST=$HOST XNET_LAPUTA_DIR=$LAPUTA XNET_VM_DISK=$DISK XNET_VM_KERNEL=$KERNEL XNET_VM_WORK=$l2r_work XNET_VM_RECEIPT=$l2r_receipt XNET_VM_LAPUTA_COMMIT=$LAPUTA_COMMIT XNET_VM_XNET_COMMIT=$l2r_xnet_commit XNET_VM_XNET_PKG=$XNET_PKG XNET_VM_DISK_SHA256=$l2r_disk_sha XNET_VM_MEMORY=$MEMORY XNET_VM_SMP=$SMP XNET_VM_MEMORY_MAX=${XNET_VM_MEMORY_MAX:-} XNET_VM_LAUNCHER=$LAUNCHER XNET_QEMU_DISPLAY=$DISPLAY_MODE XNET_VM_TIMEOUT=$LAB_TIMEOUT XNET_VM_OXISH_ARCHIVE=${XNET_VM_OXISH_ARCHIVE:-}"
-  # shellcheck disable=SC2086
   set +e
+  # shellcheck disable=SC2029
   ssh "$l2r_host" "cd '$l2r_stage/repo' && env $l2r_env sh dev/n6/vm/run.sh $l2r_cmd"
   l2r_status=$?
   set -e
+  # shellcheck disable=SC2029
   if ssh "$l2r_host" "test -f '$l2r_receipt'"; then
     mkdir -p "$(dirname "$RECEIPT")"
     scp -q "$l2r_host:$l2r_receipt" "$RECEIPT" || true

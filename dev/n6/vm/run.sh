@@ -1267,9 +1267,10 @@ lab2_init() {
   MEMORY_MAX=${XNET_VM_MEMORY_MAX:-}
   if [ -z "$MEMORY_MAX" ]; then
     # The experimental cgroup tree is shared (32G total, other lanes hold
-    # ~20G); 2x12G admission was refused, so the 4G workstation guest runs in
-    # a 4608M budget. Set XNET_VM_MEMORY_MAX to raise it.
-    if [ "$LAUNCH_MODE" = launcher ]; then MEMORY_MAX=4608M; else MEMORY_MAX=$MEMORY; fi
+    # ~17-20G); 2x12G admission was refused and a 4608M budget was OOM-tight
+    # for a 4G guest, so each VM runs in a 5500M budget. Set
+    # XNET_VM_MEMORY_MAX to raise it.
+    if [ "$LAUNCH_MODE" = launcher ]; then MEMORY_MAX=5500M; else MEMORY_MAX=$MEMORY; fi
   fi
   DISPLAY_MODE=${XNET_QEMU_DISPLAY:-egl-headless}
   FIRMWARE_DIR=${XNET_VM_FIRMWARE_DIR:-/usr/share/qemu}

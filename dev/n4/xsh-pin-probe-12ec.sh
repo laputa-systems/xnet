@@ -44,7 +44,7 @@ ssh -o BatchMode=yes "$host" "set -eu
   '" 2>&1 | tee -a "$out"
 log "--- xd-modules-under-7ba9a9736 (old pin; import only) ---"
 ssh -o BatchMode=yes "$host" "set -eu
-  old=/home/josh/repos/boss/.work/tools/release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd
+  old=/home/josh/repos/laputa-systems/xnet/.work/tools/release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd
   img=$image
   sudo -n docker run --rm --network none -v '$old':/old:ro -v '$xdroot':/xd:ro \"\$img\" sh -c '
     set -eu

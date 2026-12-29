@@ -34,7 +34,7 @@ with the pinned `xsh` and kept out of `xsht test` discovery.
   `curl=8.24.0-r0`, `openssl=3.5.10-r0`, `openssl-dev=3.5.10-r0`,
   `openssl-libs-static=3.5.10-r0`, `build-base=0.5-r4`
 - Pinned x86_64 xsh mounted read-only at `/xsh`:
-  `/home/josh/repos/boss/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565/xsh`,
+  `/home/josh/repos/laputa-systems/xnet/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565/xsh`,
   SHA-256 `97807843b025a8194718a85f7beb5da2a6678261fa739e20995b1ab5bb6d4ad8`
   (checked by `run-host.sh` and `run-n1.sh` before the container starts)
 - Pinned x86_64 xsht mounted read-only at `/xsht` by `run-n1.sh` (same release,

@@ -8,10 +8,27 @@ This document defines the reachable closure, the XSH capabilities the compiled
 binaries require, the specialization contract xnet asks of XSH, the gates (the
 `N5-E-BENCH-002` numbers, not relaxed) and the verification/measurement plan.
 
-Status: **spec + closure manifest (2026-12-28)**. No compiled xnet binary
-exists yet; `N6-B-UNIT-002` remains `planned` until the XSH compiler side
-delivers an artifact that passes the gates. xnet does not edit XSH; asks are
-recorded in [XSH asks to relay](#xsh-asks-to-relay) and the lane report.
+Status: **spec + closure manifest + measurement harness + M0 readiness probe
+(2026-12-29)**. No compiled xnet binary exists yet; `N6-B-UNIT-002` remains
+`planned` until the XSH compiler side delivers an artifact that passes the
+gates. xnet does not edit XSH; asks are recorded in
+[XSH asks to relay](#xsh-asks-to-relay) and the lane report.
+
+XSH captain status (2026-12-29T03:58Z, verbatim): "**no M0 artifact exists
+yet**; the native compiler is the opt-in `experiments/native-lex` feature
+(`native-lex package SCRIPT DIR` -> compiled.rs of covered pure/hybrid
+functions + `native-program` binary embedding the generic runtime; xld's
+compiled native-program ~108 MB; hybrid boundaries landed 03:04Z #1793 lift
+coverage to 92.66% functions / 98.99% profile-weighted on xld). Whole-program
+effectful compilation, closure specialization/runtime trimming,
+`compile --explain`, static single binaries = roadmap work not started;
+XSH-729 (TLS stack in Crabc closure) blocked on it." XSH records the xnet ask
+as `XSH-733` P2 (on xsh branch `docs/todo-xnet-m0` at probe time; see
+`dev/n6/native-compile/receipts/m0-probe.txt`). The xnet side is ready:
+committed manifest (SHA-256
+`a77b859a299c34117e6c156b70e2c276ce1dc0e9e20b297d23bc4573d25bab1c`),
+`closure-check.xsh` (`--check`/`--write`), gate harness `measure.xsh`, and the
+interpreted-baseline receipt.
 
 Boundaries: lab-only; no production defaults; no live host enrollment, routes
 or DNS; no consumer repository edits.
@@ -29,9 +46,20 @@ From the N5 deployed-closure receipts (`dev/n5/closure/receipts/`, pinned XSH
 | macOS arm64 (reference) | 24,502,068 B (+5,953,072 B OpenSSL dylibs) | 11.68× (14.52×) | 23,847,904 B | 616,804 B | 37,360 B |
 
 - **Idle private memory** (`idle-memory.txt`, target 5,242,880 B): adapter
-  **PASS** (2,015,232 B Pss x86_64; 1,761,280 B arm64; 2,211,840 B RSS macOS);
-  XSH runtime idle loop 21,688,320 B (4.14×), relay 28,659,712 B, controller
-  34,021,376 B (x86_64), all over target. No unified node daemon exists yet.
+  **PASS** (2,031,616 B Pss x86_64; 1,761,280 B arm64; 2,228,224 B RSS macOS);
+  XSH runtime idle loop 25,272,320 B (4.82×), relay 30,707,712 B, controller
+  35,184,640 B, node daemon 37,347,328 B (x86_64), all over target; arm64 node
+  daemon 29,634,560 B, macOS RSS node daemon 94,535,680 B.
+- **Harness baseline (2026-12-29,
+  `dev/n6/native-compile/receipts/baseline-interpreted.txt`)**:
+  `measure.xsh --mode interpreted-baseline` on threadripper x86_64-linux-musl
+  measured size **31,960,612 B** (15.24× the 2 MiB target; pinned runtime
+  31,262,568 B + current src tree 698,044 B; no adapter passed; the recorded
+  52,277,612 B closure includes the 20,398,240 B adapter), idle Pss
+  **23,375,872 B** (4.46× the 5 MiB target; 3 samples on a distinct-inode copy
+  of the pinned runtime, kernel 7.3.9), and direct-throughput `UNRUN` from the
+  N5 receipt (paced PASS 100.24%, unpaced measurement absent). `GATE
+  size=FAIL`, `GATE idle_memory=FAIL`, `GATE direct_throughput=UNRUN`.
 - **Direct throughput** (`direct-throughput.txt`, target ≥95% of kernel
   WireGuard direct): PASS in the lab condition at matched offered rate
   (1200 B×2000 101.06%, 1200 B×20000 100.24%, single-host in-container
@@ -139,15 +167,52 @@ Surveyed the local XSH checkout at `34d13701b43f9850420efc98e68b0f87bec74565`
    deterministic reproducible output, and cross-target Linux static musl
    builds (x86_64/aarch64; optionally macOS) without OpenSSL.
 
+### 2.3 M0 readiness probe (2026-12-29; `receipts/m0-probe.txt`)
+
+- The native compiler remains the opt-in `experiments/native-lex` experiment:
+  no M0 artifact exists. A prebuilt `target/debug/native-lex` from 2026-12-27
+  (read-only xsh checkout; not modified) packaged a hello XSH script (`2 of 3`
+  functions compiled; `main` interpreted: `StmtPrint`; image 4,041 B, sources
+  261 B, compiled.rs 1,001 B) and xnet modules: `src/node/node.xsh` 44/181,
+  `src/relay/relay.xsh` 36/130, `src/contracts/codec.xsh` 21/100,
+  `src/contracts/wire.xsh` 9/36. `daemon.xsh`, `agent.xsh` and
+  `controller.xsh` fail lowering under that prebuilt binary because it predates
+  the pinned `34d13701` runtime API (`crypto.ed25519_sign` unknown) and current
+  source; a fresh build at current xsh master is required for authoritative
+  coverage.
+- Static inventory: reachable xnet closure has 508 `pure` / 251 `proc`
+  definitions (all src: 532/284; contracts: 180 pure, 0 proc). Pure functions
+  still call standard modules (`bytes.*`, `hash.*`, `crypto.*`, `json.*`) that
+  the translator refuses as `ExprModuleCall`; pure is necessary but not
+  sufficient.
+- Missing for a whole-program daemon: entrypoint/module bodies stay
+  interpreted; effectful functions (`net`, `fs`, `sqlite`, `process`, `linux`,
+  `tls_*`, `unix.*`, `io`, `time`, `random`) are refused; the generic ~31 MB
+  runtime is embedded (xld's compiled `native-program` is ~108 MB per the XSH
+  captain); closure specialization/runtime trimming has not started. Latest
+  xsh master adds hybrid boundaries (`#1793`) and translator leaves
+  (`4daa523b6`); xnet coverage under those is unmeasured.
+- No `native-program` binary was linked: the shared xsh checkout is read-only
+  for xnet, and threadripper has no xsh `target/` with a loadavg >40, so a
+  from-scratch `cargo build --features native-lex` would exceed the ~20 minute
+  bound. `m0-probe.txt` records the exact probe commands, outputs and skip
+  reason, plus the concrete M0 ask to XSH.
+
 ## 3. Reachable-closure manifest (xnet deliverable)
 
-Generator: `dev/n6/native-compile/closure.xsh`; committed manifest:
-`dev/n6/native-compile/closure.json`.
+Generator: `dev/n6/native-compile/closure.xsh`; reference checker:
+`dev/n6/native-compile/closure-check.xsh` (the XSH-733 reference name; both
+scripts delegate to the shared `closure_lib.xsh` so the walk and
+`--check`/`--write` behavior have one implementation). Committed manifest:
+`dev/n6/native-compile/closure.json`, SHA-256
+`a77b859a299c34117e6c156b70e2c276ce1dc0e9e20b297d23bc4573d25bab1c`.
 
 ```sh
 D=.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565
 "$D/xsh" dev/n6/native-compile/closure.xsh                  # manifest on stdout
-"$D/xsh" dev/n6/native-compile/closure.xsh --check          # compare committed copy
+"$D/xsh" dev/n6/native-compile/closure.xsh --check          # compare committed copy + print SHA
+"$D/xsh" dev/n6/native-compile/closure.xsh --write          # regenerate deterministically + print SHA
+"$D/xsh" dev/n6/native-compile/closure-check.xsh --check    # reference checker (same CLI)
 "$D/xsh" dev/n6/native-compile/closure.xsh --entry PATH...  # custom entrypoints
 ```
 
@@ -174,8 +239,19 @@ D=.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565
   manifest, or a missing default entrypoint; 2 invalid usage or an `--entry`
   path that is not a module under `src/`.
 - `--check` is the anti-rot self-check: it compares the emitted manifest byte
-  for byte with the committed `closure.json` and exits non-zero when stale
-  (regenerate with `... closure.xsh > dev/n6/native-compile/closure.json`).
+  for byte with the committed `closure.json`, prints `manifest_sha256=<hex>`
+  and exits non-zero when stale. `--write` regenerates the committed manifest
+  atomically in the same deterministic sorted format (sorted keys/lists, one
+  trailing newline) and prints `closure-write ok ... sha256=<hex>`; it refuses
+  `--entry` so a partial manifest cannot replace the committed specialization
+  input, and `--check`/`--write` are mutually exclusive. The SHA-256 is the
+  digest XSH pins as the specialization input.
+- Tests: `tests/bootstrap/native_closure.xsh` (7 tests) covers the committed
+  check, stale rejection, SHA reporting and agreement between `closure.xsh`
+  and `closure-check.xsh`, manifest totals and sorted module rows,
+  reachable-use walk from a single entry (`src/contracts/wire.xsh` -> error,
+  identity, wire), and `--write`/`--check` round trip + drift detection in a
+  temporary fixture repository (plus rejection of partial/conflicting usage).
 - Cross-check: the pinned `xsht module-graph --root src --entry node/agent.xsh
   --entry node/node.xsh --entry path/agent.xsh --entry control/controller.xsh
   --entry relay/relay.xsh` matched the five-entry manifest (38 modules at the
@@ -185,9 +261,10 @@ D=.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565
 
 ### 3.1 Current manifest summary
 
-- Total `src/` universe: **51 modules, 17,897 lines, 696,496 B**.
-- Reachable from the default entrypoints: **42 modules, 16,655 lines,
-  651,954 B** (93.6% of source bytes; regenerated after the daemon and relay changes).
+- Total `src/` universe: **51 modules, 17,935 lines, 698,044 B**.
+- Reachable from the default entrypoints: **42 modules, 16,693 lines,
+  653,502 B** (93.6% of source bytes; manifest SHA-256
+  `a77b859a299c34117e6c156b70e2c276ce1dc0e9e20b297d23bc4573d25bab1c`).
 - Unreachable from the default entrypoints: **9 modules, 1,242 lines,
   44,542 B**.
 - XSH capabilities: **13 standard modules**, **17 receiver method names**
@@ -203,13 +280,13 @@ harness/dev services, not shipped binaries, and are not default entrypoints.
 
 | Entrypoint | Binary role | Reachable modules | Lines | Bytes | XSH modules (manifest) |
 | --- | --- | ---: | ---: | ---: | --- |
-| `src/node/daemon.xsh` | **node daemon** (continuous supervisor: sync, rotation, relay, path discovery, adapters) | 26 | 11,328 | 441,673 | bytes, crypto, fs, hash, io, json, linux, net, process, random, time, unix |
-| `src/node/agent.xsh` | node agent CLI (enroll/sync/rotate/status) | 20 | 8,229 | 323,894 | bytes, crypto, fs, hash, json, linux, net, process, random, time, unix |
+| `src/node/daemon.xsh` | **node daemon** (continuous supervisor: sync, rotation, relay, path discovery, adapters) | 26 | 11,341 | 442,393 | bytes, crypto, fs, hash, io, json, linux, net, process, random, time, unix |
+| `src/node/agent.xsh` | node agent CLI (enroll/sync/rotate/status) | 20 | 8,242 | 324,614 | bytes, crypto, fs, hash, json, linux, net, process, random, time, unix |
 | `src/node/node.xsh` | static node CLI (up/down/status) | 8 | 3,458 | 140,459 | bytes, crypto, fs, json, linux, process, time, unix |
 | `src/path/agent.xsh` | path agent CLI | 9 | 2,483 | 105,079 | bytes, crypto, fs, io, json, net, process, random, time, unix |
-| `src/control/controller.xsh` | controller admin + serve service | 17 | 6,327 | 259,102 | bytes, crypto, fs, hash, json, net, random, sqlite, time, unix |
-| `src/relay/relay.xsh` | relay service | 12 | 2,858 | 127,441 | bytes, crypto, fs, io, json, net, time, unix |
-| **Default union (all six)** | all shipped binaries from one manifest | **42** | **16,655** | **651,954** | 13 modules (union) |
+| `src/control/controller.xsh` | controller admin + serve service | 17 | 6,340 | 259,822 | bytes, crypto, fs, hash, json, net, random, sqlite, time, unix |
+| `src/relay/relay.xsh` | relay service | 12 | 2,896 | 128,989 | bytes, crypto, fs, io, json, net, time, unix |
+| **Default union (all six)** | all shipped binaries from one manifest | **42** | **16,693** | **653,502** | 13 modules (union) |
 
 Notes:
 - All six entrypoints are present; `pending_entrypoints` is empty.
@@ -233,7 +310,7 @@ Entries: `daemon` = `src/node/daemon.xsh`, `agent` = `src/node/agent.xsh`, `node
 | `src/contracts/policy.xsh` | 192 | 8,207 | daemon, agent, controller |
 | `src/contracts/relay.xsh` | 223 | 12,374 | controller, relay |
 | `src/contracts/routes.xsh` | 146 | 5,937 | daemon, agent, node, controller |
-| `src/contracts/wire.xsh` | 218 | 8,993 | daemon, agent, controller, relay |
+| `src/contracts/wire.xsh` | 231 | 9,713 | daemon, agent, controller, relay |
 | `src/control/client.xsh` | 266 | 9,274 | daemon, agent |
 | `src/control/config.xsh` | 252 | 9,600 | controller |
 | `src/control/controller.xsh` | 326 | 10,973 | controller |
@@ -257,12 +334,12 @@ Entries: `daemon` = `src/node/daemon.xsh`, `agent` = `src/node/agent.xsh`, `node
 | `src/platform/linux/wg.xsh` | 471 | 17,903 | daemon, agent, node |
 | `src/policy/firewall.xsh` | 908 | 31,328 | daemon, agent |
 | `src/relay/config.xsh` | 261 | 10,355 | relay |
-| `src/relay/engine.xsh` | 58 | 3,583 | relay |
+| `src/relay/engine.xsh` | 59 | 3,634 | relay |
 | `src/relay/frames.xsh` | 66 | 2,761 | relay |
 | `src/relay/queue.xsh` | 79 | 3,234 | relay |
 | `src/relay/relay.xsh` | 93 | 3,023 | relay |
-| `src/relay/server.xsh` | 621 | 27,121 | relay |
-| `src/relay/session.xsh` | 96 | 3,947 | relay |
+| `src/relay/server.xsh` | 647 | 28,008 | relay |
+| `src/relay/session.xsh` | 94 | 3,837 | relay |
 | `src/store/registry.xsh` | 1,088 | 47,657 | controller |
 
 Unreachable (omitted from specialized binaries):
@@ -339,14 +416,14 @@ agent); `Path` methods perform filesystem operations in modules that never
 | Language/runtime semantics | records, ordered maps, lists, UTF-8 `Str` and `Bytes` methods (`hex`, `base64_decode`, `pack_*`, `unpack_*`, `slice`, `find`, …), `Result`/error families, `defer` cleanup, checked arithmetic, deadlines/signals, `sort-by`, formatting, file-relative error text | all reachable modules |
 
 Capabilities by binary:
-- **Node daemon (`src/node/daemon.xsh`, 26 modules, 11,328 lines, 441,673 B)**: all of
+- **Node daemon (`src/node/daemon.xsh`, 26 modules, 11,341 lines, 442,393 B)**: all of
   the above except `sqlite`, `tls_accept`, and `accept`/`listen`/`shutdown`/
   `write` (`write` appears only in `src/control/server.xsh`); it needs
   `tls_connect`, `process.*` for adapter supervision,
   `linux.*` netlink for kernel WireGuard/routes/nftables, `fs`/`unix` state,
   crypto Ed25519/X25519/HMAC, random, time, json, regex, net UDP/TCP.
-  (`src/node/agent.xsh` + `src/node/node.xsh` + `src/path/agent.xsh` = 25
-  modules, 10,132 lines, 394,408 B source.)
+  (`src/node/agent.xsh` + `src/node/node.xsh` + `src/path/agent.xsh` = 26
+  modules, 10,362 lines, 404,058 B source.)
 - **Controller**: adds `sqlite.*`, `tls_accept`, `accept`, `listen`, and
   controller-side `net.*`; no `process.spawn` supervision of adapters.
 - **Relay**: `tls_accept`, `accept`, `listen`, `recv`/`send`/`shutdown`, time,
@@ -369,8 +446,9 @@ Capabilities by binary:
   reachable xnet modules, transitive XSH standard modules/capabilities, and
   discovered method calls.
 - **Outputs** (one static executable per target per binary):
-  - `xnet-node` (daemon; currently the three node/path entrypoints until
-    `src/node/daemon.xsh` lands),
+  - `xnet-node` (`src/node/daemon.xsh`, the continuous supervisor; the node
+    agent/node static/path agent CLIs remain separate shipped entrypoints in
+    the manifest unless folded into the daemon),
   - `xnet-controller`,
   - `xnet-relay`.
   - xnet does not ask for one binary containing the controller/relay/client
@@ -382,9 +460,11 @@ Capabilities by binary:
   reference target is not the gate).
 - **Closure**: emit/link only reachable xnet modules and the XSH standard
   modules, embedded stdlib sources and runtime services they transitively use
-  (section 4), plus no unreachable xnet module (10 currently). The compiler
+  (section 4), plus no unreachable xnet module (9 currently). The compiler
   must reject or flag drift (a module or XSH capability used outside the
-  manifest) until the manifest is regenerated and reviewed.
+  manifest) until the manifest is regenerated and reviewed (`closure-check.xsh
+  --check`, manifest SHA-256
+  `a77b859a299c34117e6c156b70e2c276ce1dc0e9e20b297d23bc4573d25bab1c`).
 
 ### 5.2 Dynamic inputs and determinism
 
@@ -405,8 +485,9 @@ Capabilities by binary:
   deployment config overrides it; device seeds/private keys stay in config or
   state files and are never compiled in or passed in argv.
 - **Determinism**: the manifest is byte-deterministic and enforced by
-  `closure.xsh --check` plus `tests/bootstrap/native_closure.xsh` in the
-  ordinary `xsht test` suite. The compiled artifact should be reproducible for the
+  `closure-check.xsh --check`/`closure.xsh --check` (same CLI; `--write`
+  regenerates and prints the SHA-256) plus `tests/bootstrap/native_closure.xsh`
+  (7 tests) in the ordinary `xsht test` suite. The compiled artifact should be reproducible for the
   same (xnet commit, XSH revision, toolchain, target, manifest digest): no
   build paths, timestamps or nondeterministic iteration in the binary; report
   artifact SHA-256, byte size, target, XSH commit, xnet manifest SHA-256 and
@@ -416,7 +497,8 @@ Capabilities by binary:
 
 ### 5.3 How xnet verifies the artifact
 
-1. **Closure match**: `closure.xsh --check` passes; the compiler's emitted
+1. **Closure match**: `closure-check.xsh --check` (same CLI as `closure.xsh
+   --check`) passes; the compiler's emitted
    reachable module/capability report equals the manifest (or a documented
    per-binary subset); unreachable modules are absent (e.g. `strings`/symbol
    checks and size report).
@@ -447,9 +529,9 @@ Capabilities by binary:
 
 | Gate | Target | Current interpreted baseline |
 | --- | ---: | --- |
-| Standalone Linux client size | **≤ 2 MiB (2,097,152 B)**, including required runtime and all shipped pieces (binary + adapter if separate) | 52,277,612 B x86_64 (24.93×); 45,041,428 B arm64 (21.48×); adapter alone 20,398,240 B |
-| Idle private memory of running compiled daemon | **≤ 5 MiB (5,242,880 B)** PSS/RSS after steady state, no traffic | XSH idle loop 21,688,320 B; relay 28,659,712 B; controller 34,021,376 B; adapter 2,015,232 B PASS; no unified daemon yet |
-| Direct throughput vs kernel WireGuard | **≥ 95%** of kernel WireGuard direct, matched conditions (MTU 1420, same payload/host), **including unpaced/line-rate** measurement | PASS in paced lab condition (101.06%/100.24%, ~170 Mbps offered); unpaced/line-rate unmeasured |
+| Standalone Linux client size | **≤ 2 MiB (2,097,152 B)**, including required runtime and all shipped pieces (binary + adapter if separate) | 52,277,612 B x86_64 (24.93×; N5 receipt, includes 20,398,240 B adapter); 45,041,428 B arm64 (21.48×); harness baseline without adapter 31,960,612 B (15.24×; runtime 31,262,568 + src 698,044) |
+| Idle private memory of running compiled daemon | **≤ 5 MiB (5,242,880 B)** PSS/RSS after steady state, no traffic | N5 x86_64: XSH idle 25,272,320 B, relay 30,707,712 B, controller 35,184,640 B, node daemon 37,347,328 B, adapter 2,031,616 B PASS; harness baseline XSH idle Pss 23,375,872 B (4.46×); no compiled daemon |
+| Direct throughput vs kernel WireGuard | **≥ 95%** of kernel WireGuard direct, matched conditions (MTU 1420, same payload/host), **including unpaced/line-rate** measurement | PASS in paced lab condition (101.06%/100.24%, ~170 Mbps offered); unpaced/line-rate unmeasured; harness parses receipt as `UNRUN` until unpaced exists |
 
 Size-gate implication for the adapter: because the static C adapter with
 static OpenSSL is 20.4 MB, the 2 MiB gate cannot pass with a separate
@@ -463,8 +545,27 @@ unmet until receipts show all three gates.
 ## 7. Measurement method and receipt format
 
 Receipts live in `dev/n6/native-compile/receipts/`; the format and required
-fields are defined in `dev/n6/native-compile/receipts/README.md`. Existing N5
-drivers are the starting point and are reused where applicable:
+fields are defined in `dev/n6/native-compile/receipts/README.md`. The xnet
+measuring harness is `dev/n6/native-compile/measure.xsh`:
+
+```sh
+D=.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565
+"$D/xsh" dev/n6/native-compile/measure.xsh --mode interpreted-baseline \
+  --runtime "$D/xsh" --target x86_64-linux-musl --spawn \
+  --throughput-receipt dev/n5/closure/receipts/direct-throughput.txt
+"$D/xsh" dev/n6/native-compile/measure.xsh --mode compiled-candidate \
+  --binary PATH [--adapter PATH] [--pid N | --spawn --spawn-arg V] \
+  [--throughput-receipt receipt.txt] --out receipt.txt
+```
+
+It measures shipped size (binary + optional adapter/assets, vs 2,097,152 B
+and the recorded 52,277,612 B closure), idle memory (3 samples after settle:
+`/proc/<pid>/smaps_rollup` Pss/Private + `/proc/<pid>/status` VmRSS/VmHWM on
+Linux; RSS via `process.stats` on the macOS reference), and parses the direct
+throughput receipt (paced + unpaced required for PASS). `baseline-interpreted.txt`
+proves it against the interpreted closure. The bench drivers stay N5's
+(`dev/n5/closure/{closure-size,idle-memory,direct-throughput}.sh`) and are
+reused/extended when a compiled artifact exists:
 
 - **Size** (method from `dev/n5/closure/closure-size.sh` /
   `inside-size-*.sh`): build the compiled binaries from the committed manifest
@@ -501,8 +602,8 @@ drivers are the starting point and are reused where applicable:
 
 Acceptance checklist for `N6-B-UNIT-002`:
 
-- [ ] `closure.xsh --check` green in the tree used to build (manifest matches
-      committed `closure.json`; all six entrypoints including the daemon present).
+- [ ] `closure-check.xsh --check` green in the tree used to build (manifest
+      matches committed `closure.json`; all six entrypoints including the daemon present).
 - [ ] XSH release/pin provides the compiler + specialization; XSH commit,
       toolchain, and build command recorded.
 - [ ] `xnet-node` (daemon), `xnet-controller`, `xnet-relay` compiled from the
@@ -526,27 +627,53 @@ Acceptance checklist for `N6-B-UNIT-002`:
 
 | xnet delivers | XSH delivers |
 | --- | --- |
-| Committed reachable-closure manifest + `--check` generator (`dev/n6/native-compile/closure.xsh`, `closure.json`) | Compiler/specialization pipeline consuming the entrypoints/manifest |
+| Committed reachable-closure manifest + checker/writer (`dev/n6/native-compile/closure-check.xsh`, `closure.xsh`, `closure_lib.xsh`, `closure.json`; SHA-256 pinned in receipts) | Compiler/specialization pipeline consuming the entrypoints/manifest |
 | Per-binary entrypoints and closure sets, capabilities spec (this document) | Whole-program native compilation of effectful reachable code and entrypoints |
-| Verification harness: substituted compiled binaries in netns/soak, size/memory/throughput drivers adapted from N5, receipt format, independent review request | Runtime/stdlib/tooling pruning by reachable closure; static single binary per target; TLS/crypto without OpenSSL; deterministic reproducible build |
-| Gate evaluation and evidence receipts; no relaxation of 2 MiB / 5 MiB / 95% | Closure/size report, interpreted-function report, implementation of XSH-719/722/723 as needed (none block the Linux client except optional mTLS/IPv6 helpers) |
-| No XSH edits; asks relayed through the CoS | No xnet edits; coordinates through the CoS |
+| Verification harness: `dev/n6/native-compile/measure.xsh` (size/idle memory/throughput receipt parser), substituted compiled binaries in netns/soak, receipt format, independent review request | Runtime/stdlib/tooling pruning by reachable closure; static single binary per target; TLS/crypto without OpenSSL; deterministic reproducible build |
+| Interpreted baseline + M0 readiness probe receipts (`baseline-interpreted.txt`, `m0-probe.txt`) and exact M0 ask | Closure/size report, interpreted-function report, implementation of XSH-719/722/723 as needed (none block the Linux client except optional mTLS/IPv6 helpers) |
+| Gate evaluation and evidence receipts; no relaxation of 2 MiB / 5 MiB / 95% | No xnet edits; coordinates through the CoS |
+| No XSH edits; asks relayed through the CoS | — |
+
+xnet-side prerequisites are in place: manifest 42 modules / 16,693 lines /
+653,502 B (SHA-256 `a77b859a299c34117e6c156b70e2c276ce1dc0e9e20b297d23bc4573d25bab1c`),
+checker (`--check` fails on drift; `--write` deterministic with SHA; 7 tests),
+measurement harness with interpreted-baseline receipt, and the M0 probe
+(`receipts/m0-probe.txt`). Blocked on XSH: whole-program effectful
+compilation, closure specialization/runtime trimming, and the compiler
+interface; no xnet edit can produce the compiled binary.
 
 **First milestone (M0) — size measurement:** a compiled
 hello/daemon binary of the reachable closure to measure size. XSH
 builds a static `x86_64-unknown-linux-musl` executable from the committed
-manifest entry set (default union: 42 modules, 16,655 lines, 651,954 B source;
-node daemon entry: 26 modules, 11,328 lines, 441,673 B) that at least
-loads/runs a minimal daemon entry (for example `xnet-node --help`
-or a daemon status/idle entry), reports its byte size against the 31,262,568 B
-generic runtime and the 2,097,152 B gate, its size breakdown (runtime/stdlib/
-compiled code/data), and the list of reachable functions left interpreted or
-refused by the translator. This is a measurement-only receipt
-(`qualification_claim=false`); current `cargo dev native` can already produce
-a ~runtime-sized static binary with pure functions compilable, so M0 measures
-how far closure pruning and effectful compilation move the size. M1 = fully
-compiled daemon + controller + relay with functional parity and
-size gate; M2 = idle-memory gate; M3 = paced and unpaced throughput gate.
+manifest (default union: 42 modules, 16,693 lines, 653,502 B source; node
+daemon entry: 26 modules, 11,341 lines, 442,393 B; node CLI: 8 modules,
+3,458 lines, 140,459 B) that at least loads/runs a minimal entry (for example
+`xnet-node --help`), reports its byte size against the 31,262,568 B generic
+runtime and the 2,097,152 B gate, its size breakdown (runtime/stdlib/compiled
+code/data), and the list of reachable functions left interpreted or refused
+by the translator. Concrete ask recorded in `receipts/m0-probe.txt`:
+
+1. **M0a hello** — package + link + run a hello script at current xsh master:
+   `pure add(a: Int, b: Int) -> Int { a + b }`, `pure greet(name: Str) -> Str {
+   f"hello {name}" }`, `proc main() { print greet("xnet"); print
+   f"sum={add(2, 3)}" }`; expected stdout `hello xnet` / `sum=5`, exit 0;
+   report static binary bytes and compiled/interpreted counts.
+2. **M0b xnet** — build a static `x86_64-linux-musl` (and
+   `aarch64-linux-musl`) executable from this manifest for at least the node
+   CLI entrypoint `src/node/node.xsh` (8 modules, 140,459 B): `xnet-node
+   --help` prints `usage: xsh src/node/node.xsh up|down|status --config PATH`
+   and exits 0; the daemon entry `src/node/daemon.xsh` (26 modules, 442,393 B)
+   with its three `--help` usage lines and exit 0 is also acceptable for the
+   first receipt. Receipt fields: artifact sha256/bytes, `file`/`ldd` static
+   check, target, xsh commit/toolchain, manifest SHA-256, size breakdown,
+   closure report vs manifest, and refused/interpreted functions.
+
+This is a measurement-only receipt (`qualification_claim=false`); current
+`cargo dev native` can already produce a ~runtime-sized static binary with
+pure functions compilable, so M0 measures how far closure pruning and
+effectful compilation move the size. M1 = fully compiled daemon + controller
++ relay with functional parity and size gate; M2 = idle-memory gate; M3 =
+paced and unpaced throughput gate.
 
 ## XSH asks to relay
 
@@ -608,6 +735,12 @@ Concrete asks for the XSH captain, with references to what exists today:
    need TUN; macOS userspace WireGuard/utun remains the XSH-719/separate-native
    path.
 8. **Close the contract — first milestone M0.** Produce the compiled
-   daemon size-measurement binary from the current manifest and
-   report size/breakdown/coverage (section 8) so xnet can verify manifest
-   matching and record the first `compile-<target>.txt` receipt.
+   hello/node-CLI size-measurement binary from the current manifest
+   (SHA-256 `a77b859a299c34117e6c156b70e2c276ce1dc0e9e20b297d23bc4573d25bab1c`)
+   and report size/breakdown/coverage (section 8, concrete M0a/M0b in
+   `receipts/m0-probe.txt`) so xnet can verify manifest matching and record
+   the first `compile-<target>.txt` receipt. XSH records this as `XSH-733` P2;
+   the XSH captain confirmed at 2026-12-29T03:58Z that no M0 artifact exists
+   yet (the opt-in `native-lex` package + `native-program` experiment embeds
+   the generic runtime; whole-program effectful compilation and closure
+   specialization/runtime trimming are not started).

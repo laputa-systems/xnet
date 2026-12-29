@@ -3,7 +3,7 @@
 #
 # Attempts threadripper first and runs dev/n5/fuzz/inside.sh in the pinned
 # Alpine x86_64 image (xnet-netns:alpine3.25-n3, --network none, read-only
-# /xnet and /tools) under the pinned XSH 34d13701 Linux pair. When
+# /xnet and /tools) under the pinned XSH 74558946 Linux pair. When
 # threadripper is unavailable it falls back to the local macOS arm64 pair and
 # records that fallback in the receipt. Writes the receipt (default
 # dev/n5/fuzz/receipts/fuzz-campaign.txt) with the exact commands, budget,
@@ -18,15 +18,15 @@ export COPYFILE_DISABLE=1
 
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 root=$(CDPATH='' cd -- "$here/../../.." && pwd)
-version=release-34d13701b43f9850420efc98e68b0f87bec74565
+version=release-7455894643bc47e87b0b9a108772652d0dbc5203
 host=${XNET_HOST:-threadripper}
 stage=${XNET_STAGE:-/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-n5-fuzz}
 tools=${XNET_TOOLS_DIR:-/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-n4b-tools/$version}
 image=${XNET_N5_FUZZ_IMAGE:-xnet-netns:alpine3.25-n3}
-linux_xsh_sha=97807843b025a8194718a85f7beb5da2a6678261fa739e20995b1ab5bb6d4ad8
-linux_xsht_sha=2ef6ee8fd31b3134ad2c1e617271bf8cdc4830fca0226b665c8cca8d289e1fd9
-darwin_xsh_sha=6148778b1df3a326fc38a6336c5702f77cec4c6a7bb23266597d41084ca49e92
-darwin_xsht_sha=296f4d247a2f4b15ccadc71f280694f5309389248518f1b549d63a8e7ff622d1
+linux_xsh_sha=59f9f3455f6f5867a345bd06073fb6c884b74e09ce875e8336069499ccd65b36
+linux_xsht_sha=bb4d5744f94468959338cc2164573a03a9329ab31137c2df6d7147ebd915f689
+darwin_xsh_sha=9d2e8cbb8847de509f7d9c89909ecd0c750d802a4fcf7a42c5594b9ad107967c
+darwin_xsht_sha=c900d553bc86c45a91fa412e1237e2008f394bcbc3c22e86379e7900111be822
 default_seeds=20261227,20261228,20261229,20261230,20261231,20261232,20261233,20261234
 default_rounds=600
 seeds=${XNET_FUZZ_SEEDS:-$default_seeds}

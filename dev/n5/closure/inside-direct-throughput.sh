@@ -28,6 +28,8 @@ exp_xsh=${XNET_EXPECT_XSH_SHA256:?}
 image_name=${XNET_IMAGE_NAME:-unknown}
 image_id=${XNET_IMAGE_ID:-unknown}
 source_commit=${XNET_SOURCE_COMMIT:-unknown}
+ADAPTER_MODE=${XNET_ADAPTER_MODE:-c}
+case "$ADAPTER_MODE" in c|xsh) ;; *) printf 'inside-direct-throughput: unknown XNET_ADAPTER_MODE %s\n' "$ADAPTER_MODE" >&2; exit 2 ;; esac
 NETNS_DIR="$repo/tests/netns"
 NET_BENCH="$NETNS_DIR/net_bench"
 AGENT_SET_UNDERLAY="$NETNS_DIR/agent_set_underlay"
@@ -116,13 +118,32 @@ adapter_all_pids() {
         continue
         ;;
     esac
+    aa_cmd=$(tr '\0' ' ' < "$aa_dir/cmdline" 2>/dev/null || true)
+    case "$aa_cmd" in
+      *"/adapter/loop.xsh"*)
+        printf '%s\n' "${aa_dir#/proc/}"
+        continue
+        ;;
+    esac
     if [ -n "$ADAPTER_BIN" ]; then
-      aa_cmd=$(tr '\0' ' ' < "$aa_dir/cmdline" 2>/dev/null || true)
       case "$aa_cmd" in
         *"$ADAPTER_BIN"*) printf '%s\n' "${aa_dir#/proc/}" ;;
       esac
     fi
   done
+}
+
+adapter_cpu_ms() {
+  acm_ns=$1
+  acm_total=0
+  for acm_pid in $(adapter_pids_in_ns "$acm_ns"); do
+    acm_ticks=$(awk '{ print $14 + $15 }' "/proc/$acm_pid/stat" 2>/dev/null || printf 0)
+    acm_total=$((acm_total + acm_ticks))
+  done
+  acm_clk=$(getconf CLK_TCK 2>/dev/null || printf 100)
+  case "$acm_clk" in ''|*[!0-9]*) acm_clk=100 ;; esac
+  [ "$acm_clk" -gt 0 ] || acm_clk=100
+  printf '%s' $((acm_total * 1000 / acm_clk))
 }
 
 adapter_pids_in_ns() {
@@ -599,6 +620,11 @@ write_agent_config() {
   wac_peers=$5
   wac_dir="$WORK/config"
   wac_state="$WORK/state/$wac_dev"
+  wac_mode=""
+  if [ "$ADAPTER_MODE" = "xsh" ]; then
+    wac_mode=',
+  "adapter_mode": "xsh"'
+  fi
   mkdir -p "$wac_dir" "$wac_state"
   chmod 700 "$wac_dir" "$WORK/state" "$wac_state"
   cat >"$wac_dir/$wac_dev.json" <<EOF
@@ -621,7 +647,7 @@ write_agent_config() {
   "underlay_bind_base": $wac_underlay_base,
   "lease_ms": $wac_lease,
   "underlay_peers": $wac_peers,
-  "relay_ca_file": null
+  "relay_ca_file": null$wac_mode
 }
 EOF
   chmod 600 "$wac_dir/$wac_dev.json"
@@ -743,6 +769,7 @@ xnet_direct_phase() {
   wait_adapter_mode b direct beta
   sleep 0.3
   log "-- xnet direct path: kernel WireGuard + xnet-adapter (agent configured, no relay) --"
+  log "xnet-adapter-mode=$ADAPTER_MODE"
   log "xnet-adapter-cmdline-alpha=$(tr '\0' ' ' <"/proc/$(adapter_pid_in_ns a)/cmdline")"
   log "xnet-adapter-cmdline-beta=$(tr '\0' ' ' <"/proc/$(adapter_pid_in_ns b)/cmdline")"
   refresh_adapter_state a
@@ -778,7 +805,16 @@ xnet_direct_phase() {
   log "xnet-handshake-a=$xnet_hs_a xnet-handshake-b=$xnet_hs_b"
   log "xnet-wg-a=$(ip netns exec a wg show wg0 | tr '\n' ';')"
   log "xnet-wg-b=$(ip netns exec b wg show wg0 | tr '\n' ';')"
+  xnet_cpu_a_before=$(adapter_cpu_ms a)
+  xnet_cpu_b_before=$(adapter_cpu_ms b)
   run_workloads xnet 100.64.0.1 100.64.0.2 9930 9940 9950
+  xnet_cpu_a_after=$(adapter_cpu_ms a)
+  xnet_cpu_b_after=$(adapter_cpu_ms b)
+  xnet_cpu_a_ms=$((xnet_cpu_a_after - xnet_cpu_a_before))
+  xnet_cpu_b_ms=$((xnet_cpu_b_after - xnet_cpu_b_before))
+  xnet_cpu_a_per_mib=$(awk -v ms="$xnet_cpu_a_ms" 'BEGIN { printf "%.2f", ms / 75.527 }')
+  xnet_cpu_b_per_mib=$(awk -v ms="$xnet_cpu_b_ms" 'BEGIN { printf "%.2f", ms / 75.527 }')
+  log "xnet-adapter-cpu: alpha_ms=$xnet_cpu_a_ms beta_ms=$xnet_cpu_b_ms blast_payload_bytes=79200000 blast_payload_mib=75.527 alpha_cpu_ms_per_mib=$xnet_cpu_a_per_mib beta_cpu_ms_per_mib=$xnet_cpu_b_per_mib window=rtt_64x500_x3_plus_blasts adapter_mode=$ADAPTER_MODE"
   refresh_adapter_state a
   refresh_adapter_state b
   log "xnet-adapter-state-alpha-post=$(tr '\n' ';' <"$(adapter_state_file a)")"

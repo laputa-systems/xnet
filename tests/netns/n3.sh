@@ -10,7 +10,11 @@
 #   n3-relay-zero-plaintext  N3-E-RELAY-003 zero plaintext on relay/underlay
 #   n3-outage-expiry         N3-E-NEG-001 relay/controller outage and expiry
 #   n3-daemon                N6-F-UNIT-004 continuous node daemon supervision
+#   n6-adapter-xsh           N6-B-UNIT-003 daemon-supervised XSH adapter loops
 #   n3-bench                 N3-E-BENCH-001 relay RTT/goodput receipt
+#
+# Env: XNET_ADAPTER_MODE=c|xsh selects the adapter implementation for the
+# sections that spawn adapters (default c; n6-adapter-xsh forces xsh).
 #
 # Usage: sh tests/netns/n3.sh [section ...]
 # Receipts are written to $XNET_RECEIPT_DIR (default under $TMPDIR).
@@ -47,6 +51,7 @@ VETH_COUNTER=0
 RUN_OUT=""
 RUN_STATUS=0
 ADAPTER_BIN=""
+ADAPTER_MODE=${XNET_ADAPTER_MODE:-c}
 CERTS_DIR=""
 CA_SHA256=""
 CTRL_CONF=""
@@ -162,6 +167,7 @@ require_n3_daemon() {
   require_file "$ROOT/src/node/daemon.xsh"
   require_file "$ROOT/src/node/daemonlib.xsh"
   require_file "$ROOT/src/node/agentlib.xsh"
+  require_file "$ROOT/src/adapter/loop.xsh"
 }
 
 require_n3_bench() {
@@ -206,13 +212,32 @@ adapter_all_pids() {
         continue
         ;;
     esac
+    aa_cmd=$(tr '\0' ' ' < "$aa_dir/cmdline" 2>/dev/null || true)
+    case "$aa_cmd" in
+      *"/adapter/loop.xsh"*)
+        printf '%s\n' "${aa_dir#/proc/}"
+        continue
+        ;;
+    esac
     if [ -n "$ADAPTER_BIN" ]; then
-      aa_cmd=$(tr '\0' ' ' < "$aa_dir/cmdline" 2>/dev/null || true)
       case "$aa_cmd" in
         *"$ADAPTER_BIN"*) printf '%s\n' "${aa_dir#/proc/}" ;;
       esac
     fi
   done
+}
+
+adapter_cpu_ms() {
+  acm_ns=$1
+  acm_total=0
+  for acm_pid in $(adapter_pids_in_ns "$acm_ns"); do
+    acm_ticks=$(awk '{ print $14 + $15 }' "/proc/$acm_pid/stat" 2>/dev/null || printf 0)
+    acm_total=$((acm_total + acm_ticks))
+  done
+  acm_clk=$(getconf CLK_TCK 2>/dev/null || printf 100)
+  case "$acm_clk" in ''|*[!0-9]*) acm_clk=100 ;; esac
+  [ "$acm_clk" -gt 0 ] || acm_clk=100
+  printf '%s' $((acm_total * 1000 / acm_clk))
 }
 
 adapter_pids_in_ns() {
@@ -763,6 +788,11 @@ write_agent_config() {
   else
     wac_relay="null"
   fi
+  wac_mode=""
+  if [ "$ADAPTER_MODE" = "xsh" ]; then
+    wac_mode=',
+  "adapter_mode": "xsh"'
+  fi
   cat > "$wac_dir/$wac_dev.json" <<EOF
 {
   "device": "$wac_dev",
@@ -783,7 +813,7 @@ write_agent_config() {
   "underlay_bind_base": $wac_underlay_base,
   "lease_ms": $wac_lease,
   "underlay_peers": $wac_peers,
-  "relay_ca_file": $wac_relay$wac_extra
+  "relay_ca_file": $wac_relay$wac_extra$wac_mode
 }
 EOF
   chmod 600 "$wac_dir/$wac_dev.json"
@@ -2451,6 +2481,158 @@ EOF
 }
 
 
+n6_adapter_xsh() {
+  require_n3_daemon
+  ADAPTER_MODE=xsh
+  hub_topology
+  n3_setup_services 120000
+  a_extra=',
+  "path_probe_bind": "10.99.1.1:52900",
+  "path_probe_interval_ms": 300,
+  "path_candidates": {"beta": ["10.99.1.2:52900"]},
+  "path_direct_peers": {"beta": "10.99.1.2:52840"},
+  "path_fallback_mode": "relay",
+  "sync_interval_ms": 1000'
+  b_extra=',
+  "path_probe_bind": "10.99.1.2:52900",
+  "path_probe_interval_ms": 300,
+  "path_candidates": {"alpha": ["10.99.1.1:52900"]},
+  "path_direct_peers": {"alpha": "10.99.1.1:52840"},
+  "path_fallback_mode": "relay",
+  "sync_interval_ms": 1000'
+  n3_enroll_pair '{}' '{}' 120000 "$a_extra" "$b_extra"
+  n3_allow_all_policy
+  grep -q '"adapter_mode": "xsh"' "$WORK/config/alpha.json" || fail "XSH adapter mode missing from alpha config"
+  grep -q '"adapter_mode": "xsh"' "$WORK/config/beta.json" || fail "XSH adapter mode missing from beta config"
+
+  log "-- N6-ADAPTER-XSH: daemons supervise XSH adapter loops; sync, direct upgrade and state --"
+  start_daemon a alpha
+  a_daemon=$DAEMON_PID
+  start_daemon b beta
+  b_daemon=$DAEMON_PID
+  wait_daemon_ready alpha direct ready "n6-xsh-alpha-direct"
+  wait_daemon_ready beta direct ready "n6-xsh-beta-direct"
+  wait_path_mode "$WORK/state/alpha/path-beta.conf" direct "n6-xsh-alpha-path"
+  wait_path_mode "$WORK/state/beta/path-alpha.conf" direct "n6-xsh-beta-path"
+  wait_adapter_mode a direct alpha
+  wait_adapter_mode b direct beta
+  check_daemon_status_file alpha direct
+  check_daemon_status_file beta direct
+  wait_daemon_log_line alpha 'daemon-event kind=adapter-start' "n6-xsh-alpha-adapter-start"
+  wait_daemon_log_line beta 'daemon-event kind=adapter-start' "n6-xsh-beta-adapter-start"
+  a_pid=$(adapter_pid_in_ns a)
+  b_pid=$(adapter_pid_in_ns b)
+  a_cmdline=$(tr '\0' ' ' < "/proc/$a_pid/cmdline")
+  b_cmdline=$(tr '\0' ' ' < "/proc/$b_pid/cmdline")
+  log "xsh-adapter-cmdline-alpha=$a_cmdline"
+  log "xsh-adapter-cmdline-beta=$b_cmdline"
+  case "$a_cmdline" in *"/src/adapter/loop.xsh"*) ;; *) fail "alpha adapter is not the XSH loop: $a_cmdline" ;; esac
+  case "$b_cmdline" in *"/src/adapter/loop.xsh"*) ;; *) fail "beta adapter is not the XSH loop: $b_cmdline" ;; esac
+  pass "N6-ADAPTER-XSH: daemons spawned XSH adapter loops and upgraded the direct path"
+
+  log "-- N6-ADAPTER-XSH: direct path traffic and state counters --"
+  echo_udp_to b "$BETA_V4" 9881 a "$ALPHA_V4" "XNET-N6-ADAPTER-XSH-DIRECT" 6000 "$WORK/xsh-direct-udp"
+  echo_tcp_to b "$BETA_V4" 9882 a "$ALPHA_V4" "XNET-N6-ADAPTER-XSH-DIRECT-TCP" 6000 "$WORK/xsh-direct-tcp"
+  refresh_adapter_state a
+  refresh_adapter_state b
+  a_state=$(tr '\n' ';' < "$(adapter_state_file a alpha)")
+  b_state=$(tr '\n' ';' < "$(adapter_state_file b beta)")
+  log "xsh-adapter-state-direct-alpha=$a_state"
+  log "xsh-adapter-state-direct-beta=$b_state"
+  [ "$(state_value "$(adapter_state_file a alpha)" mode)" = "direct" ] || fail "alpha XSH adapter mode is not direct"
+  [ "$(state_value "$(adapter_state_file b beta)" mode)" = "direct" ] || fail "beta XSH adapter mode is not direct"
+  [ "$(state_value "$(adapter_state_file a alpha)" from_wg_pkts)" -gt 0 ] || fail "alpha XSH adapter forwarded no WireGuard packets"
+  [ "$(state_value "$(adapter_state_file b beta)" from_underlay_pkts)" -gt 0 ] || fail "beta XSH adapter forwarded no underlay packets"
+  pass "N6-ADAPTER-XSH: direct UDP/TCP crossed the XSH adapters with advancing state counters"
+
+  log "-- N6-ADAPTER-XSH: direct drop falls back to relay over TLS --"
+  cat > "$WORK/xsh-drop-a.nft" <<'EOF'
+table inet xsh_drop {
+  chain out {
+    type filter hook output priority filter; policy accept;
+    ip daddr 10.99.1.2 meta l4proto udp drop
+  }
+}
+EOF
+  cat > "$WORK/xsh-drop-b.nft" <<'EOF'
+table inet xsh_drop {
+  chain out {
+    type filter hook output priority filter; policy accept;
+    ip daddr 10.99.1.1 meta l4proto udp drop
+  }
+}
+EOF
+  nft_delete_table a inet xsh_drop
+  nft_delete_table b inet xsh_drop
+  nft_apply_noflush a "$WORK/xsh-drop-a.nft"
+  nft_apply_noflush b "$WORK/xsh-drop-b.nft"
+  wait_daemon_ready alpha relay ready "n6-xsh-alpha-relay"
+  wait_daemon_ready beta relay ready "n6-xsh-beta-relay"
+  wait_adapter_mode a relay alpha
+  wait_adapter_mode b relay beta
+  echo_udp_to b "$BETA_V4" 9883 a "$ALPHA_V4" "XNET-N6-ADAPTER-XSH-RELAY" 8000 "$WORK/xsh-relay-udp"
+  echo_tcp_to b "$BETA_V4" 9884 a "$ALPHA_V4" "XNET-N6-ADAPTER-XSH-RELAY-TCP" 8000 "$WORK/xsh-relay-tcp"
+  refresh_adapter_state a
+  refresh_adapter_state b
+  a_state=$(tr '\n' ';' < "$(adapter_state_file a alpha)")
+  b_state=$(tr '\n' ';' < "$(adapter_state_file b beta)")
+  log "xsh-adapter-state-relay-alpha=$a_state"
+  log "xsh-adapter-state-relay-beta=$b_state"
+  [ "$(state_value "$(adapter_state_file a alpha)" relay_connects)" -ge 1 ] || fail "alpha XSH adapter did not bind the relay"
+  [ "$(state_value "$(adapter_state_file b beta)" relay_connects)" -ge 1 ] || fail "beta XSH adapter did not bind the relay"
+  [ "$(state_value "$(adapter_state_file a alpha)" from_wg_pkts)" -gt 0 ] || fail "alpha XSH adapter sent no relay frames"
+  pass "N6-ADAPTER-XSH: failed in-process probes fell back to relay and XSH adapters carried UDP/TCP over TLS"
+
+  log "-- N6-ADAPTER-XSH: relay restart recovery without re-enrollment --"
+  refresh_adapter_state a
+  refresh_adapter_state b
+  a_pid_before=$(adapter_pid_in_ns a)
+  b_pid_before=$(adapter_pid_in_ns b)
+  a_conn_before=$(state_value "$(adapter_state_file a alpha)" relay_connects)
+  b_conn_before=$(state_value "$(adapter_state_file b beta)" relay_connects)
+  a_conn_before=${a_conn_before:-0}
+  b_conn_before=${b_conn_before:-0}
+  log "xsh-relay-before: alpha-pid=$a_pid_before connects=$a_conn_before beta-pid=$b_pid_before connects=$b_conn_before"
+  stop_relay
+  wait_daemon_log_line alpha 'daemon-event kind=relay tick=[0-9][0-9]* outcome=degraded' "n6-xsh-alpha-relay-degraded"
+  wait_daemon_log_line beta 'daemon-event kind=relay tick=[0-9][0-9]* outcome=degraded' "n6-xsh-beta-relay-degraded"
+  sleep 1
+  start_relay
+  wait_relay_recovered a alpha "$a_pid_before" "$a_conn_before" alpha
+  wait_relay_recovered b beta "$b_pid_before" "$b_conn_before" beta
+  wait_daemon_ready alpha relay ready "n6-xsh-alpha-relay-recovered"
+  wait_daemon_ready beta relay ready "n6-xsh-beta-relay-recovered"
+  echo_udp_to b "$BETA_V4" 9885 a "$ALPHA_V4" "XNET-N6-ADAPTER-XSH-RESTARTED" 12000 "$WORK/xsh-restarted-udp"
+  echo_tcp_to b "$BETA_V4" 9886 a "$ALPHA_V4" "XNET-N6-ADAPTER-XSH-RESTARTED-TCP" 12000 "$WORK/xsh-restarted-tcp"
+  refresh_adapter_state a
+  refresh_adapter_state b
+  log "xsh-adapter-state-restarted-alpha=$(tr '\n' ';' < "$(adapter_state_file a alpha)")"
+  log "xsh-adapter-state-restarted-beta=$(tr '\n' ';' < "$(adapter_state_file b beta)")"
+  pass "N6-ADAPTER-XSH: relay restart recovered through daemon sync and XSH adapter reconnect without re-enrollment"
+
+  log "-- N6-ADAPTER-XSH: unblock direct UDP and recover the direct path --"
+  nft_delete_table a inet xsh_drop
+  nft_delete_table b inet xsh_drop
+  wait_daemon_ready alpha direct ready "n6-xsh-alpha-direct-recovered"
+  wait_daemon_ready beta direct ready "n6-xsh-beta-direct-recovered"
+  wait_adapter_mode a direct alpha
+  wait_adapter_mode b direct beta
+  sleep 1
+  echo_udp_to b "$BETA_V4" 9887 a "$ALPHA_V4" "XNET-N6-ADAPTER-XSH-RECOVERED" 8000 "$WORK/xsh-recovered-udp"
+  echo_tcp_to b "$BETA_V4" 9888 a "$ALPHA_V4" "XNET-N6-ADAPTER-XSH-RECOVERED-TCP" 8000 "$WORK/xsh-recovered-tcp"
+  pass "N6-ADAPTER-XSH: in-process probes recovered the direct path after the drop was removed"
+
+  log "-- N6-ADAPTER-XSH: stop via stop-file, verify clean exit and XSH adapters stopped --"
+  stop_daemon alpha "$a_daemon"
+  stop_daemon beta "$b_daemon"
+  check_daemon_stopped alpha a beta
+  check_daemon_stopped beta b alpha
+  [ "$(adapter_count_in_ns a)" = "0" ] || fail "XSH adapter still running in a after daemon stop"
+  [ "$(adapter_count_in_ns b)" = "0" ] || fail "XSH adapter still running in b after daemon stop"
+  pass "N6-ADAPTER-XSH: stop-file produced a clean exit and stopped every XSH adapter loop"
+  pass "N6-B-UNIT-003 XSH adapter transport loop netns integration passed"
+}
+
 n3_bench() {
   require_n3_bench
   hub_topology
@@ -2501,6 +2683,8 @@ n3_bench() {
   SERVER_PID=""
 
   log "-- N3-E-BENCH-001: xnet relay UDP goodput over mesh --"
+  bench_alpha_cpu_before=$(adapter_cpu_ms a)
+  bench_beta_cpu_before=$(adapter_cpu_ms b)
   ip netns exec b "$XSH" "$NET_BENCH" sink "$BETA_V4" 9901 2000 >"$WORK/bench-sink.log" 2>&1 &
   SINK_PID=$!
   BG_PIDS="$BG_PIDS $SINK_PID"
@@ -2524,6 +2708,13 @@ n3_bench() {
   SERVER_PID=""
   SINK_LINE=$(grep '^sink ' "$WORK/bench-sink.log" | tail -1)
   log "bench-sink-server: $SINK_LINE"
+  bench_alpha_cpu_after=$(adapter_cpu_ms a)
+  bench_beta_cpu_after=$(adapter_cpu_ms b)
+  bench_alpha_cpu_ms=$((bench_alpha_cpu_after - bench_alpha_cpu_before))
+  bench_beta_cpu_ms=$((bench_beta_cpu_after - bench_beta_cpu_before))
+  bench_alpha_cpu_per_mib=$(awk -v ms="$bench_alpha_cpu_ms" 'BEGIN { printf "%.2f", ms / 2.288 }')
+  bench_beta_cpu_per_mib=$(awk -v ms="$bench_beta_cpu_ms" 'BEGIN { printf "%.2f", ms / 2.288 }')
+  log "bench-adapter-cpu: alpha_ms=$bench_alpha_cpu_ms beta_ms=$bench_beta_cpu_ms blast_payload_bytes=2400000 blast_payload_mib=2.288 alpha_cpu_ms_per_mib=$bench_alpha_cpu_per_mib beta_cpu_ms_per_mib=$bench_beta_cpu_per_mib adapter_mode=$ADAPTER_MODE"
   refresh_adapter_state a
   refresh_adapter_state b
   BENCH_ALPHA_STATE_FILE=$(adapter_state_file a alpha)
@@ -2652,6 +2843,8 @@ xnet-relay-goodput: blast 1200B x2000 one-way: $BLAST_LINE
 xnet-relay-sink: $SINK_LINE
 xnet-relay-adapter-alpha: $BENCH_ALPHA_STATE
 xnet-relay-adapter-beta: $BENCH_BETA_STATE
+xnet-relay-adapter-cpu: alpha_ms=$bench_alpha_cpu_ms beta_ms=$bench_beta_cpu_ms blast_payload_bytes=2400000 blast_payload_mib=2.288 alpha_cpu_ms_per_mib=$bench_alpha_cpu_per_mib beta_cpu_ms_per_mib=$bench_beta_cpu_per_mib
+xnet-adapter-mode: $ADAPTER_MODE
 xnet-relay-summary: $BENCH_RELAY_SUMMARY
 baseline-n0-rtt-file: dev/spike/receipts/adapter-relay-rtt.txt
 baseline-n0-tcp-file: dev/spike/receipts/adapter-relay-tcp-1.json
@@ -2664,7 +2857,7 @@ EOF
 }
 
 if [ $# -eq 0 ]; then
-  set -- n3-direct-relay n3-discovery-migration n3-impairment n3-relay-zero-plaintext n3-outage-expiry n3-daemon n3-bench
+  set -- n3-direct-relay n3-discovery-migration n3-impairment n3-relay-zero-plaintext n3-outage-expiry n3-daemon n6-adapter-xsh n3-bench
 fi
 for section in "$@"; do
   case "$section" in
@@ -2674,6 +2867,7 @@ for section in "$@"; do
     n3-relay-zero-plaintext) run_section n3-relay-zero-plaintext n3-zero-plaintext.txt n3_relay_zero_plaintext ;;
     n3-outage-expiry) run_section n3-outage-expiry n3-outage.txt n3_outage_expiry ;;
     n3-daemon) run_section n3-daemon n3-daemon.txt n3_daemon ;;
+    n6-adapter-xsh) run_section n6-adapter-xsh n6-adapter-xsh.txt n6_adapter_xsh ;;
     n3-bench) run_section n3-bench n3-bench.txt n3_bench ;;
     *) fail "unknown N3 harness section: $section" ;;
   esac

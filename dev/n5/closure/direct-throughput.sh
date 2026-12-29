@@ -7,7 +7,8 @@
 # and writes dev/n5/closure/receipts/direct-throughput.txt.
 # Run: sh dev/n5/closure/direct-throughput.sh
 # Overrides: XNET_HOST, XNET_STAGE, XNET_X86_TOOLS, XNET_X86_IMAGE,
-# XNET_X86_IMAGE_SHA, XNET_ALLOW_DIRTY=1, XNET_KEEP_SCRATCH=1.
+# XNET_X86_IMAGE_SHA, XNET_ALLOW_DIRTY=1, XNET_KEEP_SCRATCH=1,
+# XNET_ADAPTER_MODE=c|xsh, XNET_RECEIPT_NAME=<file name>.
 set -eu
 export COPYFILE_DISABLE=1
 
@@ -15,6 +16,10 @@ here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 repo=$(CDPATH='' cd -- "$here/../../.." && pwd)
 receipts="$repo/dev/n5/closure/receipts"
 scratch="$repo/.work/tmp/n5-direct-throughput"
+adapter_mode=${XNET_ADAPTER_MODE:-c}
+case "$adapter_mode" in c|xsh) ;; *) printf 'direct-throughput: unknown XNET_ADAPTER_MODE %s\n' "$adapter_mode" >&2; exit 2 ;; esac
+receipt_name=${XNET_RECEIPT_NAME:-direct-throughput.txt}
+case "$receipt_name" in ''|*/*|*..*) printf 'direct-throughput: invalid XNET_RECEIPT_NAME %s\n' "$receipt_name" >&2; exit 2 ;; esac
 mkdir -p "$receipts"
 . "$here/common.sh"
 
@@ -109,7 +114,7 @@ load1_before=$(printf '%s\n' "$remote_loadavg_before" | awk '{ print $1 }')
 load5_before=$(printf '%s\n' "$remote_loadavg_before" | awk '{ print $2 }')
 load15_before=$(printf '%s\n' "$remote_loadavg_before" | awk '{ print $3 }')
 
-docker_run_cmd="sudo -n timeout -k 10 300 docker run --rm --privileged --network none --name '$container_name' -e XNET_TARGET=x86_64-linux-musl -e XNET_REPO=/xnet -e XNET_WORK=/work -e XNET_XSH=/tools/xsh -e XNET_EXPECT_XSH_SHA256='$xsh_x86_64_sha' -e XNET_IMAGE_NAME='$x86_64_image' -e XNET_IMAGE_ID='$img_id' -e XNET_SOURCE_COMMIT='$source_commit' -v '$remote_stage/repo:/xnet:ro' -v '$x86_64_tools:/tools:ro' '$x86_64_image' sh /xnet/dev/n5/closure/inside-direct-throughput.sh"
+docker_run_cmd="sudo -n timeout -k 10 300 docker run --rm --privileged --network none --name '$container_name' -e XNET_TARGET=x86_64-linux-musl -e XNET_REPO=/xnet -e XNET_WORK=/work -e XNET_XSH=/tools/xsh -e XNET_EXPECT_XSH_SHA256='$xsh_x86_64_sha' -e XNET_IMAGE_NAME='$x86_64_image' -e XNET_IMAGE_ID='$img_id' -e XNET_SOURCE_COMMIT='$source_commit' -e XNET_ADAPTER_MODE='$adapter_mode' -v '$remote_stage/repo:/xnet:ro' -v '$x86_64_tools:/tools:ro' '$x86_64_image' sh /xnet/dev/n5/closure/inside-direct-throughput.sh"
 echo "direct-throughput: image=$img_id cpus=$cpus threshold=$threshold polls=$poll_attempts load_before=$load1_before/$load5_before/$load15_before"
 body_exit=0
 ssh -o BatchMode=yes "$host" "$docker_run_cmd" >"$body" 2>&1 || body_exit=$?
@@ -138,10 +143,11 @@ if [ "$before_ok" = true ] && [ "$after_ok" = true ]; then
     uncontended=true
 fi
 
-receipt="$receipts/direct-throughput.txt"
+receipt="$receipts/$receipt_name"
 {
     echo "== xnet N5-E-BENCH-002 deployed-closure direct throughput measurement =="
     echo "case=$case_id"
+    echo "adapter_mode=$adapter_mode"
     echo "qualification_claim=false"
     echo "measurement_only=true"
     echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"

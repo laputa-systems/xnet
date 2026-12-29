@@ -22,6 +22,8 @@
 #                         (default 0: use dev/bench/receipts/n3-bench.md)
 #   XNET_COMPARISON_LOCAL local xnet receipt md to stage when not remeasuring
 #   XNET_RECEIPT_PREFIX   receipt base name (default n3-derp-tailscale)
+#   XNET_ADAPTER_MODE     c|xsh adapter implementation for the n3-bench
+#                         remeasure run (default c)
 #   XNET_TSNET_MTU        tsnet userspace netstack MTU passed to tsudp --mtu
 #                         (default 1420, matched to xnet kernel WireGuard MTU;
 #                         0 keeps the Tailscale default 1280)
@@ -184,6 +186,7 @@ if [ "$remeasure_xnet" = 1 ]; then
       -v '$stage/xnetrepo:/xnet:ro' -v '$stage/xnetout:/out' \
       -v '$tools/xsh:/xsh:ro' -v '$tools/xsht:/xsht:ro' \
       -e XNET_XSH=/xsh -e XNET_RECEIPT_DIR=/out \
+      -e XNET_ADAPTER_MODE='${XNET_ADAPTER_MODE:-c}' \
       -e XNET_COMMIT='$commit' -e XNET_SOURCE_COMMIT='$source_commit' -e XNET_IMAGE_ID='$image_id' \
       '$image_id' sh /xnet/tests/netns/n3.sh n3-bench > '$stage/xnet-bench.log' 2>&1
     st=\$?

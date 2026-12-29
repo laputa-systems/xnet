@@ -20,8 +20,8 @@
   "pending_entrypoints": [],
   "reachable_modules": [
     {
-      "bytes": 28152,
-      "lines": 937,
+      "bytes": 29961,
+      "lines": 976,
       "path": "src/adapter/loop.xsh"
     },
     {
@@ -243,13 +243,13 @@
   "schema_version": 1,
   "totals": {
     "all": {
-      "bytes": 742636,
-      "lines": 19277,
+      "bytes": 744445,
+      "lines": 19316,
       "modules": 53
     },
     "reachable": {
-      "bytes": 698094,
-      "lines": 18035,
+      "bytes": 699903,
+      "lines": 18074,
       "modules": 44
     },
     "unreachable": {

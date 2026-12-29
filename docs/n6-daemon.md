@@ -1,6 +1,6 @@
 # Continuous node daemon (`src/node/daemon.xsh`)
 
-Status: implementation merged on main `f20a5cd`/`f77f32a`; case `N6-F-UNIT-004` is **`implemented` (not passing)** as recorded in `conformance/cases.json` (2026-12-29) — netns and installed-VM receipts are in place, while the idle-memory gate (PSS 22–27 MB interpreted vs 5 MiB) remains pending; the daemon soak/stats gate is now covered by the real-time soak harness (`n3-soak`, case `N6-E-UNIT-001`, see [Long-running reliability soak](#long-running-reliability-soak-n6-e-unit-001)) — smoke receipt passing, 4 h qualification run recorded in `dev/n6/soak/receipts/`. Unit/integration tests pass with the pinned XSH pair (11 tests in `tests/node/daemon.xsh`); the `n3-daemon` netns section passed in the pinned container on threadripper with the default 500 ms tick: **8 PASS / 0 FAIL** (`tests/netns/receipts/n3-daemon.txt`, refreshed at `717e3d5`: answered probes `rtt_ms_max` 24 ms alpha / 1 ms beta, daemon sync + adapter spawn + in-process direct upgrade, UDP/TCP over the direct path with zero relay traffic, direct-drop fallback to relay, **relay restart recovery through daemon sync + adapter reconnect without re-enrollment**, direct-path recovery after the drop is removed, online key rotation via reload keeping traffic flowing (generation 2 -> 3), clean stop-file exit stopping every supervised adapter).
+Status: implementation merged on main `f20a5cd`/`f77f32a`; case `N6-F-UNIT-004` is **`implemented` (not passing)** as recorded in `conformance/cases.json` (2026-12-29) — netns and installed-VM receipts are in place, while the idle-memory gate (PSS 22–27 MB interpreted vs 5 MiB) remains pending; the daemon soak/stats gate is covered by the real-time soak harness (`n3-soak`, case `N6-E-UNIT-001` **passing**, see [Long-running reliability soak](#long-running-reliability-soak-n6-e-unit-001): 14403 s, 115 chaos events, 0 failures, bounded memory/CPU/fd) — `N6-F-UNIT-004` stays `implemented` on the idle-memory gate alone. Unit/integration tests pass with the pinned XSH pair (11 tests in `tests/node/daemon.xsh`); the `n3-daemon` netns section passed in the pinned container on threadripper with the default 500 ms tick: **8 PASS / 0 FAIL** (`tests/netns/receipts/n3-daemon.txt`, refreshed at `717e3d5`: answered probes `rtt_ms_max` 24 ms alpha / 1 ms beta, daemon sync + adapter spawn + in-process direct upgrade, UDP/TCP over the direct path with zero relay traffic, direct-drop fallback to relay, **relay restart recovery through daemon sync + adapter reconnect without re-enrollment**, direct-path recovery after the drop is removed, online key rotation via reload keeping traffic flowing (generation 2 -> 3), clean stop-file exit stopping every supervised adapter).
 
 ## What it is
 
@@ -340,21 +340,39 @@ during injected faults, daemons alive in every sample, `daemon-event` total
 1697 with 0 fatal (54 `outcome=error` lines are expected sync failures during
 controller outages), 195 adapter restarts and 196 `relay degraded` events
 (see churn finding below), 4 relay recovered, 0 rotation, 64 path events;
-enrollment fingerprints unchanged; config 600 / state 700; clean stop.
+enrollment fingerprints unchanged; config 600 / state 700; clean stop. A
+second post-fix smoke (`dev/n6/soak/receipts/smoke-fix/`, xnet `5ebec4a`,
+426 s, 11 events, host loadavg 56.34 → 12.04) passed with every event `ok`
+and `hold_ok=1`.
+
+Qualification result (`qualification` profile, receipt
+`dev/n6/soak/receipts/n6-daemon-soak.txt`, xnet `5ebec4a`, container
+`xnet-soak-soak-1798560232` on threadripper, image `sha256:63eaa956`, kernel
+7.3.9, seed `20261229`, 14400 s requested, host loadavg 11.74 → 50.91,
+`dev/n6/soak/receipts/qualification-failed-run{1,2}/` keep the two failed
+attempts): **`N6_SOAK PASS duration_s=14403 events=115 failures=0 pss_final_kb=9160 rss_max_kb=38256 fd_max=9 cpu_ms_per_s_mean=26`**.
+115 events: nat_rebind 12, controller_outage 29, relay_failure 45,
+suspend_resume 29, none failed. Recovery p50/p95/max ms (bounds): controller
+outage 13710/29520/30580 (90000), NAT rebind 10010/20000/20000 (120000;
+fallback ≤ 45 s, relearn ≤ 90 s), relay failure 6260/13110/25540 (90000;
+direct recovery ≤ 60 s), suspend/resume 3130/5850/8980 (90000). 927 samples,
+daemons alive every sample, echo failures only during injected faults;
+daemon PSS peak 22754 kB (bound 65536), final 9160/9148 kB, adapter PSS peak
+5268 kB (bound 32768), RSS max 38256 kB (bound 131072), PSS creep alpha
+12444 → 9341 kB (−3103) and beta 12542 → 9366 kB (−3176) against
+max(+10%, +2048 kB); fd max 9, threads max 4, CPU mean 26 ms/s peak 52
+(bound 100); event log 22218 lines (301 `outcome=error`, expected during
+controller outages), 14810 answered probes, 474 adapter restarts, 499 relay
+degraded, 137 relay recovered, 0 rotation, 342 path events; enrollment key
+fingerprints unchanged, config 600 / state 700, clean stop (adapters
+stopped, `daemon.status.json` stopped). The daemon reached generation 96 by
+lease renewals through the run with `sync=ok` throughout.
 
 Qualification gate: one continuous real-time soak of at least 14400 s (4 h)
 with at least 30 events (≥ 2 per kind) on the `qualification` profile,
-written to `dev/n6/soak/receipts/n6-daemon-soak.txt`. The first qualification
-attempt (2026-12-29, xnet `a267a953`, container `xnet-soak-soak-1798556012`)
-failed at event 11 (`relay_failure`, `relay_recovery_ms=90390` vs the 90 s
-bound) from the relay restart-backoff defect below, and the second attempt
-(xnet `0e32f63`, container `xnet-soak-soak-1798557679`) failed event 12
-(`controller_outage`, `hold_ok=0`) from the relay-session-expiry respawn
-defect below; both runs' raw data is kept in
-`dev/n6/soak/receipts/qualification-failed-run{1,2}/`. The fixes and a fresh
-qualification run follow in this lane; longer multi-day runs reuse the same
-harness (`--duration 86400` or more) and record their own receipt; PASS is
-tied to the recorded duration.
+written to `dev/n6/soak/receipts/n6-daemon-soak.txt`. Longer multi-day runs
+reuse the same harness (`--duration 86400` or more) and record their own
+receipt; PASS is tied to the recorded duration.
 
 Harness findings recorded, not fixed in this lane:
 

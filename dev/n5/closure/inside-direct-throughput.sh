@@ -136,7 +136,26 @@ adapter_all_pids() {
 adapter_cpu_ms() {
   acm_ns=$1
   acm_total=0
-  for acm_pid in $(adapter_pids_in_ns "$acm_ns"); do
+  acm_sched=1
+  acm_pids=$(adapter_pids_in_ns "$acm_ns")
+  [ -n "$acm_pids" ] || { printf '0'; return 0; }
+  for acm_pid in $acm_pids; do
+    if [ -r "/proc/$acm_pid/schedstat" ]; then
+      acm_val=$(awk '{ print $1 }' "/proc/$acm_pid/schedstat" 2>/dev/null || printf '')
+      case "$acm_val" in
+        ''|*[!0-9]*) acm_sched=0 ;;
+        *) acm_total=$((acm_total + acm_val)) ;;
+      esac
+    else
+      acm_sched=0
+    fi
+  done
+  if [ "$acm_sched" = 1 ]; then
+    printf '%s' $((acm_total / 1000000))
+    return 0
+  fi
+  acm_total=0
+  for acm_pid in $acm_pids; do
     acm_ticks=$(awk '{ print $14 + $15 }' "/proc/$acm_pid/stat" 2>/dev/null || printf 0)
     acm_total=$((acm_total + acm_ticks))
   done

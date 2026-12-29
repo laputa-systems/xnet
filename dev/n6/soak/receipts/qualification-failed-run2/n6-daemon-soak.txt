@@ -1,0 +1,76 @@
+# N6-E-UNIT-001 long-running daemon reliability soak receipt
+
+case: N6-E-UNIT-001
+gate-profile: qualification
+finished-utc: unknown
+started-utc: 2026-12-29T15:21:27Z
+host: 4f0fc5be0086
+kernel: Linux 7.3.9-0-stable x86_64
+host-loadavg: start=2.76 3.93 6.87 5/1763 400 end=not-recorded
+image-id: sha256:63eaa9562112946147646bb5c8993aa029c623b726e4d0b86666870c514f964e
+xnet-commit: 0e32f63291f34a31a1f48a130854a0d30368d058
+source-commit: 285fb1c2bad32ed5e2865602b4e418a07b31b5fa
+xsh: xsh 0.0.1 (7455894643bc47e87b0b9a108772652d0dbc5203) sha256=59f9f3455f6f5867a345bd06073fb6c884b74e09ce875e8336069499ccd65b36
+seed: 20261229
+duration-s: 0 (requested 14400, minimum gate 14400)
+duration-note: PASS is tied to this recorded continuous real-time duration; longer multi-day runs reuse this harness and update the receipt
+chaos-events: planned=217 executed=12 failures=1 gate-min-events=30 gate-min-per-kind=2
+runtime-config: tick_ms=500 adapter_mode=c probe_interval_ms=1000 sync_interval_ms=5000 lease_ms=600000 topology=router-fixed-nat nat-identities=fresh-per-rebind-max12 sample_interval_s=15
+
+## Chaos events by kind
+kind=suspend_resume count=3 failures=0
+kind=nat_rebind count=3 failures=0
+kind=controller_outage count=3 failures=1
+kind=relay_failure count=3 failures=0
+
+## Recovery by kind (ms)
+kind=controller_outage count=3 failures=1 p50_ms=8770 p95_ms=33620 max_ms=33620 bound_ms=90000
+kind=nat_rebind count=3 failures=0 p50_ms=9470 p95_ms=9760 max_ms=9760 bound_ms=120000
+kind=relay_failure count=3 failures=0 p50_ms=5240 p95_ms=11330 max_ms=11330 bound_ms=90000
+kind=suspend_resume count=3 failures=0 p50_ms=3110 p95_ms=3110 max_ms=3110 bound_ms=90000
+event-detail:
+  idx=1 kind=suspend_resume at=2026-12-29T15:23:16Z fault_ms=21020 recovery_ms=3110 bound_ms=90000 outcome=ok detail=ticks_before=214 hold_ok=1 adapter_pid=257 reason=none
+  idx=2 kind=nat_rebind at=2026-12-29T15:25:06Z fault_ms=0 recovery_ms=9760 bound_ms=120000 outcome=ok detail=fallback_ms=6130 relearn_ms=3590 mapping=k1
+  idx=3 kind=controller_outage at=2026-12-29T15:27:04Z fault_ms=20110 recovery_ms=7760 bound_ms=90000 outcome=ok detail=generation_before=4 generation_after=4 generation_delta=0 hold_ok=1 outage_echo_checks=6 reason=ok
+  idx=4 kind=relay_failure at=2026-12-29T15:29:15Z fault_ms=25370 recovery_ms=11330 bound_ms=90000 outcome=ok detail=relay_recovery_ms=11330 direct_recovery_ms=3600 hold_ok=1 outage_echo_failed=1 connects_before=0 connects_after=0 reason=ok
+  idx=5 kind=nat_rebind at=2026-12-29T15:31:30Z fault_ms=0 recovery_ms=7210 bound_ms=120000 outcome=ok detail=fallback_ms=5130 relearn_ms=2080 mapping=k2
+  idx=6 kind=relay_failure at=2026-12-29T15:33:07Z fault_ms=19380 recovery_ms=5240 bound_ms=90000 outcome=ok detail=relay_recovery_ms=5240 direct_recovery_ms=2090 hold_ok=1 outage_echo_failed=1 connects_before=1 connects_after=0 reason=ok
+  idx=7 kind=controller_outage at=2026-12-29T15:34:41Z fault_ms=36700 recovery_ms=33620 bound_ms=90000 outcome=ok detail=generation_before=6 generation_after=6 generation_delta=0 hold_ok=1 outage_echo_checks=12 reason=ok
+  idx=8 kind=suspend_resume at=2026-12-29T15:37:33Z fault_ms=29010 recovery_ms=2610 bound_ms=90000 outcome=ok detail=ticks_before=1824 hold_ok=1 adapter_pid=27434 reason=none
+  idx=9 kind=suspend_resume at=2026-12-29T15:39:54Z fault_ms=30020 recovery_ms=3110 bound_ms=90000 outcome=ok detail=ticks_before=2042 hold_ok=1 adapter_pid=27434 reason=none
+  idx=10 kind=nat_rebind at=2026-12-29T15:41:37Z fault_ms=0 recovery_ms=9470 bound_ms=120000 outcome=ok detail=fallback_ms=7380 relearn_ms=2080 mapping=k3
+  idx=11 kind=relay_failure at=2026-12-29T15:43:35Z fault_ms=20390 recovery_ms=4240 bound_ms=90000 outcome=ok detail=relay_recovery_ms=4240 direct_recovery_ms=3100 hold_ok=1 outage_echo_failed=1 connects_before=2 connects_after=0 reason=ok
+  idx=12 kind=controller_outage at=2026-12-29T15:45:48Z fault_ms=42720 recovery_ms=8770 bound_ms=90000 outcome=failed detail=generation_before=10 generation_after=11 generation_delta=1 hold_ok=0 outage_echo_checks=10 reason=ok
+
+## Recovery failures
+idx=12 kind=controller_outage outcome=failed recovery_ms=8770 bound_ms=90000 bounds_ok=0 detail=generation_before=10 generation_after=11 generation_delta=1 hold_ok=0 outage_echo_checks=10 reason=ok
+
+## Health samples and bounded resources
+samples: count=106 last_t_s=1601 echo_failures=11 daemons-alive-all=1
+memory: pss_final_kb=25310 (alpha=25310 beta=16982) pss_peak_kb=25321 bound_kb=65536 adapter_pss_peak_kb=4142 bound_kb=32768 rss_max_kb=38148 bound_kb=131072
+memory-creep: window_s=1 alpha_first_mean_kb=19710 alpha_last_mean_kb=22858 alpha_delta_kb=3148 alpha_allowed_kb=2048 beta_first_mean_kb=14816 beta_last_mean_kb=15511 beta_delta_kb=695 beta_allowed_kb=2048 rule=+10%-or-2048kB
+cpu: mean_ms_per_s=16 peak_ms_per_s=32 bound_mean_ms_per_s=100
+fd: max=9 bound=128
+threads: max=4 bound=128
+event-log: total=2613 errors=34 probe_answered=1809 adapter_exit=0 adapter_restart=39 relay_degraded=49 relay_recovered=18 rotate=0 path_events=40
+enrollment-state: key_sha_alpha_start= key_sha_alpha_end= key_sha_beta_start= key_sha_beta_end= key_changed_sample=0 modes_ok=1 state_perms_ok=0 rotate_events=0
+final-health: echo=1 alpha_state=running alpha_path=direct alpha_sync=ok alpha_relay=ready alpha_gen=12 alpha_ticks=2934 alpha_adapter_running=1 beta_state=running beta_path=direct beta_sync=ok beta_relay=ready beta_gen=12 beta_ticks=3087 beta_adapter_running=1 clean_stop_ok=0
+
+## Verdicts
+verdict: duration=FAIL duration_s=0 gate_duration_s=14400
+verdict: events=FAIL events=12 gate_min_events=30
+verdict: kinds=PASS gate_min_per_kind=2 counts=3,3,3,3
+verdict: recovery=FAIL failures=1
+verdict: baseline=PASS aborted=0 baseline_failures=0
+verdict: daemon-alive=FAIL alive_all=1 clean_stop_ok=0
+verdict: final-health=PASS echo=1 paths=direct/direct sync=ok/ok relay=ready/ready
+verdict: memory-pss=PASS pss_peak_kb=25321 adapter_pss_peak_kb=4142 rss_max_kb=38148
+verdict: memory-creep=FAIL alpha_delta_kb=3148 beta_delta_kb=695
+verdict: fd=PASS fd_max=9 bound=128
+verdict: threads=PASS threads_max=4 bound=128
+verdict: cpu=PASS mean_ms_per_s=16 bound=100
+verdict: enrollment=FAIL key_changed=0 key_meta_ok=false modes_ok=1 state_perms_ok=0 rotate=0
+verdict: complete=FAIL finished=0 partial=true
+
+verdict: FAIL
+N6_SOAK FAIL duration_s=0 events=12 failures=1 pss_final_kb=25310 rss_max_kb=38148 fd_max=9 cpu_ms_per_s_mean=16

@@ -11,6 +11,7 @@
 #   n3-outage-expiry         N3-E-NEG-001 relay/controller outage and expiry
 #   n3-daemon                N6-F-UNIT-004 continuous node daemon supervision
 #   n6-adapter-xsh           N6-B-UNIT-003 daemon-supervised XSH adapter loops
+#   n3-soak                  N6-E-UNIT-001 long-running daemon reliability soak
 #   n3-bench                 N3-E-BENCH-001 relay RTT/goodput receipt
 #
 # Env: XNET_ADAPTER_MODE=c|xsh selects the adapter implementation for the
@@ -2688,6 +2689,1148 @@ EOF
   pass "N6-B-UNIT-003 XSH adapter transport loop netns integration passed"
 }
 
+# --- N6-E-UNIT-001 long-running daemon soak (n3-soak) -----------------------
+
+soak_mono_ms() {
+  awk '{ printf "%d\n", $1 * 1000 }' /proc/uptime
+}
+
+soak_utc() {
+  date -u +%Y-%m-%dT%H:%M:%SZ
+}
+
+soak_meta_put() {
+  printf '%s=%s\n' "$1" "$2" >> "$SOAK_META"
+}
+
+soak_status_field() {
+  ssf_dev=$1
+  ssf_key=$2
+  ssf_file="$WORK/state/$ssf_dev/daemon.status.json"
+  [ -f "$ssf_file" ] || { printf ''; return 0; }
+  case "$ssf_key" in
+    state) sed -n 's/^  "state": "\([a-z]*\)".*/\1/p' "$ssf_file" | head -1 ;;
+    generation) sed -n 's/^  "generation": \([0-9][0-9]*\).*/\1/p' "$ssf_file" | head -1 ;;
+    peers) sed -n 's/^  "peers": \([0-9][0-9]*\).*/\1/p' "$ssf_file" | head -1 ;;
+    active) sed -n 's/^  "active": \([0-9][0-9]*\).*/\1/p' "$ssf_file" | head -1 ;;
+    path) sed -n 's/^  "path": "\([a-z]*\)".*/\1/p' "$ssf_file" | head -1 ;;
+    ticks) sed -n 's/^  "ticks": \([0-9][0-9]*\).*/\1/p' "$ssf_file" | head -1 ;;
+    updated_ms) sed -n 's/^  "updated_ms": \([0-9][0-9]*\).*/\1/p' "$ssf_file" | head -1 ;;
+    sync_outcome) sed -n '/^  "sync": {/,/^  }/ s/^    "outcome": "\([a-z]*\)".*/\1/p' "$ssf_file" | head -1 ;;
+    sync_generation) sed -n '/^  "sync": {/,/^  }/ s/^    "generation": \([0-9][0-9]*\).*/\1/p' "$ssf_file" | head -1 ;;
+    sync_failures) sed -n '/^  "sync": {/,/^  }/ s/^    "failures": \([0-9][0-9]*\).*/\1/p' "$ssf_file" | head -1 ;;
+    relay_state) sed -n '/^  "relay": {/,/^  }/ s/^    "state": "\([a-z]*\)".*/\1/p' "$ssf_file" | head -1 ;;
+    relay_connects) sed -n '/^  "relay": {/,/^  }/ s/^    "connects": \([0-9][0-9]*\).*/\1/p' "$ssf_file" | head -1 ;;
+    adapter_running) sed -n '/^  "adapters": \[/,/^  \]/ s/^      "running": \(true\|false\).*/\1/p' "$ssf_file" | head -1 ;;
+    adapter_mode) sed -n '/^  "adapters": \[/,/^  \]/ s/^      "mode": "\([a-z]*\)".*/\1/p' "$ssf_file" | head -1 ;;
+    adapter_pid) sed -n '/^  "adapters": \[/,/^  \]/ s/^      "pid": \([0-9][0-9]*\).*/\1/p' "$ssf_file" | head -1 ;;
+    *) printf '' ;;
+  esac
+}
+
+soak_status_is_ready() {
+  ssr_dev=$1
+  ssr_path=$2
+  ssr_relay=$3
+  ssr_sync=$4
+  [ "$(soak_status_field "$ssr_dev" state)" = "running" ] || return 1
+  [ "$(soak_status_field "$ssr_dev" active)" = "1" ] || return 1
+  [ "$(soak_status_field "$ssr_dev" path)" = "$ssr_path" ] || return 1
+  [ "$(soak_status_field "$ssr_dev" relay_state)" = "$ssr_relay" ] || return 1
+  [ "$(soak_status_field "$ssr_dev" sync_outcome)" = "$ssr_sync" ] || return 1
+  [ "$(soak_status_field "$ssr_dev" adapter_running)" = "true" ] || return 1
+  return 0
+}
+
+soak_file_mode() {
+  stat -c '%a' "$1" 2>/dev/null || printf '0'
+}
+
+soak_pid_pss_kb() {
+  spp_pid=$1
+  if [ -r "/proc/$spp_pid/smaps_rollup" ]; then
+    awk '/^Pss:/ { print $2; found = 1; exit } END { if (!found) print 0 }' "/proc/$spp_pid/smaps_rollup" 2>/dev/null || printf 0
+  else
+    printf 0
+  fi
+}
+
+soak_pid_rss_kb() {
+  spr_pid=$1
+  if [ -r "/proc/$spr_pid/smaps_rollup" ]; then
+    awk '/^Rss:/ { print $2; found = 1; exit } END { if (!found) print 0 }' "/proc/$spr_pid/smaps_rollup" 2>/dev/null || printf 0
+  else
+    printf 0
+  fi
+}
+
+soak_pid_fd() {
+  spf_pid=$1
+  ls "/proc/$spf_pid/fd" 2>/dev/null | wc -l | tr -d ' ' || printf 0
+}
+
+soak_pid_threads() {
+  spt_pid=$1
+  ls "/proc/$spt_pid/task" 2>/dev/null | wc -l | tr -d ' ' || printf 0
+}
+
+soak_cpu_ms() {
+  scm_pid=$1
+  scm_total=0
+  scm_sched=1
+  [ -d "/proc/$scm_pid" ] || { printf '0'; return 0; }
+  for scm_task in /proc/$scm_pid/task/*; do
+    if [ ! -r "$scm_task/schedstat" ]; then
+      scm_sched=0
+      continue
+    fi
+    scm_val=$(awk '{ print $1 }' "$scm_task/schedstat" 2>/dev/null || printf '')
+    case "$scm_val" in
+      ''|*[!0-9]*) scm_sched=0 ;;
+      *) scm_total=$((scm_total + scm_val)) ;;
+    esac
+  done
+  if [ "$scm_sched" = 1 ]; then
+    printf '%s' $((scm_total / 1000000))
+    return 0
+  fi
+  scm_total=0
+  for scm_task in /proc/$scm_pid/task/*; do
+    scm_val=$(awk '{ print $14 + $15 }' "$scm_task/stat" 2>/dev/null || printf 0)
+    scm_total=$((scm_total + scm_val))
+  done
+  scm_clk=$(getconf CLK_TCK 2>/dev/null || printf 100)
+  case "$scm_clk" in ''|*[!0-9]*) scm_clk=100 ;; esac
+  [ "$scm_clk" -gt 0 ] || scm_clk=100
+  printf '%s' $((scm_total * 1000 / scm_clk))
+}
+
+soak_cfg_key_sha() {
+  grep -E '"control_seed"|"wg_private_key"' "$1" 2>/dev/null | sha256sum | cut -d' ' -f1
+}
+
+soak_log_counts() {
+  slc_file=$1
+  [ -f "$slc_file" ] || { printf '0 0 0 0 0 0 0 0 0'; return 0; }
+  awk '
+    /^daemon-event / {
+      total += 1
+      kind = ""; outcome = ""
+      for (i = 1; i <= NF; i++) {
+        if ($i ~ /^kind=/) kind = substr($i, 6)
+        if ($i ~ /^outcome=/) outcome = substr($i, 9)
+      }
+      if (outcome == "error") errors += 1
+      if (kind == "probe" && outcome == "answered") probe_ok += 1
+      if (kind == "adapter-exit") adapter_exit += 1
+      if (kind == "adapter-restart") adapter_restart += 1
+      if (kind == "relay" && outcome == "degraded") relay_degraded += 1
+      if (kind == "relay" && outcome == "recovered") relay_recovered += 1
+      if (kind == "rotate") rotate_events += 1
+      if (kind == "path") path_events += 1
+    }
+    END {
+      printf "%d %d %d %d %d %d %d %d %d\n", total + 0, errors + 0, probe_ok + 0,
+        adapter_exit + 0, adapter_restart + 0, relay_degraded + 0, relay_recovered + 0,
+        rotate_events + 0, path_events + 0
+    }
+  ' "$slc_file"
+}
+
+soak_echo_seq=0
+soak_echo_port_base=9400
+soak_echo_once() {
+  seo_wait=$1
+  soak_echo_seq=$((soak_echo_seq + 1))
+  seo_port=$((soak_echo_port_base + (soak_echo_seq % 80)))
+  seo_base="$SOAK_DIR/echo-$soak_echo_seq"
+  rm -f "$seo_base.srv" "$seo_base.srv.err" "$seo_base.cli"
+  ip netns exec b "$XSH" "$PROBE_N1" udp-server "$BETA_V4" "$seo_port" "$((seo_wait + 800))" >"$seo_base.srv" 2>"$seo_base.srv.err" &
+  seo_pid=$!
+  seo_i=0
+  while ! grep -q '^ready ' "$seo_base.srv" 2>/dev/null; do
+    seo_i=$((seo_i + 1))
+    if [ "$seo_i" -ge 60 ] || ! kill -0 "$seo_pid" 2>/dev/null; then
+      kill "$seo_pid" 2>/dev/null || true
+      wait "$seo_pid" 2>/dev/null || true
+      return 1
+    fi
+    sleep 0.05
+  done
+  set +e
+  ip netns exec a "$XSH" "$PROBE_N1" udp-client "$ALPHA_V4" 0 "$BETA_V4" "$seo_port" "SOAK-ECHO-$soak_echo_seq" "$seo_wait" >"$seo_base.cli" 2>&1
+  seo_status=$?
+  set -e
+  seo_ok=0
+  if [ "$seo_status" -eq 0 ] && grep -q '^reply .* match=yes$' "$seo_base.cli" 2>/dev/null; then seo_ok=1; fi
+  kill "$seo_pid" 2>/dev/null || true
+  wait "$seo_pid" 2>/dev/null || true
+  [ "$seo_ok" -eq 1 ]
+}
+
+soak_echo_retry() {
+  soak_echo_once 1500 && return 0
+  sleep 0.2
+  soak_echo_once 1500
+}
+
+soak_sleep_ms() {
+  ssm_rem=$1
+  while [ "$ssm_rem" -gt 0 ]; do
+    if [ "$ssm_rem" -ge 1000 ]; then
+      sleep 1
+      ssm_rem=$((ssm_rem - 1000))
+    else
+      sleep 0.5
+      ssm_rem=$((ssm_rem - 500))
+    fi
+  done
+}
+
+soak_identity_ports() {
+  sip_index=$1
+  SOAK_A_AD=$((31540 + sip_index * 4))
+  SOAK_A_PR=$((32540 + sip_index * 4))
+  SOAK_B_AD=$((31640 + sip_index * 4))
+  SOAK_B_PR=$((32640 + sip_index * 4))
+}
+
+soak_nat_apply() {
+  sna_index=$1
+  soak_identity_ports "$sna_index"
+  write_soak_nat "$SOAK_A_AD" "$SOAK_A_PR" "$SOAK_B_AD" "$SOAK_B_PR"
+  SOAK_NAT_INDEX=$sna_index
+}
+
+write_soak_nat() {
+  wsn_a_ad=$1
+  wsn_a_pr=$2
+  wsn_b_ad=$3
+  wsn_b_pr=$4
+  cat > "$WORK/soak-nat.nft" <<EOF
+table ip nat {
+  chain prerouting {
+    type nat hook prerouting priority dstnat; policy accept;
+    meta l4proto udp udp dport $wsn_a_ad dnat to 10.80.0.2:52840
+    meta l4proto udp udp dport $wsn_a_pr dnat to 10.80.0.2:52900
+    meta l4proto udp udp dport $wsn_b_ad dnat to 10.81.0.2:52840
+    meta l4proto udp udp dport $wsn_b_pr dnat to 10.81.0.2:52900
+  }
+  chain postrouting {
+    type nat hook postrouting priority srcnat; policy accept;
+    ip saddr 10.80.0.2 meta l4proto udp udp sport 52840 snat to 10.99.1.11:$wsn_a_ad
+    ip saddr 10.80.0.2 meta l4proto udp udp sport 52900 snat to 10.99.1.11:$wsn_a_pr
+    ip saddr 10.81.0.2 meta l4proto udp udp sport 52840 snat to 10.99.1.11:$wsn_b_ad
+    ip saddr 10.81.0.2 meta l4proto udp udp sport 52900 snat to 10.99.1.11:$wsn_b_pr
+    oifname "eth0" masquerade
+  }
+}
+EOF
+  nft_flush router
+  nft_apply_noflush router "$WORK/soak-nat.nft"
+  ip netns exec router conntrack -D -p udp >/dev/null 2>&1 || true
+  log "soak-nat: alpha-adapter=$wsn_a_ad alpha-probe=$wsn_a_pr beta-adapter=$wsn_b_ad beta-probe=$wsn_b_pr"
+}
+
+soak_force_relay_on() {
+  cat > "$WORK/soak-force-relay.nft" <<'EOF'
+table inet soak_force_relay {
+  chain forward {
+    type filter hook forward priority filter; policy accept;
+    ip saddr 10.80.0.2 ip daddr 10.81.0.2 meta l4proto udp drop
+    ip saddr 10.81.0.2 ip daddr 10.80.0.2 meta l4proto udp drop
+  }
+}
+EOF
+  nft_delete_table router inet soak_force_relay
+  nft_apply_noflush router "$WORK/soak-force-relay.nft"
+  log "soak-force-relay: direct UDP between a and b dropped in router forward chain"
+}
+
+soak_force_relay_off() {
+  nft_delete_table router inet soak_force_relay
+}
+
+soak_config_ports_set() {
+  scp_dev=$1
+  scp_peer=$2
+  scp_probe=$3
+  scp_adapter=$4
+  scp_cfg="$WORK/config/$scp_dev.json"
+  scp_tmp="$WORK/config/$scp_dev.json.soak.tmp"
+  rm -f "$scp_tmp"
+  set +e
+  env XNET_AGENT_PATH="$scp_cfg" \
+    XNET_SOAK_PEER="$scp_peer" \
+    XNET_SOAK_PROBE_ENDPOINT="10.99.1.11:$scp_probe" \
+    XNET_SOAK_DIRECT_ENDPOINT="10.99.1.11:$scp_adapter" \
+    "$XSH" "$ROOT/dev/n6/soak/set_ports.xsh" > "$scp_tmp" 2>"$SOAK_DIR/validate-$scp_dev.log"
+  scp_rc=$?
+  set -e
+  if [ "$scp_rc" -ne 0 ] || [ ! -s "$scp_tmp" ]; then
+    cat "$SOAK_DIR/validate-$scp_dev.log" >&2 2>/dev/null || true
+    rm -f "$scp_tmp"
+    return 1
+  fi
+  chmod 600 "$scp_tmp"
+  mv "$scp_tmp" "$scp_cfg"
+  return 0
+}
+
+soak_reload() {
+  srl_dev=$1
+  srl_file="$WORK/daemon-$srl_dev.reload"
+  : > "$srl_file"
+  chmod 600 "$srl_file"
+}
+
+soak_controller_start() {
+  CTRL_LOG="$WORK/ctrl-serve.log"
+  CTRL_READY="$WORK/ctrl/ready"
+  : > "$CTRL_LOG"
+  rm -f "$CTRL_STOP" "$CTRL_READY"
+  ip netns exec svc "$XSH" "$ROOT/src/control/controller.xsh" serve \
+    --config "$CTRL_CONF" --stop-file "$CTRL_STOP" --ready-file "$CTRL_READY" >>"$CTRL_LOG" 2>&1 &
+  CTRL_PID=$!
+  BG_PIDS="$BG_PIDS $CTRL_PID"
+  scs_i=0
+  while [ ! -e "$CTRL_READY" ]; do
+    scs_i=$((scs_i + 1))
+    if ! kill -0 "$CTRL_PID" 2>/dev/null || [ "$scs_i" -ge 150 ]; then
+      cat "$CTRL_LOG" >&2 2>/dev/null || true
+      CTRL_PID=""
+      return 1
+    fi
+    sleep 0.1
+  done
+  return 0
+}
+
+soak_relay_start() {
+  RELAY_LOG="$WORK/relay-serve.log"
+  RELAY_STOP="$WORK/relay.stop"
+  : > "$RELAY_LOG"
+  rm -f "$RELAY_STOP"
+  RELAY_ENTRY=$(relay_entry)
+  ip netns exec svc "$XSH" "$RELAY_ENTRY" --config "$RELAY_CONF" --stop-file "$RELAY_STOP" >>"$RELAY_LOG" 2>&1 &
+  RELAY_PID=$!
+  BG_PIDS="$BG_PIDS $RELAY_PID"
+  srs_i=0
+  while ! grep -q 'relay listening=' "$RELAY_LOG" 2>/dev/null; do
+    srs_i=$((srs_i + 1))
+    if ! kill -0 "$RELAY_PID" 2>/dev/null || [ "$srs_i" -ge 150 ]; then
+      cat "$RELAY_LOG" >&2 2>/dev/null || true
+      RELAY_PID=""
+      return 1
+    fi
+    sleep 0.1
+  done
+  return 0
+}
+
+soak_cont_all() {
+  for sca_pid in ${SOAK_DAEMON_PID_A:-0} ${SOAK_DAEMON_PID_B:-0}; do
+    if [ "$sca_pid" -gt 0 ] 2>/dev/null; then
+      kill -CONT "$sca_pid" 2>/dev/null || true
+    fi
+  done
+  for sca_ns in a b; do
+    sca_pids=$(adapter_pids_in_ns "$sca_ns" 2>/dev/null || true)
+    for sca_pid in $sca_pids; do
+      kill -CONT "$sca_pid" 2>/dev/null || true
+    done
+  done
+}
+
+soak_wait_healthy() {
+  sww_path=$1
+  sww_bound=$2
+  sww_anchor=$3
+  sww_label=$4
+  SOAK_WAIT_MS=0
+  SOAK_WAIT_REASON=""
+  while :; do
+    sww_ready=1
+    for sww_dev in alpha beta; do
+      if ! soak_status_is_ready "$sww_dev" "$sww_path" ready ok; then sww_ready=0; fi
+    done
+    if [ "$sww_ready" -eq 1 ]; then
+      if soak_echo_retry; then
+        sww_now=$(soak_mono_ms)
+        SOAK_WAIT_MS=$((sww_now - sww_anchor))
+        if [ "$SOAK_WAIT_MS" -le "$sww_bound" ]; then
+          SOAK_WAIT_REASON="ok"
+          return 0
+        fi
+        SOAK_WAIT_REASON="recovery-${SOAK_WAIT_MS}ms-exceeds-${sww_bound}ms"
+        return 1
+      fi
+    fi
+    sww_now=$(soak_mono_ms)
+    SOAK_WAIT_MS=$((sww_now - sww_anchor))
+    if [ "$SOAK_WAIT_MS" -gt "$sww_bound" ]; then
+      SOAK_WAIT_REASON="timeout-$sww_label"
+      return 1
+    fi
+    sleep 0.5
+  done
+}
+
+soak_repair_baseline() {
+  soak_force_relay_off
+  soak_cont_all
+  if [ -z "${CTRL_PID:-}" ] || ! kill -0 "$CTRL_PID" 2>/dev/null; then
+    if ! soak_controller_start; then
+      SOAK_WAIT_REASON="controller-start-failed"
+      return 1
+    fi
+  fi
+  if [ -z "${RELAY_PID:-}" ] || ! kill -0 "$RELAY_PID" 2>/dev/null; then
+    if ! soak_relay_start; then
+      SOAK_WAIT_REASON="relay-start-failed"
+      return 1
+    fi
+  fi
+  soak_nat_apply "$SOAK_NAT_INDEX"
+  soak_config_ports_set alpha beta "$SOAK_B_PR" "$SOAK_B_AD" || { SOAK_WAIT_REASON="config-alpha-failed"; return 1; }
+  soak_config_ports_set beta alpha "$SOAK_A_PR" "$SOAK_A_AD" || { SOAK_WAIT_REASON="config-beta-failed"; return 1; }
+  soak_reload alpha
+  soak_reload beta
+  soak_wait_healthy direct 45000 "$(soak_mono_ms)" repair
+}
+
+soak_baseline_ok() {
+  if [ "${SOAK_DAEMON_PID_A:-0}" -le 0 ] || ! kill -0 "$SOAK_DAEMON_PID_A" 2>/dev/null \
+    || [ "${SOAK_DAEMON_PID_B:-0}" -le 0 ] || ! kill -0 "$SOAK_DAEMON_PID_B" 2>/dev/null; then
+    SOAK_WAIT_REASON="daemon-exited"
+    log "soak-baseline: daemon process exited"
+    return 1
+  fi
+  sbo_proc=1
+  if [ -z "${CTRL_PID:-}" ] || ! kill -0 "$CTRL_PID" 2>/dev/null; then sbo_proc=0; fi
+  if [ -z "${RELAY_PID:-}" ] || ! kill -0 "$RELAY_PID" 2>/dev/null; then sbo_proc=0; fi
+  if [ "$sbo_proc" -eq 1 ] && soak_wait_healthy direct 20000 "$(soak_mono_ms)" baseline; then
+    return 0
+  fi
+  log "soak-baseline: repairing (reason=${SOAK_WAIT_REASON:-process-down})"
+  if soak_repair_baseline; then
+    log "soak-baseline: repaired"
+    return 0
+  fi
+  log "soak-baseline: repair-failed reason=${SOAK_WAIT_REASON:-unknown}"
+  return 1
+}
+
+soak_append_event() {
+  printf '{"idx":%d,"kind":"%s","started_utc":"%s","fault_ms":%d,"recovery_ms":%d,"bound_ms":%d,"bounds_ok":%d,"outcome":"%s","detail":"%s"}\n' \
+    "$1" "$2" "$3" "$4" "$5" "$6" "$7" "$8" "$9" >> "$SOAK_EVENTS_FILE"
+}
+
+soak_event_nat() {
+  sev_start=$(soak_mono_ms)
+  sev_nxt=$((SOAK_NAT_INDEX + 1))
+  soak_nat_apply "$sev_nxt"
+  if ! soak_wait_healthy relay 45000 "$sev_start" nat-fallback; then
+    EV_FAULT_MS=0
+    EV_RECOVERY_MS=$SOAK_WAIT_MS
+    EV_BOUND_MS=120000
+    EV_BOUNDS_OK=0
+    EV_OUTCOME=failed
+    EV_DETAIL="stage=fallback mapping=k$sev_nxt reason=${SOAK_WAIT_REASON:-nat-fallback}"
+    return 1
+  fi
+  sev_fallback_ms=$SOAK_WAIT_MS
+  if ! soak_config_ports_set alpha beta "$SOAK_B_PR" "$SOAK_B_AD" \
+    || ! soak_config_ports_set beta alpha "$SOAK_A_PR" "$SOAK_A_AD"; then
+    EV_FAULT_MS=0
+    EV_RECOVERY_MS=$sev_fallback_ms
+    EV_BOUND_MS=120000
+    EV_BOUNDS_OK=0
+    EV_OUTCOME=failed
+    EV_DETAIL="stage=config fallback_ms=$sev_fallback_ms mapping=k$sev_nxt reason=config-invalid"
+    return 1
+  fi
+  sev_advertise=$(soak_mono_ms)
+  soak_reload alpha
+  soak_reload beta
+  if ! soak_wait_healthy direct 90000 "$sev_advertise" nat-relearn; then
+    EV_FAULT_MS=0
+    EV_RECOVERY_MS=$(( $(soak_mono_ms) - sev_start ))
+    EV_BOUND_MS=120000
+    EV_BOUNDS_OK=0
+    EV_OUTCOME=failed
+    EV_DETAIL="stage=relearn fallback_ms=$sev_fallback_ms relearn_ms=$SOAK_WAIT_MS mapping=k$sev_nxt reason=${SOAK_WAIT_REASON:-nat-relearn}"
+    return 1
+  fi
+  sev_relearn_ms=$SOAK_WAIT_MS
+  sev_total=$(( $(soak_mono_ms) - sev_start ))
+  EV_FAULT_MS=0
+  EV_RECOVERY_MS=$sev_total
+  EV_BOUND_MS=120000
+  if [ "$sev_fallback_ms" -le 45000 ] && [ "$sev_relearn_ms" -le 90000 ] && [ "$sev_total" -le 120000 ]; then
+    EV_BOUNDS_OK=1
+    EV_OUTCOME=ok
+  else
+    EV_BOUNDS_OK=0
+    EV_OUTCOME=failed
+  fi
+  EV_DETAIL="fallback_ms=$sev_fallback_ms relearn_ms=$sev_relearn_ms mapping=k$sev_nxt"
+  [ "$EV_OUTCOME" = "ok" ]
+}
+
+soak_event_controller() {
+  sec_fault_ms=$1
+  sec_start=$(soak_mono_ms)
+  sec_gen_before=$(soak_status_field alpha sync_generation)
+  sec_gen_before=${sec_gen_before:-0}
+  stop_controller
+  sec_stop_ms=$(soak_mono_ms)
+  sec_hold_ok=1
+  sec_echo_checks=0
+  sec_deadline_ms=$((sec_stop_ms + sec_fault_ms))
+  while :; do
+    sec_now=$(soak_mono_ms)
+    sec_rem=$((sec_deadline_ms - sec_now))
+    [ "$sec_rem" -gt 0 ] || break
+    if [ "$sec_rem" -gt 3000 ]; then sleep 3; else soak_sleep_ms "$sec_rem"; fi
+    for sec_dev in alpha beta; do
+      [ "$(soak_status_field "$sec_dev" state)" = "running" ] || sec_hold_ok=0
+      [ "$(soak_status_field "$sec_dev" path)" = "direct" ] || sec_hold_ok=0
+      [ "$(soak_status_field "$sec_dev" active)" = "1" ] || sec_hold_ok=0
+    done
+    if soak_echo_retry; then
+      sec_echo_checks=$((sec_echo_checks + 1))
+    else
+      sec_hold_ok=0
+    fi
+  done
+  sec_restart_ms=$(soak_mono_ms)
+  if soak_controller_start; then
+    if soak_wait_healthy direct 90000 "$sec_restart_ms" controller-recovery; then
+      sec_recovered=1
+    else
+      sec_recovered=0
+    fi
+  else
+    sec_recovered=0
+    SOAK_WAIT_MS=$(( $(soak_mono_ms) - sec_restart_ms ))
+    SOAK_WAIT_REASON="controller-start-failed"
+  fi
+  sec_recovery_ms=$SOAK_WAIT_MS
+  sec_gen_after=$(soak_status_field alpha sync_generation)
+  sec_gen_after=${sec_gen_after:-0}
+  sec_gen_delta=$((sec_gen_after - sec_gen_before))
+  EV_FAULT_MS=$((sec_restart_ms - sec_stop_ms))
+  EV_RECOVERY_MS=$sec_recovery_ms
+  EV_BOUND_MS=90000
+  if [ "$sec_hold_ok" -eq 1 ] && [ "$sec_recovered" -eq 1 ] \
+    && [ "$sec_recovery_ms" -le 90000 ] && [ "$sec_gen_delta" -ge 0 ] && [ "$sec_gen_delta" -le 2 ]; then
+    EV_BOUNDS_OK=1
+    EV_OUTCOME=ok
+  else
+    EV_BOUNDS_OK=0
+    EV_OUTCOME=failed
+  fi
+  EV_DETAIL="generation_before=$sec_gen_before generation_after=$sec_gen_after generation_delta=$sec_gen_delta hold_ok=$sec_hold_ok outage_echo_checks=$sec_echo_checks reason=${SOAK_WAIT_REASON:-none}"
+  [ "$EV_OUTCOME" = "ok" ]
+}
+
+soak_event_relay() {
+  ser_fault_ms=$1
+  soak_force_relay_on
+  ser_enter_ms=$(soak_mono_ms)
+  if ! soak_wait_healthy relay 30000 "$ser_enter_ms" relay-enter; then
+    EV_FAULT_MS=0
+    EV_RECOVERY_MS=$SOAK_WAIT_MS
+    EV_BOUND_MS=90000
+    EV_BOUNDS_OK=0
+    EV_OUTCOME=failed
+    EV_DETAIL="stage=enter reason=${SOAK_WAIT_REASON:-relay-enter}"
+    soak_force_relay_off
+    return 1
+  fi
+  ser_conn_before=$(soak_status_field alpha relay_connects)
+  ser_conn_before=${ser_conn_before:-0}
+  ser_stop_ms=$(soak_mono_ms)
+  stop_relay
+  ser_hold_ok=1
+  ser_echo_failed=0
+  ser_echo_done=0
+  ser_deadline_ms=$((ser_stop_ms + ser_fault_ms))
+  while :; do
+    ser_now=$(soak_mono_ms)
+    ser_rem=$((ser_deadline_ms - ser_now))
+    [ "$ser_rem" -gt 0 ] || break
+    if [ "$ser_rem" -gt 3000 ]; then sleep 3; else soak_sleep_ms "$ser_rem"; fi
+    for ser_dev in alpha beta; do
+      [ "$(soak_status_field "$ser_dev" state)" = "running" ] || ser_hold_ok=0
+    done
+    if [ "$ser_echo_done" -eq 0 ] && [ $(( $(soak_mono_ms) - ser_stop_ms )) -ge 3000 ]; then
+      ser_echo_done=1
+      if soak_echo_once 1200; then
+        ser_hold_ok=0
+      else
+        ser_echo_failed=1
+      fi
+    fi
+  done
+  ser_restart_ms=$(soak_mono_ms)
+  ser_started_ok=1
+  if ! soak_relay_start; then ser_started_ok=0; fi
+  if [ "$ser_started_ok" -eq 1 ]; then
+    if soak_wait_healthy relay 90000 "$ser_restart_ms" relay-recovery; then
+      ser_relay_ok=1
+    else
+      ser_relay_ok=0
+    fi
+  else
+    ser_relay_ok=0
+    SOAK_WAIT_MS=$(( $(soak_mono_ms) - ser_restart_ms ))
+    SOAK_WAIT_REASON="relay-start-failed"
+  fi
+  ser_relay_ms=$SOAK_WAIT_MS
+  ser_conn_after=$(soak_status_field alpha relay_connects)
+  ser_conn_after=${ser_conn_after:-0}
+  ser_unblock_ms=$(soak_mono_ms)
+  soak_force_relay_off
+  if soak_wait_healthy direct 60000 "$ser_unblock_ms" relay-direct-recovery; then
+    ser_direct_ok=1
+  else
+    ser_direct_ok=0
+  fi
+  ser_direct_ms=$SOAK_WAIT_MS
+  EV_FAULT_MS=$((ser_restart_ms - ser_stop_ms))
+  EV_RECOVERY_MS=$ser_relay_ms
+  EV_BOUND_MS=90000
+  if [ "$ser_hold_ok" -eq 1 ] && [ "$ser_echo_failed" -eq 1 ] && [ "$ser_relay_ok" -eq 1 ] \
+    && [ "$ser_direct_ok" -eq 1 ] && [ "$ser_relay_ms" -le 90000 ] && [ "$ser_direct_ms" -le 60000 ]; then
+    EV_BOUNDS_OK=1
+    EV_OUTCOME=ok
+  else
+    EV_BOUNDS_OK=0
+    EV_OUTCOME=failed
+  fi
+  EV_DETAIL="relay_recovery_ms=$ser_relay_ms direct_recovery_ms=$ser_direct_ms hold_ok=$ser_hold_ok outage_echo_failed=$ser_echo_failed connects_before=$ser_conn_before connects_after=$ser_conn_after reason=${SOAK_WAIT_REASON:-none}"
+  [ "$EV_OUTCOME" = "ok" ]
+}
+
+soak_event_suspend() {
+  ssu_fault_ms=$1
+  ssu_dpid=$SOAK_DAEMON_PID_A
+  ssu_apid=$(adapter_pids_in_ns a | head -1)
+  ssu_apid=${ssu_apid:-0}
+  ssu_ticks_before=$(soak_status_field alpha ticks)
+  ssu_ticks_before=${ssu_ticks_before:-0}
+  ssu_stop_ms=$(soak_mono_ms)
+  kill -STOP "$ssu_dpid" 2>/dev/null || true
+  if [ "$ssu_apid" -gt 0 ]; then kill -STOP "$ssu_apid" 2>/dev/null || true; fi
+  ssu_hold_ok=1
+  ssu_deadline_ms=$((ssu_stop_ms + ssu_fault_ms))
+  while :; do
+    ssu_now=$(soak_mono_ms)
+    ssu_rem=$((ssu_deadline_ms - ssu_now))
+    [ "$ssu_rem" -gt 0 ] || break
+    if [ "$ssu_rem" -gt 3000 ]; then sleep 3; else soak_sleep_ms "$ssu_rem"; fi
+    kill -0 "$ssu_dpid" 2>/dev/null || ssu_hold_ok=0
+    if [ "$ssu_apid" -gt 0 ]; then kill -0 "$ssu_apid" 2>/dev/null || ssu_hold_ok=0; fi
+    [ "$(soak_status_field beta state)" = "running" ] || ssu_hold_ok=0
+  done
+  ssu_cont_ms=$(soak_mono_ms)
+  soak_cont_all
+  if [ "$ssu_apid" -gt 0 ]; then kill -CONT "$ssu_apid" 2>/dev/null || true; fi
+  ssu_deadline_ms=$((ssu_cont_ms + 90000))
+  ssu_ok=0
+  ssu_reason=""
+  while :; do
+    ssu_ticks_now=$(soak_status_field alpha ticks)
+    ssu_ticks_now=${ssu_ticks_now:-0}
+    ssu_ready=1
+    for ssu_dev in alpha beta; do
+      soak_status_is_ready "$ssu_dev" direct ready ok || ssu_ready=0
+    done
+    if [ "$ssu_ready" -eq 1 ] && [ "$ssu_ticks_now" -gt "$ssu_ticks_before" ]; then
+      if soak_echo_retry; then
+        ssu_ok=1
+        break
+      fi
+    fi
+    if [ "$(soak_mono_ms)" -ge "$ssu_deadline_ms" ]; then
+      ssu_reason="timeout"
+      break
+    fi
+    sleep 0.5
+  done
+  EV_FAULT_MS=$((ssu_cont_ms - ssu_stop_ms))
+  EV_RECOVERY_MS=$(( $(soak_mono_ms) - ssu_cont_ms ))
+  EV_BOUND_MS=90000
+  if [ "$ssu_hold_ok" -eq 1 ] && [ "$ssu_ok" -eq 1 ] && [ "$EV_RECOVERY_MS" -le 90000 ]; then
+    EV_BOUNDS_OK=1
+    EV_OUTCOME=ok
+  else
+    EV_BOUNDS_OK=0
+    EV_OUTCOME=failed
+    [ -n "$ssu_reason" ] || ssu_reason="hold-or-recovery-failed"
+  fi
+  EV_DETAIL="ticks_before=$ssu_ticks_before hold_ok=$ssu_hold_ok adapter_pid=$ssu_apid reason=${ssu_reason:-none}"
+  [ "$EV_OUTCOME" = "ok" ]
+}
+
+soak_write_schedule() {
+  sws_count=$(( SOAK_DURATION_S / (SOAK_EVENT_MIN_S + 10) + 12 ))
+  # The daemon's per-peer probe target list is bounded at 16 entries without
+  # eviction (daemonlib.merge_endpoints/learn_target); each rebind identity adds
+  # one learned target per peer plus the initial configured candidate, so at
+  # most 12 fresh identities are scheduled before nat_rebind is replaced by a
+  # relay_failure event. Recorded in the receipt as nat-identity-cap.
+  awk -v seed="$SOAK_SEED" -v min_gap="$SOAK_EVENT_MIN_S" -v max_gap="$SOAK_EVENT_MAX_S" -v count="$sws_count" '
+    function lcg() { x = (x * 16807) % 2147483647; return x / 2147483647 }
+    function between(lo, hi,    r) {
+      r = int(lo + lcg() * (hi - lo + 1))
+      if (r > hi) r = hi
+      if (r < lo) r = lo
+      return r
+    }
+    BEGIN {
+      x = (seed % 2147483646) + 1
+      kinds[1] = "nat_rebind"
+      kinds[2] = "controller_outage"
+      kinds[3] = "relay_failure"
+      kinds[4] = "suspend_resume"
+      out = 0
+      nat_used = 0
+      while (out < count) {
+        for (i = 1; i <= 4; i++) order[i] = i
+        for (i = 4; i > 1; i--) {
+          j = between(1, i)
+          t = order[i]; order[i] = order[j]; order[j] = t
+        }
+        for (i = 1; i <= 4 && out < count; i++) {
+          out += 1
+          k = kinds[order[i]]
+          gap = between(min_gap, max_gap)
+          if (k == "nat_rebind") {
+            nat_used += 1
+            if (nat_used > 12) k = "relay_failure"
+          }
+          if (k == "controller_outage") fault = between(15000, 45000)
+          else if (k == "relay_failure") fault = between(10000, 30000)
+          else if (k == "suspend_resume") fault = between(10000, 30000)
+          else fault = 0
+          printf "%d %s %d %d\n", out, k, gap, fault
+        }
+      }
+    }
+  ' > "$SOAK_DIR/schedule.txt"
+}
+
+soak_sampler_run() {
+  soak_echo_port_base=9600
+  soak_echo_seq=0
+  sm_prev_ms=$(soak_mono_ms)
+  sm_prev_a_dcpu=0; sm_prev_a_acpu=0; sm_prev_b_dcpu=0; sm_prev_b_acpu=0
+  sm_prev_a_dpid=0; sm_prev_a_apid=0; sm_prev_b_dpid=0; sm_prev_b_apid=0
+  while :; do
+    sm_do_stop=0
+    if [ -f "$SOAK_DIR/sampler.stop" ]; then sm_do_stop=1; fi
+    sm_now_ms=$(soak_mono_ms)
+    sm_dt_ms=$((sm_now_ms - sm_prev_ms))
+    [ "$sm_dt_ms" -gt 0 ] || sm_dt_ms=1000
+    sm_t_s=$(((sm_now_ms - SOAK_START_MS) / 1000))
+    [ "$sm_t_s" -ge 0 ] || sm_t_s=0
+    sm_echo=0
+    if soak_echo_once 1200; then sm_echo=1; fi
+    sm_a_dpid=$SOAK_DAEMON_PID_A
+    sm_a_apid=$(adapter_pids_in_ns a 2>/dev/null | head -1 || true)
+    sm_a_apid=${sm_a_apid:-0}
+    sm_b_dpid=$SOAK_DAEMON_PID_B
+    sm_b_apid=$(adapter_pids_in_ns b 2>/dev/null | head -1 || true)
+    sm_b_apid=${sm_b_apid:-0}
+    sm_a_alive=0
+    if [ "$sm_a_dpid" -gt 0 ] && kill -0 "$sm_a_dpid" 2>/dev/null; then sm_a_alive=1; fi
+    sm_b_alive=0
+    if [ "$sm_b_dpid" -gt 0 ] && kill -0 "$sm_b_dpid" 2>/dev/null; then sm_b_alive=1; fi
+    sm_a_dpss=$(soak_pid_pss_kb "$sm_a_dpid")
+    sm_a_drss=$(soak_pid_rss_kb "$sm_a_dpid")
+    sm_a_dfd=$(soak_pid_fd "$sm_a_dpid")
+    sm_a_dthr=$(soak_pid_threads "$sm_a_dpid")
+    sm_a_dcpu_total=$(soak_cpu_ms "$sm_a_dpid")
+    sm_a_apss=$(soak_pid_pss_kb "$sm_a_apid")
+    sm_a_arss=$(soak_pid_rss_kb "$sm_a_apid")
+    sm_a_afd=$(soak_pid_fd "$sm_a_apid")
+    sm_a_athr=$(soak_pid_threads "$sm_a_apid")
+    sm_a_acpu_total=$(soak_cpu_ms "$sm_a_apid")
+    sm_b_dpss=$(soak_pid_pss_kb "$sm_b_dpid")
+    sm_b_drss=$(soak_pid_rss_kb "$sm_b_dpid")
+    sm_b_dfd=$(soak_pid_fd "$sm_b_dpid")
+    sm_b_dthr=$(soak_pid_threads "$sm_b_dpid")
+    sm_b_dcpu_total=$(soak_cpu_ms "$sm_b_dpid")
+    sm_b_apss=$(soak_pid_pss_kb "$sm_b_apid")
+    sm_b_arss=$(soak_pid_rss_kb "$sm_b_apid")
+    sm_b_afd=$(soak_pid_fd "$sm_b_apid")
+    sm_b_athr=$(soak_pid_threads "$sm_b_apid")
+    sm_b_acpu_total=$(soak_cpu_ms "$sm_b_apid")
+    sm_a_dcpu=0
+    if [ "$sm_prev_a_dpid" -eq "$sm_a_dpid" ] && [ "$sm_prev_a_dpid" -gt 0 ]; then
+      sm_a_dcpu=$(( (sm_a_dcpu_total - sm_prev_a_dcpu) * 1000 / sm_dt_ms ))
+      [ "$sm_a_dcpu" -ge 0 ] || sm_a_dcpu=0
+    fi
+    sm_a_acpu=0
+    if [ "$sm_prev_a_apid" -eq "$sm_a_apid" ] && [ "$sm_prev_a_apid" -gt 0 ]; then
+      sm_a_acpu=$(( (sm_a_acpu_total - sm_prev_a_acpu) * 1000 / sm_dt_ms ))
+      [ "$sm_a_acpu" -ge 0 ] || sm_a_acpu=0
+    fi
+    sm_b_dcpu=0
+    if [ "$sm_prev_b_dpid" -eq "$sm_b_dpid" ] && [ "$sm_prev_b_dpid" -gt 0 ]; then
+      sm_b_dcpu=$(( (sm_b_dcpu_total - sm_prev_b_dcpu) * 1000 / sm_dt_ms ))
+      [ "$sm_b_dcpu" -ge 0 ] || sm_b_dcpu=0
+    fi
+    sm_b_acpu=0
+    if [ "$sm_prev_b_apid" -eq "$sm_b_apid" ] && [ "$sm_prev_b_apid" -gt 0 ]; then
+      sm_b_acpu=$(( (sm_b_acpu_total - sm_prev_b_acpu) * 1000 / sm_dt_ms ))
+      [ "$sm_b_acpu" -ge 0 ] || sm_b_acpu=0
+    fi
+    sm_a_state=$(soak_status_field alpha state)
+    sm_a_gen=$(soak_status_field alpha generation)
+    sm_a_ticks=$(soak_status_field alpha ticks)
+    sm_a_path=$(soak_status_field alpha path)
+    sm_a_sync=$(soak_status_field alpha sync_outcome)
+    sm_a_sgen=$(soak_status_field alpha sync_generation)
+    sm_a_relay=$(soak_status_field alpha relay_state)
+    sm_a_arun=0
+    if [ "$(soak_status_field alpha adapter_running)" = "true" ]; then sm_a_arun=1; fi
+    sm_a_amode=$(soak_status_field alpha adapter_mode)
+    sm_b_state=$(soak_status_field beta state)
+    sm_b_gen=$(soak_status_field beta generation)
+    sm_b_ticks=$(soak_status_field beta ticks)
+    sm_b_path=$(soak_status_field beta path)
+    sm_b_sync=$(soak_status_field beta sync_outcome)
+    sm_b_sgen=$(soak_status_field beta sync_generation)
+    sm_b_relay=$(soak_status_field beta relay_state)
+    sm_b_arun=0
+    if [ "$(soak_status_field beta adapter_running)" = "true" ]; then sm_b_arun=1; fi
+    sm_b_amode=$(soak_status_field beta adapter_mode)
+    sm_a_key=0
+    if [ "$(soak_cfg_key_sha "$WORK/config/alpha.json")" != "$SOAK_KEY_SHA_A" ]; then sm_a_key=1; fi
+    sm_b_key=0
+    if [ "$(soak_cfg_key_sha "$WORK/config/beta.json")" != "$SOAK_KEY_SHA_B" ]; then sm_b_key=1; fi
+    sm_a_cfgmode=$(soak_file_mode "$WORK/config/alpha.json")
+    sm_a_dirmode=$(soak_file_mode "$WORK/state/alpha")
+    sm_b_cfgmode=$(soak_file_mode "$WORK/config/beta.json")
+    sm_b_dirmode=$(soak_file_mode "$WORK/state/beta")
+    sm_a_dir=$(du -sk "$WORK/state/alpha" 2>/dev/null | awk '{ print $1 + 0 }')
+    sm_b_dir=$(du -sk "$WORK/state/beta" 2>/dev/null | awk '{ print $1 + 0 }')
+    sm_ev=$( { soak_log_counts "$WORK/daemon-alpha.log"; soak_log_counts "$WORK/daemon-beta.log"; } | awk '{ for (i = 1; i <= NF; i++) s[i] += $i } END { printf "%d %d %d %d %d %d %d %d %d", s[1]+0, s[2]+0, s[3]+0, s[4]+0, s[5]+0, s[6]+0, s[7]+0, s[8]+0, s[9]+0 }' )
+    sm_ev_total=$(printf '%s\n' "$sm_ev" | cut -d' ' -f1)
+    sm_ev_errors=$(printf '%s\n' "$sm_ev" | cut -d' ' -f2)
+    sm_ev_probe=$(printf '%s\n' "$sm_ev" | cut -d' ' -f3)
+    sm_ev_aexit=$(printf '%s\n' "$sm_ev" | cut -d' ' -f4)
+    sm_ev_arestart=$(printf '%s\n' "$sm_ev" | cut -d' ' -f5)
+    sm_ev_rdeg=$(printf '%s\n' "$sm_ev" | cut -d' ' -f6)
+    sm_ev_rrec=$(printf '%s\n' "$sm_ev" | cut -d' ' -f7)
+    sm_ev_rotate=$(printf '%s\n' "$sm_ev" | cut -d' ' -f8)
+    sm_ev_path=$(printf '%s\n' "$sm_ev" | cut -d' ' -f9)
+    printf '{"t":%d,"dt_ms":%d,"echo":%d,"a_dpid":%d,"a_apid":%d,"a_dpss":%d,"a_drss":%d,"a_dfd":%d,"a_dthr":%d,"a_dcpu":%d,"a_apss":%d,"a_arss":%d,"a_afd":%d,"a_athr":%d,"a_acpu":%d,"a_state":"%s","a_gen":%d,"a_ticks":%d,"a_path":"%s","a_sync":"%s","a_sgen":%d,"a_relay":"%s","a_arun":%d,"a_amode":"%s","a_dir_kb":%d,"a_key":%d,"a_alive":%d,"a_cfgmode":%d,"a_dirmode":%d,"b_dpid":%d,"b_apid":%d,"b_dpss":%d,"b_drss":%d,"b_dfd":%d,"b_dthr":%d,"b_dcpu":%d,"b_apss":%d,"b_arss":%d,"b_afd":%d,"b_athr":%d,"b_acpu":%d,"b_state":"%s","b_gen":%d,"b_ticks":%d,"b_path":"%s","b_sync":"%s","b_sgen":%d,"b_relay":"%s","b_arun":%d,"b_amode":"%s","b_dir_kb":%d,"b_key":%d,"b_alive":%d,"b_cfgmode":%d,"b_dirmode":%d,"ev_total":%d,"ev_errors":%d,"ev_probe":%d,"ev_aexit":%d,"ev_arestart":%d,"ev_rdegraded":%d,"ev_rrecovered":%d,"ev_rotate":%d,"ev_path":%d}\n' \
+      "$sm_t_s" "$sm_dt_ms" "$sm_echo" \
+      "$sm_a_dpid" "$sm_a_apid" "$sm_a_dpss" "$sm_a_drss" "$sm_a_dfd" "$sm_a_dthr" "$sm_a_dcpu" \
+      "$sm_a_apss" "$sm_a_arss" "$sm_a_afd" "$sm_a_athr" "$sm_a_acpu" \
+      "$sm_a_state" "${sm_a_gen:-0}" "${sm_a_ticks:-0}" "$sm_a_path" "$sm_a_sync" "${sm_a_sgen:-0}" "$sm_a_relay" "$sm_a_arun" "$sm_a_amode" "${sm_a_dir:-0}" "$sm_a_key" "$sm_a_alive" "$sm_a_cfgmode" "$sm_a_dirmode" \
+      "$sm_b_dpid" "$sm_b_apid" "$sm_b_dpss" "$sm_b_drss" "$sm_b_dfd" "$sm_b_dthr" "$sm_b_dcpu" \
+      "$sm_b_apss" "$sm_b_arss" "$sm_b_afd" "$sm_b_athr" "$sm_b_acpu" \
+      "$sm_b_state" "${sm_b_gen:-0}" "${sm_b_ticks:-0}" "$sm_b_path" "$sm_b_sync" "${sm_b_sgen:-0}" "$sm_b_relay" "$sm_b_arun" "$sm_b_amode" "${sm_b_dir:-0}" "$sm_b_key" "$sm_b_alive" "$sm_b_cfgmode" "$sm_b_dirmode" \
+      "$sm_ev_total" "$sm_ev_errors" "$sm_ev_probe" "$sm_ev_aexit" "$sm_ev_arestart" "$sm_ev_rdeg" "$sm_ev_rrec" "$sm_ev_rotate" "$sm_ev_path" >> "$SOAK_SAMPLES_FILE"
+    sm_prev_ms=$sm_now_ms
+    sm_prev_a_dcpu=$sm_a_dcpu_total; sm_prev_a_acpu=$sm_a_acpu_total
+    sm_prev_b_dcpu=$sm_b_dcpu_total; sm_prev_b_acpu=$sm_b_acpu_total
+    sm_prev_a_dpid=$sm_a_dpid; sm_prev_a_apid=$sm_a_apid
+    sm_prev_b_dpid=$sm_b_dpid; sm_prev_b_apid=$sm_b_apid
+    if [ "$sm_do_stop" -eq 1 ]; then break; fi
+    sm_slept=0
+    while [ "$sm_slept" -lt "$SOAK_SAMPLE_INTERVAL_S" ] && [ ! -f "$SOAK_DIR/sampler.stop" ]; do
+      sleep 1
+      sm_slept=$((sm_slept + 1))
+    done
+  done
+}
+
+soak_stop_daemons_graceful() {
+  ssd_ok=1
+  for ssd_pair in "alpha $SOAK_DAEMON_PID_A" "beta $SOAK_DAEMON_PID_B"; do
+    ssd_dev=${ssd_pair%% *}
+    ssd_pid=${ssd_pair##* }
+    ssd_stop="$WORK/daemon-$ssd_dev.stop"
+    : > "$ssd_stop"
+    ssd_i=0
+    while kill -0 "$ssd_pid" 2>/dev/null && [ "$ssd_i" -lt 200 ]; do
+      sleep 0.1
+      ssd_i=$((ssd_i + 1))
+    done
+    if kill -0 "$ssd_pid" 2>/dev/null; then
+      kill "$ssd_pid" 2>/dev/null || true
+      sleep 0.5
+    fi
+    if kill -0 "$ssd_pid" 2>/dev/null; then
+      kill -9 "$ssd_pid" 2>/dev/null || true
+      ssd_ok=0
+    fi
+    wait "$ssd_pid" 2>/dev/null || true
+    grep -q 'daemon-event kind=exit' "$WORK/daemon-$ssd_dev.log" 2>/dev/null || ssd_ok=0
+    grep -q 'adapters_stopped=1' "$WORK/daemon-$ssd_dev.log" 2>/dev/null || ssd_ok=0
+    grep -q '"state": "stopped"' "$WORK/state/$ssd_dev/daemon.status.json" 2>/dev/null || ssd_ok=0
+  done
+  [ "$(adapter_count_in_ns a 2>/dev/null || printf 1)" = "0" ] || ssd_ok=0
+  [ "$(adapter_count_in_ns b 2>/dev/null || printf 1)" = "0" ] || ssd_ok=0
+  SOAK_CLEAN_STOP_OK=$ssd_ok
+}
+
+soak_state_perms_ok() {
+  for ssp_dev in alpha beta; do
+    [ "$(soak_file_mode "$WORK/config/$ssp_dev.json")" = "600" ] || return 1
+    [ "$(soak_file_mode "$WORK/state/$ssp_dev")" = "700" ] || return 1
+    [ "$(soak_file_mode "$WORK/state/$ssp_dev/daemon.status.json")" = "600" ] || return 1
+    [ "$(soak_file_mode "$WORK/state/$ssp_dev/map.bin")" = "600" ] || return 1
+  done
+  return 0
+}
+
+soak_agent_extra() {
+  printf ',\n  "path_probe_bind": "%s:52900",\n  "path_probe_interval_ms": 1000,\n  "path_candidates": {"%s": ["10.99.1.11:%s"]},\n  "path_direct_peers": {"%s": "10.99.1.11:%s"},\n  "path_fallback_mode": "relay"' \
+    "$1" "$2" "$3" "$2" "$4"
+}
+
+n3_soak() {
+  require_n3_daemon
+  command -v conntrack >/dev/null 2>&1 || fail "missing conntrack for NAT rebinding"
+  command -v du >/dev/null 2>&1 || fail "missing du"
+  require_file "$ROOT/dev/n6/soak/run.xsh"
+  require_file "$ROOT/dev/n6/soak/set_ports.xsh"
+
+  SOAK_DIR="$WORK/soak"
+  SOAK_RAW="${XNET_SOAK_RAW_DIR:-$RECEIPT_DIR/raw}"
+  SOAK_META="$SOAK_RAW/meta.txt"
+  SOAK_EVENTS_FILE="$SOAK_RAW/events.jsonl"
+  SOAK_SAMPLES_FILE="$SOAK_RAW/samples.jsonl"
+  mkdir -p "$SOAK_DIR" "$SOAK_RAW"
+  : > "$SOAK_META"
+  : > "$SOAK_EVENTS_FILE"
+  : > "$SOAK_SAMPLES_FILE"
+  SOAK_RECEIPT="$RECEIPT_DIR/n6-daemon-soak.txt"
+
+  SOAK_GATE_PROFILE=${XNET_SOAK_GATE_PROFILE:-qualification}
+  case "$SOAK_GATE_PROFILE" in
+    qualification)
+      SOAK_GATE_DURATION_S=14400
+      SOAK_DURATION_S=${XNET_SOAK_DURATION_S:-14400}
+      SOAK_GATE_MIN_EVENTS=30
+      SOAK_GATE_MIN_PER_KIND=2
+      SOAK_DEFAULT_GAP_MIN=60
+      SOAK_DEFAULT_GAP_MAX=120
+      ;;
+    smoke)
+      SOAK_DURATION_S=${XNET_SOAK_DURATION_S:-600}
+      SOAK_GATE_DURATION_S=$SOAK_DURATION_S
+      SOAK_GATE_MIN_EVENTS=${XNET_SOAK_MIN_EVENTS:-8}
+      SOAK_GATE_MIN_PER_KIND=1
+      SOAK_DEFAULT_GAP_MIN=10
+      SOAK_DEFAULT_GAP_MAX=18
+      ;;
+    *) fail "unknown XNET_SOAK_GATE_PROFILE: $SOAK_GATE_PROFILE" ;;
+  esac
+  SOAK_EVENT_MIN_S=${XNET_SOAK_EVENT_INTERVAL_MIN_S:-$SOAK_DEFAULT_GAP_MIN}
+  SOAK_EVENT_MAX_S=${XNET_SOAK_EVENT_INTERVAL_MAX_S:-$SOAK_DEFAULT_GAP_MAX}
+  SOAK_SAMPLE_INTERVAL_S=${XNET_SOAK_SAMPLE_INTERVAL_S:-15}
+  SOAK_SEED=${XNET_SOAK_SEED:-20261229}
+  if [ "$SOAK_EVENT_MIN_S" -lt 1 ] || [ "$SOAK_EVENT_MAX_S" -lt "$SOAK_EVENT_MIN_S" ]; then
+    fail "invalid soak event interval range: $SOAK_EVENT_MIN_S..$SOAK_EVENT_MAX_S"
+  fi
+  if [ "$SOAK_SAMPLE_INTERVAL_S" -lt 2 ]; then fail "sample interval must be >= 2"; fi
+  if [ "$SOAK_DURATION_S" -lt 30 ]; then fail "soak duration must be >= 30s"; fi
+
+  log "-- N6-SOAK: start gate=$SOAK_GATE_PROFILE duration_s=$SOAK_DURATION_S gate_duration_s=$SOAK_GATE_DURATION_S seed=$SOAK_SEED gap=${SOAK_EVENT_MIN_S}-${SOAK_EVENT_MAX_S}s sample=${SOAK_SAMPLE_INTERVAL_S}s --"
+  router_topology
+  SOAK_NAT_INDEX=0
+  soak_nat_apply 0
+  n3_setup_services 600000
+  a_extra=$(soak_agent_extra 10.80.0.2 beta "$SOAK_B_PR" "$SOAK_B_AD")
+  b_extra=$(soak_agent_extra 10.81.0.2 alpha "$SOAK_A_PR" "$SOAK_A_AD")
+  n3_enroll_pair '{}' '{}' 600000 "$a_extra" "$b_extra"
+  n3_allow_all_policy
+  start_daemon a alpha
+  SOAK_DAEMON_PID_A=$DAEMON_PID
+  start_daemon b beta
+  SOAK_DAEMON_PID_B=$DAEMON_PID
+  log "soak-daemons: alpha=$SOAK_DAEMON_PID_A beta=$SOAK_DAEMON_PID_B tick_ms=500 adapter_mode=$ADAPTER_MODE"
+  if ! soak_wait_healthy direct 90000 "$(soak_mono_ms)" initial; then
+    log "soak-initial: status alpha=$(tr '\n' ';' < "$WORK/state/alpha/daemon.status.json" 2>/dev/null || true)"
+    cat "$WORK/daemon-alpha.log" >&2 2>/dev/null || true
+    cat "$WORK/daemon-beta.log" >&2 2>/dev/null || true
+    fail "daemon soak rig did not reach initial direct health: $SOAK_WAIT_REASON"
+  fi
+  log "soak-initial: direct health reached"
+
+  SOAK_KEY_SHA_A=$(soak_cfg_key_sha "$WORK/config/alpha.json")
+  SOAK_KEY_SHA_B=$(soak_cfg_key_sha "$WORK/config/beta.json")
+  soak_write_schedule
+  SOAK_EVENT_PLANNED=$(wc -l < "$SOAK_DIR/schedule.txt" | tr -d ' ')
+  SOAK_START_MS=$(soak_mono_ms)
+  SOAK_STARTED_UTC=$(soak_utc)
+  soak_meta_put schema xnet-soak-raw-v1
+  soak_meta_put case N6-E-UNIT-001
+  soak_meta_put gate_profile "$SOAK_GATE_PROFILE"
+  soak_meta_put gate_duration_s "$SOAK_GATE_DURATION_S"
+  soak_meta_put gate_min_events "$SOAK_GATE_MIN_EVENTS"
+  soak_meta_put gate_min_per_kind "$SOAK_GATE_MIN_PER_KIND"
+  soak_meta_put started_utc "$SOAK_STARTED_UTC"
+  soak_meta_put host "$(hostname 2>/dev/null || printf unknown)"
+  soak_meta_put kernel "$(uname -srm)"
+  soak_meta_put image_id "${XNET_IMAGE_ID:-unknown}"
+  soak_meta_put xnet_commit "${XNET_COMMIT:-unknown}"
+  soak_meta_put source_commit "${XNET_SOURCE_COMMIT:-unknown}"
+  soak_meta_put xsh_version "$("$XSH" -V 2>&1 | head -1)"
+  soak_meta_put xsh_sha256 "$(sha256sum "$XSH" | cut -d' ' -f1)"
+  soak_meta_put seed "$SOAK_SEED"
+  soak_meta_put requested_duration_s "$SOAK_DURATION_S"
+  soak_meta_put event_interval_min_s "$SOAK_EVENT_MIN_S"
+  soak_meta_put event_interval_max_s "$SOAK_EVENT_MAX_S"
+  soak_meta_put sample_interval_s "$SOAK_SAMPLE_INTERVAL_S"
+  soak_meta_put tick_ms 500
+  soak_meta_put adapter_mode "$ADAPTER_MODE"
+  soak_meta_put probe_interval_ms 1000
+  soak_meta_put sync_interval_ms 5000
+  soak_meta_put lease_ms 600000
+  soak_meta_put topology router-fixed-nat
+  soak_meta_put nat_identities fresh-per-rebind-max12
+  soak_meta_put events_planned "$SOAK_EVENT_PLANNED"
+  soak_meta_put max_daemon_pss_kb ${XNET_SOAK_MAX_DAEMON_PSS_KB:-65536}
+  soak_meta_put max_adapter_pss_kb ${XNET_SOAK_MAX_ADAPTER_PSS_KB:-32768}
+  soak_meta_put max_rss_kb ${XNET_SOAK_MAX_RSS_KB:-131072}
+  soak_meta_put fd_max_bound ${XNET_SOAK_FD_MAX_BOUND:-128}
+  soak_meta_put threads_max_bound ${XNET_SOAK_THREADS_MAX_BOUND:-128}
+  soak_meta_put cpu_mean_bound_ms_per_s ${XNET_SOAK_CPU_MEAN_BOUND_MS_PER_S:-100}
+  soak_meta_put soak_creep_pct 10
+  soak_meta_put soak_creep_floor_kb 2048
+  soak_meta_put bound_nat_rebind_ms 120000
+  soak_meta_put bound_controller_outage_ms 90000
+  soak_meta_put bound_relay_failure_ms 90000
+  soak_meta_put bound_suspend_resume_ms 90000
+  soak_meta_put loadavg_start "$(cat /proc/loadavg)"
+  soak_meta_put finished 0
+
+  rm -f "$SOAK_DIR/sampler.stop"
+  soak_sampler_run >> "$SOAK_SAMPLES_FILE" 2>"$SOAK_DIR/sampler.err" &
+  SOAK_SAMPLER_PID=$!
+  BG_PIDS="$BG_PIDS $SOAK_SAMPLER_PID"
+
+  soak_events_executed=0
+  soak_events_failed=0
+  soak_baseline_failures=0
+  soak_aborted=0
+  while read -r soak_sched_idx soak_sched_kind soak_sched_gap soak_sched_fault <&3; do
+    soak_now=$(soak_mono_ms)
+    soak_remaining=$((SOAK_DURATION_S * 1000 - (soak_now - SOAK_START_MS)))
+    [ "$soak_remaining" -gt 0 ] || break
+    soak_gap_ms=$((soak_sched_gap * 1000))
+    if [ "$soak_gap_ms" -gt "$soak_remaining" ]; then
+      soak_sleep_ms "$soak_remaining"
+      break
+    fi
+    soak_sleep_ms "$soak_gap_ms"
+    soak_now=$(soak_mono_ms)
+    soak_remaining=$((SOAK_DURATION_S * 1000 - (soak_now - SOAK_START_MS)))
+    [ "$soak_remaining" -gt 5000 ] || break
+    soak_events_executed=$((soak_events_executed + 1))
+    if ! soak_baseline_ok; then
+      soak_append_event "$soak_sched_idx" baseline "$(soak_utc)" 0 0 0 0 failed "reason=${SOAK_WAIT_REASON:-baseline}"
+      soak_baseline_failures=$((soak_baseline_failures + 1))
+      soak_aborted=1
+      break
+    fi
+    soak_started_utc=$(soak_utc)
+    EV_OUTCOME=failed
+    EV_FAULT_MS=0
+    EV_RECOVERY_MS=0
+    EV_BOUND_MS=0
+    EV_BOUNDS_OK=0
+    EV_DETAIL=""
+    case "$soak_sched_kind" in
+      nat_rebind) soak_event_nat || true ;;
+      controller_outage) soak_event_controller "$soak_sched_fault" || true ;;
+      relay_failure) soak_event_relay "$soak_sched_fault" || true ;;
+      suspend_resume) soak_event_suspend "$soak_sched_fault" || true ;;
+      *) EV_DETAIL="reason=unknown-kind"; EV_OUTCOME=failed ;;
+    esac
+    soak_append_event "$soak_sched_idx" "$soak_sched_kind" "$soak_started_utc" \
+      "$EV_FAULT_MS" "$EV_RECOVERY_MS" "$EV_BOUND_MS" "$EV_BOUNDS_OK" "$EV_OUTCOME" "$EV_DETAIL"
+    log "soak-event: idx=$soak_sched_idx kind=$soak_sched_kind fault_ms=$EV_FAULT_MS recovery_ms=$EV_RECOVERY_MS bound_ms=$EV_BOUND_MS bounds_ok=$EV_BOUNDS_OK outcome=$EV_OUTCOME $EV_DETAIL"
+    if [ "$EV_OUTCOME" != "ok" ]; then
+      soak_events_failed=$((soak_events_failed + 1))
+      log "soak-event-failed: idx=$soak_sched_idx kind=$soak_sched_kind; repairing baseline"
+      if ! soak_repair_baseline; then
+        log "soak-repair: failed reason=${SOAK_WAIT_REASON:-unknown}; aborting event loop"
+        soak_append_event "$soak_sched_idx" baseline "$(soak_utc)" 0 0 0 0 failed "reason=${SOAK_WAIT_REASON:-repair-failed}"
+        soak_baseline_failures=$((soak_baseline_failures + 1))
+        soak_aborted=1
+        break
+      fi
+    fi
+  done 3< "$SOAK_DIR/schedule.txt"
+
+  if [ "$soak_aborted" -eq 0 ]; then
+    soak_now=$(soak_mono_ms)
+    soak_elapsed=$((soak_now - SOAK_START_MS))
+    soak_target=$((SOAK_DURATION_S * 1000))
+    if [ "$soak_elapsed" -lt "$soak_target" ]; then
+      soak_sleep_ms $((soak_target - soak_elapsed))
+    fi
+  fi
+  : > "$SOAK_DIR/sampler.stop"
+  soak_wait_i=0
+  while kill -0 "$SOAK_SAMPLER_PID" 2>/dev/null && [ "$soak_wait_i" -lt 300 ]; do
+    sleep 0.1
+    soak_wait_i=$((soak_wait_i + 1))
+  done
+  if kill -0 "$SOAK_SAMPLER_PID" 2>/dev/null; then
+    kill "$SOAK_SAMPLER_PID" 2>/dev/null || true
+  fi
+  wait "$SOAK_SAMPLER_PID" 2>/dev/null || true
+  soak_finished_ms=$(soak_mono_ms)
+  soak_duration_ms=$((soak_finished_ms - SOAK_START_MS))
+  soak_duration_s=$((soak_duration_ms / 1000))
+  soak_finished_utc=$(soak_utc)
+
+  soak_key_sha_a_end=$(soak_cfg_key_sha "$WORK/config/alpha.json")
+  soak_key_sha_b_end=$(soak_cfg_key_sha "$WORK/config/beta.json")
+  soak_stop_daemons_graceful
+  soak_perms_ok=0
+  if soak_state_perms_ok; then soak_perms_ok=1; fi
+
+  soak_meta_put finished 1
+  soak_meta_put finished_utc "$soak_finished_utc"
+  soak_meta_put duration_ms "$soak_duration_ms"
+  soak_meta_put duration_s "$soak_duration_s"
+  soak_meta_put events_executed "$soak_events_executed"
+  soak_meta_put events_failed "$soak_events_failed"
+  soak_meta_put baseline_failures "$soak_baseline_failures"
+  soak_meta_put aborted "$soak_aborted"
+  soak_meta_put clean_stop_ok "$SOAK_CLEAN_STOP_OK"
+  soak_meta_put state_perms_ok "$soak_perms_ok"
+  soak_meta_put key_sha_alpha_start "$SOAK_KEY_SHA_A"
+  soak_meta_put key_sha_alpha_end "$soak_key_sha_a_end"
+  soak_meta_put key_sha_beta_start "$SOAK_KEY_SHA_B"
+  soak_meta_put key_sha_beta_end "$soak_key_sha_b_end"
+  soak_meta_put loadavg_end "$(cat /proc/loadavg)"
+  log "soak-summary: duration_s=$soak_duration_s events=$soak_events_executed failed=$soak_events_failed baseline_failures=$soak_baseline_failures aborted=$soak_aborted clean_stop_ok=$SOAK_CLEAN_STOP_OK state_perms_ok=$soak_perms_ok"
+
+  set +e
+  "$XSH" "$ROOT/dev/n6/soak/run.xsh" render --raw "$SOAK_RAW" --out "$SOAK_RECEIPT"
+  soak_render_status=$?
+  set -e
+  log "soak-render: exit=$soak_render_status receipt=$SOAK_RECEIPT"
+  if [ "$soak_render_status" -ne 0 ]; then
+    fail "N6-SOAK: bounded verdict FAIL (see $SOAK_RECEIPT)"
+  fi
+  pass "N6-E-UNIT-001 daemon soak passed (gate=$SOAK_GATE_PROFILE duration_s=$soak_duration_s events=$soak_events_executed)"
+}
+
 n3_bench() {
   require_n3_bench
   BENCH_PREFIX=${XNET_BENCH_RECEIPT_PREFIX:-n3-bench}
@@ -2924,6 +4067,7 @@ for section in "$@"; do
     n3-outage-expiry) run_section n3-outage-expiry n3-outage.txt n3_outage_expiry ;;
     n3-daemon) run_section n3-daemon n3-daemon.txt n3_daemon ;;
     n6-adapter-xsh) run_section n6-adapter-xsh n6-adapter-xsh.txt n6_adapter_xsh ;;
+    n3-soak) run_section n3-soak n6-daemon-soak-run.txt n3_soak ;;
     n3-bench) run_section n3-bench n3-bench.txt n3_bench ;;
     *) fail "unknown N3 harness section: $section" ;;
   esac

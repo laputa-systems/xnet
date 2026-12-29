@@ -14,9 +14,9 @@ the XSH-728 ask are in [docs/n6-adapter.md](../../../docs/n6-adapter.md).
 | `n6-adapter-xsh.txt` | `tests/netns/n3.sh n6-adapter-xsh` in the pinned container (`tests/netns/receipts/n6-adapter-xsh.txt`): daemons supervising XSH adapter loops, direct path, relay fallback, relay restart recovery, direct recovery, clean stop | 7 PASS / 0 FAIL |
 | `n3-bench-c.md` / `.json` / `.txt` | `tests/netns/n3.sh n3-bench` with the native adapter (`XNET_ADAPTER_MODE=c`), commit `718b409` | sink 2000/2000 = 171.14 Mbps, RTT p50 289.5 µs, CPU 2.62 / 1.31 ms/MiB |
 | `n3-bench-xsh.md` / `.json` / `.txt` / `-loopback-selftest.json` | same section with the XSH adapter (`XNET_ADAPTER_MODE=xsh`), commit `63513c6` | sink 2000/2000 = 164.42 Mbps (96.1% of C), RTT p50 461.3 µs, CPU 51.14 / 52.01 ms/MiB |
-| `direct-throughput-c.txt` | `dev/n5/closure/direct-throughput.sh` with the native adapter (`XNET_RECEIPT_NAME=direct-throughput-c.txt`) | see `docs/n6-adapter.md` |
-| `direct-throughput-xsh.txt` | same driver with the XSH adapter (`XNET_ADAPTER_MODE=xsh XNET_RECEIPT_NAME=direct-throughput-xsh.txt`) | see `docs/n6-adapter.md` |
-| `n6-adapter-xsh-mtu-matched.md` / `.json` | `dev/n5/bench/run.sh --only matched-mtu` with the XSH adapter (`XNET_ADAPTER_MODE=xsh`) | see `docs/n6-adapter.md` |
+| `direct-throughput-c.txt` | `dev/n5/closure/direct-throughput.sh` with the native adapter (`XNET_RECEIPT_NAME=direct-throughput-c.txt`), commit `f83cca8` | 106.63% / 106.87% of kernel WG, RTT p50 118.6 µs, CPU 1.68 / 1.60 ms/MiB (uncontended=false) |
+| `direct-throughput-xsh.txt` | same driver with the XSH adapter (`XNET_ADAPTER_MODE=xsh XNET_RECEIPT_NAME=direct-throughput-xsh.txt`), commit `fc051e2` | 99.69% / 99.98% of kernel WG (168.38 / 166.55 Mbps), RTT p50 215.4 µs, CPU 80.7 / 80.1 ms/MiB (uncontended=false) |
+| (none) | matched-MTU relay with the XSH adapter (`XNET_ADAPTER_MODE=xsh XNET_MTU_RECEIPT_PREFIX=n6-adapter-xsh-mtu-matched sh dev/n5/bench/run.sh --only matched-mtu --out-dir .work/tmp/xsh-mtu`) | UNRUN: sentry held for Transfusion; command and duration in `docs/n6-adapter.md` |
 
 The tracked `n3-bench.*` and `direct-throughput.txt` receipts elsewhere in the
 repository are the baseline measurements and were restored after these runs;

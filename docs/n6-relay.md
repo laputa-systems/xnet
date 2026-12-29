@@ -163,6 +163,19 @@ Local measurements after the changes (macOS arm64, direct TLS server benchmark u
 | queue probe local `unpaced-2000` receiver | 196 ms on the committed Linux receipt | 2000/2000 in 121 ms locally |
 | adapter relay end-to-end 2000 × 1200 B, bench quota | 866/2000 (old quota, 44 ms) | 2000/2000 (121 ms, 158.11 Mbps), drops=0, relay_errors=0 |
 
+**Saturation note (owner review `82dd243e`, 2026-12-29):** the threadripper
+`n3-bench` comparison that followed this fix (XSH 169.40 vs C 172.20 Mbps =
+98.4% of C, 98.6% of DERP, matched-MTU 98.5%/96.99% of DERP) was measured with
+the interpreted `net_bench` probe paced at ~170 Mbps offered, so it is a
+matched-offered-rate comparison at the probe ceiling, not saturation. The
+compiled-generator re-measurement (`dev/n6/goodput/receipts/`,
+[docs/n6-goodput.md](n6-goodput.md)) puts the saturation relay path at C
+adapter 146.49 Mbps and XSH adapter 135.23 Mbps = 92.3% of C, both bounded by
+the interpreted `src/relay/relay.xsh` server process (~54–58 s CPU/GiB
+delivered, ≈15–17k frames/s at 1276 B/frame, rejections=0 backpressure=0);
+the macOS 222–224 Mbps local figure above is a direct TLS server benchmark,
+not a threadripper end-to-end number, and DERP saturation was not measured.
+
 ## Re-measure for this fix
 
 The coordinator commands are unchanged:

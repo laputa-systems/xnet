@@ -16,6 +16,17 @@ relay RTT/goodput lines from the same-session `n3-bench` run and
 `qualification_claim=false`. Loopback receipts stay `kind=selftest`; the relay
 comparison is a local loopback comparative measurement, not a parity claim.
 
+> **Generator-limited (owner review `82dd243e`, 2026-12-29):** the relay
+> RTT/goodput lines this driver records come from the interpreted
+> `tests/netns/net_bench` probe, which paces blasts at 1 ms per 20 packets
+> (~170 Mbps offered, including on unmodified kernel WireGuard); the matched-MTU
+> DERP leg `tsudp.go` is also paced (batch 20 per 1 ms). The relay/derp numbers
+> in this lane are matched-offered-rate comparisons at the probe ceiling, not
+> saturation. The compiled-generator saturation re-measurement is in
+> `dev/n6/goodput/receipts/` and [docs/n6-goodput.md](../../../docs/n6-goodput.md)
+> (kernel WireGuard 4.79–5.33 Gbps, direct C 81.0% of kernel WG, direct XSH
+> 12.0%, relay C 146.5 Mbps, relay XSH 135.2 Mbps = 92.3% of C).
+
 ## Load gate
 
 Before measurement the driver records `nproc`, `load1/load5/load15` and

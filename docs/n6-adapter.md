@@ -39,7 +39,11 @@ adapter) is expected and recorded as the case for native compilation
 Owner/CoS decision relayed 2026-12-29 13:18Z ([owner-decisions.md](owner-decisions.md)):
 **do NOT retire the C adapter yet**. The XSH loop is functionally at parity and
 passes the gates — relay 169.40 Mbps = 98.4% of C / 98.6% of DERP, matched-MTU
-98.5% of DERP, direct 100.14%/99.44% of kernel WireGuard, netns 7/7 — but it
+98.5% of DERP, direct 100.14%/99.44% of kernel WireGuard, netns 7/7 (these
+parity numbers are generator-limited: the interpreted probe paces at ~170 Mbps
+offered, so they do not establish saturation capacity; the compiled-generator
+re-measurement in [n6-goodput.md](n6-goodput.md) gives C direct 81.0% of
+kernel WireGuard, XSH direct 12.0%, XSH relay 92.3% of C) — but it
 runs interpreted at ~57× the C adapter's CPU per MiB; retiring now would swap a
 fast datapath for a CPU-heavy one while native compilation is pending. A3 is
 **unblocked-but-deferred pending native compilation** (`N6-B-UNIT-002` /
@@ -188,6 +192,20 @@ xsht `bb4d5744…`); the C and stage-1 XSH rows used pinned XSH release
 `1ecebe825` (xsh sha256 `559c4e22…`, xsht `b4740736…`) because no published
 release carried `net.wait_any` at measurement time.
 
+> **Generator-limited annotation (owner review `82dd243e`, 2026-12-29).**
+> Every number in this section was produced with the interpreted
+> `tests/netns/net_bench` probe, whose `blast` sleeps 1 ms every 20 packets and
+> therefore paces every run at ~170 Mbps offered — including unmodified kernel
+> WireGuard. These are matched-offered-rate comparisons at the probe's ceiling,
+> not datapath saturation. The compiled-generator re-measurement
+> (`dev/n6/goodput/receipts/`, [n6-goodput.md](n6-goodput.md)) measures
+> saturation: kernel WireGuard 4.79–5.33 Gbps; xnet direct C adapter
+> 3.88 Gbps = **81.0%** of kernel WireGuard; xnet direct XSH adapter
+> 637 Mbps = **12.0%**; xnet relay C 146.5 Mbps; xnet relay XSH 135.2 Mbps =
+> **92.3%** of C (relay bounded by the interpreted relay server process).
+> Under saturation the ≥95% direct and relay parity claims below do **not**
+> hold. The earlier receipts stay as historical paced measurements.
+
 ### Relay path (`tests/netns/n3-bench`, pinned `xnet-netns:alpine3.25-n3`)
 
 | Run | Receipt | RTT p50 (µs) | RTT p95 (µs) | Blast offered (Mbps) | Sink (Mbps) | Sink / 2000 | Adapter CPU (ms/MiB, α/β) |
@@ -203,7 +221,10 @@ release carried `net.wait_any` at measurement time.
   of the recorded DERP 171.81 Mbps (the ≥95% DERP gate is 163.22 Mbps): above
   the gate. Zero drops, `relay_errors=0`, one bind, `backpressure=0`, 3004
   forwarded frames in both runs. RTT p50 408.5 µs vs 361.3 µs for C; CPU
-  49.83/48.95 ms/MiB vs 2.19/1.75 (≈23×). Run-to-run spread on this host is
+  49.83/48.95 ms/MiB vs 2.19/1.75 (≈23×). **Generator-limited**: at ~170 Mbps
+  offered both adapters were below the probe ceiling; compiled-generator
+  saturation gives C relay 146.5 Mbps and XSH relay 135.2 Mbps = 92.3% of C
+  (`dev/n6/goodput/receipts/`, [n6-goodput.md](n6-goodput.md)). Run-to-run spread on this host is
   real: four pinned XSH samples ranged 161.96–170.19 Mbps (the lowest at load
   4.15/5.37/7.87, the quiet-window pair above at load 1.17/2.89/6.23) and
   three C samples ranged 154.54–172.33 Mbps (one 154.54 sink-tail outlier at
@@ -249,14 +270,21 @@ workload, 2.288 MiB payload per 1200x2000 blast and 22.88 MiB per
 The earlier rows were measured `uncontended=false` (load1 6.45→13.05 for C,
 15.50→12.32 for XSH); each run compares against its own same-run baseline. The
 pinned XSH adapter passes the ≥95% direct-throughput gate at **100.14%**
-(1200x2000) and **99.44%** (1200x20000) of kernel WireGuard, with RTT p50
+(1200x2000) and **99.44%** (1200x20000) of kernel WireGuard **in this paced
+(~170 Mbps offered) probe condition** — the compiled-generator saturation
+re-measurement gives XSH direct 637 Mbps = 12.0% of kernel WireGuard and C
+direct 3.88 Gbps = 81.0% ([n6-goodput.md](n6-goodput.md)), so the ≥95% gate
+does not hold at saturation — with RTT p50
 109.7 µs vs 44.3 µs baseline (+65.4 µs; p95 342.7 vs 82.0) and CPU
 73.09/72.45 ms/MiB vs 1.27/1.26 for the C adapter (≈57×, the interpreter cost
 per datagram). One 1200x20000 XSH repeat delivered 19857/20000 packets (0.7%
 loss — the recorded default socket-buffer limit: `net.udp_bind` cannot set
 buffers); the other repeats and all C repeats delivered every packet, and
 drops stayed 0 in the adapter state (`xnet-adapter-state-alpha-post`
-`drops=0`, `from_wg_pkts=67504`).
+`drops=0`, `from_wg_pkts=67504`). The earlier C-direct pinned figure
+(100.78%/99.88%) is generator-limited the same way; at saturation the C
+adapter delivers 81.0% of kernel WireGuard and XSH delivers 12.0%
+([n6-goodput.md](n6-goodput.md)).
 
 ### Matched-MTU relay (`dev/n5/bench/run.sh --only matched-mtu`)
 
@@ -283,7 +311,12 @@ so the outer receipt stays contended-caveated.
 - xnet relay sink 169.23 Mbps is **98.5% of DERP 171.81 Mbps** (above the ≥95%
   DERP gate 163.22 Mbps) and RTT p50 438.4 µs vs DERP 74.0 µs (the interpreter
   loop cost; the C-adapter matched-MTU run recorded 166.47 Mbps and 282.6 µs at
-  load 6.36/7.28). Queue probe: `queue_limit_bytes=1048576`, `unpaced-2000`
+  load 6.36/7.28). **Generator-limited**: both legs were paced at ~168–170 Mbps
+  offered (net_bench 1 ms per 20 packets; tsudp batch 20 per 1 ms), so this is
+  a matched-offered-rate comparison at the probe ceiling. The compiled-
+  generator saturation relay numbers are C 146.5 Mbps and XSH 135.2 Mbps
+  (92.3% of C); DERP saturation was not measured
+  ([n6-goodput.md](n6-goodput.md)). Queue probe: `queue_limit_bytes=1048576`, `unpaced-2000`
   2000/2000 forwarded and received, `rejections=0 backpressure=0`.
 - The matched-MTU run also re-ran `tests/netns/n3.sh n3-bench` in the same
   session for the xnet side (169.23 Mbps sink, RTT p50 438.4 µs, host load
@@ -408,7 +441,9 @@ passing** and `native/adapter/` is not retired:
 5. **Relay path throughput.** Pinned quiet-window n3-bench: 169.40 Mbps vs
    172.20 Mbps C = **98.4% of C** (above the ≥95% gate; 98.6% of DERP 171.81 in
    the matched-MTU session: 169.23 vs 171.81 = 98.5%); stage-1 fallback was
-   96.1%; the `wait_any` row measured 139.75 Mbps under co-tenant contention
+   96.1% — all **generator-limited** at ~170 Mbps offered; compiled-generator
+   saturation gives C relay 146.5 Mbps, XSH relay 135.2 Mbps = 92.3% of C
+   ([n6-goodput.md](n6-goodput.md)); the `wait_any` row measured 139.75 Mbps under co-tenant contention
    and is superseded by the pinned quiet runs (162.0–170.2 Mbps across four
    pinned XSH runs).
 6. **XSH-729.** The TLS client stack inside a Crabc-linked `no_std` closure is
@@ -426,8 +461,11 @@ remaining asks to XSH are nonblocking connect/handshake and socket-buffer
 options. A3 is deferred by the 2026-12-29 decision above (`native/adapter/`
 stays the default; the pinned parity — relay 98.4% of C, matched-MTU 98.5% of
 DERP, direct 100.14%/99.44% of kernel WireGuard, RTT and CPU numbers above —
-is recorded, and the interpreted ≈57× CPU cost is the case for native
-compilation). When native compilation lands (`N6-B-UNIT-002` / XSH-733 M0 /
+is recorded **as a paced (~170 Mbps offered) comparison only; the compiled-
+generator saturation re-measurement ([n6-goodput.md](n6-goodput.md)) shows
+the ≥95% gates do not hold at saturation (C direct 81.0%, XSH direct 12.0%,
+XSH relay of C 92.3%)**, and the interpreted ≈57× CPU cost is the case for
+native compilation). When native compilation lands (`N6-B-UNIT-002` / XSH-733 M0 /
 XSH-737 record-construction + closure specialization), revisit A3: retire
 `native/adapter/` and re-measure the closure; then A4 Crabc link, still blocked
 on XSH-729.

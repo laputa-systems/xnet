@@ -214,3 +214,33 @@ Laputa-side work (package, `xinit` unit, firewall rules, git in image, aarch64 `
 
 Order: S2 first (blocked only on laputa's package/xinit/firewall/image work and the sentry window); SDK, ADAPTER and NATIVE run in parallel; each lane edits only this repository and coordinates XSH/laputa/Crabc changes through their captains or the Chief of Staff.
 
+
+## 7. After stage 2a: stage-2b installed workstation plan and remaining queue (2026-12-29)
+
+Stage 2a passed (receipt `dev/n6/vm/receipts/laputa-stage2a-qemu-maintained.txt`: packaged xnet under confined `xinit`, narrow shipped nftables rules, enrolment persisted across reboot, SSH + Git over xnet on the headless `qemu-maintained` aarch64 disk). What remains of the owner's gap list, in order:
+
+### 7.1 Stage 2b — installed `qemu-workstation` desktop profile (completes `N6-F-UNIT-005`)
+
+**Environment (ready, on threadripper).** laputa's PR #296 (`9fbe0313`) also built an **x86_64** `qemu-workstation` installed disk (aarch64 workstation stays blocked: chromium/play are x86_64-only and epsh fails to link on aarch64):
+- installed disk `/home/josh/repos/laputa-systems/laputa/.work/wt/xnet-stage2/target/laputa-installer-x86_64-qemu/laputa-target.img` (19,906,166,784 B, sha256 `d621f28a…`), kernel `target/laputa/qemu-workstation/current/vmlinuz` (sha256 `ea6ad39a…`), profile bundle disk sha256 `86e9383a…`; generation has 71 packages incl. `xnet` (pkg artifact `e591136c`), `crabtables`, `git`, `oxish-client`, `chromium`, `play` — no `oxish` SSH server (workstation ships the client only).
+- threadripper: 32 cores, 60 GB RAM, `/dev/dri/renderD128` (amdgpu), QEMU 11.1.4 with `virtio-gpu-gl-pci`, passwordless `doas`. Per laputa: run QEMU under `doas smolrunners-launcher --cgroup /sys/fs/cgroup/experimental/qualification/<name> --memory-max 12G -- qemu-system-x86_64 …`. Profile: `qemu_memory 12G`, `qemu_smp 4`, GPU `.Venus(256)` → `-device virtio-gpu-pci -device virtio-gpu-gl-pci,venus=on,blob=on,hostmem=256M`, display `-display egl-headless` in test mode (or `-display none` if egl-headless is unavailable — record which; the desktop's compositor scans out on the 2D device), VirtioSnd audio into a host WAV, proof cmdline `LAPUTA_WORKSTATION_PROOF=1` (laputa's own proof prints `LAPUTA_WORKSTATION_READY`, `LAPUTA_WORKSTATION_OK`/`FAILED`).
+- The image predates the xnet daemon probe-RTT fix `f5999e4`, but its unit already carries `--tick-ms 200` (direct upgrade works); record `xnet` commit pin in the receipt and re-pin on laputa's next rebuild.
+
+**Drill (`dev/n6/vm/guest/stage2-drill.xsh` reused; profile delta only).** Same packaged stage-2a drill with the workstation deltas:
+- alpha = installed workstation VM (qcow2 overlay over the x86_64 raw disk): existing checks (boot, package, firewall-narrow, net, one-time enroll, xinit-supervised daemon sync, direct path, dataplane, roam/relay/suspend, DNS, idle memory) + **desktop session**: host driver records `LAPUTA_WORKSTATION_READY` from the console (laputa's proof), guest `desktop-session` check: compositor process in the session cgroup, `wayland-0` socket present, and one Tinyland window listed through the session's control socket when reachable (else record `desktop-proof=laputa-marker-only`); the xnet daemon stays up alongside the desktop; reboot via quit/relaunch on the same overlays → `daemon-persist` + `enrollment-persist`.
+- SSH direction flips: the workstation has no `oxish` server, so alpha runs `/usr/bin/ssh` (oxish-client) and `git` **out** to beta over the mesh. beta = second workstation VM running a lab-staged x86_64 `oxish-server` binary from the pinned ssh-build release in `/tmp/xnet-lab/bin` (login on 100.64.0.2:22 with a lab accounts file + git mode on 100.64.0.2:2222 serving a bare repo), marked as the lab SSH/Git peer; checks `ssh-out`, `git-clone/push/roundtrip-over-xnet` from alpha (pinned host key in known_hosts) run on both boots.
+- Receipt `dev/n6/vm/receipts/laputa-workstation-stage2.txt` (or `-x86_64.txt`), header `profile=qemu-workstation arch=x86_64 stage=2b desktop_session=exercised install=packaged host=threadripper kvm`.
+- Host driver: extend `dev/n6/vm/run.sh` lab2 mode with `XNET_VM_PROFILE=qemu-workstation XNET_VM_ARCH=x86_64 XNET_VM_HOST=threadripper XNET_VM_DISK=… XNET_VM_KERNEL=…` (q35/`-cpu host -enable-kvm -smp 4 -m 12G`, GPU args above, `doas smolrunners-launcher … --memory-max 12G --`, overlays + drive model virtio-blk-pci, slirp user net + socket netdev LAN, serial to file; artifacts on threadripper under `/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-vm/` never `~`). Cap each VM at 12G; run one pair at a time.
+- Exit: `N6-F-UNIT-005` → `passing` (stage 2a + 2b receipts), acceptance/gaps table updated; aarch64 workstation remains a recorded laputa-side limitation (chromium/play x86_64-only, epsh aarch64 link).
+
+### 7.2 Remaining queue after 2b
+
+| Item | Case | State / next action |
+| --- | --- | --- |
+| XSH-728 `net.wait_any` swap in the adapter loop | `N6-B-UNIT-003` | XSH PR #1804 (`feat/net-wait-ready`, `227b187f8`) code-complete, not merged/released. When a pinned XSH release carries it: swap `wait_event` in `src/adapter/loop.xsh` (one helper), re-run `n6-adapter-xsh` netns + `n3-bench`/matched-MTU XSH benches, update receipts; then decide C-adapter retirement (A3) if parity is accepted |
+| Native compilation / Crabc M0 | `N6-B-UNIT-002`, `N5-E-BENCH-002` | Blocked on XSH's compiler: XSH-733 (P2, campaign ask) recorded, unscheduled; hybrid boundaries #1793 landed. xnet ready: gate harness `measure.xsh`, closure checker, M0a/M0b asks in `dev/n6/native-compile/receipts/m0-probe.txt`; idle PSS (22.4 MiB stage 2a) closes here |
+| Unified node daemon | `N6-F-UNIT-004` | Implemented and netns-qualified (n3-daemon 8/8, relay 96.99% of DERP, probe RTT fix `f5999e4`); flip the case to `implemented` with evidence when the docs pass is made; stage-2a shows it running under `xinit` |
+| Boxes/stats/Laputa consumer fixtures with rollback | `N6-F-UNIT-002` | Planned; real isolated boxes + stats + Laputa consumer fixtures with rollback (consumer coordination through the CoS) |
+| Iroh comparison without QUIC obligation | `N6-E-BENCH-001` | Planned; benchmark comparison of equivalent workloads |
+| XSH-729 Crabc-linked `no_std` TLS measurement | feeds `N6-B-UNIT-003` A4 | Blocked on closure specialization; measurement-only |
+| Production migration / Tailscale displacement | N7 (4 cases) | Owner-gated; Tailscale stays operational |

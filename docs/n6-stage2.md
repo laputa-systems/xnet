@@ -31,6 +31,23 @@ XNET_VM_DISK=... XNET_VM_KERNEL=...`, receipt
 `dev/n6/vm/receipts/laputa-workstation-stage2.txt`), with the desktop session
 (GUI) and no-SSH-server gap recorded as the remaining stage-2b residual.
 
+**Stage 2b (planned 2026-12-29; plan in [docs/n5-n6-plan.md](n5-n6-plan.md) §7.1):**
+laputa's x86_64 `qemu-workstation` installed disk is built on threadripper
+(`laputa-installer-x86_64-qemu/laputa-target.img`, sha256 `d621f28a…`, kernel
+`ea6ad39a…`, generation with `xnet`, `crabtables`, `git`, `oxish-client`,
+`chromium`, `play`; no `oxish` server), so 2b runs there under KVM + virgl
+(`doas smolrunners-launcher --cgroup /sys/fs/cgroup/experimental/qualification/<name>
+--memory-max 12G -- qemu-system-x86_64`, GPUs `virtio-gpu-pci` +
+`virtio-gpu-gl-pci,venus=on,blob=on,hostmem=256M`, `-display egl-headless`,
+`-m 12G -smp 4`). Same stage-2 drill with two deltas: the desktop session is
+exercised (`LAPUTA_WORKSTATION_PROOF=1` → `LAPUTA_WORKSTATION_READY` from the
+console + compositor/wayland/Tinyland window checks from the guest) and the SSH
+direction flips — the workstation has no SSH server, so alpha runs
+`/usr/bin/ssh` and `git` out to beta over the mesh, where beta runs a
+lab-staged x86_64 `oxish-server` (login 100.64.0.2:22, git mode 100.64.0.2:2222,
+lab accounts file). aarch64 workstation stays blocked laputa-side
+(chromium/play x86_64-only, epsh aarch64 link) and is recorded as a residual.
+
 ## Package layout xnet expects installed
 
 | Path | Owner | Mode | Notes |

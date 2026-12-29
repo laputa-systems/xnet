@@ -88,6 +88,10 @@ Three workstreams folded into the N5→N6 plan (`docs/n5-n6-plan.md`): keytool c
 - Measured-artifact notes: the threadripper `xnet-netns:alpine3.25-n3` tag was rebuilt during N5 through `4832509d`, `10d13273`, `292ebc82`, `b8111068`, `a80d052`, `6d7891db` (each receipt pins the image it used; latest refresh receipts use `b8111068`/`6d7891db`); keytool/adapter build digests match N5-B. macOS Mach-O build digests depend on the output basename (same basename → byte-identical; other basenames differ at identical size) — relevant to native harness digest comparisons.
 - `N5-E-BENCH-001` is `passing` (quiet-window run above); `N5-E-BENCH-002` stays `planned` because the size and idle-memory targets are unmet (direct throughput passes; size 24.93× over 2 MiB without keytool / 32.61× with the pre-N6 keytool figure, idle XSH processes over 5 MiB; no target relaxed).
 
+## N6 SDK independent security review (2026-12-29)
+
+`docs/reviews/n6-sdk-review.md` (independent reviewer `222995a3`, on the SDK merged at `88f74ef`): verdict **NOT AS-IS** — no impersonation, splicing, plaintext leak or nonce/key reuse found and default-deny policy semantics sound, but 8 MUST-FIX defects (low-order ephemeral crashes the listener; established streams outlive map/peer expiry and revocation; unauthenticated Hello drives control-key signing and replies to spoofed sources; relay-only listener busy-spins; high-water mark not advancing under clock rollback; relay CA pin not enforced at load/connect; retransmit ignores peer window and has no backoff; vacuous relay zero-plaintext pcap and missing-field bound checks) plus SHOULD-FIX notes. **`N6-F-UNIT-001` and `N6-F-NEG-001` are set to `implemented` (not passing) pending remediation in `lane-sdk-fix`, refreshed receipts, and re-review.**
+
 ## Remaining gaps at owner review `bd1a31ba` (2026-12-29; owner direction to close all except production migration)
 
 | Gap | Case | State / closure path |

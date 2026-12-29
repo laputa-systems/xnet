@@ -27,6 +27,24 @@ exercised with `LAPUTA_WORKSTATION_READY`/`OK`, SSH/Git out to a lab-staged
 x86_64 `oxish-server` on beta, IPv6 sysctl enabled by the lab because
 `qemu-workstation` omits `laputa-net-ipv6`).
 
+**Rollback (2026-12-29):** `N6-F-UNIT-002` installed-VM generation rollback
+(`sh dev/n6/vm/run.sh lab3-run`, receipt
+`dev/n6/consumers/receipts/laputa-vm-rollback.txt`) passes on the x86_64
+`qemu-workstation` installed disk with laputa's generation enabler (laputa
+`354b1774`, PR laputa#300 `64c2ae9a`): one alpha VM boots six times (A–F) over
+one qcow2 overlay and one persistent OVMF vars file with the gen-2 bundle
+read-only on `/dev/vdc` and beta as a stable gen-1 peer VM — gen-1 `fffb5cae…`
+(xnet 0.1.0-1 daemon `835038f9…`) activate → gen-2 `969e0c66…` (xnet 0.1.0-2
+daemon `6fa2a9df…`) candidate attempt 1 unconfirmed → `LAPUTA_GENERATION_FELL_BACK`
+→ re-activate → `confirm,rollback` attempt 2 → `confirm` attempt 3, with
+73 PASS / 0 FAIL drill checks and 7/7 host marker checks. The daemon pin
+follows the running generation's `/usr`, xinit supervises `xnet`, sync shows
+generation 2 peers 1 path direct, UDP+TCP echo works and boots B–F keep the
+enrollment (`enrolled_this_boot=no invite_absent=yes state_preserved=yes`).
+`XNET_VM_PROFILE=qemu-maintained` runs the same drill on the qemu-maintained
+x86_64 rollback pair (receipt
+`dev/n6/consumers/receipts/laputa-vm-rollback-maintained.txt`).
+
 Boundaries (unchanged): lab-only; no production defaults; scripted providers
 only; no live host enrollment/routes/DNS; no public Tailnet auth; no usr
 admission bypass; consumer repositories are read-only from this lane.
@@ -45,6 +63,9 @@ admission bypass; consumer repositories are read-only from this lane.
 | `dev/n6/vm/receipts/laputa-workstation-stage2-x86_64.txt` | stage-2b qualification receipt (`qemu-workstation` x86_64, threadripper KVM+virgl, desktop session exercised, `install=packaged`) written by `lab2-run` through the remote `XNET_VM_HOST=threadripper` wrapper (staged under `.work/tmp/n6-vm-2b/` there) |
 | `dev/n6/vm/guest/{stage2-setup,stage2-drill,lan-serve-udp,digest}.xsh` | stage-2 guest setup and drill (N6-F-UNIT-005): packaged xnet under the image `xinit` service, narrow firewall read-only check, enrolment persisted across a quit/relaunch reboot on the same qcow2 overlays, SSH and Git over the mesh; lab markers over UDP 52850-52857. Profile-aware via `lab.env` (`XNET_PROFILE`, `XNET_ARCH`): `qemu-workstation` adds `desktop-session` (tinyland compositor/bar in `/xinit/tinyland`, `/run/user/1000/tinyland-wayland-0.sock` + `wayland-0`, Tinyland control-socket window list), starts laputa's staged `qemu-workstation-proof.xsh` on boot 1, and flips SSH/Git: alpha runs `ssh-out` (oxish-client `/usr/bin/ssh`) and `git` out to beta over the mesh while beta runs lab-staged x86_64 `oxish-server` (login 22 as root, Git 2222 as `laputa`) and serves its host-key fingerprint; `stage2-setup.xsh` sets `disable_ipv6=0` in the disposable overlay (laputa-net ships 1; `qemu-workstation` omits `laputa-net-ipv6`) and installs the optional staged proof |
 | `docs/n6-stage2.md`, `dev/n6/vm/NFTABLES-xnet.md` | stage-2 contract (package layout, xinit argv, narrow nftables rules, durable enrolment, Git over xnet) and the narrow-rules requirement record for laputa |
+| `dev/n6/vm/guest/{rollback-setup,rollback-drill}.xsh` | generation rollback guest setup and drill (N6-F-UNIT-002): the setup (`/run/laputa-proof/setup.xsh`) stages the payload on tmpfs, writes `/etc/xnet/agent.json` + CA and the one-time invite on boot 1 only, keeps `/var/tmp/xnet-lab/boot` on the shared STATE partition, enables IPv6 at runtime and installs the drill to `/usr/lib/laputa/rollback-drill.xsh` (recording if it created the directory); the drill reads the boot index and the `LAPUTA_GENERATION_PROOF` action from `/proc/cmdline`, runs `/usr/bin/laputa-generation status` and checks the expected running/current/fallback/pending/failed record per boot, the packaged xnet daemon pin of the running generation (`835038f9…` gen-1 vs `6fa2a9df…` gen-2), xinit supervision, controller sync (generation 2 peers 1), direct path, UDP+TCP echo and enrollment persistence on boots B–F, then removes its own `/usr` copy (and the directory it created) so laputa's saved-file check passes at the next activate/rollback |
+| `dev/n6/vm/run.sh` `lab3-stage`/`lab3-run`/`lab3-all`/`lab3-status`/`lab3-stop` | generation rollback host driver (N6-F-UNIT-002): verifies the gen-1 disk and gen-2 bundle digests (cached by size/mtime), stages lab certs/configs/invites and proof disks, boots alpha A–F over one qcow2 overlay with a persistent OVMF vars file (no `snapshot=on`), proof disk `/dev/vdb` and bundle read-only `/dev/vdc`, SMBIOS `laputa.cmdline-extra` with `LAPUTA_GENERATION_BUNDLE_DISK=/dev/vdc` and the boot's `LAPUTA_GENERATION_PROOF` action (a comma is doubled for QEMU's `-smbios` parser on boot E), and keeps beta as a stable gen-1 peer over a connectionless QEMU `dgram` LAN (survives alpha quit/relaunch); under `XNET_VM_HOST=threadripper` it stages to `.work/tmp/n6-vm-rollback/` there, probes `doas smolrunners-launcher --memory-max 5500M` admission (falls back to direct QEMU with the refusal recorded), and copies the receipt back |
+| `dev/n6/consumers/receipts/laputa-vm-rollback.txt` | installed-VM generation rollback receipt (N6-F-UNIT-002): qemu-workstation x86_64, six boots A–F, header (gen ids, disk/bundle sha256, daemon pins), per-boot console lines (`XNET_CHECK`, `LAPUTA_GENERATION_*`, status lines), host marker checks and per-boot summary; `dev/n6/consumers/receipts/laputa-vm-rollback-maintained.txt` is the same drill on the qemu-maintained x86_64 rollback pair (gen-1 `fc107de3…` disk `46f9be72…` 3,800,039,424 B, gen-2 `a9bbdaa9…` bundle `8da3d731…` 580,911,104 B; 73 PASS / 0 FAIL + 7/7 host checks, 1536M guest) |
 | `dev/n6/vm/run.sh` `lab2-stage`/`lab2-run`/`lab2-all`/`lab2-status`/`lab2-stop` | stage-2 host driver (fresh invitations per run, qcow2 overlays, reboot via quit/relaunch on the same overlays, receipt `receipts/laputa-stage2a-*.txt`; `qemu-workstation` + `XNET_VM_ARCH=x86_64` builds the OVMF firmware + q35/KVM + virgl/venus + VirtioSnd argv, types `LAPUTA!` at `LAPUTA_WORKSTATION_READY`, fetches/stages the pinned x86_64 oxish 0.2.0 release for beta, and `XNET_VM_HOST=threadripper` stages the driver/pin to `.work/tmp/n6-vm-2b/` there, runs QEMU under `doas smolrunners-launcher … --memory-max 5500M` and copies the receipt back) |
 | `dev/n6/vm/receipts/probe-*.txt` | non-qualification probe logs (e.g. an image availability probe) |
 

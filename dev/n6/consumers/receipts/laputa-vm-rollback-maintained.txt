@@ -1,0 +1,275 @@
+== xnet N6-F-UNIT-002 installed Laputa generation rollback drill (qemu-maintained, x86_64 OVMF/KVM) ==
+case=N6-F-UNIT-002
+date=2026-12-29T15:14:36Z
+xnet-commit=285fb1c
+laputa-commit=354b1774 (PR laputa#300 64c2ae9a generation rollback enabler + bfdb7a99 image pin 285fb1c)
+profile=qemu-maintained arch=x86_64 accel=kvm host=threadripper qemu=QEMU emulator version 11.1.4
+kernel=7.2.15 (both generations share the installed stubx64/vmlinuz pair; gen-2 bundle vmlinuz ea6ad39a)
+gen1-id=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a gen2-id=a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f
+gen1-disk=/home/josh/repos/laputa-systems/laputa/.work/tmp/xnet-rollback/artifacts/qemu-maintained-gen1-installed.img bytes=3800039424 sha256=46f9be72c2dd4eb7de28261dff09e32aa5856318cc96066a9b8497a207ebfe51
+gen2-bundle=/home/josh/repos/laputa-systems/laputa/.work/tmp/xnet-rollback/artifacts/qemu-maintained-gen2-bundle.ext4 bytes=580911104 sha256=8da3d7316ebb7603c475d864e7def78b754ced3a252c99cfe29511028f753334
+xnet-daemon-gen1=sha256=835038f94f5df8c710cb207f2a32e0993339cbfbe9b24da94ef0b0264a2735b9 (xnet 0.1.0-1 artifact e591136c) xnet-daemon-gen2=sha256=6fa2a9df465082f5f7fe11804746ddf3da33f8b7601ff11b3daa510115c12683 (xnet 0.1.0-2 artifact 1bf71ef3)
+boot=x86_64 OVMF firmware boot (-M q35,accel=kvm -vga none -cpu host -smp 2 -m 1536M; launcher=launcher budget=5500M probe=admitted): gen-1 installed disk as qcow2 backing (overlay /home/josh/repos/laputa-systems/xnet/.work/tmp/n6-vm-rollback/work/run3/overlay-alpha.qcow2, one overlay across boots A-F) with persistent OVMF vars /home/josh/repos/laputa-systems/xnet/.work/tmp/n6-vm-rollback/work/run3/vars-alpha.fd (no snapshot=on); proof disk /dev/vdb readonly; gen-2 bundle ext4 /dev/vdc readonly; SMBIOS laputa.cmdline-extra carries LAPUTA_PROOF_DISK=/dev/vdb LAPUTA_PROOF_PROGRAM=rollback-drill.xsh LAPUTA_GENERATION_BUNDLE_DISK=/dev/vdc and the boot's LAPUTA_GENERATION_PROOF action; display=egl-headless
+boot-actions=A:activate B:report C:report D:activate E:confirm,rollback F:confirm
+lan=dgram,id=net1 point-to-point Ethernet over UDP 127.0.0.1:44211<->44212 (alpha nic1 mac 52:54:00:12:34:02, beta nic1 mac 52:54:00:12:34:03; connectionless so the link survives alpha quit/relaunch while beta stays up)
+lab_steps=proof hook 04-workstation-proof.boot runs rollback-setup.xsh -> /tmp/xnet-lab + /usr/lib/laputa/rollback-drill.xsh (the drill removes its own root-filesystem copy at the end of each boot so the saved-file check of the next activate/rollback sees the untouched root); boot 1 writes /etc/xnet/agent.json + lab CA /etc/xnet/ca.pem and stages the one-time invite /tmp/xnet-lab/invite.bin, later boots keep the config and remove the invite; runtime IPv6 disable_ipv6=0 (qemu-workstation omits laputa-net-ipv6, wg0 needs fd00::/128); eth1 static lab address 10.99.1.11/12 via guest/labnet.xsh; /var/tmp/xnet-lab/boot counter and /var/lib/xnet xnet state live on the shared STATE partition; the image's packaged xinit unit xnet is unpatched (unit_patch=none); /etc/nftables.conf never edited, installed disk never written
+beta=stable gen-1 lab peer VM (own overlay/vars, proof disk, no generation words): enrolls once (alpha enrolled marker), echo servers udp/tcp 9821/9822 on 100.64.0.2, waits for alpha.done after boot F
+--- alpha boot A (activate) console (XNET/LAPUTA lines) ---
+LAPUTA_STATE_MOUNTED /dev/vda5
+LAPUTA_GENERATION_RUNNING {"generation":"fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a","release":"7.2.15","root":"vda3"}
+LAPUTA_ROOT: 1255/40960 files (4.2% non-contiguous), 68270/163072 blocks
+generation a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f boots next, once; run laputa-generation confirm there to keep it
+running fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a on /dev/vda3
+current fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a
+fallback fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a
+pending a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f after 0 boots
+LAPUTA_GENERATION_PROOF_OK activate
+XNET_SETUP_OK payload=12 boot=1 install=packaged profile=qemu-maintained drill_dir=existing config=written invite=staged ca=staged trust_policy=not-needed unit-reads-trust ipv6_sysctl=already-enabled unit_patch=none shipped-unit-ok etc_xnet=present state_dir=present run_dir=created
+LAPUTA_MAINTAINED_HEALTH_START
+XNET_MARKER XNET-VM-MARKER-8f5072a606fc
+XNET_EVENT boot-start boot=1 letter=A role=alpha device=alpha install=packaged
+XNET_CHECK boot PASS boot=1 letter=A kernel=7.2.15 wireguard=1.0.0 role=alpha install=packaged
+XNET_CHECK package PASS boot=1 letter=A install=packaged generation=gen-1 gen_id=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a xsh_sha256=97807843b025a8194718a85f7beb5da2a6678261fa739e20995b1ab5bb6d4ad8 adapter_sha256=edcf9abf5e46766ea87b0f08a6e282ab190f6c55f8a3e6166537f49fc76fd1a4 daemon_sha256=835038f94f5df8c710cb207f2a32e0993339cbfbe9b24da94ef0b0264a2735b9 expected_daemon=835038f94f5df8c710cb207f2a32e0993339cbfbe9b24da94ef0b0264a2735b9 unit=/usr/lib/xinit/services/xnet.xsh unit_sha256=d5aac1804a4253ff1895005dc494614037f996417f94ba5c27831ae575862637 etc_xnet=755 var_lib_xnet=700 config=/etc/xnet/agent.json
+LAPUTA_DIAGNOSTICS_BOOT phase=boot generation= serial=0 failed= boot_id=e1db1d34-bd15-4670-827b-24ef51eab32d boottime_ns=12882158186 wall_ns=1798557151538 services=dhcp-eth0=starting,dhcp6-eth0=starting,diagnostics=starting,firewall=running,laputa-timers=running,logger=running,net=starting,oxish-hostkey=running,ra-eth0=starting first_userspace_boottime_ns=0 profile_marker_boottime_ns=0 service_ready_boottime_ns= markers=0
+LAPUTA_DIAGNOSTICS_PERSISTED phase=boot existing=0 appended=67 total=67 bytes=25158
+LAPUTA_DIAGNOSTICS_HISTORY phase=boot markers=0 entries= failed=
+LAPUTA_DIAGNOSTICS_BOUND phase=boot bytes=25161 max=393216 ok=true
+LAPUTA_DIAGNOSTICS_SECRET_ABSENT phase=boot
+LAPUTA_DIAGNOSTICS_BUNDLE phase=boot bytes=9086 sha256=cc651380a746789d84965b689a3d384cdce194e9d8e9d27cebc7b6c2062c5a50 omitted=network
+LAPUTA_DIAGNOSTICS_DONE phase=boot
+XNET_CHECK net PASS boot=1 letter=A eth0=10.0.2.15 eth1=10.99.1.11
+XNET_CHECK generation-cmdline PASS boot=A index=1 proof_action=activate bundle_disk=/dev/vdc
+XNET_CHECK generation-status PASS boot=A index=1 running=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a running_on=/dev/vda3 current=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a fallback=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a pending=a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f pending_after=0 failed=none failed_after=-1
+XNET_CHECK generation-activate PASS boot=A index=1 action=activate pending-gen=2 pending_after=0 current-gen=1 fallback-gen=1 running-gen=1 running=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a running_on=/dev/vda3 current=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a fallback=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a pending=a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f pending_after=0 failed=none failed_after=-1
+XNET_CHECK join PASS boot=1 letter=A device=alpha v4=100.64.0.1 invite_was=file invite_consumed=yes
+XNET_CHECK diag INFO marker-serve=alpha.enrolled port=52851 pid=206
+xinit-control accepted service=xnet uid=0 verb=restart
+XNET_CHECK diag INFO xinit-restart-xnet exit=0 xnet_restart_queued
+XNET_CHECK daemon-sync PASS boot=1 letter=A want_boot=1 generation=2 peers=1 active=1 pid=213 supervisor=xinit cgroup=/sys/fs/cgroup/xinit/xnet module_path=yes sync=ok path=relay
+XNET_CHECK direct-path PASS boot=1 letter=A device=alpha generation=2 peers=1 active=1 relay=ready path=direct elapsed_ms=1203
+XNET_CHECK dataplane PASS boot=1 letter=A proto=udp,tcp payload=XNET-VM-MARKER-8f5072a606fc elapsed_ms=5145 attempts=3
+XNET_EVENT boot-ready-1 boot=1 letter=A role=alpha pass=10 fail=0
+XNET_CHECK summary boot=1 role=alpha pass=10 fail=0 unsupported=0 install=packaged
+XNET_GUEST_CHECKS_BOOT1_DONE
+--- alpha boot B console (XNET/LAPUTA lines) ---
+LAPUTA_STATE_MOUNTED /dev/vda5
+LAPUTA_GENERATION_ATTEMPT a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f 1
+LAPUTA_GENERATION_RUNNING {"generation":"a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f","release":"7.2.15","root":"vda4"}
+running a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f on /dev/vda4
+current fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a
+fallback fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a
+pending a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f after 1 boots
+LAPUTA_GENERATION_PROOF_OK report
+XNET_SETUP_OK payload=12 boot=2 install=packaged profile=qemu-maintained drill_dir=existing config=preserved invite=absent ca=staged trust_policy=not-needed unit-reads-trust ipv6_sysctl=already-enabled unit_patch=none shipped-unit-ok etc_xnet=present state_dir=present run_dir=created
+XNET_MARKER XNET-VM-MARKER-8f5072a606fc
+XNET_EVENT boot-start boot=2 letter=B role=alpha device=alpha install=packaged
+XNET_CHECK boot PASS boot=2 letter=B kernel=7.2.15 wireguard=1.0.0 role=alpha install=packaged
+LAPUTA_MAINTAINED_HEALTH_START
+XNET_CHECK package PASS boot=2 letter=B install=packaged generation=gen-2 gen_id=a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f xsh_sha256=97807843b025a8194718a85f7beb5da2a6678261fa739e20995b1ab5bb6d4ad8 adapter_sha256=edcf9abf5e46766ea87b0f08a6e282ab190f6c55f8a3e6166537f49fc76fd1a4 daemon_sha256=6fa2a9df465082f5f7fe11804746ddf3da33f8b7601ff11b3daa510115c12683 expected_daemon=6fa2a9df465082f5f7fe11804746ddf3da33f8b7601ff11b3daa510115c12683 unit=/usr/lib/xinit/services/xnet.xsh unit_sha256=d5aac1804a4253ff1895005dc494614037f996417f94ba5c27831ae575862637 etc_xnet=755 var_lib_xnet=700 config=/etc/xnet/agent.json
+LAPUTA_DIAGNOSTICS_BOOT phase=boot generation= serial=0 failed= boot_id=37b23791-c467-47a5-b1c9-18dba4ccf583 boottime_ns=6452475564 wall_ns=1798557175826 services=dhcp-eth0=starting,dhcp6-eth0=starting,diagnostics=starting,firewall=running,laputa-timers=starting,logger=running,net=starting,oxish-hostkey=running,ra-eth0=starting first_userspace_boottime_ns=0 profile_marker_boottime_ns=0 service_ready_boottime_ns= markers=0
+LAPUTA_DIAGNOSTICS_PERSISTED phase=boot existing=67 appended=68 total=135 bytes=50797
+LAPUTA_DIAGNOSTICS_HISTORY phase=boot markers=0 entries= failed=
+LAPUTA_DIAGNOSTICS_BOUND phase=boot bytes=59886 max=393216 ok=true
+LAPUTA_DIAGNOSTICS_SECRET_ABSENT phase=boot
+LAPUTA_DIAGNOSTICS_BUNDLE phase=boot bytes=10597 sha256=cb5fc237c7fd9454c4fc6065f6ca8981d76bba398a435f84b01ffbf3a34b09f0 omitted=network
+LAPUTA_DIAGNOSTICS_DONE phase=boot
+XNET_CHECK net PASS boot=2 letter=B eth0=10.0.2.15 eth1=10.99.1.11
+XNET_CHECK generation-cmdline PASS boot=B index=2 proof_action=report bundle_disk=/dev/vdc
+XNET_CHECK generation-status PASS boot=B index=2 running=a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f running_on=/dev/vda4 current=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a fallback=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a pending=a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f pending_after=1 failed=none failed_after=-1
+XNET_CHECK generation-switch PASS boot=B index=2 from-gen=1 gen=a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f running-gen=2 root=/dev/vda4 current-gen=1 fallback-gen=1 pending-gen=2 pending_after=1 running=a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f running_on=/dev/vda4 current=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a fallback=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a pending=a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f pending_after=1 failed=none failed_after=-1
+XNET_CHECK state-preserved PASS boot=2 letter=B invite_absent=yes config_keys=present control_seed=present wg_key=present state_dir=/var/lib/xnet map_bin=present status_file=present
+XNET_CHECK daemon-persist PASS boot=2 letter=B want_boot=2 generation=2 peers=1 active=1 pid=159 supervisor=xinit cgroup=/sys/fs/cgroup/xinit/xnet module_path=yes sync=ok path=direct
+XNET_CHECK direct-path PASS boot=2 letter=B device=alpha generation=2 peers=1 active=1 relay=ready path=direct elapsed_ms=0
+XNET_CHECK dataplane PASS boot=2 letter=B proto=udp,tcp payload=XNET-VM-MARKER-8f5072a606fc elapsed_ms=11 attempts=1
+XNET_CHECK enrollment-persist PASS boot=2 letter=B daemon=xinit-supervised enrolled_this_boot=no invite_absent=yes state_preserved=yes echo=ok path=direct generation=2 peers=1 active=1 gen=a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f
+XNET_EVENT boot-ready-2 boot=2 letter=B role=alpha pass=11 fail=0
+XNET_CHECK summary boot=2 role=alpha pass=11 fail=0 unsupported=0 install=packaged
+XNET_GUEST_CHECKS_BOOT2_DONE
+--- alpha boot C console (XNET/LAPUTA lines) ---
+LAPUTA_STATE_MOUNTED /dev/vda5
+LAPUTA_GENERATION_FELL_BACK fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a
+LAPUTA_GENERATION_NOTICE generation a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f was not confirmed
+LAPUTA_GENERATION_RUNNING {"generation":"fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a","release":"7.2.15","root":"vda3"}
+running fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a on /dev/vda3
+current fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a
+fallback fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a
+pending none
+failed a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f after 1 boots
+LAPUTA_GENERATION_PROOF_OK report
+XNET_SETUP_OK payload=12 boot=3 install=packaged profile=qemu-maintained drill_dir=existing config=preserved invite=absent ca=staged trust_policy=not-needed unit-reads-trust ipv6_sysctl=already-enabled unit_patch=none shipped-unit-ok etc_xnet=present state_dir=present run_dir=created
+LAPUTA_MAINTAINED_HEALTH_START
+XNET_MARKER XNET-VM-MARKER-8f5072a606fc
+XNET_EVENT boot-start boot=3 letter=C role=alpha device=alpha install=packaged
+XNET_CHECK boot PASS boot=3 letter=C kernel=7.2.15 wireguard=1.0.0 role=alpha install=packaged
+XNET_CHECK package PASS boot=3 letter=C install=packaged generation=gen-1 gen_id=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a xsh_sha256=97807843b025a8194718a85f7beb5da2a6678261fa739e20995b1ab5bb6d4ad8 adapter_sha256=edcf9abf5e46766ea87b0f08a6e282ab190f6c55f8a3e6166537f49fc76fd1a4 daemon_sha256=835038f94f5df8c710cb207f2a32e0993339cbfbe9b24da94ef0b0264a2735b9 expected_daemon=835038f94f5df8c710cb207f2a32e0993339cbfbe9b24da94ef0b0264a2735b9 unit=/usr/lib/xinit/services/xnet.xsh unit_sha256=d5aac1804a4253ff1895005dc494614037f996417f94ba5c27831ae575862637 etc_xnet=755 var_lib_xnet=700 config=/etc/xnet/agent.json
+LAPUTA_DIAGNOSTICS_BOOT phase=boot generation= serial=0 failed= boot_id=d2243310-eecf-4c78-b377-620fd18c6651 boottime_ns=5716532922 wall_ns=1798557191376 services=dhcp-eth0=starting,dhcp6-eth0=running,diagnostics=starting,firewall=running,laputa-timers=running,logger=running,net=running,ntpd-rs=running,oxish=running,oxish-hostkey=running,ra-eth0=running,xnet=running first_userspace_boottime_ns=0 profile_marker_boottime_ns=0 service_ready_boottime_ns= markers=0
+LAPUTA_DIAGNOSTICS_PERSISTED phase=boot existing=135 appended=69 total=172 bytes=65223
+LAPUTA_DIAGNOSTICS_HISTORY phase=boot markers=0 entries= failed=
+LAPUTA_DIAGNOSTICS_BOUND phase=boot bytes=75823 max=393216 ok=true
+LAPUTA_DIAGNOSTICS_SECRET_ABSENT phase=boot
+LAPUTA_DIAGNOSTICS_BUNDLE phase=boot bytes=11188 sha256=7b7b62b58cb6642f24a42366c343939d3c5e6f7c1c5b5c8cd7440438e6757e44 omitted=network
+LAPUTA_DIAGNOSTICS_DONE phase=boot
+XNET_CHECK net PASS boot=3 letter=C eth0=10.0.2.15 eth1=10.99.1.11
+XNET_CHECK generation-cmdline PASS boot=C index=3 proof_action=report bundle_disk=/dev/vdc
+XNET_CHECK generation-status PASS boot=C index=3 running=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a running_on=/dev/vda3 current=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a fallback=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a pending=none pending_after=-1 failed=a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f failed_after=1
+XNET_CHECK auto-rollback PASS boot=C index=3 fell-back-gen=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a running-gen=1 root=/dev/vda3 current-gen=1 fallback-gen=1 pending=none failed-gen=2 failed_after=1 running=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a running_on=/dev/vda3 current=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a fallback=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a pending=none pending_after=-1 failed=a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f failed_after=1
+XNET_CHECK state-preserved PASS boot=3 letter=C invite_absent=yes config_keys=present control_seed=present wg_key=present state_dir=/var/lib/xnet map_bin=present status_file=present
+XNET_CHECK daemon-persist PASS boot=3 letter=C want_boot=3 generation=2 peers=1 active=1 pid=153 supervisor=xinit cgroup=/sys/fs/cgroup/xinit/xnet module_path=yes sync=ok path=direct
+XNET_CHECK direct-path PASS boot=3 letter=C device=alpha generation=2 peers=1 active=1 relay=ready path=direct elapsed_ms=1
+XNET_CHECK dataplane PASS boot=3 letter=C proto=udp,tcp payload=XNET-VM-MARKER-8f5072a606fc elapsed_ms=7 attempts=1
+XNET_CHECK enrollment-persist PASS boot=3 letter=C daemon=xinit-supervised enrolled_this_boot=no invite_absent=yes state_preserved=yes echo=ok path=direct generation=2 peers=1 active=1 gen=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a
+XNET_EVENT boot-ready-3 boot=3 letter=C role=alpha pass=11 fail=0
+XNET_CHECK summary boot=3 role=alpha pass=11 fail=0 unsupported=0 install=packaged
+XNET_GUEST_CHECKS_BOOT3_DONE
+--- alpha boot D console (XNET/LAPUTA lines) ---
+LAPUTA_STATE_MOUNTED /dev/vda5
+LAPUTA_GENERATION_RUNNING {"generation":"fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a","release":"7.2.15","root":"vda3"}
+generation a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f boots next, once; run laputa-generation confirm there to keep it
+running fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a on /dev/vda3
+current fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a
+fallback fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a
+pending a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f after 0 boots
+LAPUTA_GENERATION_PROOF_OK activate
+XNET_SETUP_OK payload=12 boot=4 install=packaged profile=qemu-maintained drill_dir=existing config=preserved invite=absent ca=staged trust_policy=not-needed unit-reads-trust ipv6_sysctl=already-enabled unit_patch=none shipped-unit-ok etc_xnet=present state_dir=present run_dir=created
+XNET_MARKER XNET-VM-MARKER-8f5072a606fc
+XNET_EVENT boot-start boot=4 letter=D role=alpha device=alpha install=packaged
+XNET_CHECK boot PASS boot=4 letter=D kernel=7.2.15 wireguard=1.0.0 role=alpha install=packaged
+LAPUTA_MAINTAINED_HEALTH_START
+XNET_CHECK package PASS boot=4 letter=D install=packaged generation=gen-1 gen_id=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a xsh_sha256=97807843b025a8194718a85f7beb5da2a6678261fa739e20995b1ab5bb6d4ad8 adapter_sha256=edcf9abf5e46766ea87b0f08a6e282ab190f6c55f8a3e6166537f49fc76fd1a4 daemon_sha256=835038f94f5df8c710cb207f2a32e0993339cbfbe9b24da94ef0b0264a2735b9 expected_daemon=835038f94f5df8c710cb207f2a32e0993339cbfbe9b24da94ef0b0264a2735b9 unit=/usr/lib/xinit/services/xnet.xsh unit_sha256=d5aac1804a4253ff1895005dc494614037f996417f94ba5c27831ae575862637 etc_xnet=755 var_lib_xnet=700 config=/etc/xnet/agent.json
+LAPUTA_DIAGNOSTICS_BOOT phase=boot generation= serial=0 failed= boot_id=eefb3631-5400-489c-b666-d0f8e6fd98d9 boottime_ns=8404381113 wall_ns=1798557215937 services=dhcp-eth0=running,dhcp6-eth0=running,diagnostics=starting,firewall=running,laputa-timers=running,logger=running,net=running,ntpd-rs=running,oxish=running,oxish-hostkey=running,ra-eth0=running,xnet=running first_userspace_boottime_ns=0 profile_marker_boottime_ns=0 service_ready_boottime_ns= markers=0
+LAPUTA_DIAGNOSTICS_PERSISTED phase=boot existing=172 appended=71 total=170 bytes=65301
+LAPUTA_DIAGNOSTICS_HISTORY phase=boot markers=0 entries= failed=
+LAPUTA_DIAGNOSTICS_BOUND phase=boot bytes=76539 max=393216 ok=true
+LAPUTA_DIAGNOSTICS_SECRET_ABSENT phase=boot
+LAPUTA_DIAGNOSTICS_BUNDLE phase=boot bytes=11399 sha256=2a1ef88cdd80ed0e2eb1480afa10d192eebd1b1b34d82a48aa0d9f567f3462df omitted=network
+LAPUTA_DIAGNOSTICS_DONE phase=boot
+XNET_CHECK net PASS boot=4 letter=D eth0=10.0.2.15 eth1=10.99.1.11
+XNET_CHECK generation-cmdline PASS boot=D index=4 proof_action=activate bundle_disk=/dev/vdc
+XNET_CHECK generation-status PASS boot=D index=4 running=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a running_on=/dev/vda3 current=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a fallback=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a pending=a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f pending_after=0 failed=none failed_after=-1
+XNET_CHECK generation-activate PASS boot=D index=4 action=activate pending-gen=2 pending_after=0 current-gen=1 fallback-gen=1 running-gen=1 running=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a running_on=/dev/vda3 current=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a fallback=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a pending=a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f pending_after=0 failed=none failed_after=-1
+XNET_CHECK state-preserved PASS boot=4 letter=D invite_absent=yes config_keys=present control_seed=present wg_key=present state_dir=/var/lib/xnet map_bin=present status_file=present
+XNET_CHECK daemon-persist PASS boot=4 letter=D want_boot=4 generation=2 peers=1 active=1 pid=163 supervisor=xinit cgroup=/sys/fs/cgroup/xinit/xnet module_path=yes sync=ok path=direct
+XNET_CHECK direct-path PASS boot=4 letter=D device=alpha generation=2 peers=1 active=1 relay=ready path=direct elapsed_ms=1
+XNET_CHECK dataplane PASS boot=4 letter=D proto=udp,tcp payload=XNET-VM-MARKER-8f5072a606fc elapsed_ms=8 attempts=1
+XNET_CHECK enrollment-persist PASS boot=4 letter=D daemon=xinit-supervised enrolled_this_boot=no invite_absent=yes state_preserved=yes echo=ok path=direct generation=2 peers=1 active=1 gen=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a
+XNET_EVENT boot-ready-4 boot=4 letter=D role=alpha pass=11 fail=0
+XNET_CHECK summary boot=4 role=alpha pass=11 fail=0 unsupported=0 install=packaged
+XNET_GUEST_CHECKS_BOOT4_DONE
+--- alpha boot E console (XNET/LAPUTA lines) ---
+LAPUTA_STATE_MOUNTED /dev/vda5
+LAPUTA_GENERATION_ATTEMPT a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f 2
+LAPUTA_GENERATION_RUNNING {"generation":"a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f","release":"7.2.15","root":"vda4"}
+generation a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f is current
+generation fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a boots next, once; run laputa-generation confirm there to keep it
+running a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f on /dev/vda4
+current a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f
+fallback fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a
+pending fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a after 0 boots
+LAPUTA_GENERATION_PROOF_OK confirm,rollback
+XNET_SETUP_OK payload=12 boot=5 install=packaged profile=qemu-maintained drill_dir=existing config=preserved invite=absent ca=staged trust_policy=not-needed unit-reads-trust ipv6_sysctl=already-enabled unit_patch=none shipped-unit-ok etc_xnet=present state_dir=present run_dir=created
+XNET_MARKER XNET-VM-MARKER-8f5072a606fc
+XNET_EVENT boot-start boot=5 letter=E role=alpha device=alpha install=packaged
+XNET_CHECK boot PASS boot=5 letter=E kernel=7.2.15 wireguard=1.0.0 role=alpha install=packaged
+LAPUTA_MAINTAINED_HEALTH_START
+XNET_CHECK package PASS boot=5 letter=E install=packaged generation=gen-2 gen_id=a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f xsh_sha256=97807843b025a8194718a85f7beb5da2a6678261fa739e20995b1ab5bb6d4ad8 adapter_sha256=edcf9abf5e46766ea87b0f08a6e282ab190f6c55f8a3e6166537f49fc76fd1a4 daemon_sha256=6fa2a9df465082f5f7fe11804746ddf3da33f8b7601ff11b3daa510115c12683 expected_daemon=6fa2a9df465082f5f7fe11804746ddf3da33f8b7601ff11b3daa510115c12683 unit=/usr/lib/xinit/services/xnet.xsh unit_sha256=d5aac1804a4253ff1895005dc494614037f996417f94ba5c27831ae575862637 etc_xnet=755 var_lib_xnet=700 config=/etc/xnet/agent.json
+LAPUTA_DIAGNOSTICS_BOOT phase=boot generation= serial=0 failed= boot_id=a749d849-ffc9-41ab-b656-a6ef7ac9d5d8 boottime_ns=7630443394 wall_ns=1798557238986 services=dhcp-eth0=running,dhcp6-eth0=running,diagnostics=starting,firewall=running,laputa-timers=running,logger=running,net=running,ntpd-rs=running,oxish=running,oxish-hostkey=running,ra-eth0=running,xnet=running first_userspace_boottime_ns=0 profile_marker_boottime_ns=0 service_ready_boottime_ns= markers=0
+LAPUTA_DIAGNOSTICS_PERSISTED phase=boot existing=170 appended=71 total=168 bytes=65321
+LAPUTA_DIAGNOSTICS_HISTORY phase=boot markers=0 entries= failed=
+LAPUTA_DIAGNOSTICS_BOUND phase=boot bytes=76770 max=393216 ok=true
+LAPUTA_DIAGNOSTICS_SECRET_ABSENT phase=boot
+LAPUTA_DIAGNOSTICS_BUNDLE phase=boot bytes=11451 sha256=0a652138eed68b4749dc0f47afc6c56b1a35ad9344346630059ab5fcebcbd55e omitted=network
+LAPUTA_DIAGNOSTICS_DONE phase=boot
+XNET_CHECK net PASS boot=5 letter=E eth0=10.0.2.15 eth1=10.99.1.11
+XNET_CHECK generation-cmdline PASS boot=E index=5 proof_action=confirm,rollback bundle_disk=/dev/vdc
+XNET_CHECK generation-status PASS boot=E index=5 running=a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f running_on=/dev/vda4 current=a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f fallback=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a pending=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a pending_after=0 failed=none failed_after=-1
+XNET_CHECK confirm-rollback PASS boot=E index=5 from-gen=1 gen=a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f running-gen=2 root=/dev/vda4 current-gen=2 fallback-gen=1 pending-gen=1 pending_after=0 running=a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f running_on=/dev/vda4 current=a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f fallback=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a pending=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a pending_after=0 failed=none failed_after=-1
+XNET_CHECK state-preserved PASS boot=5 letter=E invite_absent=yes config_keys=present control_seed=present wg_key=present state_dir=/var/lib/xnet map_bin=present status_file=present
+XNET_CHECK daemon-persist PASS boot=5 letter=E want_boot=5 generation=2 peers=1 active=1 pid=164 supervisor=xinit cgroup=/sys/fs/cgroup/xinit/xnet module_path=yes sync=ok path=direct
+XNET_CHECK direct-path PASS boot=5 letter=E device=alpha generation=2 peers=1 active=1 relay=ready path=direct elapsed_ms=0
+XNET_CHECK dataplane PASS boot=5 letter=E proto=udp,tcp payload=XNET-VM-MARKER-8f5072a606fc elapsed_ms=9 attempts=1
+XNET_CHECK enrollment-persist PASS boot=5 letter=E daemon=xinit-supervised enrolled_this_boot=no invite_absent=yes state_preserved=yes echo=ok path=direct generation=2 peers=1 active=1 gen=a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f
+XNET_EVENT boot-ready-5 boot=5 letter=E role=alpha pass=11 fail=0
+XNET_CHECK summary boot=5 role=alpha pass=11 fail=0 unsupported=0 install=packaged
+XNET_GUEST_CHECKS_BOOT5_DONE
+--- alpha boot F console (XNET/LAPUTA lines) ---
+LAPUTA_STATE_MOUNTED /dev/vda5
+LAPUTA_GENERATION_ATTEMPT fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a 3
+LAPUTA_GENERATION_RUNNING {"generation":"fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a","release":"7.2.15","root":"vda3"}
+generation fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a is current
+running fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a on /dev/vda3
+current fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a
+fallback a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f
+pending none
+LAPUTA_GENERATION_PROOF_OK confirm
+XNET_SETUP_OK payload=12 boot=6 install=packaged profile=qemu-maintained drill_dir=existing config=preserved invite=absent ca=staged trust_policy=not-needed unit-reads-trust ipv6_sysctl=already-enabled unit_patch=none shipped-unit-ok etc_xnet=present state_dir=present run_dir=created
+XNET_MARKER XNET-VM-MARKER-8f5072a606fc
+XNET_EVENT boot-start boot=6 letter=F role=alpha device=alpha install=packaged
+XNET_CHECK boot PASS boot=6 letter=F kernel=7.2.15 wireguard=1.0.0 role=alpha install=packaged
+LAPUTA_MAINTAINED_HEALTH_START
+XNET_CHECK package PASS boot=6 letter=F install=packaged generation=gen-1 gen_id=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a xsh_sha256=97807843b025a8194718a85f7beb5da2a6678261fa739e20995b1ab5bb6d4ad8 adapter_sha256=edcf9abf5e46766ea87b0f08a6e282ab190f6c55f8a3e6166537f49fc76fd1a4 daemon_sha256=835038f94f5df8c710cb207f2a32e0993339cbfbe9b24da94ef0b0264a2735b9 expected_daemon=835038f94f5df8c710cb207f2a32e0993339cbfbe9b24da94ef0b0264a2735b9 unit=/usr/lib/xinit/services/xnet.xsh unit_sha256=d5aac1804a4253ff1895005dc494614037f996417f94ba5c27831ae575862637 etc_xnet=755 var_lib_xnet=700 config=/etc/xnet/agent.json
+LAPUTA_DIAGNOSTICS_BOOT phase=boot generation= serial=0 failed= boot_id=2bec42e7-8ffd-4ae3-869f-c8d7d96f707d boottime_ns=8350620181 wall_ns=1798557256411 services=dhcp-eth0=running,dhcp6-eth0=running,diagnostics=starting,firewall=running,laputa-timers=running,logger=running,net=running,ntpd-rs=running,oxish=running,oxish-hostkey=running,ra-eth0=running,xnet=running first_userspace_boottime_ns=0 profile_marker_boottime_ns=0 service_ready_boottime_ns= markers=0
+LAPUTA_DIAGNOSTICS_PERSISTED phase=boot existing=168 appended=72 total=166 bytes=65431
+LAPUTA_DIAGNOSTICS_HISTORY phase=boot markers=0 entries= failed=
+LAPUTA_DIAGNOSTICS_BOUND phase=boot bytes=76932 max=393216 ok=true
+LAPUTA_DIAGNOSTICS_SECRET_ABSENT phase=boot
+LAPUTA_DIAGNOSTICS_BUNDLE phase=boot bytes=11483 sha256=78a9914bddf65bd707c53869cd5499f57c1ba9f9ada37ed8ba766ba86a09f4ef omitted=network
+LAPUTA_DIAGNOSTICS_DONE phase=boot
+XNET_CHECK net PASS boot=6 letter=F eth0=10.0.2.15 eth1=10.99.1.11
+XNET_CHECK generation-cmdline PASS boot=F index=6 proof_action=confirm bundle_disk=/dev/vdc
+XNET_CHECK generation-status PASS boot=F index=6 running=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a running_on=/dev/vda3 current=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a fallback=a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f pending=none pending_after=-1 failed=none failed_after=-1
+XNET_CHECK fallback-confirm PASS boot=F index=6 from-gen=2 gen=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a running-gen=1 root=/dev/vda3 current-gen=1 fallback-gen=2 pending=none running=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a running_on=/dev/vda3 current=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a fallback=a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f pending=none pending_after=-1 failed=none failed_after=-1
+XNET_CHECK state-preserved PASS boot=6 letter=F invite_absent=yes config_keys=present control_seed=present wg_key=present state_dir=/var/lib/xnet map_bin=present status_file=present
+XNET_CHECK daemon-persist PASS boot=6 letter=F want_boot=6 generation=2 peers=1 active=1 pid=159 supervisor=xinit cgroup=/sys/fs/cgroup/xinit/xnet module_path=yes sync=ok path=direct
+XNET_CHECK direct-path PASS boot=6 letter=F device=alpha generation=2 peers=1 active=1 relay=ready path=direct elapsed_ms=1
+XNET_CHECK dataplane PASS boot=6 letter=F proto=udp,tcp payload=XNET-VM-MARKER-8f5072a606fc elapsed_ms=7 attempts=1
+XNET_CHECK enrollment-persist PASS boot=6 letter=F daemon=xinit-supervised enrolled_this_boot=no invite_absent=yes state_preserved=yes echo=ok path=direct generation=2 peers=1 active=1 gen=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a
+XNET_CHECK diag INFO marker-serve=alpha.done port=52850 pid=206
+XNET_EVENT boot-ready-6 boot=6 letter=F role=alpha pass=11 fail=0
+XNET_CHECK summary boot=6 role=alpha pass=11 fail=0 unsupported=0 install=packaged
+XNET_GUEST_CHECKS_BOOT6_DONE
+--- beta console (XNET/LAPUTA lines) ---
+LAPUTA_STATE_MOUNTED /dev/vda5
+XNET_SETUP_OK payload=12 boot=1 install=packaged profile=qemu-maintained drill_dir=existing config=written invite=staged ca=staged trust_policy=not-needed unit-reads-trust ipv6_sysctl=already-enabled unit_patch=none shipped-unit-ok etc_xnet=present state_dir=present run_dir=created
+XNET_MARKER XNET-VM-MARKER-db86aad952eb
+XNET_EVENT boot-start boot=1 letter=P role=beta device=beta install=packaged
+XNET_CHECK boot PASS boot=1 letter=A kernel=7.2.15 wireguard=1.0.0 role=beta install=packaged
+LAPUTA_MAINTAINED_HEALTH_START
+XNET_CHECK peer-package PASS boot=1 letter=A install=packaged generation=gen-1 gen_id=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a xsh_sha256=97807843b025a8194718a85f7beb5da2a6678261fa739e20995b1ab5bb6d4ad8 adapter_sha256=edcf9abf5e46766ea87b0f08a6e282ab190f6c55f8a3e6166537f49fc76fd1a4 daemon_sha256=835038f94f5df8c710cb207f2a32e0993339cbfbe9b24da94ef0b0264a2735b9 expected_daemon=835038f94f5df8c710cb207f2a32e0993339cbfbe9b24da94ef0b0264a2735b9 unit=/usr/lib/xinit/services/xnet.xsh unit_sha256=d5aac1804a4253ff1895005dc494614037f996417f94ba5c27831ae575862637 etc_xnet=755 var_lib_xnet=700 config=/etc/xnet/agent.json
+LAPUTA_DIAGNOSTICS_BOOT phase=boot generation= serial=0 failed= boot_id=464ed7ea-b5f8-4764-a633-15d2306cdb26 boottime_ns=6985600359 wall_ns=1798557148086 services=dhcp-eth0=starting,dhcp6-eth0=starting,diagnostics=starting,firewall=running,laputa-timers=starting,logger=running,net=starting,oxish-hostkey=running,ra-eth0=starting first_userspace_boottime_ns=0 profile_marker_boottime_ns=0 service_ready_boottime_ns= markers=0
+LAPUTA_DIAGNOSTICS_PERSISTED phase=boot existing=0 appended=67 total=67 bytes=24980
+LAPUTA_DIAGNOSTICS_HISTORY phase=boot markers=0 entries= failed=
+LAPUTA_DIAGNOSTICS_BOUND phase=boot bytes=24983 max=393216 ok=true
+LAPUTA_DIAGNOSTICS_SECRET_ABSENT phase=boot
+LAPUTA_DIAGNOSTICS_BUNDLE phase=boot bytes=8759 sha256=3c6adb13f62edab91d83dbd938f69677c2651a2f8ce0ed8e7b3ad90fb97d33b4 omitted=network
+LAPUTA_DIAGNOSTICS_DONE phase=boot
+XNET_CHECK net PASS boot=1 letter=A eth0=10.0.2.15 eth1=10.99.1.12
+XNET_CHECK diag INFO beta-alpha-enrolled=ok boot=1 elapsed_ms=5603
+XNET_CHECK peer-join PASS boot=1 letter=A device=beta v4=100.64.0.2 invite_was=file invite_consumed=yes
+xinit-control accepted service=xnet uid=0 verb=restart
+XNET_CHECK diag INFO xinit-restart-xnet exit=0 xnet_restart_queued
+XNET_CHECK peer-daemon-sync PASS boot=1 letter=A want_boot=1 generation=2 peers=1 active=1 pid=190 supervisor=xinit cgroup=/sys/fs/cgroup/xinit/xnet module_path=yes sync=ok path=relay
+XNET_CHECK peer-path PASS boot=1 letter=A device=beta generation=2 peers=1 active=1 relay=ready path=direct elapsed_ms=1502
+XNET_EVENT beta-servers-ready udp=200 tcp=202 boot=1
+XNET_CHECK peer-echo-servers PASS boot=1 proto=udp,tcp bind=100.64.0.2 udp_pid=200 tcp_pid=202 elapsed_ms=200
+XNET_CHECK diag INFO beta-alpha-done=ok boot=1 elapsed_ms=107839
+XNET_CHECK peer-wait-alpha-done PASS boot=1 role=beta elapsed_ms=107840
+XNET_EVENT boot-ready-1 boot=1 letter=P role=beta pass=8 fail=0
+XNET_CHECK summary boot=1 role=beta pass=8 fail=0 unsupported=0 install=packaged
+XNET_GUEST_CHECKS_BOOT1_DONE
+--- host checks ---
+XNET_CHECK host-generation-A PASS boot=A letter=A running_gen=1 host_markers=all
+XNET_CHECK host-generation-B PASS boot=B letter=B running_gen=2 host_markers=all
+XNET_CHECK host-generation-C PASS boot=C letter=C running_gen=1 host_markers=all
+XNET_CHECK host-generation-D PASS boot=D letter=D running_gen=1 host_markers=all
+XNET_CHECK host-generation-E PASS boot=E letter=E running_gen=2 host_markers=all
+XNET_CHECK host-generation-F PASS boot=F letter=F running_gen=1 host_markers=all
+XNET_CHECK host-beta PASS role=beta markers=all
+--- summary ---
+rollback_pass=73 rollback_fail=0 host_pass=7 host_fail=0 drill_ok=1 failed_boot=none
+boot-A done=1 failed=0 running fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a on /dev/vda3 | current fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a | fallback fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a | pending a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f after 0 boots | daemon_sha=835038f94f5df8c710cb207f2a32e0993339cbfbe9b24da94ef0b0264a2735b9 | XNET_CHECK daemon-sync PASS boot=1 letter=A want_boot=1 generation=2 peers=1 active=1 pid=213 supervisor=xinit cgroup=/sys/fs/cgroup/xinit/xnet module_path=yes sync=ok path=relay | XNET_CHECK dataplane PASS boot=1 letter=A proto=udp,tcp payload=XNET-VM-MARKER-8f5072a606fc elapsed_ms=5145 attempts=3 | enrollment-persist=none(boot1)
+boot-B done=1 failed=0 running a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f on /dev/vda4 | current fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a | fallback fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a | pending a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f after 1 boots | daemon_sha=6fa2a9df465082f5f7fe11804746ddf3da33f8b7601ff11b3daa510115c12683 | XNET_CHECK daemon-persist PASS boot=2 letter=B want_boot=2 generation=2 peers=1 active=1 pid=159 supervisor=xinit cgroup=/sys/fs/cgroup/xinit/xnet module_path=yes sync=ok path=direct | XNET_CHECK dataplane PASS boot=2 letter=B proto=udp,tcp payload=XNET-VM-MARKER-8f5072a606fc elapsed_ms=11 attempts=1 | XNET_CHECK enrollment-persist PASS boot=2 letter=B daemon=xinit-supervised enrolled_this_boot=no invite_absent=yes state_preserved=yes echo=ok path=direct generation=2 peers=1 active=1 gen=a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f
+boot-C done=1 failed=0 running fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a on /dev/vda3 | current fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a | fallback fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a | pending none | failed a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f after 1 boots | daemon_sha=835038f94f5df8c710cb207f2a32e0993339cbfbe9b24da94ef0b0264a2735b9 | XNET_CHECK daemon-persist PASS boot=3 letter=C want_boot=3 generation=2 peers=1 active=1 pid=153 supervisor=xinit cgroup=/sys/fs/cgroup/xinit/xnet module_path=yes sync=ok path=direct | XNET_CHECK dataplane PASS boot=3 letter=C proto=udp,tcp payload=XNET-VM-MARKER-8f5072a606fc elapsed_ms=7 attempts=1 | XNET_CHECK enrollment-persist PASS boot=3 letter=C daemon=xinit-supervised enrolled_this_boot=no invite_absent=yes state_preserved=yes echo=ok path=direct generation=2 peers=1 active=1 gen=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a
+boot-D done=1 failed=0 running fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a on /dev/vda3 | current fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a | fallback fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a | pending a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f after 0 boots | daemon_sha=835038f94f5df8c710cb207f2a32e0993339cbfbe9b24da94ef0b0264a2735b9 | XNET_CHECK daemon-persist PASS boot=4 letter=D want_boot=4 generation=2 peers=1 active=1 pid=163 supervisor=xinit cgroup=/sys/fs/cgroup/xinit/xnet module_path=yes sync=ok path=direct | XNET_CHECK dataplane PASS boot=4 letter=D proto=udp,tcp payload=XNET-VM-MARKER-8f5072a606fc elapsed_ms=8 attempts=1 | XNET_CHECK enrollment-persist PASS boot=4 letter=D daemon=xinit-supervised enrolled_this_boot=no invite_absent=yes state_preserved=yes echo=ok path=direct generation=2 peers=1 active=1 gen=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a
+boot-E done=1 failed=0 running a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f on /dev/vda4 | current a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f | fallback fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a | pending fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a after 0 boots | daemon_sha=6fa2a9df465082f5f7fe11804746ddf3da33f8b7601ff11b3daa510115c12683 | XNET_CHECK daemon-persist PASS boot=5 letter=E want_boot=5 generation=2 peers=1 active=1 pid=164 supervisor=xinit cgroup=/sys/fs/cgroup/xinit/xnet module_path=yes sync=ok path=direct | XNET_CHECK dataplane PASS boot=5 letter=E proto=udp,tcp payload=XNET-VM-MARKER-8f5072a606fc elapsed_ms=9 attempts=1 | XNET_CHECK enrollment-persist PASS boot=5 letter=E daemon=xinit-supervised enrolled_this_boot=no invite_absent=yes state_preserved=yes echo=ok path=direct generation=2 peers=1 active=1 gen=a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f
+boot-F done=1 failed=0 running fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a on /dev/vda3 | current fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a | fallback a9bbdaa9331c5db7ae2a1f78e70cdad8a73451dc223e30f850f3c40f8b3f9a9f | pending none | daemon_sha=835038f94f5df8c710cb207f2a32e0993339cbfbe9b24da94ef0b0264a2735b9 | XNET_CHECK daemon-persist PASS boot=6 letter=F want_boot=6 generation=2 peers=1 active=1 pid=159 supervisor=xinit cgroup=/sys/fs/cgroup/xinit/xnet module_path=yes sync=ok path=direct | XNET_CHECK dataplane PASS boot=6 letter=F proto=udp,tcp payload=XNET-VM-MARKER-8f5072a606fc elapsed_ms=7 attempts=1 | XNET_CHECK enrollment-persist PASS boot=6 letter=F daemon=xinit-supervised enrolled_this_boot=no invite_absent=yes state_preserved=yes echo=ok path=direct generation=2 peers=1 active=1 gen=fc107de3f3f8a8898443de2b5c4e3214f385fef80ff02ba46491df92e9eaac3a
+--- raw tail alpha boot F ---

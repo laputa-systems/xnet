@@ -1463,9 +1463,12 @@ lab2_wait_console() { # file pattern label timeout-seconds; returns 1 on drill f
 
 lab2_run() {
   lab_need "$XSH_D" "darwin xsh pin at $XSH_D (run dev/acquire)"
-  [ -f "$LAB/proof-alpha.img" ] && [ -f "$LAB/proof-beta.img" ] || lab_die "run lab2-stage first"
   lab_need_file "$DISK"
   lab_need_file "$KERNEL"
+  # Fresh controller registry, invitations, lab certs and proof disks per run
+  # (invitations are single-use; the overlays are created fresh below and then
+  # reused only across boot 1 -> boot 2 inside this run).
+  lab2_stage
   command -v "$QEMU_AARCH64" >/dev/null 2>&1 || lab_die "missing executable $QEMU_AARCH64 (put qemu-system-aarch64 on PATH or set XNET_QEMU_AARCH64)"
   command -v qemu-img >/dev/null 2>&1 || lab_die "qemu-img not found"
   rm -rf "$RUN"; mkdir -p "$RUN"

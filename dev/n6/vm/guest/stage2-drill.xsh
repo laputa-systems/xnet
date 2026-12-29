@@ -2018,15 +2018,16 @@ proc alpha_check_ssh_out() -> Bool {
   let ssh_marker = f"XNET-SSH-MARKER-{time.now()}-{pid}"
   let command_source = f"print \"{ssh_marker}\""
   let ssh_env = {HOME: home_text, SSH_AUTH_SOCK: "", PATH: "/usr/bin:/bin"}
+  ## oxish-client options are its own: no -l (user@host instead) and
+  ## --known-hosts for the pinned host key (UserKnownHostsFile is refused).
   let argv = [
     ssh_client,
     "-i", f"{ssh_dir_text}/id_ed25519",
-    "-o", f"UserKnownHostsFile={ssh_dir_text}/known_hosts",
+    "--known-hosts", f"{ssh_dir_text}/known_hosts",
     "-o", "StrictHostKeyChecking=yes",
     "-o", "BatchMode=yes",
-    "-l", operator,
     "-p", "22",
-    peer_v4,
+    f"{operator}@{peer_v4}",
     command_source,
   ]
   let started = time.now()

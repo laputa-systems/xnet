@@ -112,6 +112,18 @@ net.wait_any(
 }, NetError]
 ```
 
+*(Update 2026-12-29T06:18Z: the XSH captain reports XSH-728 code-complete in XSH
+PR #1804, branch `feat/net-wait-ready` head `227b187f8`, not yet merged/released.
+Final shape: `net.wait_any(udp: List[UdpSocket], udp_writable: List[UdpSocket] = [],
+tls_readable: List[TcpConnection] = [], tls_writable: List[TcpConnection] = [],
+listeners: List[TcpListener] = [], files: List[FsFile] = [], timeout: Duration =
+wait-until-ready) -> Result[{files, listeners, readable, udp_readable,
+udp_writable, writable: List[Int]}, NetError]` — `udp` is the one required list,
+one `poll(2)` in 20 ms slices, timeout returns `Ok` with empty lists,
+`Duration.ZERO` is one nonblocking poll, closed/foreign handles return
+`Err(NetError.Io)` `net-closed`. xnet switches `wait_event` in
+`src/adapter/loop.xsh` when a pinned XSH release carries it and re-measures.)*
+
 Indices position back into the lists passed; a timeout returns `Ok` with empty
 lists; zero timeout is a nonblocking poll; TLS connections with queued records
 flush and report writable/readable. Replacing `wait_event`'s body with

@@ -814,7 +814,7 @@ proc wait_event(slice_ms: Int) -> ReadyEvent {
   if relay_active() {
     if let conn = session.conn {
       tls_read = [conn]
-      if session.tx_kind != "" { tls_write = [conn] }
+      if !session.tx_kind.is_empty() { tls_write = [conn] }
     }
   }
   match net.wait_any(

@@ -356,7 +356,7 @@ passing** and `native/adapter/` is not retired:
    adapter + 0.59 src) only falls toward ≤ 2 MiB once `native/adapter/` is
    retired and the closure is compiled.
 7. **Closure.** `dev/n6/native-compile/closure.json` now includes
-   `src/adapter/loop.xsh` as an entrypoint (reachable 44 modules, 699,545 B) and
+   `src/adapter/loop.xsh` as an entrypoint (reachable 44 modules, 699,551 B) and
    an `adapter_retirement` ledger: native adapter 20,398,240 B (x86_64) /
    19,804,776 B (aarch64), expected reduction −20,398,240 B on Linux when
    retired; macOS adapter retained for its separate utun work.

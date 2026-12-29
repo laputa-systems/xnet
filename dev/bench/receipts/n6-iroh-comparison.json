@@ -1,0 +1,528 @@
+{
+  "schema": "xnet-iroh-comparison-v1",
+  "kind": "benchmark",
+  "qualification_claim": false,
+  "status": "ok",
+  "case": "N6-E-BENCH-001",
+  "title": "Compare equivalent Iroh workloads without QUIC obligation",
+  "generated_at": "2026-12-29T13:30:23Z",
+  "source_commit": "f3ace7a0d6fcb978d0114fa7b3dea8df540a8c7c",
+  "base_commit": "6d6c6e701ffd6b2b1dbd718d2aa4226205465f65",
+  "environment": {
+    "host": "threadripper",
+    "kernel": "Linux 7.3.9-0-stable x86_64 (#1-Alpine SMP PREEMPT_DYNAMIC 2026-12-17 08:40:30)",
+    "os_image": "xnet-netns:alpine3.25-n3 (Alpine 3.25.1); Iroh run and same-window xnet direct run used image sha256:962bf70d4a93ffcabd6c37428d67c358a66a4d0ec34c15a7a658281adfc3dec0; same-window xnet n3-bench rebuilt image sha256:63eaa9562112946147646bb5c8993aa029c623b726e4d0b86666870c514f964e",
+    "topology": "privileged Alpine container --network none; hub bridge + veth pairs; namespaces a=10.99.1.1/24 b=10.99.1.2/24; MTU 1420 on veth/bridge/wg0; for the relay bench svc=10.99.1.3/24 runs controller and TLS relay",
+    "load_gate_rule": "load1 <= cpus/4 (8.00 on 32 CPUs) before and after, as in the N5/N6 bench drivers",
+    "iroh_run_load_before": [
+      5.15,
+      7.98,
+      7.55
+    ],
+    "iroh_run_load_after": [
+      4.59,
+      7.53,
+      7.41
+    ],
+    "xnet_direct_same_window_load_before": [
+      5.23,
+      7.31,
+      7.34
+    ],
+    "xnet_direct_same_window_load_after": [
+      5.34,
+      7.2,
+      7.3
+    ],
+    "xnet_relay_same_window_load": [
+      4.61,
+      6.88,
+      7.19
+    ],
+    "xsh_release": "7455894643bc47e87b0b9a108772652d0dbc5203",
+    "xsh_sha256": "59f9f3455f6f5867a345bd06073fb6c884b74e09ce875e8336069499ccd65b36",
+    "xsht_sha256": "bb4d5744f94468959338cc2164573a03a9329ab31137c2df6d7147ebd915f689",
+    "container_network": "--network none"
+  },
+  "iroh": {
+    "version": "1.4.1",
+    "resolved_dependencies": {
+      "noq": "1.7.0",
+      "noq-proto": "1.7.0",
+      "noq-udp": "1.7.0",
+      "iroh-base": "1.7.0",
+      "iroh-relay": "1.7.0",
+      "rustls": "0.23.49",
+      "tokio": "1.55.1"
+    },
+    "features": "default-features=false, features=[\"tls-ring\"]",
+    "relay_mode": "RelayMode::Disabled",
+    "address_lookup": "none",
+    "transport": "direct IP (UDP), ALPN xnet/iroh-bench/1",
+    "rustc": "rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)",
+    "cargo_lock_sha256": "b5ce05bbb6933295476358cdb2181c883640f8c26d29969f30277b983c421c91",
+    "binary_sha256": "3e6aa489b29224561354659330979eb44683d57f1b868c22aca36896775aadcd",
+    "measurement_receipt": "dev/n6/iroh-bench/receipts/n6-iroh-measured.json",
+    "workloads": {
+      "rtt64x500": {
+        "repeats": 5,
+        "p50_us_repeats": [
+          49,
+          45,
+          53,
+          63,
+          48
+        ],
+        "p50_us_median": 49,
+        "p95_us_repeats": [
+          96,
+          93,
+          104,
+          134,
+          92
+        ],
+        "p95_us_median": 96,
+        "client_cpu_ms_repeats": [
+          21.3,
+          20.7,
+          23.1,
+          28.5,
+          20.2
+        ],
+        "client_cpu_ms_median": 21.3,
+        "server_cpu_ms_repeats": [
+          18.912,
+          17.035,
+          18.782,
+          24.056,
+          17.485
+        ],
+        "server_cpu_ms_median": 18.782,
+        "received_per_repeat": [
+          500,
+          500,
+          500,
+          500,
+          500
+        ],
+        "failed_per_repeat": [
+          0,
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "blast1200x2000": {
+        "repeats": 5,
+        "bytes_per_repeat": [
+          2400000,
+          2400000,
+          2400000,
+          2400000,
+          2400000
+        ],
+        "verify_repeats": [
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "offered_mbps_repeats": [
+          2839.266,
+          2129.388,
+          2170.463,
+          2885.901,
+          2375.978
+        ],
+        "offered_mbps_median": 2375.978,
+        "sink_mbps_repeats": [
+          2817.852,
+          2107.759,
+          2154.094,
+          2863.931,
+          2357.281
+        ],
+        "sink_mbps_median": 2357.281,
+        "client_cpu_ms_repeats": [
+          11.1,
+          13.8,
+          15.3,
+          11.0,
+          12.4
+        ],
+        "client_cpu_ms_median": 12.4,
+        "client_cpu_ms_per_mib_repeats": [
+          4.84,
+          6.045,
+          6.684,
+          4.802,
+          5.412
+        ],
+        "client_cpu_ms_per_mib_median": 5.412,
+        "server_cpu_ms_repeats": [
+          6.245,
+          5.054,
+          9.078,
+          6.484,
+          5.734
+        ],
+        "server_cpu_ms_median": 6.245,
+        "server_cpu_ms_per_mib_median": 2.728
+      },
+      "echo1m": {
+        "repeats": 5,
+        "bytes_per_repeat": [
+          1048576,
+          1048576,
+          1048576,
+          1048576,
+          1048576
+        ],
+        "verify_repeats": [
+          true,
+          true,
+          true,
+          true,
+          true
+        ],
+        "mbps_repeats": [
+          2242.169,
+          260.312,
+          2846.955,
+          3154.095,
+          272.227
+        ],
+        "mbps_median": 2242.169,
+        "elapsed_ms_repeats": [
+          3.741,
+          32.225,
+          2.947,
+          2.66,
+          30.815
+        ],
+        "client_cpu_ms_per_mib_repeats": [
+          4.991,
+          7.661,
+          5.866,
+          5.391,
+          5.649
+        ],
+        "client_cpu_ms_per_mib_median": 5.649,
+        "server_cpu_ms_repeats": [
+          3.728,
+          5.485,
+          3.805,
+          3.509,
+          3.381
+        ],
+        "server_cpu_ms_median": 3.728
+      },
+      "setup": {
+        "connections_per_repeat": 20,
+        "repeats": 5,
+        "p50_us_repeats": [
+          1362,
+          1410,
+          1757,
+          1372,
+          1382
+        ],
+        "p50_us_median": 1382,
+        "p95_us_repeats": [
+          2173,
+          2196,
+          2157,
+          1852,
+          1805
+        ],
+        "p95_us_median": 2157,
+        "min_us_repeats": [
+          1229,
+          1268,
+          1384,
+          1244,
+          1262
+        ],
+        "max_us_repeats": [
+          2173,
+          2196,
+          2157,
+          1852,
+          1805
+        ],
+        "warmup_first_connection_us": 1016813,
+        "note": "20 fresh endpoint.connect per repeat; first connection after server start (unrecorded warmup) took 1016813 us (ARP/PTO), recorded repeats exclude it"
+      }
+    }
+  },
+  "xnet": {
+    "direct_throughput_c_same_window": {
+      "receipt": "dev/n6/iroh-bench/receipts/n6-xnet-direct-throughput-c-same-window.txt",
+      "source_commit": "f3ace7a0d6fcb978d0114fa7b3dea8df540a8c7c",
+      "image_id": "sha256:962bf70d4a93ffcabd6c37428d67c358a66a4d0ec34c15a7a658281adfc3dec0",
+      "adapter_mode": "c",
+      "kernel_wg_baseline_blast1200x2000_sink_mbps_median": 169.01,
+      "xnet_blast1200x2000_offered_mbps_median": 168.92,
+      "xnet_blast1200x2000_sink_mbps_median": 170.64,
+      "xnet_blast1200x2000_sink_mbps_repeats": [
+        172.12412810388437,
+        170.45174595410143,
+        170.6398587656549
+      ],
+      "kernel_wg_baseline_rtt64x500_p50_us_median": 67.1,
+      "kernel_wg_baseline_rtt64x500_p95_us_median": 945.2,
+      "xnet_rtt64x500_p50_us_median": 68.9,
+      "xnet_rtt64x500_p50_us_repeats": [
+        67.6,
+        68.9,
+        70.8
+      ],
+      "xnet_rtt64x500_p95_us_median": 216.4,
+      "xnet_rtt64x500_p95_us_repeats": [
+        133.7,
+        216.4,
+        395.1
+      ],
+      "adapter_cpu_ms_per_mib_alpha_beta": [
+        1.31,
+        1.36
+      ],
+      "adapter_cpu_window": "rtt_64x500_x3_plus_blasts (75.527 MiB payload)",
+      "host_load_before": [
+        5.23,
+        7.31,
+        7.34
+      ],
+      "host_load_after": [
+        5.34,
+        7.2,
+        7.3
+      ],
+      "uncontended": true
+    },
+    "direct_throughput_c_pinned": {
+      "receipt": "dev/n6/adapter/receipts/direct-throughput-c-pinned.txt",
+      "source_commit": "a6d821ed656ed316a882e89272ca47321b9b7bc6",
+      "image_id": "sha256:0205a063e504c42430dfa57611244499d75b377b30de3bc5ef90b994c87c7048",
+      "xnet_blast1200x2000_sink_mbps_median": 172.89,
+      "xnet_blast1200x2000_offered_mbps_median": 171.09,
+      "xnet_rtt64x500_p50_us_median": 61.3,
+      "xnet_rtt64x500_p95_us_median": 101.6,
+      "adapter_cpu_ms_per_mib_alpha_beta": [
+        1.27,
+        1.26
+      ],
+      "host_load_before": [
+        1.73,
+        4.29,
+        7.25
+      ],
+      "host_load_after": [
+        1.32,
+        4.03,
+        7.1
+      ]
+    },
+    "direct_throughput_xsh_pinned": {
+      "receipt": "dev/n6/adapter/receipts/direct-throughput-xsh-pinned.txt",
+      "source_commit": "a6d821ed656ed316a882e89272ca47321b9b7bc6",
+      "image_id": "sha256:0205a063e504c42430dfa57611244499d75b377b30de3bc5ef90b994c87c7048",
+      "xnet_blast1200x2000_sink_mbps_median": 171.81,
+      "xnet_blast1200x2000_offered_mbps_median": 170.1,
+      "xnet_rtt64x500_p50_us_median": 109.7,
+      "xnet_rtt64x500_p95_us_median": 342.7,
+      "adapter_cpu_ms_per_mib_alpha_beta": [
+        73.09,
+        72.45
+      ],
+      "host_load_before": [
+        2.69,
+        4.8,
+        7.53
+      ],
+      "host_load_after": [
+        2.12,
+        4.49,
+        7.36
+      ]
+    },
+    "n3_bench_c_same_window": {
+      "receipt": "dev/n6/iroh-bench/receipts/n6-xnet-n3-bench-c-same-window.md",
+      "source_commit": "6d6c6e701ffd6b2b1dbd718d2aa4226205465f65",
+      "image_id": "sha256:63eaa9562112946147646bb5c8993aa029c623b726e4d0b86666870c514f964e",
+      "xnet_relay_offered_mbps": 169.42537504490764,
+      "xnet_relay_sink_mbps": 167.85001950338548,
+      "xnet_relay_rtt_us_p50": 258.4,
+      "xnet_relay_rtt_us_p95": 437.8,
+      "adapter_cpu_ms_per_mib_alpha_beta": [
+        2.19,
+        1.75
+      ],
+      "host_load": [
+        4.61,
+        6.88,
+        7.19
+      ]
+    },
+    "n3_bench_c_pinned": {
+      "receipt": "dev/n6/adapter/receipts/n3-bench-c-pinned.md",
+      "source_commit": "074c3725be21ebae7a589cee52199d9bbda7501a",
+      "image_id": "sha256:17ab00c1c7b4796e083e5fcfc2a8c7bb5674e1727e2f8086a47cf8d2f360fb1f",
+      "xnet_relay_offered_mbps": 169.57158093351276,
+      "xnet_relay_sink_mbps": 172.201652296379,
+      "xnet_relay_rtt_us_p50": 361.3,
+      "xnet_relay_rtt_us_p95": 725.8,
+      "adapter_cpu_ms_per_mib_alpha_beta": [
+        2.19,
+        1.75
+      ],
+      "host_load": [
+        2.89,
+        3.1,
+        6.18
+      ]
+    },
+    "n3_bench_xsh_pinned": {
+      "receipt": "dev/n6/adapter/receipts/n3-bench-xsh-pinned.md",
+      "source_commit": "074c3725be21ebae7a589cee52199d9bbda7501a",
+      "image_id": "sha256:645de49306bd76784a208529660474a3d84d0dc8676750e9c6b40f2539a10a11",
+      "xnet_relay_offered_mbps": 169.092020150379,
+      "xnet_relay_sink_mbps": 169.4028984571234,
+      "xnet_relay_rtt_us_p50": 408.5,
+      "xnet_relay_rtt_us_p95": 621.3,
+      "adapter_cpu_ms_per_mib_alpha_beta": [
+        49.83,
+        48.95
+      ],
+      "host_load": [
+        1.17,
+        2.89,
+        6.23
+      ]
+    },
+    "n6_adapter_xsh_mtu_matched": {
+      "receipt": "dev/bench/receipts/n6-adapter-xsh-mtu-matched.md",
+      "source_commit": "074c3725be21ebae7a589cee52199d9bbda7501a",
+      "image_id": "sha256:0205a063e504c42430dfa57611244499d75b377b30de3bc5ef90b994c87c7048",
+      "xnet_relay_offered_mbps": 169.01171298705543,
+      "xnet_relay_sink_mbps": 169.22903815873306,
+      "xnet_relay_rtt_us_p50": 438.4,
+      "xnet_relay_rtt_us_p95": 738.8,
+      "derp_offered_mbps": 168.2669540502649,
+      "derp_sink_mbps": 171.81209591159694,
+      "derp_rtt_us_p50": 74.0,
+      "host_load": [
+        0.9,
+        3.11,
+        6.45
+      ]
+    },
+    "sdk_named_stream_echo1m": {
+      "receipt": "dev/n6/sdk/receipts/n6-sdk.txt",
+      "app_direct": "app bytes=1048576 wrote=1048576 received=1048576 match=true blocked=6 eof=true",
+      "app_relay": "app bytes=4096 wrote=4096 received=4096 match=true blocked=0 eof=true",
+      "timing": "not measured (docs/n6-sdk.md: no congestion control/RTT estimation/pacing; throughput is lab-grade, not a performance claim)"
+    },
+    "setup_latency": {
+      "xnet": "not measured: kernel WireGuard handshakes are pre-established in the mesh receipts and wg timestamps have 1 s resolution; no committed connection-setup latency number"
+    }
+  },
+  "comparison": [
+    {
+      "workload": "rtt64x500",
+      "unit": "us",
+      "iroh_p50_us": 49,
+      "iroh_p95_us": 96,
+      "xnet_direct_c_same_window_p50_us": 68.9,
+      "xnet_direct_c_same_window_p95_us": 216.4,
+      "xnet_direct_c_pinned_p50_us": 61.3,
+      "xnet_direct_xsh_pinned_p50_us": 109.7,
+      "xnet_relay_c_same_window_p50_us": 258.4,
+      "xnet_relay_xsh_pinned_p50_us": 408.5,
+      "iroh_over_xnet_direct_c_same_window_p50_ratio": 0.711,
+      "note": "Iroh is a 64-byte request/response over one bidirectional QUIC stream; xnet is a 64-byte UDP echo through kernel WireGuard + adapter (direct or relay). Different stack and framing; see comparability."
+    },
+    {
+      "workload": "blast1200x2000",
+      "unit": "Mbps",
+      "bytes_per_repeat": 2400000,
+      "iroh_offered_mbps_median": 2375.978,
+      "iroh_sink_mbps_median": 2357.281,
+      "xnet_direct_kernel_wg_baseline_same_window_sink_mbps_median": 169.01,
+      "xnet_direct_c_same_window_offered_mbps_median": 168.92,
+      "xnet_direct_c_same_window_sink_mbps_median": 170.64,
+      "xnet_direct_c_pinned_sink_mbps_median": 172.89,
+      "xnet_direct_xsh_pinned_sink_mbps_median": 171.81,
+      "xnet_relay_c_same_window_sink_mbps": 167.85,
+      "xnet_relay_c_pinned_sink_mbps": 172.2,
+      "xnet_relay_xsh_pinned_sink_mbps": 169.4,
+      "iroh_over_xnet_direct_c_same_window_sink_ratio": 13.814,
+      "iroh_over_xnet_direct_c_pinned_sink_ratio": 13.635,
+      "note": "Iroh is one-way 1200 B x 2000 frames on one QUIC stream with a sink acknowledgement; xnet is UDP blast/sink 1200 B x 2000 through kernel WireGuard + adapter using the interpreted XSH net_bench tool. Both in-container on the same 32-CPU threadripper, kernel 7.3.9, MTU 1420, hub bridge/veth topology. The xnet baseline kernel-WireGuard-alone measurement in the same harness is also ~169-172 Mbps, so ~170 Mbps is the net_bench/XSH measurement ceiling, not a proved xnet dataplane ceiling; the ratio is not a dataplane-to-dataplane capacity ratio."
+    },
+    {
+      "workload": "echo1m",
+      "unit": "Mbps",
+      "bytes": 1048576,
+      "iroh_mbps_median": 2242.169,
+      "iroh_mbps_repeats": [
+        2242.169,
+        260.312,
+        2846.955,
+        3154.095,
+        272.227
+      ],
+      "xnet": {
+        "receipt": "dev/n6/sdk/receipts/n6-sdk.txt",
+        "app_direct": "app bytes=1048576 wrote=1048576 received=1048576 match=true blocked=6 eof=true",
+        "app_relay": "app bytes=4096 wrote=4096 received=4096 match=true blocked=0 eof=true",
+        "timing": "not measured (docs/n6-sdk.md: no congestion control/RTT estimation/pacing; throughput is lab-grade, not a performance claim)"
+      },
+      "note": "Iroh writes and reads back 1 MiB on one bidirectional QUIC stream (verified), median 2242.169 Mbps but 2 of 5 repeats had ~30-32 ms stalls (260/272 Mbps); xnet SDK receipt only proves the same 1 MiB named-service echo functionally on direct and 4096 B on relay, with no committed timing."
+    },
+    {
+      "workload": "setup",
+      "unit": "us",
+      "iroh_connections_per_repeat": 20,
+      "iroh_p50_us_median": 1382,
+      "iroh_p95_us_median": 2157,
+      "xnet": "not measured",
+      "note": "Iroh measures endpoint.connect() + TLS/QUIC handshake; xnet kernel WireGuard handshake timestamps are 1 s resolution and mesh receipts pre-establish peers; no committed xnet setup latency number exists."
+    }
+  ],
+  "comparability": [
+    "Both sides measured on the same host (threadripper, 32 CPUs, Linux 7.3.9-0-stable x86_64), same Alpine 3.25.1 image family, container --network none, hub bridge + veth namespaces 10.99.1.1/10.99.1.2, MTU 1420, single flow, 64 B echo x 500 at 1 ms spacing and 1200 B x 2000 blast.",
+    "Iroh side: compiled Rust (rustc 1.99.1, iroh 1.4.1 with noq 1.7.0, rustls 0.23.49) userspace QUIC over direct UDP; RelayMode::Disabled and no address lookup, so no relay/NAT path is exercised in this measurement.",
+    "xnet side: kernel WireGuard (MTU 1420) + one userspace adapter per side (C adapter for same-window runs; C and XSH pinned receipts), with the benchmark client/sink implemented in interpreted XSH (tests/netns/net_bench). The relay receipts add the XSH TLS relay on 443 (forced relay); direct-throughput receipts run with relay disabled.",
+    "Same-window xnet reruns exist for both direct-throughput C (image 962bf..., load 5.23->5.34) and n3-bench relay C (image 63eaa..., load 4.61), close in time to the Iroh run (load 5.15->4.59); the two pinned xnet receipt families (direct c/xsh, relay c/xsh) are from earlier 2026-12-29 windows and earlier image ids, so the comparison keeps both and labels the same-window rows as the closest comparison."
+  ],
+  "caveats": [
+    "Stack difference is inherent and not controlled: Iroh is usercode QUIC (TLS 1.3 + QUIC packet protection, rustls/ring) over UDP without WireGuard; xnet is kernel WireGuard + userspace adapter (C/OpenSSL or XSH) with an XSH TLS relay for the relay path. This is a workload comparison, not a parity claim, and xnet has no QUIC obligation.",
+    "Measurement tool difference: Iroh client and server are compiled Rust (same binary); xnet client/sink are interpreted XSH net_bench. In the xnet direct-throughput harness kernel WireGuard alone (no adapter) tops out at ~169-172 Mbps with the same XSH net_bench, so the ~170 Mbps xnet numbers are a harness ceiling and cannot establish xnet dataplane capacity or a xnet-vs-Iroh dataplane ratio. Do not read the ~13.8x sink ratio as a stack speedup.",
+    "Iroh 1 MiB echo had high variance: 2 of 5 repeats stalled ~30-32 ms (260 and 272 Mbps); median 2242 Mbps. The cause (QUIC stream flow control/congestion pacing vs host co-tenancy) is not attributed here.",
+    "Iroh connection setup excludes the unrecorded warmup: the first connection after server start took 1,016,813 us (ARP/QUIC initial PTO); recorded repeats (20 connections each) have p50 1.38 ms. No xnet setup-latency measurement exists for comparison.",
+    "CPU is measured differently: Iroh uses getrusage(RUSAGE_SELF) in both client and server processes (includes QUIC/TLS/copy; excludes kernel UDP); xnet receipts record adapter process CPU only (C: 1.27-2.19 ms/MiB; XSH: 49-73 ms/MiB) and exclude kernel WireGuard and net_bench CPU. CPU ms/MiB is therefore not a like-for-like total-system comparison.",
+    "Iroh relay/NAT fallback was not measured: both endpoints used direct IP transport with RelayMode::Disabled and no address lookup; no relay server was available inside --network none and the public n0 relay infrastructure was not contacted (lab-only). xnet relay measurements are context only and are not an Iroh-vs-xnet relay comparison.",
+    "The xnet side has no committed timing for the 1 MiB named-service SDK stream: dev/n6/sdk/receipts/n6-sdk.txt proves the 1 MiB direct echo and 4096 B relay echo functionally (match=true) and docs/n6-sdk.md states the SDK has no congestion control/RTT estimation/pacing and is lab-grade, not a performance claim.",
+    "Pinned xnet receipts come from earlier runs on the same hardware with different container image ids and host load; the same-window direct-throughput and n3-bench runs use the current image family and a clean worktree at f3ace7a (source code equals main 6d6c6e7 plus the dev-only iroh-bench crate).",
+    "Host load: load1 was 5.15/4.59 (Iroh), 5.23/5.34 (xnet direct same-window), and 4.61 (xnet relay same-window) on 32 CPUs, within the drivers' load1 <= 8.00 rule, but the host was not idle (other user processes visible); numbers are comparative lab measurements, not qualification-grade parity data. qualification_claim=false.",
+    "Single-host loopback namespaces, not a WAN/cross-network path; kernel memory, power/keepalives, reconnect latency, concurrency >1 and impairment are not measured here."
+  ],
+  "reproduction": {
+    "iroh_build": "stage dev/n6/iroh-bench/{Cargo.toml,Cargo.lock,src} to threadripper /home/josh/repos/laputa-systems/xnet/.work/tmp/iroh-bench and run: export PATH=/home/josh/.cargo/bin:$PATH; CARGO_TARGET_DIR=/home/josh/repos/laputa-systems/xnet/.work/tmp/iroh-bench-target rustup run stable cargo build --release",
+    "iroh_run": "xsh dev/n6/iroh-bench/run-host.xsh --host threadripper (writes dev/n6/iroh-bench/receipts/n6-iroh-measured.json)",
+    "xnet_direct_same_window": "XNET_X86_IMAGE_SHA=sha256:962bf70d4a93ffcabd6c37428d67c358a66a4d0ec34c15a7a658281adfc3dec0 XNET_RECEIPT_NAME=n6-xnet-direct-throughput-c-same-window.txt XNET_ADAPTER_MODE=c sh dev/n5/closure/direct-throughput.sh",
+    "xnet_relay_same_window": "XNET_ALLOW_DIRTY=1 XNET_ADAPTER_MODE=c XNET_RECEIPT_DEST=<dir> XNET_STAGE=/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-n3-iroh-same-window sh tests/netns/run-n3.sh n3-bench",
+    "pinned_xnet_receipts": [
+      "dev/n6/adapter/receipts/direct-throughput-c-pinned.txt",
+      "dev/n6/adapter/receipts/direct-throughput-xsh-pinned.txt",
+      "dev/n6/adapter/receipts/n3-bench-c-pinned.md",
+      "dev/n6/adapter/receipts/n3-bench-xsh-pinned.md",
+      "dev/bench/receipts/n6-adapter-xsh-mtu-matched.md",
+      "dev/n6/sdk/receipts/n6-sdk.txt"
+    ],
+    "iroh_crate": "iroh =1.4.1 (crates.io index checked 200), default-features=false, features=[\"tls-ring\"]; Cargo.lock sha256 b5ce05bbb6933295476358cdb2181c883640f8c26d29969f30277b983c421c91; binary sha256 3e6aa489b29224561354659330979eb44683d57f1b868c22aca36896775aadcd"
+  }
+}

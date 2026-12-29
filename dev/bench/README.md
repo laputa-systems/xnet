@@ -143,6 +143,24 @@ recorded caveat), and writes:
 not a product performance claim. See `dev/n5/bench/README.md` for the quiet
 window commands, expected runtime and smoke instructions.
 
+## N6-E-BENCH-001 Iroh comparison
+
+`dev/n6/iroh-bench/` holds a dev-only Rust crate (`iroh =1.4.1`, `Cargo.lock`
+committed) and XSH drivers that measure Iroh application workloads with
+`RelayMode::Disabled` and no address lookup: 64 B x 500 QUIC stream echo RTT,
+1200 B x 2000 stream blast, 1 MiB stream echo, and connection setup latency.
+The comparison receipt is `dev/bench/receipts/n6-iroh-comparison.{json,md}`
+with raw Iroh rows in `dev/n6/iroh-bench/receipts/n6-iroh-measured.json`,
+same-window xnet reruns in
+`dev/n6/iroh-bench/receipts/n6-xnet-{direct-throughput-c-same-window.txt,n3-bench-c-same-window.md}`
+and xnet reference numbers from `dev/n6/adapter/receipts/`,
+`dev/bench/receipts/n6-adapter-xsh-mtu-matched.md` and
+`dev/n6/sdk/receipts/n6-sdk.txt`. It is a workload comparison (compiled Rust
+QUIC vs kernel WireGuard + adapter + interpreted XSH `net_bench`),
+`qualification_claim=false`, and not a dataplane capacity or parity claim; see
+the receipt for comparability notes and caveats. No new `run.xsh` scenario is
+added.
+
 ## Committed self-test receipt
 
 `dev/bench/receipts/selftest-loopback-udp.json` is one real run of the

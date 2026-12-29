@@ -1266,6 +1266,7 @@ lab2_init() {
     LAUNCH_MODE=launcher
   fi
   DISPLAY_MODE=${XNET_QEMU_DISPLAY:-egl-headless}
+  FIRMWARE_DIR=${XNET_VM_FIRMWARE_DIR:-/usr/share/qemu}
   LAPUTA_COMMIT=${XNET_VM_LAPUTA_COMMIT:-unknown}
   XNET_PKG=${XNET_VM_XNET_PKG:-unknown}
   LAB_TIMEOUT=${XNET_VM_TIMEOUT:-1200}

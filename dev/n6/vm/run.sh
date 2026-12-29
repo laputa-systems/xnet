@@ -1437,6 +1437,30 @@ lab2_do_reboot() {
   lab2_start_vm beta 2 connect
 }
 
+lab2_wait_console() { # file pattern label timeout-seconds; returns 1 on drill failure marker or timeout
+  l2w_file=$1; l2w_pat=$2; l2w_label=$3; l2w_t=${4:-240}; l2w_i=0
+  while [ "$l2w_i" -lt $((l2w_t * 4)) ]; do
+    if grep -q "$l2w_pat" "$l2w_file" 2>/dev/null; then return 0; fi
+    if grep -q -E "XNET_GUEST_CHECKS_BOOT1_FAILED|XNET_GUEST_CHECKS_FAILED" "$l2w_file" 2>/dev/null; then
+      lab_log "$l2w_label drill reported a failure marker"
+      return 1
+    fi
+    if [ -f "$RUN/qemu-alpha.pid" ] && [ "$l2w_file" = "$RUN/console-alpha.log" ]; then
+      l2w_p=$(cat "$RUN/qemu-alpha.pid" 2>/dev/null || printf 0)
+      if ! kill -0 "$l2w_p" 2>/dev/null; then lab_log "$l2w_label qemu alpha exited"; return 1; fi
+    fi
+    if [ -f "$RUN/qemu-beta.pid" ] && [ "$l2w_file" = "$RUN/console-beta.log" ]; then
+      l2w_p=$(cat "$RUN/qemu-beta.pid" 2>/dev/null || printf 0)
+      if ! kill -0 "$l2w_p" 2>/dev/null; then lab_log "$l2w_label qemu beta exited"; return 1; fi
+    fi
+    l2w_i=$((l2w_i + 1))
+    sleep 0.25
+  done
+  printf '%s\n' "laputa-vm: timeout waiting for $l2w_label ($l2w_pat) in $l2w_file" >&2
+  tail -n 15 "$l2w_file" >&2 2>/dev/null || true
+  return 1
+}
+
 lab2_run() {
   lab_need "$XSH_D" "darwin xsh pin at $XSH_D (run dev/acquire)"
   [ -f "$LAB/proof-alpha.img" ] && [ -f "$LAB/proof-beta.img" ] || lab_die "run lab2-stage first"
@@ -1456,9 +1480,13 @@ lab2_run() {
   lab2_start_vm alpha 1 listen
   sleep 1
   lab2_start_vm beta 1 connect
-  lab_wait_console "$RUN/console-alpha.log" "XNET_CHECK boot PASS" "alpha boot 1" 240
-  lab_wait_console "$RUN/console-beta.log" "XNET_CHECK boot PASS" "beta boot 1" 240
-  lab_log "both guests booted (boot 1)"
+  if ! lab2_wait_console "$RUN/console-alpha.log" "XNET_CHECK boot PASS" "alpha boot 1" 240; then
+    lab_log "alpha boot 1 did not reach boot PASS; collecting receipt"
+  fi
+  if ! lab2_wait_console "$RUN/console-beta.log" "XNET_CHECK boot PASS" "beta boot 1" 240; then
+    lab_log "beta boot 1 did not reach boot PASS; collecting receipt"
+  fi
+  lab_log "both guests boot 1 wait finished"
   deadline=$(($(date +%s) + LAB_TIMEOUT))
   rebooted=0
   while :; do
@@ -1470,7 +1498,7 @@ lab2_run() {
       if grep -q "XNET_EVENT reboot-request" "$RUN/console-alpha.log" 2>/dev/null; then
         l2_i=0
         while ! grep -q "XNET_EVENT reboot-request" "$RUN/console-beta.log" 2>/dev/null; do
-          if grep -q "XNET_GUEST_CHECKS_BOOT1_FAILED\|XNET_GUEST_CHECKS_FAILED" "$RUN/console-beta.log" 2>/dev/null; then break; fi
+          if grep -q -E "XNET_GUEST_CHECKS_BOOT1_FAILED|XNET_GUEST_CHECKS_FAILED" "$RUN/console-beta.log" 2>/dev/null; then break; fi
           l2_i=$((l2_i + 1)); [ "$l2_i" -lt 120 ] || break
           sleep 0.5
         done
@@ -1480,9 +1508,13 @@ lab2_run() {
         fi
         lab2_do_reboot
         rebooted=1
-        lab_wait_console "$RUN/console-alpha-boot2.log" "XNET_EVENT boot-start boot=2" "alpha boot 2" 240
-        lab_wait_console "$RUN/console-beta-boot2.log" "XNET_EVENT boot-start boot=2" "beta boot 2" 240
-        lab_log "both guests booted (boot 2, same overlays)"
+        if ! lab2_wait_console "$RUN/console-alpha-boot2.log" "XNET_EVENT boot-start boot=2" "alpha boot 2" 240; then
+          lab_log "alpha boot 2 did not report boot-start; collecting receipt"
+        fi
+        if ! lab2_wait_console "$RUN/console-beta-boot2.log" "XNET_EVENT boot-start boot=2" "beta boot 2" 240; then
+          lab_log "beta boot 2 did not report boot-start; collecting receipt"
+        fi
+        lab_log "both guests boot 2 wait finished (same overlays)"
         continue
       fi
       if grep -q "XNET_GUEST_CHECKS_BOOT1_FAILED" "$RUN/console-alpha.log" 2>/dev/null; then
@@ -1508,13 +1540,13 @@ lab2_run() {
   done
   if [ "$rebooted" = 1 ]; then
     beta_log=$RUN/console-beta-boot2.log
-    beta_pat="XNET_GUEST_CHECKS_DONE\|XNET_GUEST_CHECKS_FAILED"
+    beta_pat="XNET_GUEST_CHECKS_DONE|XNET_GUEST_CHECKS_FAILED"
   else
     beta_log=$RUN/console-beta.log
-    beta_pat="XNET_GUEST_CHECKS_BOOT1_DONE\|XNET_GUEST_CHECKS_BOOT1_FAILED\|XNET_GUEST_CHECKS_FAILED"
+    beta_pat="XNET_GUEST_CHECKS_BOOT1_DONE|XNET_GUEST_CHECKS_BOOT1_FAILED|XNET_GUEST_CHECKS_FAILED"
   fi
   bdeadline=$(($(date +%s) + 90))
-  while ! grep -q "$beta_pat" "$beta_log" 2>/dev/null; do
+  while ! grep -q -E "$beta_pat" "$beta_log" 2>/dev/null; do
     [ "$(date +%s)" -ge "$bdeadline" ] && { lab_log "timeout waiting for beta summary"; break; }
     sleep 0.5
   done

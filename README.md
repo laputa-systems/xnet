@@ -23,7 +23,7 @@ xsht lint .
 xsht test
 ```
 
-XSH is pinned in `sources.lock.json` to `release-34d13701b43f9850420efc98e68b0f87bec74565` (the first release carrying XSH-720/721 crypto primitives `crypto.ed25519_public/sign`, `crypto.x25519_public/shared`, `crypto.chacha20poly1305_seal/open`, `crypto.xchacha20poly1305_seal/open`); earlier N0–N5 receipts were recorded on `release-12ec751eb459b63b7dc98f3336f4f07507a530ba`; reference revisions and dev-only tool pins live in the same file. The lock keeps one field per line with `target` last in each tool input because `dev/acquire` reads it without a JSON parser.
+XSH is pinned in `sources.lock.json` to `release-7455894643bc47e87b0b9a108772652d0dbc5203` (published 2026-12-29 12:09:46Z; carries the XSH-720/721 crypto primitives `crypto.ed25519_public/sign`, `crypto.x25519_public/shared`, `crypto.chacha20poly1305_seal/open`, `crypto.xchacha20poly1305_seal/open` and XSH-728 `net.wait_any`); earlier receipts were recorded on `release-34d13701b43f9850420efc98e68b0f87bec74565` (N6 keytool migration and N6-B-UNIT-003 stage 1) and `release-12ec751eb459b63b7dc98f3336f4f07507a530ba` (N0–N5); reference revisions and dev-only tool pins live in the same file. The lock keeps one field per line with `target` last in each tool input because `dev/acquire` reads it without a JSON parser.
 
 ## Status
 

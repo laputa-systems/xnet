@@ -2,7 +2,9 @@
 
 ## Pin decision
 
-N6 migration (2026-12-28) moves the xnet pin to `release-34d13701b43f9850420efc98e68b0f87bec74565` (first release with XSH-720 Ed25519 signing/public and XSH-721 X25519/ChaCha20-Poly1305; probe `dev/n6/keytool-convergence/receipts/probe-34d13701.txt` passed all checks; also carries #1773 error patterns and #1768/#1777/#1778; darwin arm64 `xsht check .` 152 files and `xsht test` 351 passed under it; digests from the published sidecars: xsh darwin `6148778b…`, xsht darwin `296f4d24…`, xsh linux arm64 `38eb927f…`, xsht linux arm64 `308e895e…`, xsh linux x86_64 `97807843…`, xsht linux x86_64 `2ef6ee8f…`). Previously N4-B (2026-12-27) moved the pin to the fleet release `release-12ec751eb459b63b7dc98f3336f4f07507a530ba` once all six `xsh`/`xsht` targets published (probe `dev/n4/receipts/xsh-pin-probe-12ec.txt`: darwin arm64 `xsht check .` clean 146 files and `xsht test` 325 passed under 12ec751eb; linux x86_64 threadripper container clean 137 files and 312 tests at commit 0d178ab; xd modules `xd.runtime`/`xd.model` import ok under 12ec751eb; digests from the published `.sha256` sidecars). This release fixes the XD dense all-null `List[T?]` load failure that breaks xd under `7ba9a9736`, so N4-B runs xd only under `12ec751eb`.
+Pin bump (2026-12-29) moves the xnet pin to `release-7455894643bc47e87b0b9a108772652d0dbc5203` (commit `7455894643bc47e87b0b9a108772652d0dbc5203`, published 12:09:46Z, 18 assets; carries XSH-728 `net.wait_any` = XSH PR #1804 commit `1ecebe825`, plus XSH-720/721 and everything in `release-34d13701`; the earlier-planned tag `release-554579b72` was superseded and never published — `74558946` is its superset and the CoS/XSH captain confirmed it as the pin). All six assets match their published `.sha256` sidecars and release sizes: xsh darwin `9d2e8cbb…` 24,029,648 B, xsht darwin `c900d553…` 35,525,904 B, xsh linux arm64 `3e9a6335…` 24,828,488 B, xsht linux arm64 `aadbdc0b…` 36,367,176 B, xsh linux x86_64 `59f9f345…` 31,493,864 B, xsht linux x86_64 `bb4d5744…` 45,012,456 B. Under the pinned pair: `dev/check-runtime.xsh`, `dev/check-lock.xsh`, darwin `xsht check .` 204 files clean and `xsht test` 432 passed / 0 failed / 0 skipped (`-j 2` on a co-tenant-loaded host; the default-concurrency full runs flaked only `tests/store/crash.xsh::kill_child_writer_and_reopen_integrity` on its progress-timing assertion, which passed 3/3 alone). The pinned pair's keytool feature probe (`dev/n6/keytool-convergence/receipts/probe-74558946.txt`) reports all nine crypto features present with the RFC 8032/7748/8439 checks passing (keytool cross-checks skipped: the keytool is deleted); `tests/netns/run-n3.sh n6-adapter-xsh` is 7 PASS (`dev/n6/adapter/receipts/n6-adapter-xsh-pinned.txt`), and the pinned parity benches are in `dev/n6/adapter/receipts/` and `docs/n6-adapter.md` (relay 169.40 vs C 172.20 Mbps = 98.4% of C, direct 100.14%/99.44% of kernel WG, matched-MTU 169.23 vs DERP 171.81 = 98.5%).
+
+N6 migration (2026-12-28) moved the xnet pin to `release-34d13701b43f9850420efc98e68b0f87bec74565` (first release with XSH-720 Ed25519 signing/public and XSH-721 X25519/ChaCha20-Poly1305; probe `dev/n6/keytool-convergence/receipts/probe-34d13701.txt` passed all checks; also carries #1773 error patterns and #1768/#1777/#1778; darwin arm64 `xsht check .` 152 files and `xsht test` 351 passed under it; digests from the published sidecars: xsh darwin `6148778b…`, xsht darwin `296f4d24…`, xsh linux arm64 `38eb927f…`, xsht linux arm64 `308e895e…`, xsh linux x86_64 `97807843…`, xsht linux x86_64 `2ef6ee8f…`). Previously N4-B (2026-12-27) moved the pin to the fleet release `release-12ec751eb459b63b7dc98f3336f4f07507a530ba` once all six `xsh`/`xsht` targets published (probe `dev/n4/receipts/xsh-pin-probe-12ec.txt`: darwin arm64 `xsht check .` clean 146 files and `xsht test` 325 passed under 12ec751eb; linux x86_64 threadripper container clean 137 files and 312 tests at commit 0d178ab; xd modules `xd.runtime`/`xd.model` import ok under 12ec751eb; digests from the published `.sha256` sidecars). This release fixes the XD dense all-null `List[T?]` load failure that breaks xd under `7ba9a9736`, so N4-B runs xd only under `12ec751eb`.
 
 History: N4-0 (2026-12-27) had moved the pin to `release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd` (commit `7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd`) for all six published `xsh`/`xsht` targets in `sources.lock.json`, as a controlled bump after the compatibility probe in `dev/n4/receipts/xsh-pin-probe.txt`:
 - darwin arm64: `xsht check .` clean (123 files), `xsht test` 264 passed, 0 failed, 0 skipped; digests match the fleet lock.
@@ -26,6 +28,7 @@ Probe sources live under `dev/probe/` and are runnable with the pinned pair on `
 | `linux.network_dump` (links, addresses, routes, rules) | present | Linux x86_64 |
 | `linux.run_in_namespaces` | present in API catalogue | API query |
 | `net.listen`, `net.connect`, `TcpConnection.tls_accept`, `TcpConnection.tls_connect` | present; TLS 1.2/1.3, CA pin via `ca_certificate`, ALPN | API query; loopback TLS relay tests in lane D and merged tests/relay |
+| `net.wait_any` (UDP/TLS/listener/file readiness with timeout) | **present since `release-74558946` (XSH-728)**; used by `src/adapter/loop.xsh` `wait_event` | pinned darwin/linux `xsht test`; `n6-adapter-xsh` and parity benches in `dev/n6/adapter/receipts/` |
 | `crypto.ed25519_public/sign`, `x25519_public/shared`, `chacha20poly1305_seal/open`, `xchacha20poly1305_seal/open` | **present since `release-34d13701` (XSH-720/721)**; exercised by `dev/n6/keytool-convergence/receipts/probe-34d13701.txt` (RFC 8032/7748/8439 checks pass) and `tests/control/keys.xsh` | Linux aarch64/x86_64 + macOS arm64 via probe; darwin/linux tests in N6 receipts |
 | `crypto.hmac_sha256`, `hmac_sha256_verify`, `ed25519_verify`, `pbkdf2_hmac_sha256` | present in API catalogue; HMAC and Ed25519 verification are exercised by contract tests (`pbkdf2_hmac_sha256` only queried) | API query, contract tests |
 | `random.secure_bytes` | present | API query |
@@ -69,24 +72,32 @@ The native OpenSSL `xnet-keytool` was **deleted in the N6 migration (main `d06d3
 ## Adapter convergence asks (owner steering `3f223f0b`, case `N6-B-UNIT-003`)
 
 The XSH adapter transport loop (`src/adapter/loop.xsh`, `docs/n6-adapter.md`)
-runs on the pinned `release-34d13701…` by isolating readiness behind one helper.
-Asks to XSH for that loop (XSH-728 `net.wait_any`, XSH-729 Crabc-linked TLS
-closure), concrete signatures in `docs/n6-adapter.md` "Readiness and XSH-728":
+now uses XSH-728 `net.wait_any` in its one readiness helper `wait_event`.
+Status and remaining asks (XSH-729 Crabc-linked TLS closure), concrete
+signature in `docs/n6-adapter.md` "Readiness and XSH-728":
 
-- **XSH-728** `net.wait_any(udp: List[UdpSocket], tls_readable: List[TcpConnection],
-  tls_writable: List[TcpConnection], listeners: List[TcpListener], files: List[File],
-  timeout: Duration) -> Result[{udp_readable: List[Int], udp_writable: List[Int],
-  readable: List[Int], writable: List[Int], listeners: List[Int], files: List[Int]},
-  NetError]` — indices position back into the lists; timeout returns `Ok` with
-  empty lists; zero timeout is a nonblocking poll. One function body
-  (`wait_event`) switches to it.
+- **XSH-728 — done and pinned** (`net.wait_any`, PR #1804, merged in XSH master
+  `1ecebe82515a8f483e75d4bdb7fb4f747d8c51d9` on 2026-12-29; published in the
+  pinned `release-7455894643bc47e87b0b9a108772652d0dbc5203`; the earlier-planned
+  tag `release-554579b72` never published). Signature:
+  `net.wait_any(udp: List[UdpSocket], udp_writable: List[UdpSocket] = [],
+  tls_readable: List[TcpConnection] = [], tls_writable: List[TcpConnection] = [],
+  listeners: List[TcpListener] = [], files: List[FsFile] = [], timeout: Duration =
+  wait-until-ready) -> Result[{files, listeners, readable, udp_readable,
+  udp_writable, writable: List[Int]}, NetError]`. `udp` is required; indices
+  position back into the passed lists; timeout returns `Ok` with empty lists;
+  `Duration.ZERO` is one nonblocking poll; closed/foreign handles return
+  `Err(NetError.Io)`. xnet swapped `wait_event` to it; under the pinned pair
+  darwin `xsht check .` 204 files clean, `xsht test` 432 passed, the
+  `n6-adapter-xsh` netns section is 7 PASS
+  (`dev/n6/adapter/receipts/n6-adapter-xsh-pinned.txt`), and the relay/direct/
+  matched-MTU parity benches are recorded in `dev/n6/adapter/receipts/` and
+  `docs/n6-adapter.md`.
 - Nonblocking `net.connect` / `TcpConnection.tls_connect` states (or readiness on
   a connecting connection): both are blocking deadline loops today, so the
   adapter stalls UDP forwarding and signals for up to the connect/handshake
   timeout during a relay reconnect.
 - `net.udp_bind` socket buffer options (`recv_buffer`, `send_buffer`) to match
-  the native adapter's 4 MiB buffers; `TcpConnection.recv` into a reused buffer;
-  a `flush()`/`wants_write` accessor to poll TLS writability only when records
-  are queued.
+  the native adapter's 4 MiB buffers; `TcpConnection.recv` into a reused buffer.
 - **XSH-729** measure the TLS client stack inside a Crabc-linked `no_std`
   closure (size, handshake, echo throughput) before the C adapter is retired.

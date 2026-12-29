@@ -11,12 +11,12 @@ here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 repo=$(CDPATH='' cd -- "$here/../.." && pwd)
 host=${XNET_HOST:-threadripper}
 stage=${XNET_STAGE:-/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-repro-lane-b}
-linux_tools=${XSH_LINUX_DIR:-/home/josh/repos/laputa-systems/xnet/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565}
+linux_tools=${XSH_LINUX_DIR:-/home/josh/repos/laputa-systems/xnet/.work/tools/release-7455894643bc47e87b0b9a108772652d0dbc5203}
 image="alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e"
 receipt="$here/receipts/reproducible-build.txt"
 raw="$here/receipts/reproducible-build-raw.txt"
 
-version=release-34d13701b43f9850420efc98e68b0f87bec74565
+version=release-7455894643bc47e87b0b9a108772652d0dbc5203
 xsh_dir=${XSH_DIR:-}
 if [ -z "$xsh_dir" ] && command -v xsh >/dev/null 2>&1 && command -v xsht >/dev/null 2>&1; then
     xsh_dir=$(dirname "$(command -v xsh)")

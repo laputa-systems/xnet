@@ -132,21 +132,21 @@ threshold_of() {
   awk -v c="$1" 'BEGIN { printf "%.2f", c / 4.0 }'
 }
 
-# Pinned tools (34d13701) and expected digests per target.
-sentry_tools=${XNET_SENTRY_TOOLS_DIR:-$main_checkout/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565}
-arm_tools=${XNET_ARM_TOOLS_DIR:-$main_checkout/.work/tools-34d13701-arm64}
-tr_tools=${XNET_TR_TOOLS_DIR:-/home/josh/repos/laputa-systems/xnet/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565}
+# Pinned tools (74558946) and expected digests per target.
+sentry_tools=${XNET_SENTRY_TOOLS_DIR:-$main_checkout/.work/tools/release-7455894643bc47e87b0b9a108772652d0dbc5203}
+arm_tools=${XNET_ARM_TOOLS_DIR:-$main_checkout/.work/tools-74558946-arm64}
+tr_tools=${XNET_TR_TOOLS_DIR:-/home/josh/repos/laputa-systems/xnet/.work/tools/release-7455894643bc47e87b0b9a108772652d0dbc5203}
 tr_work=${XNET_TR_WORK:-/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-n5-bench}
 tr_image=${XNET_N3_IMAGE:-xnet-netns:alpine3.25-n3}
 ctrs_host=${XNET_CTRS_HOST:-unix:///Users/josh/.local/share/ctrs/run/docker.sock}
 alpine_arm_ref=${XNET_ALPINE_ARM_REF:-alpine:3.25}
 
-xsh_sha_mac=6148778b1df3a326fc38a6336c5702f77cec4c6a7bb23266597d41084ca49e92
-xsht_sha_mac=296f4d247a2f4b15ccadc71f280694f5309389248518f1b549d63a8e7ff622d1
-xsh_sha_arm=38eb927f635c53912f57f49a7f581aa45a57a5b55f1345fd961ea6a69f800aeb
-xsht_sha_arm=308e895e827cd134c4588dbbd3efba877e4e5751e6c85f08949f1cbab5f7f001
-xsh_sha_tr=97807843b025a8194718a85f7beb5da2a6678261fa739e20995b1ab5bb6d4ad8
-xsht_sha_tr=2ef6ee8fd31b3134ad2c1e617271bf8cdc4830fca0226b665c8cca8d289e1fd9
+xsh_sha_mac=9d2e8cbb8847de509f7d9c89909ecd0c750d802a4fcf7a42c5594b9ad107967c
+xsht_sha_mac=c900d553bc86c45a91fa412e1237e2008f394bcbc3c22e86379e7900111be822
+xsh_sha_arm=3e9a6335d33260c567e89f6ba7718c02784d4cd5dc2ebf92fb4faca054aae548
+xsht_sha_arm=aadbdc0b3d8afb1ca26a2d12fe24bbe62fc9723571651875cb9ed48182abc584
+xsh_sha_tr=59f9f3455f6f5867a345bd06073fb6c884b74e09ce875e8336069499ccd65b36
+xsht_sha_tr=bb4d5744f94468959338cc2164573a03a9329ab31137c2df6d7147ebd915f689
 
 docker_ctrs() {
   DOCKER_HOST="$ctrs_host" docker "$@"

@@ -3,17 +3,17 @@
 # Measurement only: qualification_claim=false. Lab-only; containers run with
 # --network none and loopback binds; no host routes, DNS or public endpoints.
 
-release=34d13701b43f9850420efc98e68b0f87bec74565
+release=7455894643bc47e87b0b9a108772652d0dbc5203
 case_id=N5-E-BENCH-002
 size_target_bytes=2097152
 memory_target_bytes=5242880
 
-xsh_darwin_sha=6148778b1df3a326fc38a6336c5702f77cec4c6a7bb23266597d41084ca49e92
-xsht_darwin_sha=296f4d247a2f4b15ccadc71f280694f5309389248518f1b549d63a8e7ff622d1
-xsh_arm64_sha=38eb927f635c53912f57f49a7f581aa45a57a5b55f1345fd961ea6a69f800aeb
-xsht_arm64_sha=308e895e827cd134c4588dbbd3efba877e4e5751e6c85f08949f1cbab5f7f001
-xsh_x86_64_sha=97807843b025a8194718a85f7beb5da2a6678261fa739e20995b1ab5bb6d4ad8
-xsht_x86_64_sha=2ef6ee8fd31b3134ad2c1e617271bf8cdc4830fca0226b665c8cca8d289e1fd9
+xsh_darwin_sha=9d2e8cbb8847de509f7d9c89909ecd0c750d802a4fcf7a42c5594b9ad107967c
+xsht_darwin_sha=c900d553bc86c45a91fa412e1237e2008f394bcbc3c22e86379e7900111be822
+xsh_arm64_sha=3e9a6335d33260c567e89f6ba7718c02784d4cd5dc2ebf92fb4faca054aae548
+xsht_arm64_sha=aadbdc0b3d8afb1ca26a2d12fe24bbe62fc9723571651875cb9ed48182abc584
+xsh_x86_64_sha=59f9f3455f6f5867a345bd06073fb6c884b74e09ce875e8336069499ccd65b36
+xsht_x86_64_sha=bb4d5744f94468959338cc2164573a03a9329ab31137c2df6d7147ebd915f689
 
 # Digests recorded in dev/n5/native/receipts/ for the same source and image
 # tags; checked and reported (never assumed) by the inside scripts.
@@ -65,7 +65,7 @@ resolve_tools() {
     esac
     main_root=$(CDPATH='' cd -- "$(dirname -- "$git_dir")" && pwd)
     darwin_tools=${XNET_DARWIN_TOOLS:-$main_root/.work/tools/release-$release}
-    arm64_tools=${XNET_ARM_TOOLS:-$main_root/.work/tools-34d13701-arm64}
+    arm64_tools=${XNET_ARM_TOOLS:-$main_root/.work/tools-74558946-arm64}
     x86_64_tools=${XNET_X86_TOOLS:-/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-n4b-tools/release-$release}
 }
 

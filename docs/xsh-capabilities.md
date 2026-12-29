@@ -65,3 +65,28 @@ Each is recorded with the failing call so XSH can supply it rather than xnet pap
 ## Keytool convergence (owner steering 2026-12-28, `5b52e212`)
 
 The native OpenSSL `xnet-keytool` was **deleted in the N6 migration (main `d06d3f7`)**: xnet now derives and signs keys in-process with `crypto.ed25519_public/sign`, `crypto.x25519_public` and `random.secure_bytes` (XSH `release-34d13701…`), and `keytool_binary` is gone from node/path-agent config. Earlier record: it was **transitional**. **Update 2026-12-28: `release-34d13701b43f9850420efc98e68b0f87bec74565` ships XSH-720 (`crypto.ed25519_public/sign`) and XSH-721 (`crypto.x25519_public/shared`, `crypto.chacha20poly1305_seal/open`, `crypto.xchacha20poly1305_seal/open`); the keytool convergence probe printed `probe-complete result=ok` on that release with keytool cross-checks equal (`dev/n6/keytool-convergence/receipts/probe-34d13701.txt`).** XSH-719 (`tun_open`), XSH-722 (TLS client certs) and XSH-723 (IPv6 helper) remain open. Migration plan (pin bump + T1/T2 + keytool deletion) in `docs/n5-n6-plan.md`. Tranches: T1 Ed25519 (XSH-720) replaces `ed-keygen`/`ed-public`/`ed-sign` callers (`src/control/keys.xsh`, `src/control/client.xsh`, `src/path/agentlib.xsh`, `src/node/*`, `integrations/n4*`); T2 X25519 + AEAD (XSH-721) replaces `wg-keygen`/`wg-public` and serves the userspace adapter crypto — then keytool has zero callers and is deleted (removal condition in `docs/n5-n6-plan.md`); T3 XSH-722 removes the in-session Ed25519 challenge; T4 XSH-719/723 for the TUN/IPv6 path. A feature probe (`dev/n6/keytool-convergence/feature-probe.xsh`) will qualify a candidate release in one command.
+
+## Adapter convergence asks (owner steering `3f223f0b`, case `N6-B-UNIT-003`)
+
+The XSH adapter transport loop (`src/adapter/loop.xsh`, `docs/n6-adapter.md`)
+runs on the pinned `release-34d13701…` by isolating readiness behind one helper.
+Asks to XSH for that loop (XSH-728 `net.wait_any`, XSH-729 Crabc-linked TLS
+closure), concrete signatures in `docs/n6-adapter.md` "Readiness and XSH-728":
+
+- **XSH-728** `net.wait_any(udp: List[UdpSocket], tls_readable: List[TcpConnection],
+  tls_writable: List[TcpConnection], listeners: List[TcpListener], files: List[File],
+  timeout: Duration) -> Result[{udp_readable: List[Int], udp_writable: List[Int],
+  readable: List[Int], writable: List[Int], listeners: List[Int], files: List[Int]},
+  NetError]` — indices position back into the lists; timeout returns `Ok` with
+  empty lists; zero timeout is a nonblocking poll. One function body
+  (`wait_event`) switches to it.
+- Nonblocking `net.connect` / `TcpConnection.tls_connect` states (or readiness on
+  a connecting connection): both are blocking deadline loops today, so the
+  adapter stalls UDP forwarding and signals for up to the connect/handshake
+  timeout during a relay reconnect.
+- `net.udp_bind` socket buffer options (`recv_buffer`, `send_buffer`) to match
+  the native adapter's 4 MiB buffers; `TcpConnection.recv` into a reused buffer;
+  a `flush()`/`wants_write` accessor to poll TLS writability only when records
+  are queued.
+- **XSH-729** measure the TLS client stack inside a Crabc-linked `no_std`
+  closure (size, handshake, echo throughput) before the C adapter is retired.

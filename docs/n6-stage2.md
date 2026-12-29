@@ -380,6 +380,24 @@ rootdelay=2 rw init=/init LAPUTA_PROOF_DISK=/dev/vda
 LAPUTA_PROOF_PROGRAM=stage2-drill.xsh` (the proof disk enumerates as `/dev/vda`
 and the installed disk as `/dev/vdb` on this aarch64 machine, as in stage 1).
 
+Worked example once the updated image is built (laputa worktree
+`feat/xnet-stage2`; put Homebrew's `qemu-system-aarch64` on `PATH` on macOS;
+the default receipt is `dev/n6/vm/receipts/laputa-stage2a-qemu-maintained.txt`
+for `qemu-maintained` and `laputa-workstation-stage2.txt` for
+`qemu-workstation`):
+
+```sh
+export PATH="/opt/homebrew/bin:$PATH"
+export XNET_LAPUTA_DIR="$HOME/repos/laputa-systems/laputa/.work/wt/xnet-stage2"
+export XNET_VM_LAPUTA_COMMIT="$(git -C "$XNET_LAPUTA_DIR" rev-parse HEAD)"
+sh dev/n6/vm/run.sh lab2-stage
+sh dev/n6/vm/run.sh lab2-run
+```
+
+Override `XNET_VM_DISK` / `XNET_VM_KERNEL` when the installer image and
+profile kernel land elsewhere; `XNET_VM_WORK` moves the lab/run scratch; the
+sentry host holds no VM boots outside the agreed window.
+
 `lab2-run` creates fresh overlays
 (`qemu-img create -q -f qcow2 -F raw -b $DISK run2/overlay-<role>.qcow2`),
 starts the host controller and relay, boots alpha (`-netdev socket,...,listen`

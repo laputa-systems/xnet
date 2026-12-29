@@ -1265,14 +1265,27 @@
       "id": "N6-F-UNIT-003",
       "milestone": "N6",
       "lane": "F",
-      "title": "Installed Laputa Desktop VM integration through xnet: SSH, Git, private DNS, roaming, suspend/resume, reconnect with receipts",
-      "requirement": "owner steering 5b52e212: exercise SSH, Git, private DNS, roaming, suspension and reconnection through xnet in a real installed VM (not only the netns harness)",
+      "title": "Installed Laputa VM stage 1 (headless qemu-maintained, CI proof hook): autonomous node enrolment/sync, direct+relay path, roaming, suspend/resume, private DNS, SSH; lab-only firewall replacement, proof-hook injection and Git unsupported limitations",
+      "requirement": "owner steering 5b52e212 and owner review bd1a31ba (2026-12-29): stage-1 installed-VM qualification on the headless qemu-maintained image (exercise SSH, private DNS, roaming, suspension and reconnection through xnet in a real installed VM, not only the netns harness), with its limitations recorded; full installed-system closure is stage 2, case N6-F-UNIT-005",
       "method": "netns real-kernel",
       "evidence": [
         "dev/n6/vm/receipts/laputa-desktop-vm.txt"
       ],
       "status": "passing",
-      "notes": "Stage 1 passing 2026-12-29 (receipt dev/n6/vm/receipts/laputa-desktop-vm.txt, xnet bb29376, laputa 4b677fcc+2b43cfec, kernel 7.2.15 built-in WireGuard 1.0.0, QEMU 11.2 HVF): two-guest lab from the installed qemu-maintained aarch64 disk via dev/n6/vm/run.sh lab-stage|lab-run and the XSH guest drill in dev/n6/vm/guest/. Alpha (installed node) 12 PASS/0 FAIL: boot, net, join, daemon-sync, direct-path, dataplane UDP+TCP, roam-fallback, relay-recovery, roam-recover, suspend-resume (host stop/cont 6 s), private DNS mesh+split (upstream_hits=1 mesh_leaks=0), idle-memory pss 22,025 kB (recorded over the 5,120 kB target); host zero-plaintext PASS. Beta (lab peer) 6 PASS/0 FAIL/1 UNSUPPORTED: boot, net, peer-join, peer-daemon-sync, peer-path, SSH into 100.64.0.1:22 with pinned host-key fingerprint; git UNSUPPORTED (no git in qemu-maintained). Lab-only steps on the disposable snapshot VM: /etc/nftables.conf replaced with accept-all input (maintained image drop policy filters underlay UDP/wg0; firewall oneshot reloads it), lab SSH key appended to /etc/oxish/accounts and oxish restarted, restored at end. Residuals: stage 2 (qemu-workstation desktop/GUI, Git over xnet) not run; beta is a second VM from the same disk; idle PSS over target; lab firewall replacement."
+      "notes": "Stage 1 PASSING 2026-12-29 with recorded limitations (receipt dev/n6/vm/receipts/laputa-desktop-vm.txt, xnet bb29376, laputa 4b677fcc+2b43cfec, kernel 7.2.15 built-in WireGuard 1.0.0, QEMU 11.2 HVF): two-guest lab from the installed qemu-maintained aarch64 disk via dev/n6/vm/run.sh lab-stage|lab-run and the XSH guest drill in dev/n6/vm/guest/. Alpha (installed node) 12 PASS/0 FAIL: boot, net, join, daemon-sync, direct-path, dataplane UDP+TCP, roam-fallback, relay-recovery, roam-recover, suspend-resume (host stop/cont 6 s), private DNS mesh+split (upstream_hits=1 mesh_leaks=0), idle-memory pss 22,025 kB (recorded over the 5,120 kB target); host zero-plaintext PASS. Beta (lab peer VM) 6 PASS/0 FAIL/1 UNSUPPORTED: boot, net, peer-join, peer-daemon-sync, peer-path, SSH into 100.64.0.1:22 with pinned host-key fingerprint (user=probe, 12 ms). LIMITATIONS (why this is stage 1, not full installed-system closure): (1) the drill replaces /etc/nftables.conf with accept-all input on the disposable snapshot copy (the maintained image's drop policy filters underlay UDP/wg0 and its firewall oneshot reloads the file), not narrow rules; (2) xnet is injected through the Laputa CI proof hook (/usr/lib/laputa/xnet-drill.xsh, payload in /tmp/xnet-lab) rather than installed as a normal Laputa package and xinit-supervised service; (3) the lab SSH key is appended to /etc/oxish/accounts and oxish restarted, restored at end; (4) Git over xnet UNSUPPORTED (no git in qemu-maintained); (5) beta is a second VM from the same disk, not a separate machine; (6) headless profile only, no desktop/GUI session; (7) idle PSS over target. Stage-2 requirements live in N6-F-UNIT-005."
+    },
+    {
+      "id": "N6-F-UNIT-005",
+      "milestone": "N6",
+      "lane": "F",
+      "title": "Installed Laputa workstation stage 2: xnet as a normal Laputa package under xinit supervision, narrowly scoped nftables rules, persistent enrolment across reboot, SSH and Git over xnet on the installed qemu-workstation profile",
+      "requirement": "owner review bd1a31ba and owner gap-closure direction 2026-12-29: installed-system qualification is not closed by stage 1. Requires the packaged xnet as a normal Laputa package (not the CI proof hook) supervised by a normal xinit service; narrowly scoped native Laputa firewall rules (underlay UDP and wg0; no accept-all replacement); enrolment persisted across reboot; SSH and Git over xnet; on the installed workstation (qemu-workstation) profile",
+      "method": "netns real-kernel",
+      "evidence": [
+        "dev/n6/vm/pending-stage2 (placeholder)"
+      ],
+      "status": "planned",
+      "notes": "Planned 2026-12-29 (owner direction, gap closure). Gates: (a) xnet payload packaged as a normal Laputa package with a xinit service unit (config /etc/xnet/agent.json, state /var/lib/xnet durable across reboot, adapter binary, pinned XSH runtime or native-compiled binary); (b) narrow nftables rules in the image for the lab underlay (UDP 52840 on the LAN NIC, probe UDP) and wg0 input, no accept-all replacement; laputa owns the image config; (c) enrolment persisted across a VM reboot: the supervised daemon comes up and syncs with no re-enrolment; (d) SSH into/from the installed node and Git clone/push over xnet (oxish git mode or ssh transport; requires git in the image) verified on the qemu-workstation aarch64 profile (desktop session present), receipt dev/n6/vm/receipts/. Laputa-side work coordinated with laputa thread b1cd17bf (package shape, xinit unit name, firewall rules, git in image, workstation image build)."
     },
     {
       "id": "N6-B-UNIT-002",

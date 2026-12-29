@@ -6,20 +6,59 @@ N6 exit evidence and the architecture boundary "boxes owns provisioning, stats
 owns telemetry, Laputa owns generation activation and recovery; xnet owns
 identity, connectivity and policy".
 
-Status: lab-only consumer fixtures in `integrations/n6/` and receipts in
-`dev/n6/consumers/receipts/`. Consumer repositories were read only; no consumer
-change is made here. Production migration (Tailscale displacement) is out of
-scope. The fixture harnesses are disposable and never change host routes, DNS,
-defaults or enrollment of a real host.
+Status (2026-12-29): **`N6-F-UNIT-002` passing** — stats, boxes and the
+Laputa generation fixtures plus an installed-VM Laputa generation rollback run
+(receipt `dev/n6/consumers/receipts/laputa-vm-rollback.txt`, 73 PASS / 0 FAIL
+drill checks and 7/7 host checks over six boots of the x86_64
+`qemu-workstation` installed disk). Lab-only fixtures in `integrations/n6/`
+and `dev/n6/vm/` with receipts in `dev/n6/consumers/receipts/`. Consumer
+repositories were read only; no consumer change is made here. Production
+migration (Tailscale displacement) is out of scope. The fixture harnesses are
+disposable and never change host routes, DNS, defaults or enrollment of a real
+host.
 
 | Fixture | Fixture kind | What runs | Receipt |
 | --- | --- | --- | --- |
 | stats | container netns (pinned `xnet-netns:alpine3.25-n3`, `--network none`) with the real xnet SDK named stream (`src/sdk/sdk.xsh`) | stats-style STB2/STA2 producer and collector over an authenticated named stream, config-generation rollback, cap refusal, bounded backpressure, underlay zero plaintext | `dev/n6/consumers/receipts/n6-consumers.txt` |
 | Laputa generation | generation activation record model + xnet service running from selected generation directories (same container harness) | `laputa_generation.xsh` (model of `laputa-generation`) drives activate → confirm → deliver → rollback → boot → confirm, xnet service restored from `gen-1`; unconfirmed rollback returns to current | `dev/n6/consumers/receipts/n6-consumers.txt` (section `laputa generation fixture`) |
+| Laputa installed-VM rollback | installed Laputa x86_64 disk under QEMU/KVM: one alpha VM over one qcow2 overlay + persistent OVMF vars, gen-2 bundle read-only on `/dev/vdc`, beta as a stable gen-1 peer VM | laputa's generation hook (`02-installed-generation-proof.boot`) drives `activate` / `report` / `confirm,rollback` / `confirm` across six alpha boots A–F; `dev/n6/vm/guest/rollback-drill.xsh` checks the settled generation record, the packaged xnet daemon of the running generation under xinit, controller sync, direct path, UDP+TCP echo and enrollment persistence; the same drill also ran on the `qemu-maintained` x86_64 rollback pair | `dev/n6/consumers/receipts/laputa-vm-rollback.txt`, `dev/n6/consumers/receipts/laputa-vm-rollback-maintained.txt` |
 | boxes | **real boxes**: `bin/boxes new n6xnet --template container` (ctrs engine on Threadripper) in a scratch `BOXES_DATA` | xnet payload staged inside the box, device `bx` enrolled, named services reached in both directions over the relay, rollback = revoke + `boxes rm --discard` + `boxes new` + re-enroll with new keys | `dev/n6/consumers/receipts/n6-consumer-boxes.txt` |
 
 ## Measured evidence (2026-12-29)
 
+- `dev/n6/consumers/receipts/laputa-vm-rollback.txt` — installed-VM generation
+  rollback, 73 PASS / 0 FAIL drill checks (alpha 10 + 11×5, beta 8) and 7/7
+  host console marker checks (x86_64 `qemu-workstation`, laputa 354b1774, PR
+  laputa#300 `64c2ae9a`; gen-1 disk sha256 `2e9a3de2…` 19,906,166,784 B, gen-2
+  bundle ext4 sha256 `3556f9a1…` 3,399,483,392 B; threadripper KVM, QEMU
+  11.1.4, 4G, `smolrunners-launcher` 5500M admitted). One alpha VM over one
+  qcow2 overlay with a persistent OVMF vars file (`-drive
+  if=pflash,…,unit=1,file=vars-alpha.fd`, no `snapshot=on`), proof disk
+  `/dev/vdb`, gen-2 bundle read-only `/dev/vdc`, SMBIOS `laputa.cmdline-extra`
+  carrying `LAPUTA_GENERATION_BUNDLE_DISK=/dev/vdc` and each boot's
+  `LAPUTA_GENERATION_PROOF` action; beta is a stable gen-1 peer VM (enrolls
+  once, echo servers UDP/TCP 9821/9822). Boots: **A** `activate` → gen-1
+  `fffb5cae…` on `/dev/vda3` (xnet 0.1.0-1 daemon `835038f9…`), alpha enrolled,
+  pending gen-2 after 0 boots; **B** `report` → gen-2 candidate `969e0c66…` on
+  `/dev/vda4` (xnet 0.1.0-2 daemon `6fa2a9df…`), `LAPUTA_GENERATION_ATTEMPT 1`,
+  current gen-1, pending gen-2 after 1 boots, not confirmed; **C** `report` →
+  `LAPUTA_GENERATION_FELL_BACK fffb5cae…`, pending none, failed gen-2 after 1
+  boots, gen-1 daemon `835038f9…` restored; **D** `activate` → pending gen-2
+  after 0 boots; **E** `confirm,rollback` → `ATTEMPT 2`, gen-2 confirmed
+  current, gen-1 boots next once, pending gen-1 after 0 boots, daemon
+  `6fa2a9df…`; **F** `confirm` → `ATTEMPT 3`, gen-1 current, fallback gen-2,
+  pending none, daemon `835038f9…`. Every boot passed package/daemon pin, xinit
+  supervision (`/sys/fs/cgroup/xinit/xnet`), controller sync generation 2 peers
+  1 path direct, and UDP+TCP echo; boots B–F passed `enrollment-persist`
+  `enrolled_this_boot=no invite_absent=yes state_preserved=yes` (no re-enroll;
+  `/etc/xnet/agent.json` and `/var/lib/xnet` live on the shared STATE
+  partition). The same drill passed on the `qemu-maintained` x86_64 rollback
+  pair (`dev/n6/consumers/receipts/laputa-vm-rollback-maintained.txt`,
+  gen-1 `fc107de3…` disk sha256 `46f9be72…` 3,800,039,424 B, gen-2
+  `a9bbdaa9…` bundle `8da3d731…` 580,911,104 B; 73 PASS / 0 FAIL + 7/7 host
+  checks, 1536M guest). Driver: `sh dev/n6/vm/run.sh lab3-stage|lab3-run` with
+  `dev/n6/vm/guest/{rollback-setup,rollback-drill}.xsh` (see
+  [dev/n6/vm/README.md](../vm/README.md)).
 - `dev/n6/consumers/receipts/n6-consumers.txt` — 26 PASS / 0 FAIL / 16 SETUP
   (container `xnet-netns:alpine3.25-n3`, Linux 7.3.9 x86_64, pinned xsh sha256
   `59f9f345…`): gen-2 upload 465 B / 17 B ack accepted 16 samples; cap 4,096 B
@@ -150,8 +189,12 @@ Pinned consumer revisions surveyed on 2026-12-29:
   `dev/n6/vm/receipts/laputa-workstation-stage2-x86_64.txt`) are the installed
   Laputa VM evidence that the packaged xnet runs as a normal Laputa package
   under the confined xinit service `xnet` (enrolment persisted across reboot,
-  SSH and Git over xnet). They are single-generation boots; no rollback was
-  exercised there.
+  SSH and Git over xnet). They are single-generation boots; the installed-VM
+  generation rollback is now `dev/n6/consumers/receipts/laputa-vm-rollback.txt`,
+  run with laputa's generation enabler (PR laputa#300 `64c2ae9a`): the gen-1
+  installed disk + gen-2 bundle carry xnet 0.1.0-1 and xnet 0.1.0-2, and the
+  six-boot A–F drill above swaps the packaged daemon per running generation
+  while the STATE partition keeps enrollment and config.
 - Fixture (`integrations/n6/generation_record.xsh`,
   `integrations/n6/laputa_generation.xsh`): the activation record rules are
   modeled and unit-tested (`tests/integrations/n6_rollback.xsh`); the
@@ -169,14 +212,22 @@ Pinned consumer revisions surveyed on 2026-12-29:
   `laputa-generation confirm` keeps the rolled-back generation; xnet's service
   is the image's xinit unit `xnet`, so restoring the generation restores the
   packaged xnet daemon, its durable `/var/lib/xnet` state (enrolment persisted)
-  and the narrow firewall rules.
+  and the narrow firewall rules. Run on the x86_64 `qemu-workstation` installed
+  disk: `dev/n6/vm/run.sh lab3-run` (driver and lab steps in
+  [dev/n6/vm/README.md](../vm/README.md)); the same drill passed on the
+  `qemu-maintained` x86_64 rollback pair (`laputa-vm-rollback-maintained.txt`,
+  gen-1 `fc107de3…` ↔ gen-2 `a9bbdaa9…`, 73 PASS / 0 FAIL + 7/7 host); the
+  proof-disk setup removes its own
+  `/usr/lib/laputa` copy at the end of each boot so laputa's saved-file check
+  passes, and the LAN between alpha and beta is a connectionless QEMU `dgram`
+  netdev so it survives alpha's quit/relaunch while beta stays up.
 
 ## What runs entirely in this repository / lab, and what needs consumers
 
 | Fixture | In-repo/lab now | Needs a consumer change (ask, not made) |
 | --- | --- | --- |
 | stats | Real xnet SDK named stream in netns; STB2/STA2-style model wire (`integrations/n6/stats_wire.xsh`), producer (`stats_producer.xsh`), collector (`stats_collector.xsh`), generation rollback, cap, backpressure and underlay capture checks | stats owner: (1) an agent transport that accepts an xnet SDK named stream (endpoint scheme such as `xnet-sdk://<device>/<service>`, or a local unix-socket proxy endpoint allowed by `config.rs`, which today requires `https://`); (2) a documented agent config generation/rollback mechanism (e.g. versioned config files with a previous pointer and a rollback verb) — today there is one config file; (3) optional: export the golden STB2 frames (`fixtures/v2/frames/`) or a stats CLI/decoder for byte-exact fixture wire reuse; (4) a lab ingest endpoint reachable over the SDK named stream (or an agent `--deliver-to` test mode) so a stats-owned collector can be the fixture target instead of the model collector |
-| Laputa | Activation record model + service restore drill in the netns harness; installed-VM evidence from the stage-2a/2b receipts; unit tests of the record state machine | Laputa owner: (1) a second installed generation bundle (kernel + root image + `generation.json` with the xnet package) or a documented two-generation bundle recipe for the stage-2 lab images, so the installed VM can run `laputa-generation activate <next>` then `rollback`; (2) confirm `laputa-generation` and `system/installed_activation.xsh` are present in the `qemu-maintained`/`qemu-workstation` installed images and expose the state record as `docs/INSTALLER.md` describes; (3) a lab-only serial/console check hook (as stage 2 uses) to drive `laputa-generation status/rollback/confirm` in the VM drill; (4) optional: make the xnet service unit's packaged daemon a separate generation artifact so rollback visibly swaps the xnet binary/version |
+| Laputa | Activation record model + service restore drill in the netns harness; installed-VM generation rollback on the `qemu-workstation` x86_64 installed disk (gen-1 disk + gen-2 bundle, six boots A–F, daemon pin swapped per generation); installed-VM stage-2a/2b receipts; unit tests of the record state machine | Laputa owner: delivered by PR laputa#300 `64c2ae9a` (generation proof hook `02-installed-generation-proof.boot` + bundle); remaining optional asks: (1) compose `laputa-net-ipv6` into `qemu-workstation`/`qemu-developer` (the lab sets `disable_ipv6=0` at runtime); (2) confirm the daemon-side probe-RTT fix is in the shipped xnet package (gen-2 `285fb1c` includes it; stage-2b gen-1 `d910aac` needed the unit tick-ms 200 workaround, now shipped as tick_ms=200 in unit `d5aac180`); (3) optional: run the same lab3 drill on the `qemu-maintained` rollback pair for a second-profile receipt |
 | boxes | Real boxes on Threadripper: image digest already present locally, `bin/boxes` works with the ctrs engine; payload staging, enroll, bidirectional named streams over relay and destroy/reprovision rollback all run against the unmodified boxes CLI | boxes owner: optional only — (1) `bin/boxes doctor --json` could report the `ctrs` engine check that the container template actually requires (today it reports ssh only); (2) a documented box template or profile for an xnet payload (pinned xsh + sources) so a box can `boxes new --template xnet` instead of staging over `exec` stdin; no blocking change for this fixture |
 | xnet | Rootless SDK named streams (`src/sdk/sdk.xsh`), relay, controller/revoke/re-enroll, enrollment, policy, receipts in `dev/n6/consumers/receipts/` | none for this case; direct-path and kernel-WireGuard dataplane evidence stays in `N6-F-UNIT-001`/`N6-F-UNIT-003`/`N6-F-UNIT-005` |
 
@@ -189,6 +240,12 @@ xsh integrations/n6/run-host.xsh            # receipt dev/n6/consumers/receipts/
 # real boxes fixture (Threadripper host, real ~/repos/boxes, scratch BOXES_DATA)
 xsh integrations/n6/boxes-host.xsh          # receipt dev/n6/consumers/receipts/n6-consumer-boxes.txt
 
+# installed-VM Laputa generation rollback (threadripper KVM, six alpha boots A–F)
+XNET_VM_HOST=threadripper XNET_VM_XNET_COMMIT=285fb1c \
+  sh dev/n6/vm/run.sh lab3-run   # receipt dev/n6/consumers/receipts/laputa-vm-rollback.txt
+# optional second profile (qemu-maintained x86_64 rollback pair, same driver)
+XNET_VM_PROFILE=qemu-maintained XNET_VM_HOST=threadripper \
+  sh dev/n6/vm/run.sh lab3-run   # receipt dev/n6/consumers/receipts/laputa-vm-rollback-maintained.txt
 # pure fixture logic
 xsht test tests/integrations/n6_stats.xsh tests/integrations/n6_rollback.xsh
 ```
@@ -211,9 +268,10 @@ disposable `BOXES_DATA` under `.work/tmp/`; it removes its box when finished.
   container has no TUN or netlink capability); the kernel WireGuard meshed
   dataplane is covered by the installed-VM stage-2 receipts and the netns
   harnesses, not re-run inside a box.
-- The Laputa fixture runs the activation state machine and service restore in
-  the netns harness; the installed-VM rollback requires a two-generation
-  bundle and a Laputa build window (ask above).
+- The installed-VM rollback runs one alpha VM (the single-VM rollback) with a
+  stable gen-1 beta lab peer; desktop session, SSH, Git, DNS and roaming are
+  not re-run in its boots (the stage-2b receipt covers them). The container
+  Laputa fixture remains as the activation state machine unit/section model.
 - The direct underlay capture checks the stream marker and backlog marker are
   absent from the SDK's UDP traffic while a plaintext control marker is visible
   in a second capture (proves the capture path is live).

@@ -1257,13 +1257,19 @@ lab2_init() {
     [ -n "${XNET_VM_MEMORY:-}" ] || MEMORY=4G
     [ -n "${XNET_VM_SMP:-}" ] || SMP=4
   fi
-  MEMORY_MAX=${XNET_VM_MEMORY_MAX:-12G}
   QEMU_AARCH64=${XNET_QEMU_AARCH64:-qemu-system-aarch64}
   QEMU_X86_64=${XNET_QEMU_X86_64:-qemu-system-x86_64}
   LAUNCHER=${XNET_VM_LAUNCHER:-smolrunners-launcher}
   LAUNCH_MODE=none
   if [ "$HOST" = threadripper ] && [ "$ON_HOST" = 1 ] && [ "$LAUNCHER" != none ]; then
     LAUNCH_MODE=launcher
+  fi
+  MEMORY_MAX=${XNET_VM_MEMORY_MAX:-}
+  if [ -z "$MEMORY_MAX" ]; then
+    # The experimental cgroup tree is shared (32G total, other lanes hold
+    # ~20G); 2x12G admission was refused, so the 4G workstation guest runs in
+    # a 4608M budget. Set XNET_VM_MEMORY_MAX to raise it.
+    if [ "$LAUNCH_MODE" = launcher ]; then MEMORY_MAX=4608M; else MEMORY_MAX=$MEMORY; fi
   fi
   DISPLAY_MODE=${XNET_QEMU_DISPLAY:-egl-headless}
   FIRMWARE_DIR=${XNET_VM_FIRMWARE_DIR:-/usr/share/qemu}
@@ -1482,6 +1488,7 @@ lab2_launch_qemu() { # role boot pidfile -- argv...
   l2q_log=$RUN/qemu-$l2q_role-boot$l2q_boot.log
   if [ "$LAUNCH_MODE" = launcher ]; then
     l2q_cg=/sys/fs/cgroup/experimental/qualification/xnet-2b-$l2q_role-$l2q_boot
+    rmdir "$l2q_cg" 2>/dev/null || true
     mkdir -p "$l2q_cg" 2>/dev/null || true
     nohup doas "$LAUNCHER" --cgroup "$l2q_cg" --memory-max "$MEMORY_MAX" -- "$@" >"$l2q_log" 2>&1 < /dev/null &
   else
@@ -1723,6 +1730,7 @@ lab2_run() {
   lab_stop_pidfile "$RUN/qemu-beta.pid"
   lab_stop_relay 2>/dev/null || true
   lab_stop_controller 2>/dev/null || true
+  lab2_cleanup_cgroups
   lab2_collect_receipt "$rebooted"
 }
 
@@ -1893,6 +1901,14 @@ lab2_remote_run() { # lab2-command
     done
   fi
   return "$l2r_status"
+}
+
+lab2_cleanup_cgroups() {
+  [ "$LAUNCH_MODE" = launcher ] || return 0
+  for l2c in /sys/fs/cgroup/experimental/qualification/xnet-2b-*; do
+    [ -d "$l2c" ] || continue
+    rmdir "$l2c" 2>/dev/null || true
+  done
 }
 
 lab2_status() {

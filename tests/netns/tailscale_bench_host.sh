@@ -14,7 +14,7 @@
 # Env:
 #   XNET_HOST             ssh host (default threadripper)
 #   XNET_DERP_STAGE       throwaway stage dir on the host
-#                         (default .../boss/.work/tmp/n3-derp-build-1131238)
+#                         (default .../xnet/.work/tmp/n3-derp-build-1131238)
 #   XNET_TOOLS_DIR        pinned 34d13701 xsh/xsht directory on the host
 #   XNET_N3_IMAGE         pinned namespace/qualification image (default xnet-netns:alpine3.25-n3)
 #   XNET_REMEASURE_XNET   1 to re-run tests/netns/n3.sh n3-bench in the same session
@@ -39,8 +39,8 @@ export COPYFILE_DISABLE=1
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 root=$(CDPATH='' cd -- "$here/../.." && pwd)
 host=${XNET_HOST:-threadripper}
-stage=${XNET_DERP_STAGE:-/home/josh/repos/boss/.work/tmp/n3-derp-build-1131238}
-tools=${XNET_TOOLS_DIR:-/home/josh/repos/boss/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565}
+stage=${XNET_DERP_STAGE:-/home/josh/repos/laputa-systems/xnet/.work/tmp/n3-derp-build-1131238}
+tools=${XNET_TOOLS_DIR:-/home/josh/repos/laputa-systems/xnet/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565}
 image=${XNET_N3_IMAGE:-xnet-netns:alpine3.25-n3}
 remeasure_xnet=${XNET_REMEASURE_XNET:-0}
 relay_probe=${XNET_RELAY_PROBE:-0}

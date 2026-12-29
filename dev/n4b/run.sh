@@ -32,8 +32,8 @@ if [ -n "$missing" ]; then
 fi
 
 host=${XNET_HOST:-threadripper}
-stage=${XNET_STAGE:-/home/josh/repos/boss/.work/tmp/xnet-n4b-e}
-tools=${XNET_TOOLS_DIR:-/home/josh/repos/boss/.work/tmp/xnet-n4b-tools/release-34d13701b43f9850420efc98e68b0f87bec74565}
+stage=${XNET_STAGE:-/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-n4b-e}
+tools=${XNET_TOOLS_DIR:-/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-n4b-tools/release-34d13701b43f9850420efc98e68b0f87bec74565}
 image=${XNET_N4B_IMAGE:-xnet-netns:alpine3.25-n3}
 xd_repo=${XNET_XD_REPO:-$HOME/repos/laputa-systems/xd}
 usr_repo=${XNET_USR_REPO:-$HOME/repos/usr}

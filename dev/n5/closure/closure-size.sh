@@ -32,7 +32,7 @@ x86_64_body="$scratch/x86_64-body.txt"
 macos_exit=1
 arm64_exit=1
 x86_64_exit=1
-remote_stage=${XNET_STAGE:-/home/josh/repos/boss/.work/tmp/xnet-closure}
+remote_stage=${XNET_STAGE:-/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-closure}
 remote_prepared=0
 cleanup() {
     if [ "${XNET_KEEP_SCRATCH:-0}" != 1 ]; then

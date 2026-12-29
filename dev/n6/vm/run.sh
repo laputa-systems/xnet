@@ -868,7 +868,7 @@ XNET_DNS_NAME=svc.mesh.xnet
 XNET_XSH=/tmp/xnet-lab/bin/xsh
 XNET_LAB_DIR=/tmp/xnet-lab
 XNET_STATE=/tmp/xnet-lab/state
-XNET_DAEMON_STATUS=/tmp/xnet-lab/state/daemon.lab_status.json
+XNET_DAEMON_STATUS=/tmp/xnet-lab/state/daemon.status.json
 XNET_EVENT_TIMEOUT_S=45
 XNET_CHECK_TIMEOUT_S=20
 EOF
@@ -977,7 +977,7 @@ lab_wait_console() { # file pattern label timeout-seconds
 lab_handle_event() { # name
   he=$1
   for role in alpha beta; do
-    clog=$RUN/console-$role.lab_log
+    clog=$RUN/console-$role.log
     if grep -q "XNET_EVENT $he" "$clog" 2>/dev/null && [ ! -f "$RUN/handled-$he-$role" ]; then
       : >"$RUN/handled-$he-$role"
       lab_log "event $he from $role"

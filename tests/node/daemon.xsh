@@ -508,3 +508,44 @@ test daemon_stop_file_and_reload_file { |ctx| {
   assert reload_text.find("daemon-event kind=exit tick=2 adapters_stopped=0 keep_adapters=false") != null
   assert fp"{reload_arg}".kind()? == null
 }}
+
+test adapter_argv_tokens_and_launch_paths {
+  let tokens: List[Str] = ["xnet-adapter", "--wg-bind", "127.0.0.1:51830", "--state", "/run/xnet/adapter-beta.state"]
+  if let native = lib.adapter_argv_tokens(tokens) {
+    assert lib.same_tokens(native, tokens)
+  } else {
+    assert false
+  }
+  let xsh_parts: List[Str] = ["/usr/bin/xsh", "/xnet/src/adapter/loop.xsh", "xnet-adapter", "--wg-bind", "127.0.0.1:51830", "--state", "/run/xnet/adapter-beta.state"]
+  if let parsed = lib.adapter_argv_tokens(xsh_parts) {
+    assert lib.same_tokens(parsed, tokens)
+  } else {
+    assert false
+  }
+  let mac_parts: List[Str] = ["", "/usr/bin/xsh", "/xnet/src/adapter/loop.xsh", "xnet-adapter", "--wg-bind", "127.0.0.1:51830", "--state", "/run/xnet/adapter-beta.state"]
+  if let parsed = lib.adapter_argv_tokens(mac_parts) {
+    assert lib.same_tokens(parsed, tokens)
+  } else {
+    assert false
+  }
+  assert lib.adapter_argv_tokens(["xsh", "src/node/daemon.xsh"]) == null
+  assert lib.adapter_argv_tokens(["/usr/bin/xsh", "/xnet/src/other.xsh", "xnet-adapter", "--state", "/x"]) == null
+  assert lib.adapter_argv_tokens(["xnet-adapter"]) != null
+  assert lib.adapter_argv_tokens([]) == null
+  let runtime = lib.current_runtime_path()?
+  assert !runtime.is_empty()
+  let cfg = base_config()
+  let relay_record = apply.RelayRecord(name: "relay-a", address: "10.99.1.3", port: 443, ca_sha256: "XMyw0A+Po7uqsQEaoUZtMGiyoWdxzE4Zvrigqaz8ujk=", grant: "AA==", relay_ca_file: "/run/xnet/relay-ca.pem")
+  let desired = apply.desired_peers(
+    ctl.PeerMap(generation: 1, issued_ms: 1000, expires_ms: 100000, high_water_ms: 1000,
+      self: ctl.Peer(device: "alpha", control_key: bytes.zero(32)?, wg_key: bytes.zero(32)?, binding: bytes.zero(64)?, v4: "100.64.0.1", v6: "fd00::1", endpoints: [], expires_ms: 100000),
+      peers: {["beta"]: ctl.Peer(device: "beta", control_key: bytes.zero(32)?, wg_key: bytes.zero(32)?, binding: bytes.zero(64)?, v4: "100.64.0.2", v6: "fd00::2", endpoints: [], expires_ms: 100000)},
+      retired_control: {}, retired_wg: {}),
+    5000, [], {["beta"]: "10.99.1.2:52840"}, 51830, 52840, true, false,
+  )?
+  let plans = agentlib.adapter_plans({...cfg, adapter_mode: "xsh"}, desired, null, {})?
+  assert plans.len() == 1 and plans[0].device == "beta"
+  assert plans[0].tokens[0] == "xnet-adapter"
+  let argv = apply.adapter_launch_argv("xsh", runtime, "/xnet/src/adapter/loop.xsh", plans[0].tokens)
+  assert argv[0] == runtime and argv[1] == "/xnet/src/adapter/loop.xsh" and argv[2] == "xnet-adapter"
+}

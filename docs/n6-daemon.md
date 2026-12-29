@@ -51,6 +51,7 @@ Exit codes: 0 on clean stop/`--once` tick completion even when controller sync f
 | `path_fallback_mode` | `relay` when a relay record exists, else `none` | path-file directive when the machine authorizes no direct path |
 | `rotate_before_ms` | `0` (disabled) | rotate online when the persisted map/self lease expires within this horizon |
 | `stun_server` | none | IPv4 `host:port` STUN service queried over the probe socket; needs `path_probe_bind` |
+| `adapter_mode` | none (`c`) | adapter implementation: absent/`c` spawns `adapter_binary` (native `xnet-adapter`); `xsh` spawns `src/adapter/loop.xsh` under the daemon's own XSH runtime with the same plan tokens (`docs/n6-adapter.md`) |
 
 `contracts.node.validate_agent` validates the optional fields (canonical IPv4 candidate endpoints, bounded lists, interval and horizon ranges, fallback mode enum, non-conflicting probe port). `agent.xsh enroll`/`rotate` preserve these fields when rewriting the config.
 

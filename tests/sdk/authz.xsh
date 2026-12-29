@@ -101,31 +101,24 @@ test authorize_matches_policy_semantics_and_reasons {
   assert !wrong_self.accept and wrong_self.reason == .BadRequest
 }
 
-test policy_devices_track_leases_and_high_water_mark {
+test map_and_peer_liveness_high_water_mark_blocks_rollback {
   let map = make_map()?
-  let live = authz.policy_devices(map, 2000)
-  assert live.len() == 3
-  for entry in live {
-    assert entry.active
-  }
-  let later = authz.policy_devices(map, 6000)
-  var gamma_active = true
-  var beta_active = false
-  for entry in later {
-    if entry.device == "gamma" { gamma_active = entry.active }
-    if entry.device == "beta" { beta_active = entry.active }
-  }
-  assert !gamma_active and beta_active
-  let expired = authz.policy_devices(map, 60000)
-  for entry in expired {
-    assert !entry.active
-  }
-  # A wall clock moving backwards cannot revive expired authority.
-  let observed = ctl.observe(map, 6000)
-  let rewound = authz.policy_devices(observed, 2000)
-  for entry in rewound {
-    if entry.device == "gamma" { assert !entry.active }
-  }
-  let revoked = authz.authorize(observed, sample_policy(), "alpha", "gamma", authz.ServiceSpec(name: "echo", port: 7000), 2000)
-  assert !revoked.accept and revoked.reason == .LeaseExpired
+  let policy = sample_policy()
+  let echo = authz.ServiceSpec(name: "echo", port: 7000)
+  let live = authz.authorize(map, policy, "alpha", "beta", echo, 2000)
+  assert live.accept and live.reason == .Accept
+  let later = authz.authorize(map, policy, "alpha", "beta", echo, 39999)
+  assert later.accept
+  let peer_expired = authz.authorize(map, policy, "alpha", "beta", echo, 40000)
+  assert !peer_expired.accept and peer_expired.reason == .LeaseExpired
+  # Gamma's peer lease expired at 5000 and stays expired even when the wall
+  # clock moves backwards after the high-water mark observed the later time.
+  let observed = ctl.observe(map, 40000)
+  let rewound = authz.authorize(observed, policy, "alpha", "gamma", echo, 2000)
+  assert !rewound.accept and rewound.reason == .LeaseExpired
+  assert ctl.effective_now(observed, 2000) == 40000
+  let beta_rewound = authz.authorize(observed, policy, "alpha", "beta", echo, 2000)
+  assert !beta_rewound.accept and beta_rewound.reason == .LeaseExpired
+  let still_live = authz.authorize(map, policy, "alpha", "beta", echo, 39999)
+  assert still_live.accept
 }

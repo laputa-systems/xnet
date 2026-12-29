@@ -150,7 +150,7 @@ pure with_keys(config: node.AgentConfig, wg_private_key: Str, control_seed: Str)
     path_probe_bind: config.path_probe_bind, path_probe_interval_ms: config.path_probe_interval_ms,
     path_candidates: config.path_candidates, path_direct_peers: config.path_direct_peers,
     path_fallback_mode: config.path_fallback_mode, rotate_before_ms: config.rotate_before_ms,
-    stun_server: config.stun_server,
+    stun_server: config.stun_server, adapter_mode: config.adapter_mode,
   )
 }
 
@@ -675,6 +675,26 @@ export proc adapter_plans(
   Ok(plans)
 }
 
+## Builds the child command for one adapter plan: the native `adapter_binary`
+## with the plan tokens, or the XSH adapter loop under this runtime with the
+## same tokens after the loop script (`adapter_mode: "xsh"`).
+export proc adapter_command(config: node.AgentConfig, plan: AdapterPlan, log_text: Str) -> Result[Command, Error] {
+  let log_path = fp"{log_text}"
+  if apply.adapter_is_xsh(config.adapter_mode) {
+    let runtime = lib.current_runtime_path()?
+    let script = lib.adapter_loop_path()?
+    let argv = apply.adapter_launch_argv(config.adapter_mode, runtime, script, plan.tokens)
+    return Ok(process.command_argv(
+      runtime, argv, detach: true, new_session: true, ignore_hup: true,
+      stdout: log_path, stderr: log_path, stdout_append: true, stderr_append: true,
+    ))
+  }
+  Ok(process.command_argv(
+    config.adapter_binary, plan.tokens, detach: true, new_session: true, ignore_hup: true,
+    stdout: log_path, stderr: log_path, stdout_append: true, stderr_append: true,
+  ))
+}
+
 ## Pure reconciliation decision: keep one running adapter per matching plan,
 ## start missing plans and stop everything else (stale or duplicate processes).
 export pure plan_adapter_action(plans: List[AdapterPlan], running: List[lib.AdapterProcess]) -> AdapterAction {
@@ -752,22 +772,22 @@ proc reconcile_adapters(
         Err(problem) => { failures = [@failures, f"adapter state {plan.device}: {describe_error(problem)}"] }
       }
       let log_text = apply.adapter_log_path(config.state_dir, plan.device)
-      let command = process.command_argv(
-        config.adapter_binary, plan.tokens,
-        detach: true, new_session: true, ignore_hup: true,
-        stdout: fp"{log_text}", stderr: fp"{log_text}", stdout_append: true, stderr_append: true,
-      )
-      match process.spawn(command) {
-        Ok(child) => {
-          match lib.wait_adapter_ready(config.state_dir, plan.device, child.pid, state_text) {
-            Ok(_) => {
-              records = [@records, AdapterRecord(device: plan.device, pid: child.pid, state_file: state_text, tokens: plan.tokens)]
+      match adapter_command(config, plan, log_text) {
+        Ok(command) => {
+          match process.spawn(command) {
+            Ok(child) => {
+              match lib.wait_adapter_ready(config.state_dir, plan.device, child.pid, state_text) {
+                Ok(_) => {
+                  records = [@records, AdapterRecord(device: plan.device, pid: child.pid, state_file: state_text, tokens: plan.tokens)]
+                }
+                Err(problem) => {
+                  failures = [@failures, f"adapter {plan.device}: {describe_error(problem)}"]
+                  let _ = try { lib.stop_pid(child.pid)? }
+                  let _ = try { lib.remove_state_file(config.state_dir, apply.adapter_state_name(plan.device))? }
+                }
+              }
             }
-            Err(problem) => {
-              failures = [@failures, f"adapter {plan.device}: {describe_error(problem)}"]
-              let _ = try { lib.stop_pid(child.pid)? }
-              let _ = try { lib.remove_state_file(config.state_dir, apply.adapter_state_name(plan.device))? }
-            }
+            Err(problem) => { failures = [@failures, f"adapter {plan.device}: {describe_error(problem)}"] }
           }
         }
         Err(problem) => { failures = [@failures, f"adapter {plan.device}: {describe_error(problem)}"] }
@@ -926,7 +946,9 @@ export proc sync_dataplane(
   path_files: Map[Str],
   manage_adapters: Bool,
 ) -> Result[SyncResult, Error] {
-  lib.validate_binary_file(config.adapter_binary, "adapter_binary")?
+  if !apply.adapter_is_xsh(config.adapter_mode) {
+    lib.validate_binary_file(config.adapter_binary, "adapter_binary")?
+  }
   lib.ensure_state_dir(config.state_dir)?
   let digest = lib.ca_file_digest(config.controller.ca_file)?
   apply.verify_controller_ca(config.controller, digest)?
@@ -1026,9 +1048,11 @@ proc address_matches(
 ## Checks dataplane convergence and returns counts plus mismatch diagnostics.
 export proc status_report(config: node.AgentConfig, now_ms: Int, force_relay: Bool) -> Result[StatusReport, Error] {
   var failures: List[Str] = []
-  match lib.validate_binary_file(config.adapter_binary, "adapter_binary") {
-    Ok(_) => ()
-    Err(problem) => { failures = [@failures, problem.message] }
+  if !apply.adapter_is_xsh(config.adapter_mode) {
+    match lib.validate_binary_file(config.adapter_binary, "adapter_binary") {
+      Ok(_) => ()
+      Err(problem) => { failures = [@failures, problem.message] }
+    }
   }
   match lib.check_state_dir(config.state_dir) {
     Ok(_) => ()

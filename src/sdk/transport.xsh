@@ -13,6 +13,8 @@ use contracts.error as xerr
 use contracts.identity as id
 use contracts.wire as cwire
 use net
+use node.apply as apply
+use node.lib as lib
 use relay.client as relay_client
 use relay.frames as frames
 use sdk.state as state
@@ -50,11 +52,22 @@ export type RelayQueued = {link: RelayLink, accepted: Bool}
 export type RelayWritten = {link: RelayLink, moved: Int}
 
 ## Connects TLS to the relay, verifies the pinned CA and binds this device's
-## single-use grant.
-export proc relay_connect(relay: state.RelayState, device: Str) -> Result[RelayLink, Error] {
+## single-use grant. The CA path must match the agent's configured
+## `relay_ca_file`; the private CA file is re-read and its SHA-256 must equal
+## `relay.ca_sha256` before any TLS connection is attempted.
+export proc relay_connect(relay: state.RelayState, device: Str, configured_ca_file: Str?) -> Result[RelayLink, Error] {
   guard id.name_ok(device) else {
     return Err(xerr.XnetError.Invalid(f"invalid relay device name {device}"))
   }
+  guard let configured = configured_ca_file else {
+    return Err(xerr.XnetError.Denied("relay CA file is not configured"))
+  }
+  if relay.ca_file != configured {
+    return Err(xerr.XnetError.Denied("relay CA path does not match agent config"))
+  }
+  let digest = lib.file_digest(configured, "relay ca_file", 1048576, true)?
+  let offered = id.key_from_text(relay.ca_sha256)?
+  apply.verify_relay_ca(offered, digest)?
   let ca = fp"{relay.ca_file}"
   let conn = relay_client.connect_tls(relay.address, relay.port, relay.name, ca, 5s)?
   match relay_client.bind(conn, device, relay.grant, 5s) {

@@ -7,6 +7,7 @@ use contracts.identity as id
 use contracts.policy as pol
 use contracts.routes as routes
 use node.apply as apply
+use node.lib as lib
 
 type Vector = {public: Str, wg: Str, sig: Str}
 
@@ -281,4 +282,27 @@ test desired_peers_caps_active_peers_at_adapter_range {
   assert planned[63].underlay_bind_port == 52822 + 63
   assert apply.port_ranges_ok(52831, 53840, 51820) is Ok(_)
   assert apply.port_ranges_ok(65473, 53840, 51820) is Err(_)
+}
+
+test adapter_mode_and_launch_argv {
+  assert apply.adapter_is_xsh(null) == false
+  assert !apply.adapter_is_xsh("c")
+  assert apply.adapter_is_xsh("xsh")
+  let tokens: List[Str] = [
+    "xnet-adapter", "--wg-bind", "127.0.0.1:51830", "--wg-upstream", "127.0.0.1:51820",
+    "--underlay-bind", "0.0.0.0:52840", "--underlay-peer", "10.99.1.2:52840",
+    "--state", "/run/xnet/adapter-beta.state",
+  ]
+  let native_argv = apply.adapter_launch_argv(null, "/usr/bin/xsh", "/xnet/src/adapter/loop.xsh", tokens)
+  assert lib.same_tokens(native_argv, tokens)
+  let native_c = apply.adapter_launch_argv("c", "/usr/bin/xsh", "/xnet/src/adapter/loop.xsh", tokens)
+  assert lib.same_tokens(native_c, tokens)
+  let xsh_argv = apply.adapter_launch_argv("xsh", "/usr/bin/xsh", "/xnet/src/adapter/loop.xsh", tokens)
+  assert xsh_argv.len() == tokens.len() + 2
+  assert xsh_argv[0] == "/usr/bin/xsh" and xsh_argv[1] == "/xnet/src/adapter/loop.xsh"
+  assert xsh_argv[2] == "xnet-adapter" and xsh_argv[3] == "--wg-bind"
+  assert xsh_argv[-1] == "/run/xnet/adapter-beta.state"
+  if let parsed = lib.adapter_argv_tokens(xsh_argv) {
+    assert lib.same_tokens(parsed, tokens)
+  }
 }

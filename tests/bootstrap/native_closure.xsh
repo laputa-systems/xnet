@@ -136,10 +136,12 @@ test closure_write_regenerates_and_check_detects_drift { |ctx| {
   temp.mkdir(p"src/path", parents: true)
   temp.mkdir(p"src/control", parents: true)
   temp.mkdir(p"src/relay", parents: true)
+  temp.mkdir(p"src/adapter", parents: true)
   temp.mkdir(p"dev/n6/native-compile", parents: true)
   let entries = [
     "src/node/daemon.xsh", "src/node/agent.xsh", "src/node/node.xsh",
     "src/path/agent.xsh", "src/control/controller.xsh", "src/relay/relay.xsh",
+    "src/adapter/loop.xsh",
   ]
   temp.write(p"src/node/daemon.xsh", "##! fixture entry\n")
   temp.write(p"src/node/agent.xsh", "##! fixture entry\n")
@@ -147,6 +149,7 @@ test closure_write_regenerates_and_check_detects_drift { |ctx| {
   temp.write(p"src/path/agent.xsh", "##! fixture entry\n")
   temp.write(p"src/control/controller.xsh", "##! fixture entry\n")
   temp.write(p"src/relay/relay.xsh", "##! fixture entry\n")
+  temp.write(p"src/adapter/loop.xsh", "##! fixture entry\n")
   temp.write(p"src/unused.xsh", "##! unreachable fixture module\n")
   let script = (fs.cwd()? / CLOSURE_CHECK_SCRIPT).display()
   let write = run_closure(ctx.xsh_bin, [script, "--write"], root)?
@@ -162,7 +165,8 @@ test closure_write_regenerates_and_check_detects_drift { |ctx| {
   assert parsed.get("entrypoints")?.require(List[Str])? == (entries |> sort())
   let reachable = parsed.get("reachable_modules")?.require(List[Map[Any]])?
   assert reachable.len() == entries.len()
-  assert reachable[0].get("path")?.require(Str)? == "src/control/controller.xsh"
+  assert reachable[0].get("path")?.require(Str)? == "src/adapter/loop.xsh"
+  assert reachable[-1].get("path")?.require(Str)? == "src/relay/relay.xsh"
   let again = run_closure(ctx.xsh_bin, [script, "--check"], root)?
   assert again.code == 0, again.stdout + again.stderr
   assert f"closure-check ok reachable_modules={entries.len()} " in again.stdout

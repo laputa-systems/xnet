@@ -1,5 +1,14 @@
 {
+  "adapter_retirement": {
+    "expected_linux_closure_reduction_bytes": 20398240,
+    "linux_aarch64_adapter_bytes": 19804776,
+    "linux_x86_64_adapter_bytes": 20398240,
+    "macos_adapter": "retained for its separate utun work",
+    "replacement": "src/adapter/loop.xsh",
+    "status": "not retired; the C/OpenSSL adapter stays default until XSH adapter parity is accepted"
+  },
   "entrypoints": [
+    "src/adapter/loop.xsh",
     "src/control/controller.xsh",
     "src/node/agent.xsh",
     "src/node/daemon.xsh",
@@ -10,6 +19,16 @@
   "generator": "dev/n6/native-compile/closure.xsh",
   "pending_entrypoints": [],
   "reachable_modules": [
+    {
+      "bytes": 29961,
+      "lines": 976,
+      "path": "src/adapter/loop.xsh"
+    },
+    {
+      "bytes": 11368,
+      "lines": 289,
+      "path": "src/adapter/looplib.xsh"
+    },
     {
       "bytes": 20175,
       "lines": 485,
@@ -36,8 +55,8 @@
       "path": "src/contracts/identity.xsh"
     },
     {
-      "bytes": 19080,
-      "lines": 400,
+      "bytes": 19544,
+      "lines": 409,
       "path": "src/contracts/node.xsh"
     },
     {
@@ -121,18 +140,18 @@
       "path": "src/node/agent.xsh"
     },
     {
-      "bytes": 53045,
-      "lines": 1363,
+      "bytes": 54213,
+      "lines": 1387,
       "path": "src/node/agentlib.xsh"
     },
     {
-      "bytes": 20075,
-      "lines": 531,
+      "bytes": 20896,
+      "lines": 550,
       "path": "src/node/apply.xsh"
     },
     {
-      "bytes": 49574,
-      "lines": 1286,
+      "bytes": 50341,
+      "lines": 1299,
       "path": "src/node/daemon.xsh"
     },
     {
@@ -141,8 +160,8 @@
       "path": "src/node/daemonlib.xsh"
     },
     {
-      "bytes": 11590,
-      "lines": 339,
+      "bytes": 13442,
+      "lines": 390,
       "path": "src/node/lib.xsh"
     },
     {
@@ -224,18 +243,18 @@
   "schema_version": 1,
   "totals": {
     "all": {
-      "bytes": 844986,
-      "lines": 21805,
-      "modules": 60
+      "bytes": 913005,
+      "lines": 23717,
+      "modules": 62
     },
     "reachable": {
-      "bytes": 653502,
-      "lines": 16693,
-      "modules": 42
+      "bytes": 699903,
+      "lines": 18074,
+      "modules": 44
     },
     "unreachable": {
-      "bytes": 191484,
-      "lines": 5112,
+      "bytes": 213102,
+      "lines": 5643,
       "modules": 18
     }
   },
@@ -286,13 +305,13 @@
       "path": "src/relay/client.xsh"
     },
     {
-      "bytes": 3956,
-      "lines": 95,
+      "bytes": 3178,
+      "lines": 77,
       "path": "src/sdk/authz.xsh"
     },
     {
-      "bytes": 29376,
-      "lines": 823,
+      "bytes": 33517,
+      "lines": 936,
       "path": "src/sdk/client.xsh"
     },
     {
@@ -301,33 +320,33 @@
       "path": "src/sdk/handshake.xsh"
     },
     {
-      "bytes": 16605,
+      "bytes": 16829,
       "lines": 330,
       "path": "src/sdk/sdk.xsh"
     },
     {
-      "bytes": 34570,
-      "lines": 887,
+      "bytes": 46070,
+      "lines": 1178,
       "path": "src/sdk/service.xsh"
     },
     {
-      "bytes": 18687,
-      "lines": 550,
+      "bytes": 20986,
+      "lines": 610,
       "path": "src/sdk/session.xsh"
     },
     {
-      "bytes": 9225,
-      "lines": 241,
+      "bytes": 12674,
+      "lines": 309,
       "path": "src/sdk/state.xsh"
     },
     {
-      "bytes": 7908,
-      "lines": 231,
+      "bytes": 8582,
+      "lines": 244,
       "path": "src/sdk/transport.xsh"
     },
     {
-      "bytes": 20483,
-      "lines": 555,
+      "bytes": 20592,
+      "lines": 559,
       "path": "src/sdk/wire.xsh"
     }
   ],
@@ -350,6 +369,7 @@
     {
       "name": "connect",
       "used_by": [
+        "src/adapter/loop.xsh",
         "src/control/client.xsh"
       ]
     },
@@ -378,6 +398,12 @@
       ]
     },
     {
+      "name": "read_bytes",
+      "used_by": [
+        "src/adapter/loop.xsh"
+      ]
+    },
+    {
       "name": "read_text",
       "used_by": [
         "src/node/lib.xsh",
@@ -387,6 +413,7 @@
     {
       "name": "recv",
       "used_by": [
+        "src/adapter/loop.xsh",
         "src/control/protocol.xsh",
         "src/relay/server.xsh"
       ]
@@ -394,6 +421,7 @@
     {
       "name": "recv_from",
       "used_by": [
+        "src/adapter/loop.xsh",
         "src/discovery/probe.xsh",
         "src/discovery/stun.xsh",
         "src/node/daemon.xsh",
@@ -410,6 +438,7 @@
     {
       "name": "send",
       "used_by": [
+        "src/adapter/loop.xsh",
         "src/control/protocol.xsh",
         "src/relay/server.xsh"
       ]
@@ -417,6 +446,7 @@
     {
       "name": "send_to",
       "used_by": [
+        "src/adapter/loop.xsh",
         "src/discovery/probe.xsh",
         "src/discovery/stun.xsh",
         "src/node/daemon.xsh",
@@ -439,6 +469,7 @@
     {
       "name": "tls_connect",
       "used_by": [
+        "src/adapter/loop.xsh",
         "src/control/client.xsh"
       ]
     },
@@ -451,6 +482,7 @@
     {
       "name": "write_atomic",
       "used_by": [
+        "src/adapter/loop.xsh",
         "src/node/lib.xsh",
         "src/node/node.xsh"
       ]
@@ -470,6 +502,8 @@
         "bytes.zero"
       ],
       "used_by": [
+        "src/adapter/loop.xsh",
+        "src/adapter/looplib.xsh",
         "src/contracts/codec.xsh",
         "src/contracts/control.xsh",
         "src/contracts/identity.xsh",
@@ -529,6 +563,7 @@
         "fs.temp_sibling"
       ],
       "used_by": [
+        "src/adapter/loop.xsh",
         "src/control/controller.xsh",
         "src/node/lib.xsh",
         "src/node/node.xsh",
@@ -553,6 +588,7 @@
         "io.flush_stdout"
       ],
       "used_by": [
+        "src/adapter/loop.xsh",
         "src/node/daemon.xsh",
         "src/path/agent.xsh",
         "src/path/agentlib.xsh",
@@ -605,9 +641,12 @@
         "net.connect",
         "net.listen",
         "net.udp_bind",
+        "net.validate_root_bundle",
+        "net.wait_any",
         "net.wait_ready"
       ],
       "used_by": [
+        "src/adapter/loop.xsh",
         "src/control/client.xsh",
         "src/control/protocol.xsh",
         "src/control/server.xsh",
@@ -621,12 +660,28 @@
       ]
     },
     {
+      "name": "path",
+      "symbols": [
+        "path.absolute",
+        "path.byte_len",
+        "path.chmod",
+        "path.kind",
+        "path.metadata",
+        "path.mkdir",
+        "path.remove"
+      ],
+      "used_by": [
+        "src/node/lib.xsh"
+      ]
+    },
+    {
       "name": "process",
       "symbols": [
         "process.command_argv",
         "process.current_pid",
         "process.kill",
         "process.list",
+        "process.script_path",
         "process.spawn"
       ],
       "used_by": [
@@ -675,6 +730,7 @@
         "time.sleep"
       ],
       "used_by": [
+        "src/adapter/loop.xsh",
         "src/control/controller.xsh",
         "src/control/server.xsh",
         "src/discovery/stun.xsh",
@@ -700,6 +756,7 @@
         "unix.take_signals"
       ],
       "used_by": [
+        "src/adapter/loop.xsh",
         "src/control/config.xsh",
         "src/control/server.xsh",
         "src/discovery/stun.xsh",

@@ -108,7 +108,7 @@ test frames_roundtrip_all_kinds_and_refusals {
   assert reset_decoded.kind == .Reset
   let info = wire.decode_reset_data(reset_decoded.data)?
   assert info.reason == .Denied and info.text == "not allowed"
-  for reason in [wire.Denied, wire.UnknownService, wire.MapExpired, wire.Backpressure, wire.Protocol, wire.Closed] {
+  for reason in [wire.Denied, wire.UnknownService, wire.MapExpired, wire.Backpressure, wire.Protocol, wire.Closed, wire.PeerUnknown] {
     match wire.reset_from_code(wire.reset_code(reason)) {
       null => assert false
       found => assert found == reason
@@ -118,6 +118,7 @@ test frames_roundtrip_all_kinds_and_refusals {
   assert wire.reset_from_code(0) == null
   assert wire.reset_token(.UnknownService) == "unknown-service"
   assert wire.reset_token(.MapExpired) == "map-expired"
+  assert wire.reset_token(.PeerUnknown) == "unknown-peer"
 
   assert wire.encode_frame(wire.Frame(kind: .Data, seq: 0, ack: 0, window: 0, data: bytes.zero(0)?)) is Err(_)
   assert wire.encode_frame(wire.Frame(kind: .Ack, seq: 1, ack: 0, window: 0, data: bytes.zero(0)?)) is Err(_)
@@ -140,7 +141,7 @@ test frames_roundtrip_all_kinds_and_refusals {
 
   assert wire.encode_reset_data(wire.ResetInfo(reason: .Closed, text: "x".repeat(97)?)) is Err(_)
   assert wire.decode_reset_data(bytes.zero(1)?) is Err(_)
-  assert wire.decode_reset_data(bytes.from_ints([7, 0])?) is Err(_)
+  assert wire.decode_reset_data(bytes.from_ints([8, 0])?) is Err(_)
   assert wire.decode_reset_data(bytes.from_ints([1, 2, 65])?) is Err(_)
 }
 

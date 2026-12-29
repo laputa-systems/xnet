@@ -174,27 +174,28 @@ release carried `net.wait_any` at measurement time.
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | C adapter | `n3-bench-c.md` (source `d910aac`, commit `718b409`) | 289.5 | 880.4 | 168.79 | 171.14 | 2000/2000 | 2.62 / 1.31 |
 | XSH adapter, fallback | `n3-bench-xsh.md` (commit `63513c6`) | 461.3 | 1051.7 | 166.57 | 164.42 | 2000/2000 | 51.14 / 52.01 |
-| XSH adapter, `net.wait_any` | `n3-bench-xsh-wait-any.md` (commit `fa810c0`, XSH `1ecebe825`) | 534.7 | 1023.5 | 165.93 | 138.94 | 2000/2000 | 51.57 / 55.07 |
+| XSH adapter, `net.wait_any` | `n3-bench-xsh-wait-any.md` (commit `2bd28a1`, XSH `1ecebe825`) | 620.5 | 1274.0 | 166.23 | 139.75 | 2000/2000 | 50.26 / 54.20 |
 
 - Stage-1 fallback relay sink 164.42 Mbps is **96.1% of the C adapter's 171.14
   Mbps** in the same container class and 95.8% of the recorded DERP 171.65 Mbps
   (the ≥95% DERP gate is 163.07 Mbps). Zero drops, `relay_errors=0`, one bind,
   `backpressure=0` in every run; frame counts match exactly (3004 forwarded
   frames).
-- RTT p50 461.3 µs (fallback) and 534.7 µs (`wait_any` run) vs 289.5 µs for C:
+- RTT p50 461.3 µs (fallback) and 620.5 µs (`wait_any` run) vs 289.5 µs for C:
   the interpreter loop adds latency the C `poll()` loop does not pay.
 - CPU per MiB is 51–55 ms/MiB vs 1.3–2.6 ms/MiB (≈20–42×): the interpreted
   loop cost per frame, matching the earlier XSH relay-server finding that the
   interpreter costs multiples of C per MiB. The CPU line is the sum of
   `/proc/<pid>/task/*/schedstat` over the blast window (2.288 MiB payload).
 - The `net.wait_any` row ran while co-tenant lanes on threadripper kept 4+
-  cores at 100% and host load was 5.38/10.20/13.87; two final runs measured sink
-  138.94 and 138.80 Mbps, RTT p50 534.7/569.7 µs, CPU 51.6/55.1 and 51.1/54.2
+  cores at 100%; the final HEAD run (load 4.71/6.97/11.77) measured sink 139.75
+  Mbps, RTT p50 620.5 µs, CPU 50.26/54.20 ms/MiB, and earlier repeats measured
+  138.94/138.80 Mbps, RTT p50 534.7/569.7 µs, CPU 51.6/55.1 and 51.1/54.2
   ms/MiB. Interleaved same-window baseline-vs-`wait_any` runs under that load
   measured 157.5 vs 153.5 and 151.5 vs 138.6 Mbps sink with identical CPU
   (50.7/51.6–52.5 ms/MiB), while the `wait_any` loop without its active-drain
   spin fell to 122 Mbps with a 156–157 ms delivery tail in both interleaved
-  pairs. The 138.94 Mbps figure is therefore host-load-bound and not a parity
+  pairs. The 139.75 Mbps figure is therefore host-load-bound and not a parity
   verdict; the ≥95% relay gate needs a quiet-host rerun when the release
   carrying XSH-728 is pinned.
 
@@ -349,7 +350,7 @@ passing** and `native/adapter/` is not retired:
    it, and the CPU lines are recorded so the gap stays visible.
 5. **Relay path throughput** was 96.1% of the C adapter at n3-bench with the
    stage-1 fallback (164.42 vs 171.14 Mbps, above 95% of DERP); the `wait_any`
-   rerun measured 138.94 Mbps under co-tenant host contention (see the relay
+   rerun measured 139.75 Mbps under co-tenant host contention (see the relay
    table note) and needs a quiet-host rerun to re-establish the gate.
 6. **XSH-729.** The TLS client stack inside a Crabc-linked `no_std` closure is
    still unmeasured, so the 49.86 MiB interpreted closure (29.8 runtime + 19.45

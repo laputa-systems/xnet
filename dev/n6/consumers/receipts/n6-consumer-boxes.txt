@@ -1,0 +1,47 @@
+== environment ==
+fixture=boxes fixture-kind=real-boxes lab-only=yes
+gateway=172.17.0.1 controller=172.17.0.1:8743 relay=172.17.0.1:9743 box=n6xnet
+env: Linux 7.3.9-0-stable x86_64
+env: NAME="Alpine Linux"
+env: 59f9f3455f6f5867a345bd06073fb6c884b74e09ce875e8336069499ccd65b36
+env: josh
+boxes-version: boxes 0.4.0
+SETUP: boxes_doctor_ssh_ok {"checks":[{"detail":"OpenSSH_10.6p1, without OpenSSL","hint":"","name":"ssh","ok":true}],"ok":true,"schema":1}
+SETUP: tls_certs error=
+SETUP: controller_started ready_file=present
+SETUP: relay_started log=relay listening=0.0.0.0:9743 relay=relay-a
+SETUP: box_created id=bca8b3f7c5c136ce workspace=/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-consumers-boxes/boxes-data/environments/bca8b3f7c5c136ce/workspace address= template=container
+PASS: box_payload_staged xnet payload (src, integrations, dev/n6/sdk, pinned xsh) inside the box exit=0 error=
+PASS: box_xnet_config_installed agent.json mode=0600 ca.pem inside /root/xnet
+SETUP: alpha_enrolled enrolled device=alpha v4=100.64.0.1 v6=fd00::1
+box-enroll: exit=0 stdout=enrolled device=bx v4=100.64.0.2 v6=fd00::2;sdk-refresh generation=2 peers=1 policy=true relay=true updated=false stderr=
+PASS: box_enrolled_and_refreshed exit=0
+SETUP: policy_allows_box_services policy rules=2 stored=true
+PASS: alpha_refreshed_with_box sdk-refresh generation=2 peers=1 policy=true relay=true updated=true
+PASS: box_refreshed_with_policy exit=0 stdout=sdk-refresh generation=2 peers=1 policy=true relay=true updated=false stderr=
+map-sha-before=30c59d37b7ddce629f54f5fd3b1a108a22c851e319dc2fb31be1a3bf7aa524e2
+PASS: box_named_service_listening service=box-echo port=7020 relay=relay-a target=127.0.0.1:7123
+box-inbound: app bytes=4096 wrote=4096 received=4096 match=true blocked=0 eof=true
+PASS: box_inbound_named_stream_echo exit=0
+PASS: box_inbound_stream_over_relay outcome=done transport=relay bytes_tx=4096 bytes_rx=4096
+PASS: relay_grants_refreshed_for_direction2 alpha=sdk-refresh generation=2 peers=1 policy=true relay=true updated=false box=sdk-refresh generation=2 peers=1 policy=true relay=true updated=false
+PASS: alpha_named_service_listening service=alpha-echo port=7021 relay=relay-a
+box-outbound: exit=0 app bytes=2048 wrote=2048 received=2048 match=true blocked=0 eof=true | sdk-connect summary outcome=done reason=ok transport=relay connects=1 ticks=1 bytes_tx=2048 bytes_rx=2048 frames_sealed=6 frames_received=5 chunks_sent=3 received_chunks=2 retransmits=0 duplicates=0 drops=0 acks_sent=3 acks_received=2 bad_records=0 max_inbound=2048 max_outbound=2048 max_local_pending=2048 relay_outbox_drops=0 udp_send_failures=0
+PASS: box_outbound_named_stream_echo exit=0
+PASS: box_outbound_stream_over_relay outcome=done transport=relay bytes_tx=2048 bytes_rx=2048
+== boxes rollback: revoke + destroy + reprovision ==
+PASS: rollback_bx_revoked revoked device=bx revoked_at_ms=1798551257800 generation=3
+PASS: rollback_alpha_refreshed_revocation sdk-refresh generation=3 peers=0 policy=true relay=true updated=true
+PASS: rollback_box_destroyed rm_exit=0 listed_after_rm=false inspect_exit=1
+PASS: rollback_service_refused_while_destroyed outcome=denied reason=unknown-peer sdk-connect summary outcome=denied reason=unknown-peer transport=none connects=0 ticks=0 bytes_tx=0 bytes_rx=0 frames_sealed=0 frames_received=0 chunks_sent=0 received_chunks=0 retransmits=0 duplicates=0 drops=0 acks_sent=0 acks_received=0 bad_records=0 max_inbound=0 max_outbound=0 max_local_pending=0 relay_outbox_drops=0 udp_send_failures=0 | sdk-denied reason=unknown-peer detail=denied: unknown-peer
+SETUP: rollback_box_reprovisioned id_before=bca8b3f7c5c136ce id_after=2328e112d6497ace workspace_after=/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-consumers-boxes/boxes-data/environments/2328e112d6497ace/workspace
+PASS: rollback_payload_reinstalled fresh box payload exit=0
+SETUP: rollback_config_reinstalled agent.json ca.pem
+box-enroll-after-rollback: exit=0 stdout=enrolled device=bx v4=100.64.0.3 v6=fd00::3;sdk-refresh generation=4 peers=1 policy=true relay=true updated=false stderr=
+PASS: rollback_bx_reenrolled_new_keys exit=0
+map-sha-after=37ae24b073a456b86681ccfb67b7a2e84e87bd16162b5ad2e1da9d8236f3487c
+PASS: rollback_map_changed_for_new_keys before=30c59d37b7ddce629f54f5fd3b1a108a22c851e319dc2fb31be1a3bf7aa524e2 after=37ae24b073a456b86681ccfb67b7a2e84e87bd16162b5ad2e1da9d8236f3487c
+box-after-rollback: app bytes=4096 wrote=4096 received=4096 match=true blocked=0 eof=true
+PASS: rollback_service_restored_after_reprovision echo_match=true received=4096 outcome=done transport=relay bytes_tx=4096 bytes_rx=4096
+workdir=/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-consumers-boxes-run.hJLIIg
+harness-summary passed=20 failed=0 setup=9

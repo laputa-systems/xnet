@@ -9,8 +9,8 @@ readiness on XSH-728 `net.wait_any`. `native/adapter/` is **not** deleted and
 the native `xnet-adapter` stays the default: the C/OpenSSL adapter is retired
 (milestone A3) only after the XSH path meets the bar (relay at ≥95% of the C
 adapter, direct at ≥95% of kernel WireGuard, no unacceptable latency or CPU) or
-native compilation lands. The measured parity numbers are in
-[Parity benches](#parity-benches).
+native compilation lands — A3 was deferred by the 2026-12-29 decision below.
+The measured parity numbers are in [Parity benches](#parity-benches).
 
 Status by milestone (`docs/n5-n6-plan.md` §5.4): **A0** done; **A1** done (the
 temporary `wait_event` fallback on `release-34d13701…`, then swapped to XSH-728
@@ -18,8 +18,9 @@ temporary `wait_event` fallback on `release-34d13701…`, then swapped to XSH-72
 now carries it: `release-7455894643bc47e87b0b9a108772652d0dbc5203` (2026-12-29)
 is pinned and the `n6-adapter-xsh` netns section (7 PASS), check/test (204 files
 clean, 432 passed) and the relay/direct/matched-MTU benches are measured under
-that pinned pair (below); **A3** not started (`native/adapter/` kept); **A4**
-not started (XSH-729 unmeasured).
+that pinned pair (below); **A3** unblocked-but-deferred pending native
+compilation (CoS decision 2026-12-29 13:18Z, below; `native/adapter/` stays the
+default); **A4** blocked on XSH-729 (unmeasured).
 
 The owner/captain direction for this lane (2026-12-29): land the fallback first
 and do not hold the branch for `net.wait_any`; when an XSH release carrying
@@ -32,6 +33,22 @@ are under the pinned pair (the earlier `1ecebe825` local-build row stays for
 history). The interpreted CPU per MiB (≈20–55× the C
 adapter) is expected and recorded as the case for native compilation
 (`N6-B-UNIT-002`).
+
+## Decision (2026-12-29): A3 deferred
+
+Owner/CoS decision relayed 2026-12-29 13:18Z ([owner-decisions.md](owner-decisions.md)):
+**do NOT retire the C adapter yet**. The XSH loop is functionally at parity and
+passes the gates — relay 169.40 Mbps = 98.4% of C / 98.6% of DERP, matched-MTU
+98.5% of DERP, direct 100.14%/99.44% of kernel WireGuard, netns 7/7 — but it
+runs interpreted at ~57× the C adapter's CPU per MiB; retiring now would swap a
+fast datapath for a CPU-heavy one while native compilation is pending. A3 is
+**unblocked-but-deferred pending native compilation** (`N6-B-UNIT-002` /
+XSH-733 M0 / XSH-737 record-construction + closure specialization).
+`native/adapter` stays the default (`adapter_mode` absent or `"c"`). Recorded
+tradeoff for the owner: ledger −20,398,240 B Linux closure (≈ −20.4 MB,
+closure 52.28 MB → ~31.9 MB interpreted) vs CPU 49.8/49.0 ms/MiB XSH vs
+2.19/1.75 ms/MiB C (relay), direct 73/72 vs 1.27/1.26 ms/MiB (≈57×). A4 stays
+blocked on XSH-729.
 
 ## What the XSH loop does
 
@@ -248,11 +265,15 @@ Measured 2026-12-29 13:09–13:11Z with the pinned pair, receipts
 `dev/n6/adapter/receipts/n6-adapter-xsh-mtu-matched.md`), queue probe
 `dev/n5/bench/receipts/n6-adapter-xsh-mtu-matched-relay-queue-probe.txt`. Both
 legs ran inside the pinned container on quiet threadripper (Tailscale leg host
-load 0.90/3.11/6.45; xnet comparison leg 1.14/3.77/6.93). The outer
-`dev/n5/bench/run.sh` driver recorded `uncontended=false status=contended` only
-because its sentry orchestrator host's load1 was 14.13 after the run against
-the 4.50 sentry gate (co-tenant lanes on sentry; `--allow-contended` was not
-used); the measured hosts themselves were quiet.
+load 0.90/3.11/6.45; xnet comparison leg 1.14/3.77/6.93). Both legs ran
+in-container on quiet threadripper and the XSH run passed the ≥95% DERP gate
+(169.23 vs DERP 171.81 Mbps = 98.5%). The outer `dev/n5/bench/run.sh` summary
+says `status=contended` only because its sentry orchestrator host's load1 was
+14.13 after the run (3.05 before) against the 4.50 sentry gate (co-tenant lanes
+on sentry; `--allow-contended` was not used); the measured hosts themselves
+were quiet. An uncontended outer receipt can be re-run when sentry load1 ≤ 4.5
+(`uptime`) with the command below; sentry load1 was 20.68 at 2026-12-29 13:20Z
+so the outer receipt stays contended-caveated.
 
 | Leg (same session, MTU 1420) | RTT p50 (µs) | RTT p95 (µs) | Offered (Mbps) | Sink (Mbps) | Delivered |
 | --- | --- | --- | --- | --- | --- |
@@ -400,9 +421,13 @@ passing** and `native/adapter/` is not retired:
    19,804,776 B (aarch64), expected reduction −20,398,240 B on Linux when
    retired; macOS adapter retained for its separate utun work.
 
-Next steps for A2/A3: the pin landed and the quiet-window runs above are
-recorded; the remaining asks to XSH are nonblocking connect/handshake and
-socket-buffer options; if the owner accepts the pinned parity (relay 98.4% of
-C, matched-MTU 98.5% of DERP, direct 100.14%/99.44% of kernel WireGuard, RTT
-and CPU numbers above), retire `native/adapter/` (A3) and re-measure the
-closure; then A4 Crabc link.
+Next steps: the pin landed and the quiet-window runs above are recorded; the
+remaining asks to XSH are nonblocking connect/handshake and socket-buffer
+options. A3 is deferred by the 2026-12-29 decision above (`native/adapter/`
+stays the default; the pinned parity — relay 98.4% of C, matched-MTU 98.5% of
+DERP, direct 100.14%/99.44% of kernel WireGuard, RTT and CPU numbers above —
+is recorded, and the interpreted ≈57× CPU cost is the case for native
+compilation). When native compilation lands (`N6-B-UNIT-002` / XSH-733 M0 /
+XSH-737 record-construction + closure specialization), revisit A3: retire
+`native/adapter/` and re-measure the closure; then A4 Crabc link, still blocked
+on XSH-729.

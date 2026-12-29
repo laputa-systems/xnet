@@ -23,7 +23,7 @@ the XSH-728 notes are in [docs/n6-adapter.md](../../../docs/n6-adapter.md).
 | `n3-bench-xsh-pinned.md` / `.json` / `.txt` / `-loopback-selftest.json` | same section with `XNET_ADAPTER_MODE=xsh` under the pinned pair (commit `a6d821e`, load 1.17/2.89/6.23, same window) | sink 2000/2000 = 169.40 Mbps (98.4% of C, above the ≥95% gate), RTT p50 408.5 µs, CPU 49.83 / 48.95 ms/MiB |
 | `direct-throughput-c-pinned.txt` | `dev/n5/closure/direct-throughput.sh` C adapter under the pinned pair (`XNET_RECEIPT_NAME=direct-throughput-c-pinned.txt`, image `0205a063…`, uncontended load 1.73→1.32) | 100.78% / 99.88% of kernel WG (172.89 / 171.42 Mbps), RTT p50 61.3 µs, CPU 1.27 / 1.26 ms/MiB |
 | `direct-throughput-xsh-pinned.txt` | same driver with `XNET_ADAPTER_MODE=xsh` (image `0205a063…`, uncontended load 2.69→2.12) | 100.14% / 99.44% of kernel WG (171.81 / 169.01 Mbps; one 1200x20000 repeat 19857/20000), RTT p50 109.7 µs, CPU 73.09 / 72.45 ms/MiB |
-| `n6-adapter-xsh-mtu-matched.md` | `XNET_ADAPTER_MODE=xsh XNET_MTU_RECEIPT_PREFIX=n6-adapter-xsh-mtu-matched sh dev/n5/bench/run.sh --only matched-mtu` (copy of `dev/bench/receipts/n6-adapter-xsh-mtu-matched.md`) | xnet XSH 169.23 vs DERP 171.81 Mbps = 98.5% of DERP, RTT p50 438.4 vs 74.0 µs; in-container load 0.90/3.11/6.45 and 1.14/3.77/6.93, outer driver status `contended` (sentry load1 14.13 after vs 4.50) |
+| `n6-adapter-xsh-mtu-matched.md` | `XNET_ADAPTER_MODE=xsh XNET_MTU_RECEIPT_PREFIX=n6-adapter-xsh-mtu-matched sh dev/n5/bench/run.sh --only matched-mtu` (copy of `dev/bench/receipts/n6-adapter-xsh-mtu-matched.md`) | xnet XSH 169.23 vs DERP 171.81 Mbps = 98.5% of DERP (gate passed), RTT p50 438.4 vs 74.0 µs; both legs in-container on quiet threadripper (load 0.90/3.11/6.45 and 1.14/3.77/6.93); outer driver summary `status=contended` only because sentry orchestrator load1 was 14.13 after (3.05 before) vs the 4.50 gate |
 
 The tracked `n3-bench.*` and `direct-throughput.txt` receipts elsewhere in the
 repository are the baseline measurements and were restored after these runs;
@@ -77,7 +77,17 @@ XNET_ADAPTER_MODE=xsh XNET_MTU_RECEIPT_PREFIX=n6-adapter-xsh-mtu-matched sh dev/
   thread, so the process main thread alone shows zero.
 - The XSH adapter CPU includes the 1.2 ms bounded active-drain spin after
   activity; `wait_event` itself is `net.wait_any` (XSH-728). `docs/n6-adapter.md`
-  lists what remains before retiring the C adapter.
+  lists what remains before retiring the C adapter; the CoS decision of
+  2026-12-29 13:18Z (`docs/owner-decisions.md`) defers C-adapter retirement (A3)
+  until native compilation, keeping `native/adapter` as the default.
+- Matched-MTU outer receipt caveat: `n6-adapter-xsh-mtu-matched.md` passed the
+  ≥95% DERP gate (169.23 vs DERP 171.81 Mbps = 98.5%) with both legs
+  in-container on quiet threadripper; the outer `dev/n5/bench/run.sh` summary
+  says `status=contended` only because the sentry orchestrator's load1 was
+  14.13 after the run (3.05 before) against the 4.50 sentry gate. An
+  uncontended outer receipt can be re-run when sentry load1 ≤ 4.5 (`uptime`):
+  `XNET_ADAPTER_MODE=xsh XNET_MTU_RECEIPT_PREFIX=n6-adapter-xsh-mtu-matched sh dev/n5/bench/run.sh --only matched-mtu`
+  (checked 2026-12-29 13:20Z: sentry load1 20.68, not re-run).
 - The `*-wait-any` receipts were measured before the pin landed, with a local
   build of XSH master `1ecebe825`; the pinned `release-74558946` pair now carries
   `net.wait_any` and the `*-pinned` receipts above are the pinned-pair numbers

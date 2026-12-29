@@ -390,7 +390,7 @@ proc run_all() -> Result[Unit, Error] {
   }
   log_line("mode: lab-only, container --network none, SDK processes run as uid 65534 with no capabilities")
 
-  let dirs_script = f"set -eu; mkdir -p {work}/certs {work}/svc {work}/logs {work}/cap {work}/invites {work}/alpha {work}/beta {work}/run-direct {work}/run-relay {work}/run-deny {work}/run-unknown {work}/run-expired {work}/run-hello {work}/run-peer {work}/run-backpressure; chmod 755 {work} {work}/certs {work}/invites; chmod 700 {work}/svc {work}/logs {work}/cap; chown 65534:65534 {work}/alpha {work}/beta {work}/run-direct {work}/run-relay {work}/run-deny {work}/run-unknown {work}/run-expired; chmod 700 {work}/alpha {work}/beta {work}/run-direct {work}/run-relay {work}/run-deny {work}/run-unknown {work}/run-expired {work}/run-hello {work}/run-peer {work}/run-backpressure"
+  let dirs_script = f"set -eu; mkdir -p {work}/certs {work}/svc {work}/logs {work}/cap {work}/invites {work}/alpha {work}/beta {work}/run-direct {work}/run-relay {work}/run-deny {work}/run-unknown {work}/run-expired {work}/run-hello {work}/run-peer {work}/run-backpressure; chmod 755 {work} {work}/certs {work}/invites; chmod 700 {work}/svc {work}/logs {work}/cap; chown 65534:65534 {work}/alpha {work}/beta {work}/run-direct {work}/run-relay {work}/run-deny {work}/run-unknown {work}/run-expired {work}/run-hello {work}/run-peer {work}/run-backpressure; chmod 700 {work}/alpha {work}/beta {work}/run-direct {work}/run-relay {work}/run-deny {work}/run-unknown {work}/run-expired {work}/run-hello {work}/run-peer {work}/run-backpressure"
   let dirs = sh_capture(dirs_script, 10000)
   if dirs.exit != 0 { fail f"work dir setup failed: {dirs.stderr}" }
   let _ = sh_capture(f"chmod 755 {work}", 5000)

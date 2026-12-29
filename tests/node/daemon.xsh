@@ -164,6 +164,28 @@ test adapter_state_parsing_and_relay_health {
   assert reset.seen and !reset.degraded and !reset.recovered and reset.unhealthy_ticks == 0
   let reset_bad = daemonlib.relay_health_step(t6, 0, 2)
   assert reset_bad.degraded and reset_bad.unhealthy_ticks == 1
+
+  assert daemonlib.relay_restart_delay(1) == 200
+  assert daemonlib.relay_restart_delay(2) == 400
+  assert daemonlib.relay_restart_delay(3) == 800
+  assert daemonlib.relay_restart_delay(4) == 1600
+  assert daemonlib.relay_restart_delay(5) == 3200
+  assert daemonlib.relay_restart_delay(6) == 6400
+  assert daemonlib.relay_restart_delay(7) == 10000
+  assert daemonlib.relay_restart_delay(50) == 10000
+
+  let d0 = daemonlib.relay_health_step_mode(t0, 1, 0, "direct")
+  assert d0.seen and !d0.degraded and d0.unhealthy_ticks == 0 and !d0.recovered
+  let d1 = daemonlib.relay_health_step_mode(d0, 1, 1, "direct")
+  assert d1.seen and !d1.degraded and d1.unhealthy_ticks == 0 and d1.errors == 1
+  let d2 = daemonlib.relay_health_step_mode(d1, 1, 1, "direct")
+  let d3 = daemonlib.relay_health_step_mode(d2, 1, 1, "direct")
+  assert !daemonlib.should_restart_relay_adapter(d3)
+  let r0 = daemonlib.relay_health_step_mode(d3, 1, 2, "relay")
+  assert r0.degraded and r0.unhealthy_ticks == 1
+  let r1 = daemonlib.relay_health_step_mode(r0, 1, 2, "relay")
+  let r2 = daemonlib.relay_health_step_mode(r1, 1, 2, "relay")
+  assert daemonlib.should_restart_relay_adapter(r2)
 }
 
 test status_document_json_shape {

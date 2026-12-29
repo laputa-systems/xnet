@@ -48,6 +48,7 @@ const STUN_RETRY_MAX_MS = 30000
 type AdapterRuntime = {
   pid: Int?,
   failures: Int,
+  relay_failures: Int,
   retry_after_ms: Int,
   restarts: Int,
   last_error: Str?,
@@ -60,7 +61,8 @@ type PeerStatusBundle = {peers: List[daemonlib.DaemonPeerStatus], path_mode: dae
 
 pure default_adapter_runtime() -> AdapterRuntime {
   AdapterRuntime(
-    pid: null, failures: 0, retry_after_ms: 0, restarts: 0, last_error: null, started: false,
+    pid: null, failures: 0, relay_failures: 0, retry_after_ms: 0, restarts: 0, last_error: null,
+    started: false,
   )
 }
 
@@ -727,14 +729,23 @@ proc adapter_tick(
           }
           let connects = daemonlib.state_counter(text, "relay_connects")
           let errors = daemonlib.state_counter(text, "relay_errors")
+          let adapter_mode = daemonlib.state_field(text, "mode") ?? ""
           var track = daemonlib.relay_track_start()
           match relay_tracks.get(active.device) {
             Ok(found) => { track = found }
             Err(_) => ()
           }
-          let step = daemonlib.relay_health_step(track, connects, errors)
+          let step = daemonlib.relay_health_step_mode(track, connects, errors, adapter_mode)
           if step.recovered and track.seen {
             emit(f"daemon-event kind=relay tick={tick_count} outcome=recovered peer={active.device} connects={connects} errors={errors}")
+            match adapter_runtime.get(active.device) {
+              Ok(found) => {
+                if found.relay_failures != 0 {
+                  adapter_runtime[active.device] = {...found, relay_failures: 0}
+                }
+              }
+              Err(_) => ()
+            }
           }
           if step.degraded and !track.degraded {
             emit(f"daemon-event kind=relay tick={tick_count} outcome=degraded peer={active.device} connects={connects} errors={errors}")
@@ -764,14 +775,12 @@ proc adapter_tick(
                 Ok(found) => { ar = found }
                 Err(_) => ()
               }
-              let failures = ar.failures + 1
-              let delay = daemonlib.backoff_delay(
-                failures, daemonlib.ADAPTER_BACKOFF_BASE_MS, daemonlib.ADAPTER_BACKOFF_MAX_MS,
-              )
+              let relay_failures = ar.relay_failures + 1
+              let delay = daemonlib.relay_restart_delay(relay_failures)
               adapter_runtime[device] = {
                 ...ar,
                 pid: null,
-                failures: failures,
+                relay_failures: relay_failures,
                 retry_after_ms: now_ms + delay,
                 last_error: "relay unhealthy",
               }
@@ -954,7 +963,17 @@ proc adapter_tick(
         let _ = track
         if !(device in relay_devices) { stale_tracks = [@stale_tracks, device] }
       }
-      for device in stale_tracks { relay_tracks = relay_tracks.remove(device) }
+      for device in stale_tracks {
+        relay_tracks = relay_tracks.remove(device)
+        match adapter_runtime.get(device) {
+          Ok(found) => {
+            if found.relay_failures != 0 {
+              adapter_runtime[device] = {...found, relay_failures: 0}
+            }
+          }
+          Err(_) => ()
+        }
+      }
       var records: List[agentlib.AdapterRecord] = []
       var adapter_list: List[daemonlib.DaemonAdapterStatus] = []
       for plan in plans {

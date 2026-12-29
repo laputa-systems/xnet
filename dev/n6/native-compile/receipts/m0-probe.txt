@@ -77,3 +77,10 @@ m0a_hello=Build and run a compiled hello program at current xsh master: script p
 m0b_xnet=Build a static x86_64-linux-musl (and aarch64-linux-musl) executable from xnet closure.json (manifest_sha256 a77b859a299c34117e6c156b70e2c276ce1dc0e9e20b297d23bc4573d25bab1c; 6 entrypoints; 42 reachable modules, 653,502 B) for at least the minimal node CLI entrypoint src/node/node.xsh (8 modules, 3,458 lines, 140,459 B); expected behavior: `xnet-node --help` prints "usage: xsh src/node/node.xsh up|down|status --config PATH" and exits 0 (interpreted reference measured). Also acceptable for the first M0 receipt: the daemon entrypoint src/node/daemon.xsh (26 modules, 11,341 lines, 442,393 B) where `xnet-node --help` prints the three daemon usage lines and exits 0.
 m0_receipt_fields=artifact sha256/bytes, file/ldd static check, target triple, xsh commit + toolchain, manifest sha256, per-component size breakdown, reachable-module/capability report vs manifest, and the list of functions left interpreted/refused.
 disposition=N6-B-UNIT-002 remains planned; no compiled artifact exists and no N6-B-UNIT-002 gate is claimed.
+
+--- status update (2026-12-29 ~20:09Z, owner review 82dd243e relayed via CoS) ---
+xsh_733_priority=P1 (elevated 2026-12-29; was P2 at probe time; XSH captain raising it and planning xnet native compilation as flagship consumer alongside xld)
+xnet_ready=closure-check.xsh --check; dev/n6/native-compile/measure.xsh --mode compiled-candidate --binary PATH
+m0_ask_refreshed=docs/n6-native-compilation.md sections 4.4 and 8 (effectful surface for whole-program daemon; M0a hello; M0b xnet node.xsh/daemon.xsh; receipt fields; xnet help: keep closure.json stable, netns + installed-VM harnesses ready)
+xsh_729=Crabc-linked TLS measurement stays blocked on closure specialization
+m0_artifact_exists=false

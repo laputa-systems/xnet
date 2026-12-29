@@ -9,26 +9,44 @@ binaries require, the specialization contract xnet asks of XSH, the gates (the
 `N5-E-BENCH-002` numbers, not relaxed) and the verification/measurement plan.
 
 Status: **spec + closure manifest + measurement harness + M0 readiness probe
-(2026-12-29)**. No compiled xnet binary exists yet; `N6-B-UNIT-002` remains
-`planned` until the XSH compiler side delivers an artifact that passes the
-gates. xnet does not edit XSH; asks are recorded in
+(2026-12-29); M0 asks refreshed for the elevated XSH-733 lane (owner review
+`82dd243e`, 2026-12-29 ~20:09Z)**. No compiled xnet binary exists yet;
+`N6-B-UNIT-002` remains `planned` until the XSH compiler side delivers an
+artifact that passes the gates. xnet does not edit XSH; asks are recorded in
 [XSH asks to relay](#xsh-asks-to-relay) and the lane report.
 
-XSH captain status (2026-12-29T03:58Z, verbatim): "**no M0 artifact exists
-yet**; the native compiler is the opt-in `experiments/native-lex` feature
-(`native-lex package SCRIPT DIR` -> compiled.rs of covered pure/hybrid
-functions + `native-program` binary embedding the generic runtime; xld's
-compiled native-program ~108 MB; hybrid boundaries landed 03:04Z #1793 lift
-coverage to 92.66% functions / 98.99% profile-weighted on xld). Whole-program
-effectful compilation, closure specialization/runtime trimming,
-`compile --explain`, static single binaries = roadmap work not started;
-XSH-729 (TLS stack in Crabc closure) blocked on it." XSH records the xnet ask
-as `XSH-733` P2 (on xsh branch `docs/todo-xnet-m0` at probe time; see
-`dev/n6/native-compile/receipts/m0-probe.txt`). The xnet side is ready:
-committed manifest (SHA-256
-`a77b859a299c34117e6c156b70e2c276ce1dc0e9e20b297d23bc4573d25bab1c`),
-`closure-check.xsh` (`--check`/`--write`), gate harness `measure.xsh`, and the
-interpreted-baseline receipt.
+**Owner review `82dd243e` (2026-12-29 ~20:09Z, relayed via the Chief of
+Staff):** "Very happy with functional correctness and integration". XSH-733
+was P2 and is now **P1** (elevated 2026-12-29): the XSH captain is raising it
+and planning xnet native compilation as a flagship consumer alongside xld,
+covering effectful networking, crypto, timers, persistent state and
+long-running processes. XSH-729 (Crabc-linked TLS measurement) stays blocked
+on closure specialization. The owner also directed a throughput-measurement
+correction: the interpreted generator saturates at ~170 Mbps including
+unmodified kernel WireGuard, so the earlier 99–101% WG parity claims are
+insufficient evidence of dataplane capacity; an independent compiled traffic
+generator measures saturation goodput, CPU per GiB and packet loss
+(`lane-throughput2`, results to `dev/n6/goodput/`, in progress — no numbers
+yet).
+
+XSH captain status at probe time (2026-12-29T03:58Z, verbatim): "**no M0
+artifact exists yet**; the native compiler is the opt-in
+`experiments/native-lex` feature (`native-lex package SCRIPT DIR` ->
+compiled.rs of covered pure/hybrid functions + `native-program` binary
+embedding the generic runtime; xld's compiled native-program ~108 MB; hybrid
+boundaries landed 03:04Z #1793 lift coverage to 92.66% functions / 98.99%
+profile-weighted on xld). Whole-program effectful compilation, closure
+specialization/runtime trimming, `compile --explain`, static single binaries =
+roadmap work not started; XSH-729 (TLS stack in Crabc closure) blocked on
+it." XSH recorded the xnet ask as `XSH-733` P2 at probe time (on xsh branch
+`docs/todo-xnet-m0`; see `dev/n6/native-compile/receipts/m0-probe.txt`); it is
+P1 now. The xnet side is ready: committed manifest (`closure.json`; the
+recorded M0b manifest SHA-256 is
+`a77b859a299c34117e6c156b70e2c276ce1dc0e9e20b297d23bc4573d25bab1c`; current
+committed SHA-256 is
+`2519001b45d67bde01924dc584f18cc9733e5c00eb6b97a42976269c3cb0ff0e`, printed by
+`closure-check.xsh --check`), `closure-check.xsh` (`--check`/`--write`), gate
+harness `measure.xsh`, and the interpreted-baseline receipt.
 
 Boundaries: lab-only; no production defaults; no live host enrollment, routes
 or DNS; no consumer repository edits.
@@ -450,6 +468,55 @@ Capabilities by binary:
   (IPv6 helper)** is optional; xnet already configures IPv6 through raw
   rtnetlink payloads.
 
+### 4.4 Effectful surface for the whole-program daemon (owner-named XSH-733 lane)
+
+The owner elevated XSH-733 to P1 for effectful networking, crypto, timers,
+persistent state and long-running processes. The surface the compiled
+whole-program daemon needs, grouped (the reachable-closure manifest's
+`xsh_modules` list — `bytes`, `crypto`, `fs`, `hash`, `io`, `json`, `linux`,
+`net`, `process`, `random`, `sqlite`, `time`, `unix`; 13 standard modules at
+the M0 ask, plus `path` in the current 44-module manifest — remains the
+reachable surface):
+
+- **Networking**: `net.listen`, `net.connect`, `net.udp_bind`, `net.wait_any`
+  (multiplexing; shipped in XSH-728 / `release-74558946…`); UDP
+  `recv_from`/`send_to`; `TcpListener.accept`, `TcpConnection.send`/`recv`/
+  `shutdown`; TLS with a pinned CA: `TcpConnection.tls_connect(server_name,
+  ca_certificate, timeout)` (client, node/relay) and `tls_accept`
+  (controller/relay server), relay TLS frames; xnet pins CA PEM bytes with
+  `ca_sha256` (`hash.sha256`), no system trust store.
+- **Crypto**: Ed25519 sign/verify (`crypto.ed25519_public`/`sign`/`verify`),
+  X25519 (`crypto.x25519_public`/`shared`), ChaCha20-Poly1305 and
+  XChaCha20-Poly1305 (`crypto.chacha20poly1305_seal`/`open`,
+  `crypto.xchacha20poly1305_seal`/`open`), SHA-256 (`hash.sha256`, reachable
+  today) and BLAKE2s (named for the userspace adapter surface; not present in
+  the pinned XSH `crypto`/`hash` API — XSH needs to expose it or record it as
+  unavailable), HMAC-SHA256 (`crypto.hmac_sha256`/`hmac_sha256_verify`),
+  `random.secure_bytes`.
+- **Timers**: `time.now`, `time.monotonic`, `time.millis`, `time.sleep`;
+  deadlines on `recv_from`/`accept`/`tls_*`; lease/rotation/backoff/probe
+  scheduling.
+- **Persistent state**: `fs` read/write/rename/mkdir/chmod (Path
+  `read_text`/`write`/`write_atomic`/`rename`/`mkdir`/`chmod`/`metadata`;
+  `fs.open_root`/`open_file`/`temp_sibling`/`fsync`/`mknod`), atomic write
+  temp-sibling + rename and 0600/0700 modes; filesystem lock (`fs.lock`/
+  `unlock`/`rewrite_locked` exist in the pinned API; xnet's reachable code
+  uses atomic writes and single-writer state, and the compiled daemon needs
+  them available for state locking where used).
+- **Long-running process lifecycle**: `process.spawn` (detached adapter
+  supervision; `process.new_session`/`spawn_duplex` if detached sessions are
+  required), `process.command_argv`, `process.list`, `process.kill`/
+  `kill_group`, process wait (`process.wait_timeout`/`wait_any` for child
+  reaping; not called by reachable xnet today), signals
+  (`unix.signal_setup`/`unix.take_signals`,
+  `process.signal`/`set_signal_action`), and explicit exit/exit codes.
+- **XSH stdlib modules**: the 13 modules in `closure.json`'s `xsh_modules`
+  list (section 4.1) are the reachable surface; `sqlite` is controller-only.
+
+Anything left interpreted in the binary keeps the runtime/interpreter and its
+idle memory (gates in section 6), so this surface must compile natively for
+the whole-program daemon.
+
 ## 5. Specialization contract xnet asks of XSH
 
 ### 5.1 Inputs and outputs
@@ -556,6 +623,16 @@ native compilation must shrink the ~31 MB runtime itself well below 2 MiB.
 xnet does not relax these numbers; `N5-E-BENCH-002` and `N6-B-UNIT-002` stay
 unmet until receipts show all three gates.
 
+**Throughput-measurement correction (owner review `82dd243e`, 2026-12-29
+~20:09Z; in progress):** the interpreted benchmark generator saturates at
+~170 Mbps including unmodified kernel WireGuard, so the 99–101% WG parity
+results above are insufficient evidence of dataplane capacity.
+`lane-throughput2` is replacing the generator with an independent compiled
+traffic generator and recording saturation goodput, CPU per GiB and packet
+loss under `dev/n6/goodput/`; until those receipts land, no compiled-binary
+throughput gate result is claimed and the gate requires that saturation
+measurement (in progress — no numbers yet).
+
 ## 7. Measurement method and receipt format
 
 Receipts live in `dev/n6/native-compile/receipts/`; the format and required
@@ -602,14 +679,16 @@ reused/extended when a compiled artifact exists:
   1420 matched on veth and both `wg0`, inner `100.64.0.1/.2`, same host and
   image, baseline kernel WireGuard alone vs xnet compiled client direct path
   (controller enrollment + `agent sync`/daemon, kernel `wg0`, adapter direct;
-  relay disabled). Keep the existing paced 1200 B×2000 and 1200 B×20000
-  repeated runs, and add an **unpaced/line-rate** measurement: drive the blast
-  without the 1 ms/20-packet pacing sleep (add an explicit no-pacing mode or
-  driver) at a payload/count large enough to fill the path, recording offered
-  and sink goodput, packet counts/loss, elapsed, RTT p50/p95, load/uncontended
-  evidence; require ≥95% of the baseline for both paced and unpaced runs.
-  Record host/image/kernel, exact commands, digests, and caveats (same-host
-  virtual link vs physical NIC).
+  relay disabled). The interpreted generator is superseded per owner review
+  `82dd243e`: use an independent compiled traffic generator (`lane-throughput2`,
+  results to `dev/n6/goodput/`) to measure **saturation goodput**, **CPU per
+  GiB** and **packet loss**; keep paced runs for matched-rate comparison where
+  useful but do not claim dataplane capacity from the ~170 Mbps generator
+  ceiling. Record offered and sink goodput, packet counts/loss, elapsed CPU
+  per GiB, RTT p50/p95, load/uncontended evidence; require ≥95% of the kernel
+  WireGuard baseline under the corrected saturation measurement. Record
+  host/image/kernel, exact commands, digests, and caveats (same-host virtual
+  link vs physical NIC).
 - **Functional**: netns n2/n3 and daemon soak receipts naming the compiled
   binary digests and showing the same PASS lines and zero-plaintext checks as
   the interpreted runs.
@@ -629,8 +708,10 @@ Acceptance checklist for `N6-B-UNIT-002`:
 - [ ] Functional receipts: namespace n2/n3 + daemon soak with compiled
       binaries PASS with zero plaintext; behavior/exit diagnostics match.
 - [ ] Idle-memory receipt: compiled daemon PSS (`Private_*`) ≤ 5,242,880 B.
-- [ ] Direct-throughput receipt: ≥95% of kernel WireGuard direct paced **and**
-      unpaced/line-rate, matched conditions.
+- [ ] Direct-throughput receipt: ≥95% of kernel WireGuard direct under the
+      corrected measurement (independent compiled traffic generator;
+      saturation goodput, CPU per GiB and packet loss; `lane-throughput2`,
+      results to `dev/n6/goodput/`, in progress).
 - [ ] Independent review of the compiled artifact/build chain and behavior;
       receipts committed; coordinator updates cases/acceptance (`N6-B-UNIT-002`
       → passing only when all gates pass).
@@ -650,10 +731,13 @@ Acceptance checklist for `N6-B-UNIT-002`:
 
 xnet-side prerequisites are in place: manifest 42 modules / 16,693 lines /
 653,502 B (SHA-256 `a77b859a299c34117e6c156b70e2c276ce1dc0e9e20b297d23bc4573d25bab1c`),
-checker (`--check` fails on drift; `--write` deterministic with SHA; 7 tests),
-measurement harness with interpreted-baseline receipt, and the M0 probe
-(`receipts/m0-probe.txt`). Blocked on XSH: whole-program effectful
-compilation, closure specialization/runtime trimming, and the compiler
+checker (`closure-check.xsh --check` fails on drift; `--write` deterministic
+with SHA; 7 tests), gate harness `measure.xsh` with interpreted-baseline
+receipt, and the M0 probe (`receipts/m0-probe.txt`). XSH-733 is now **P1**
+(elevated 2026-12-29, owner review `82dd243e`): the XSH captain is raising it
+and planning xnet native compilation as a flagship consumer alongside xld.
+Blocked on XSH: whole-program effectful compilation of the surface in
+section 4.4, closure specialization/runtime trimming, and the compiler
 interface; no xnet edit can produce the compiled binary.
 
 **First milestone (M0) — size measurement:** a compiled
@@ -665,29 +749,51 @@ daemon entry: 26 modules, 11,341 lines, 442,393 B; node CLI: 8 modules,
 `xnet-node --help`), reports its byte size against the 31,262,568 B generic
 runtime and the 2,097,152 B gate, its size breakdown (runtime/stdlib/compiled
 code/data), and the list of reachable functions left interpreted or refused
-by the translator. Concrete ask recorded in `receipts/m0-probe.txt`:
+by the translator. Concrete M0 asks for the elevated XSH-733 lane (recorded
+in `receipts/m0-probe.txt` and restated here for XSH planning):
 
-1. **M0a hello** — package + link + run a hello script at current xsh master:
-   `pure add(a: Int, b: Int) -> Int { a + b }`, `pure greet(name: Str) -> Str {
-   f"hello {name}" }`, `proc main() { print greet("xnet"); print
+1. **M0a hello** — package, link and run a compiled hello program at current
+   xsh master: `pure add(a: Int, b: Int) -> Int { a + b }`, `pure greet(name:
+   Str) -> Str { f"hello {name}" }`, `proc main() { print greet("xnet"); print
    f"sum={add(2, 3)}" }`; expected stdout `hello xnet` / `sum=5`, exit 0;
-   report static binary bytes and compiled/interpreted counts.
-2. **M0b xnet** — build a static `x86_64-linux-musl` (and
-   `aarch64-linux-musl`) executable from this manifest for at least the node
-   CLI entrypoint `src/node/node.xsh` (8 modules, 140,459 B): `xnet-node
-   --help` prints `usage: xsh src/node/node.xsh up|down|status --config PATH`
-   and exits 0; the daemon entry `src/node/daemon.xsh` (26 modules, 442,393 B)
-   with its three `--help` usage lines and exit 0 is also acceptable for the
-   first receipt. Receipt fields: artifact sha256/bytes, `file`/`ldd` static
-   check, target, xsh commit/toolchain, manifest SHA-256, size breakdown,
-   closure report vs manifest, and refused/interpreted functions.
+   report the static binary bytes and compiled/interpreted function counts.
+2. **M0b xnet** — build static `x86_64-linux-musl` and `aarch64-linux-musl`
+   executables from the manifest (recorded M0 ask SHA-256
+   `a77b859a299c34117e6c156b70e2c276ce1dc0e9e20b297d23bc4573d25bab1c`;
+   42 reachable modules, 653,502 B) for at least `src/node/node.xsh`
+   (8 modules, 140,459 B) — `xnet-node --help` prints its usage
+   (`usage: xsh src/node/node.xsh up|down|status --config PATH`) and exits 0 —
+   or `src/node/daemon.xsh` (26 modules, 442,393 B) with its three usage
+   lines. Receipt fields: artifact sha256/bytes, `file`/`ldd` static check,
+   target, xsh commit/toolchain, manifest SHA, component size breakdown,
+   closure report vs manifest, and refused/interpreted function list.
+
+   The committed manifest has since grown to 44 modules for
+   `N6-B-UNIT-003`; `closure-check.xsh --check` prints the current manifest
+   SHA-256 and is the build-time authority. xnet keeps `closure.json` stable
+   and will tell XSH before changing it.
+
+The effectful surface the whole-program daemon needs is section 4.4
+(networking, crypto, timers, persistent state, long-running process
+lifecycle, plus the XSH stdlib modules in `closure.json`'s `xsh_modules`
+list — 13 at the M0 ask, plus `path` in the current 44-module manifest).
+XSH-729 (Crabc-linked TLS measurement) stays blocked on closure
+specialization.
+
+**What xnet can do to help:** keep `closure.json` stable; provide the
+compiled-candidate gate command
+`dev/n6/native-compile/measure.xsh --mode compiled-candidate --binary PATH`;
+be ready to run the candidate on the netns harness and the installed-VM
+harness as soon as an M0b binary exists.
 
 This is a measurement-only receipt (`qualification_claim=false`); current
 `cargo dev native` can already produce a ~runtime-sized static binary with
 pure functions compilable, so M0 measures how far closure pruning and
 effectful compilation move the size. M1 = fully compiled daemon + controller
 + relay with functional parity and size gate; M2 = idle-memory gate; M3 =
-paced and unpaced throughput gate.
+corrected throughput gate (independent compiled traffic generator,
+saturation goodput, CPU per GiB and packet loss; `lane-throughput2`, results
+to `dev/n6/goodput/`, in progress).
 
 ## XSH asks to relay
 
@@ -720,11 +826,14 @@ Concrete asks for the XSH captain, with references to what exists today:
    (xnet config carries `ca_file` + `ca_sha256`, no system trust store).
 5. **Memory and performance.** Compiled daemon idle private memory ≤ 5 MiB
    (drop interpreter/image verification for fully compiled paths); compiled
-   direct path ≥ 95% of kernel WireGuard direct including unpaced/line-rate
-   (~170 Mbps paced lab baseline passes today only with the interpreted
-   runtime + separate C adapter).
+   direct path ≥ 95% of kernel WireGuard direct under the corrected
+   measurement — independent compiled traffic generator, saturation goodput,
+   CPU per GiB and packet loss (`lane-throughput2`, results to
+   `dev/n6/goodput/`, in progress; the interpreted generator ceiling makes
+   the earlier parity ratios insufficient evidence).
 6. **Capability coverage.** All 13 standard modules and 17 receiver method
-   calls in section 4 with xnet-relevant semantics preserved (`process.list`
+   calls in section 4 plus the effectful surface in section 4.4 with
+   xnet-relevant semantics preserved (`process.list`
    space-joined argv contract, fd/signal/buffered-IO, TLS `tls_accept`/
    `tls_connect` CA pin and timeouts, SQLite for controller, JSON key order,
    regex literals, checked arithmetic/errors). Already shipped in `34d13701`:
@@ -748,13 +857,20 @@ Concrete asks for the XSH captain, with references to what exists today:
    OpenSSL) or a separate adapter that fits the budget. Linux daemon does not
    need TUN; macOS userspace WireGuard/utun remains the XSH-719/separate-native
    path.
-8. **Close the contract — first milestone M0.** Produce the compiled
-   hello/node-CLI size-measurement binary from the current manifest
-   (SHA-256 `a77b859a299c34117e6c156b70e2c276ce1dc0e9e20b297d23bc4573d25bab1c`)
-   and report size/breakdown/coverage (section 8, concrete M0a/M0b in
-   `receipts/m0-probe.txt`) so xnet can verify manifest matching and record
-   the first `compile-<target>.txt` receipt. XSH records this as `XSH-733` P2;
-   the XSH captain confirmed at 2026-12-29T03:58Z that no M0 artifact exists
-   yet (the opt-in `native-lex` package + `native-program` experiment embeds
-   the generic runtime; whole-program effectful compilation and closure
-   specialization/runtime trimming are not started).
+8. **Close the contract — first milestone M0 (XSH-733, now P1).** Produce the
+   compiled hello/node-CLI size-measurement binary from the manifest
+   (recorded M0 manifest SHA-256
+   `a77b859a299c34117e6c156b70e2c276ce1dc0e9e20b297d23bc4573d25bab1c`; 42
+   reachable modules, 653,502 B) and report size/breakdown/coverage
+   (section 8, concrete M0a/M0b in `receipts/m0-probe.txt`) so xnet can
+   verify manifest matching and record the first `compile-<target>.txt`
+   receipt. XSH-733 was P2 and is now **P1** (elevated 2026-12-29, owner
+   review `82dd243e`): the XSH captain is raising it and planning xnet
+   native compilation as a flagship consumer alongside xld, requiring the
+   effectful surface in section 4.4 (networking, crypto, timers, persistent
+   state, long-running processes) plus the 13 stdlib modules. At probe time
+   (2026-12-29T03:58Z) no M0 artifact existed (the opt-in `native-lex`
+   package + `native-program` experiment embeds the generic runtime;
+   whole-program effectful compilation and closure specialization/runtime
+   trimming are not started). XSH-729 (Crabc-linked TLS measurement) stays
+   blocked on closure specialization.

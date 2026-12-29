@@ -254,9 +254,10 @@ proc enable_ipv6_sysctl() -> Result[Str, Error] {
   let kind = all_path.kind()?
   if kind != "file" { return Ok("absent") }
   let before = all_path.read_text()?.trim()
-  let _ = all_path.write("0\n", mode: 0o644)?
+  ## procfs rejects chmod, so write without a mode (a bare open/write).
+  let _ = all_path.write("0")?
   if default_path.kind()? == "file" {
-    let _ = default_path.write("0\n", mode: 0o644)?
+    let _ = default_path.write("0")?
   }
   let after = all_path.read_text()?.trim()
   if after == "0" and before == "0" { return Ok("already-enabled") }

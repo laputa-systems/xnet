@@ -729,12 +729,13 @@ proc adapter_tick(
           }
           let connects = daemonlib.state_counter(text, "relay_connects")
           let errors = daemonlib.state_counter(text, "relay_errors")
+          let adapter_mode = daemonlib.state_field(text, "mode") ?? ""
           var track = daemonlib.relay_track_start()
           match relay_tracks.get(active.device) {
             Ok(found) => { track = found }
             Err(_) => ()
           }
-          let step = daemonlib.relay_health_step(track, connects, errors)
+          let step = daemonlib.relay_health_step_mode(track, connects, errors, adapter_mode)
           if step.recovered and track.seen {
             emit(f"daemon-event kind=relay tick={tick_count} outcome=recovered peer={active.device} connects={connects} errors={errors}")
             match adapter_runtime.get(active.device) {

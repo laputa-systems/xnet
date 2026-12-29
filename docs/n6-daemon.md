@@ -84,7 +84,7 @@ Each tick is bounded by the configured timeouts of the calls it makes (controlle
 - `agentlib.plan_adapter_action(plans, running)` is a pure decision: keep one matching running adapter per plan, stop stale/duplicate processes, start missing plans. The daemon scans `lib.adapter_processes(state_dir)` each tick.
 - Spawned adapters use `process.command_argv(..., detach: true, new_session: true, ignore_hup: true)` with stdout/stderr appended to `adapter-<peer>.log`; readiness waits for the state file (`lib.wait_adapter_ready`).
 - A running adapter that disappears is an unexpected exit: its failure count increments and it is respawned with exponential backoff 200 ms doubling to 10 s. Readiness or spawn failures back off the same way. Token changes (path file added/removed, relay address/name changed, relay flags appear) stop the old process and start a new one through the same plan.
-- Relay health comes from the adapter state file counters `relay_connects`/`relay_errors`. The daemon sends SIGHUP to relay adapters after each reconcile so counters are dumped on the next tick. `daemonlib.relay_health_step` tracks transitions: error growth marks `relay=degraded` (logged, forces an early sync so the grant file is refreshed), a new connect logs `outcome=recovered`, and three consecutive unhealthy ticks schedule an adapter restart with backoff. Counter resets from a recreated adapter are treated as a fresh baseline.
+- Relay health comes from the adapter state file counters `relay_connects`/`relay_errors`. The daemon sends SIGHUP to relay adapters after each reconcile so counters are dumped on the next tick. `daemonlib.relay_health_step` tracks transitions: error growth marks `relay=degraded` (logged, forces an early sync so the grant file is refreshed), a new connect logs `outcome=recovered`, and three consecutive unhealthy ticks schedule an adapter restart with backoff that escalates across repeated relay-unhealthy respawns (`daemonlib.relay_restart_delay` / `AdapterRuntime.relay_failures`, cleared on a healthy relay observation). `daemonlib.relay_health_step_mode` masks the degraded transition while the adapter state reports `mode=direct`: a relay session that closes or expires behind a healthy direct path is still counted, but does not mark the relay degraded or respawn the adapter (which would interrupt direct forwarding for the respawn backoff); a relay-unhealthy respawn also uses the persisted relay-failure count instead of the reset-on-start failure count. Counter resets from a recreated adapter are treated as a fresh baseline.
 - `adapters.json` (`xnet-agent-state-v1`) records the active plan tokens and pids exactly like `agent.xsh`; status counts `restarts` per peer.
 - On clean exit all adapters whose `--state` is under `state_dir` are stopped (SIGTERM then SIGKILL after the bounded wait), their state files and `adapters.json` entries are cleared, unless `--keep-adapters`.
 
@@ -347,8 +347,11 @@ with at least 30 events (≥ 2 per kind) on the `qualification` profile,
 written to `dev/n6/soak/receipts/n6-daemon-soak.txt`. The first qualification
 attempt (2026-12-29, xnet `a267a953`, container `xnet-soak-soak-1798556012`)
 failed at event 11 (`relay_failure`, `relay_recovery_ms=90390` vs the 90 s
-bound) from the relay restart-backoff defect below; that run's raw data is
-kept in `dev/n6/soak/receipts/qualification-failed-run1/`. The fix and a fresh
+bound) from the relay restart-backoff defect below, and the second attempt
+(xnet `0e32f63`, container `xnet-soak-soak-1798557679`) failed event 12
+(`controller_outage`, `hold_ok=0`) from the relay-session-expiry respawn
+defect below; both runs' raw data is kept in
+`dev/n6/soak/receipts/qualification-failed-run{1,2}/`. The fixes and a fresh
 qualification run follow in this lane; longer multi-day runs reuse the same
 harness (`--duration 86400` or more) and record their own receipt; PASS is
 tied to the recorded duration.
@@ -380,6 +383,18 @@ Harness findings recorded, not fixed in this lane:
   the reset-on-start `failures` counter). Model test in `tests/node/daemon.xsh`.
   The failed attempt's raw data is kept in
   `dev/n6/soak/receipts/qualification-failed-run1/` (12 events, 1 failure).
+- **Relay-session expiry stopped direct forwarding (fixed 2026-12-29)**: the
+  second qualification attempt (xnet `0e32f63`, container
+  `xnet-soak-soak-1798557679`) failed event `controller_outage` idx=12 with
+  `hold_ok=0`: four consecutive echo attempts timed out while the daemon
+  reported `path=direct` and probes answered. The cause was the adapter's idle
+  relay session closing (binding expiry) during the controller outage: the
+  error counter grew, the daemon marked relay degraded and after 3 ticks
+  stopped and respawned the adapter, and the respawn backoff (10 s) left no
+  adapter forwarding on the direct path. Fixed with
+  `daemonlib.relay_health_step_mode` (relay degradation and respawn only while
+  the adapter is in relay mode). Raw data:
+  `dev/n6/soak/receipts/qualification-failed-run2/` (12 events, 1 failure).
 
 ## Gaps and follow-ups
 

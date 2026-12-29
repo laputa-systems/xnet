@@ -556,6 +556,21 @@ export pure relay_restart_delay(relay_failures: Int) -> Int {
   backoff_delay(relay_failures, ADAPTER_BACKOFF_BASE_MS, ADAPTER_BACKOFF_MAX_MS)
 }
 
+## Applies relay health counters from the adapter's reported mode. While the
+## adapter forwards on the direct path its idle relay session (if any) is not
+## carrying traffic, so a closed or expired relay binding is recorded in the
+## counters but never marks the transport degraded or schedules a respawn that
+## would interrupt the healthy direct path; a relay-mode adapter gets the
+## unmodified step so degraded detection and restarts still apply.
+export pure relay_health_step_mode(track: RelayTrack, connects: Int, errors: Int, mode: Str) -> RelayTrack {
+  let step = relay_health_step(track, connects, errors)
+  if mode != "direct" { return step }
+  RelayTrack(
+    seen: step.seen, connects: step.connects, errors: step.errors, unhealthy_ticks: 0,
+    degraded: false, restarts: step.restarts, recovered: false,
+  )
+}
+
 ## Empty relay tracker for a peer with no relay adapter yet.
 export pure relay_track_start() -> RelayTrack {
   RelayTrack(

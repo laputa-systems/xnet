@@ -132,9 +132,8 @@ proc apply_lab_modes(lab: Path) -> Result[Int, Error] {
     }
     if entry.kind == "file" {
       files += 1
-      let mode = if relative.starts_with("bin/") or relative.starts_with("tools/") {
-        0o755
-      } else if relative.starts_with("package/bin/") {
+      let mode = if relative.starts_with("bin/") or relative.starts_with("tools/")
+        or relative == "package/xsh" or relative == "package/xnet-adapter" {
         0o755
       } else {
         0o600

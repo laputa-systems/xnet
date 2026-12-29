@@ -135,7 +135,7 @@ threshold_of() {
 # Pinned tools (34d13701) and expected digests per target.
 sentry_tools=${XNET_SENTRY_TOOLS_DIR:-$main_checkout/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565}
 arm_tools=${XNET_ARM_TOOLS_DIR:-$main_checkout/.work/tools-34d13701-arm64}
-tr_tools=${XNET_TR_TOOLS_DIR:-/home/josh/repos/boss/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565}
+tr_tools=${XNET_TR_TOOLS_DIR:-/home/josh/repos/laputa-systems/xnet/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565}
 tr_work=${XNET_TR_WORK:-/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-n5-bench}
 tr_image=${XNET_N3_IMAGE:-xnet-netns:alpine3.25-n3}
 ctrs_host=${XNET_CTRS_HOST:-unix:///Users/josh/.local/share/ctrs/run/docker.sock}

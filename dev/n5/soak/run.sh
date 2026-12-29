@@ -35,7 +35,7 @@ if [ -z "$tools" ] || [ ! -x "$tools/xsh" ] || [ ! -x "$tools/xsht" ]; then
   exit 1
 fi
 remote_stage=${XNET_SOAK_STAGE:-/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-n5-soak}
-remote_tools=${XNET_SOAK_REMOTE_TOOLS:-/home/josh/repos/boss/.work/tools/$tool_pin}
+remote_tools=${XNET_SOAK_REMOTE_TOOLS:-/home/josh/repos/laputa-systems/xnet/.work/tools/$tool_pin}
 image=${XNET_SOAK_NETNS_IMAGE:-xnet-netns:alpine3.25-n3}
 allow_dirty=${XNET_SOAK_ALLOW_DIRTY:-0}
 run_note=${XNET_SOAK_NOTE:-}

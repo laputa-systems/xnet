@@ -25,6 +25,7 @@
 
 use bytes
 use fs
+use hash
 use io
 use unix
 
@@ -41,6 +42,13 @@ const STATE_DIR = "/var/lib/xnet"
 const RUN_DIR = "/run/xnet"
 const UNIT_DIR = "/usr/lib/xinit/services"
 const UNIT_PATH = "/usr/lib/xinit/services/xnet.xsh"
+## Laputa installs the XSH TLS trust policy as a symlink to the active trust
+## tree under /var/lib/laputa/trust, which the packaged xnet unit's read
+## confinement does not cover. The lab replaces the symlink with a regular file
+## of the same bytes (same path, under the admitted /etc) so the confined
+## daemon can run its TLS handshake. Remove once the unit reads
+## /var/lib/laputa/trust.
+const TRUST_POLICY_PATH = "/etc/laputa/trust-policy"
 
 type RequiredEntry = {path: Str, kind: Str}
 
@@ -237,6 +245,43 @@ proc install_drill() -> Result[Unit, Error] {
   Ok(())
 }
 
+proc regularize_trust_policy() -> Result[Str, Error] {
+  let path_text = TRUST_POLICY_PATH
+  let kind = fp"{path_text}".kind()?
+  if kind == null { return Ok("absent") }
+  if kind == "file" {
+    let raw = match fp"{path_text}".read_bytes() {
+      Ok(value) => value,
+      Err(_) => { return Ok("regular-file-unreadable") },
+    }
+    let digest = match hash.sha256(raw) {
+      Ok(value) => value.hex(),
+      Err(_) => "unknown",
+    }
+    return Ok(f"regular-file sha256={digest}")
+  }
+  if kind != "symlink" { return Ok(f"other-{kind}") }
+  let raw = match fp"{path_text}".read_bytes() {
+    Ok(value) => value,
+    Err(_) => { return Ok("symlink-unreadable") },
+  }
+  let target = match fp"{path_text}".readlink() {
+    Ok(value) => value.display(),
+    Err(_) => "unknown",
+  }
+  let digest = match hash.sha256(raw) {
+    Ok(value) => value.hex(),
+    Err(_) => "unknown",
+  }
+  let _ = fp"{PERSIST_DIR}/trust-policy.orig".write(raw, mode: 0o600)?
+  let _ = fp"{PERSIST_DIR}/trust-policy.link".write(target + "\n", mode: 0o600)?
+  let _ = fp"{path_text}".remove()?
+  let _ = fp"{path_text}".write(raw, mode: 0o644)?
+  let after = fp"{path_text}".kind()?
+  if after != "file" { fail f"{path_text} is not a regular file after regularization ({after ?? "absent"})" }
+  Ok(f"regularized sha256={digest} link_target={target}")
+}
+
 proc run_setup() -> Result[Str, Error] {
   let _ = require_root()?
   let _ = check_payload(REQUIRED_ENTRIES)?
@@ -279,11 +324,12 @@ proc run_setup() -> Result[Str, Error] {
     let _ = fp"{LAB_DIR}/invite.bin".remove(missing_ok: true)?
   }
   let invite_action = if boot == 1 { "staged" } else { "absent" }
+  let trust_action = regularize_trust_policy()?
   let state_created = ensure_dir_tracked(STATE_DIR, 0o700)?
   let _ = install_drill()?
   let _ = fp"{LAB_DIR}/boot".write(f"{boot}\n", mode: 0o600)?
   let _ = fp"{LAB_DIR}/install-mode".write(f"{mode}\n", mode: 0o600)?
-  Ok(f"payload={files} boot={boot} install={mode} config={config_action} invite={invite_action} ca=staged etc_xnet={dir_word(etc_created)} state_dir={dir_word(state_created)} run_dir={dir_word(run_created)}")
+  Ok(f"payload={files} boot={boot} install={mode} config={config_action} invite={invite_action} ca=staged trust_policy={trust_action} etc_xnet={dir_word(etc_created)} state_dir={dir_word(state_created)} run_dir={dir_word(run_created)}")
 }
 
 let outcome = try { run_setup()? }

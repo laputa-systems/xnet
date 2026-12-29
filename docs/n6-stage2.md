@@ -236,6 +236,20 @@ image is never changed):
    original bytes and mode under `/var/tmp/xnet-lab/accounts.orig`, restarts
    `oxish` through xinit, and restores the original at the end of boot 2
    (`accounts-restore=restored`). Beta never edits accounts.
+4b. Trust policy: Laputa installs the XSH TLS policy as the symlink
+   `/etc/laputa/trust-policy -> ../../var/lib/laputa/trust/active/trust-policy`.
+   XSH's TLS client reads that path on every handshake (`TrustGuard::capture`),
+   and Landlock resolves the symlink to `/var/lib/laputa/trust/...`, which is
+   **not** in the packaged unit's `confine.read` (`/usr`, `/etc`, `/proc`,
+   `/var/lib/xnet`) — the confined daemon's sync fails with
+   `denied: controller TLS handshake failed: /etc/laputa/trust-policy:
+   Permission denied (os error 13)`. The lab setup replaces the symlink with a
+   regular file of the same bytes at the same path (`trust_policy=regularized
+   sha256=… link_target=…`, original bytes and link target under
+   `/var/tmp/xnet-lab/trust-policy.{orig,link}`; boot 2 records
+   `trust_policy=regular-file`). **Proper fix (laputa): add
+   `/var/lib/laputa/trust` to the `xnet` unit's `confine.read`** (or ship a
+   regular file); remove the lab step once the unit reads the policy target.
 5. Host lab controller (TLS, loopback port 8443, controller state SQLite),
    relay (TLS, loopback 1443) with dev-only openssl CA/certs, invitations,
    policy-set allow-all; guests reach them at 10.0.2.2 via slirp. Lab marker
@@ -431,11 +445,17 @@ restart policy, the two nftables rules, and `/etc/xnet` + `/var/lib/xnet`
 
 1. The unit's `confine.read` is `["/usr", "/etc", "/proc", "/var/lib/xnet"]`
    and `confine.write` is `["/etc/xnet", "/var/lib/xnet", "/run/xnet"]`.
-   Confirm the confined daemon can read the `reload` file (`/run/xnet/reload`,
-   e.g. `rotate`) and stat the `stop` file under `/run/xnet` (is `/run/xnet`
-   readable as well as writable under `with_confinement`?). The stage-2 drill
-   does not rely on the reload file (it uses `xinit restart xnet` after
-   enrolment), so this does not block the run.
+   **`/var/lib/laputa/trust` is missing from `confine.read`**: XSH TLS reads
+   `/etc/laputa/trust-policy`, a symlink to
+   `/var/lib/laputa/trust/active/trust-policy`, so the confined daemon's TLS
+   handshake fails with `Permission denied (os error 13)` (observed in the
+   first stage-2a run, 2026-12-29T05:0xZ, daemon log line
+   `kind=sync outcome=error … /etc/laputa/trust-policy: Permission denied`).
+   Please add `/var/lib/laputa/trust` to `confine.read` (or ship a regular
+   file). The lab currently regularizes the symlink on the overlay as step 4b
+   so the package/unit build can be qualified meanwhile. Also confirm the
+   confined daemon can read `/run/xnet/reload` (the drill uses
+   `xinit restart xnet`, not the reload file).
 2. `packages/xnet/PKGBUILD.xsh` pins the adapter from
    `xnet/releases/download/release-d910aac/xnet-adapter-ARCH-linux-musl` with
    the **same** sha256 `edcf9abf5e46766ea87b0f08a6e282ab190f6c55f8a3e6166537f49fc76fd1a4`
@@ -458,6 +478,11 @@ restart policy, the two nftables rules, and `/etc/xnet` + `/var/lib/xnet`
 - Stage 2b (`qemu-workstation` aarch64 desktop session) is not run while that
   image is blocked; the receipt records `profile=qemu-maintained stage=2a
   desktop_session=not-exercised`.
+- The packaged unit's `confine.read` does not cover the trust-policy symlink
+  target `/var/lib/laputa/trust/active/trust-policy`; the lab regularizes
+  `/etc/laputa/trust-policy` on the disposable overlay (step 4b). laputa should
+  add `/var/lib/laputa/trust` to the unit's read list so no lab step is
+  needed.
 - No `nft` binary in the image: the narrow ruleset is verified by read-only
   file inspection, not by kernel table readback (same limitation as the
   firewall module's `status` readback).

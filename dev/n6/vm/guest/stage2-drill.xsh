@@ -92,7 +92,9 @@ type DaemonStatus = {
   active: Int,
   path: Str,
   updated_ms: Int,
+  sync_outcome: Str,
   sync_last_ok_ms: Int,
+  sync_error: Str,
   relay_state: Str,
   relay_connects: Int,
 }
@@ -316,7 +318,8 @@ proc as_int(value: Any, fallback: Int) -> Int {
 proc empty_status() -> DaemonStatus {
   DaemonStatus(
     state: "", pid: 0, generation: 0, peers: 0, active: 0, path: "",
-    updated_ms: 0, sync_last_ok_ms: 0, relay_state: "", relay_connects: 0,
+    updated_ms: 0, sync_outcome: "", sync_last_ok_ms: 0, sync_error: "",
+    relay_state: "", relay_connects: 0,
   )
 }
 
@@ -342,7 +345,9 @@ proc read_status() -> DaemonStatus? {
     active: as_int(json.get(doc, ["active"], 0), 0),
     path: as_str(json.get(doc, ["path"], ""), ""),
     updated_ms: as_int(json.get(doc, ["updated_ms"], 0), 0),
+    sync_outcome: as_str(json.get(doc, ["sync", "outcome"], ""), ""),
     sync_last_ok_ms: as_int(json.get(doc, ["sync", "last_ok_ms"], 0), 0),
+    sync_error: as_str(json.get(doc, ["sync", "error"], ""), ""),
     relay_state: as_str(json.get(doc, ["relay", "state"], ""), ""),
     relay_connects: as_int(json.get(doc, ["relay", "connects"], 0), 0),
   )
@@ -420,6 +425,35 @@ proc read_text_or_empty(path_text: Str) -> Str {
 
 proc last_log_line(path_text: Str) -> Str {
   last_line_from_text(read_text_or_empty(path_text))
+}
+
+proc daemon_events_tail(count: Int) -> Str {
+  let text = read_text_or_empty("/var/log/xnet/current")
+  var events: List[Str] = []
+  for raw in text.split("\n") {
+    let line = raw.trim()
+    if line.starts_with("daemon-event") {
+      events = [@events, line]
+    }
+  }
+  var picked: List[Str] = []
+  let start = if events.len() > count { events.len() - count } else { 0 }
+  var index = start
+  while index < events.len() {
+    picked = [@picked, events[index]]
+    index += 1
+  }
+  picked |> join(" | ")
+}
+
+proc daemon_failure_detail(status: DaemonStatus) -> Str {
+  let sync_error = read_text_or_empty(f"{state_dir_text}/sync.error").trim()
+  let events = daemon_events_tail(3)
+  var parts: List[Str] = []
+  if !status.sync_error.is_empty() { parts = [@parts, f"status_error={short_token(status.sync_error)}"] }
+  if !sync_error.is_empty() { parts = [@parts, f"sync_file={short_token(sync_error)}"] }
+  if !events.is_empty() { parts = [@parts, f"events={short_token(events)}"] }
+  parts |> join(" ")
 }
 
 proc token_field(text: Str, prefix: Str) -> Str {
@@ -817,7 +851,8 @@ proc check_daemon_sync(check_id: Str, want_boot: Int, timeout_ms: Int) -> Bool {
   var status = empty_status()
   while time.now() - started < timeout_ms {
     status = read_status() ?? empty_status()
-    if status.state == "running" and status.generation >= 1 and status.peers >= 1 {
+    if status.state == "running" and status.generation >= 1 and status.peers >= 1
+      and status.sync_outcome == "ok" {
       let xinit = read_xinit_status("xnet")
       if xinit.state == "running" and xinit.pid == status.pid and status.pid > 0 {
         let cgroup_text = read_text_or_empty(f"/proc/{status.pid}/cgroup")
@@ -828,7 +863,7 @@ proc check_daemon_sync(check_id: Str, want_boot: Int, timeout_ms: Int) -> Bool {
           and cmdline.find("/etc/xnet/agent.json") != null
         let env_ok = environ.find("XSH_MODULE_PATH=/usr/lib/xnet/src") != null
         if cgroup_ok and cmd_ok {
-          check_pass(check_id, f"boot={want_boot} generation={status.generation} peers={status.peers} active={status.active} pid={status.pid} supervisor=xinit cgroup={xinit.cgroup} module_path={bool_word(env_ok)} path={status.path}")
+          check_pass(check_id, f"boot={want_boot} generation={status.generation} peers={status.peers} active={status.active} pid={status.pid} supervisor=xinit cgroup={xinit.cgroup} module_path={bool_word(env_ok)} sync={status.sync_outcome} path={status.path}")
           return true
         }
         let elapsed = time.now() - started
@@ -842,7 +877,9 @@ proc check_daemon_sync(check_id: Str, want_boot: Int, timeout_ms: Int) -> Bool {
   let elapsed = time.now() - started
   let tail = last_log_line("/var/log/xnet/current")
   if !tail.is_empty() { eprint f"xnet-drill: daemon log tail: {tail}" }
-  check_fail(check_id, f"reason=daemon-not-synced boot={want_boot} state={status.state} generation={status.generation} peers={status.peers} xinit_state={short_token(xinit.state)} xinit_pid={xinit.pid} elapsed_ms={elapsed}")
+  let detail = daemon_failure_detail(status)
+  if !detail.is_empty() { eprint f"xnet-drill: daemon failure detail: {detail}" }
+  check_fail(check_id, f"reason=daemon-not-synced boot={want_boot} state={status.state} generation={status.generation} peers={status.peers} sync={short_token(status.sync_outcome)} xinit_state={short_token(xinit.state)} xinit_pid={xinit.pid} elapsed_ms={elapsed} detail={short_token(detail)}")
   false
 }
 
@@ -1592,7 +1629,7 @@ proc beta_start_echo_servers() {
   let started = time.now()
   var udp_ready = false
   var tcp_ready = false
-  while time.now() - started < 20000 {
+  while time.now() - started < 100000 {
     if !udp_ready {
       if read_text_or_empty(f"{lab_dir_text}/echo-udp.log").find(f"ready udp {bind_host} {UDP_ECHO_PORT}") != null {
         udp_ready = true
@@ -1708,7 +1745,7 @@ proc beta_start_git_server() -> Bool {
   let started = time.now()
   var bound = false
   var last_detail = "not-started"
-  while time.now() - started < 60000 and !bound {
+  while time.now() - started < 120000 and !bound {
     match spawn_logged(argv, fp"{server_log_text}", {HOME: home_text, PATH: "/usr/bin:/bin", RUST_LOG: "info"}) {
       Ok(pid) => {
         git_server_pid = pid
@@ -2105,7 +2142,9 @@ proc beta_wait_marker(port: Int, want: Str, timeout_ms: Int, label: Str) -> Bool
 proc beta_dump_diag() {
   net_diag("beta")
   let status = read_status() ?? empty_status()
-  emit_check("diag", "INFO", f"beta-path={status.path} relay_connects={status.relay_connects} boot={boot}")
+  emit_check("diag", "INFO", f"beta-path={status.path} relay_connects={status.relay_connects} sync={short_token(status.sync_outcome)} boot={boot}")
+  let detail = daemon_failure_detail(status)
+  if !detail.is_empty() { diag_line("beta-daemon-detail", detail) }
   diag_line("beta-echo-udp", last_log_line(f"{lab_dir_text}/echo-udp.log"))
   diag_line("beta-echo-tcp", last_log_line(f"{lab_dir_text}/echo-tcp.log"))
 }

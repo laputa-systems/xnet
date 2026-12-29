@@ -15,17 +15,17 @@
 ##! (mode=direct|relay|none, peer=host:port) and owner-only file checks as
 ##! `native/adapter/adapter.c`.
 ##!
-##! Readiness is behind `wait_event`, the single place the pinned XSH release
-##! lacks a fused wait: `net.wait_ready` covers only `TcpConnection` and
-##! `TcpListener`, and `UdpSocket` has no readiness wait, so the fallback drains
-##! UDP and TLS nonblockingly and then blocks on one channel with a short
-##! slice. `net.wait_any(udp, tls_readable, tls_writable, listeners, files,
-##! timeout)` (XSH-728) replaces that one function body.
+##! Readiness is fused in `wait_event` through `net.wait_any` (XSH-728): both
+##! UDP sockets and the relay TLS connection are waited on together, so a
+##! datagram or TLS record on any channel wakes the loop without a slice or a
+##! channel preference. The idle slice remains only as the wait timeout, so
+##! path-file, state-write and relay-deadline checks keep running when idle.
+##! A short bounded nonblocking drain spin stays after activity: paced bursts
+##! otherwise pay a poll wake per datagram and leave a 10-30 ms delivery tail.
 ##!
-##! Limits of the fallback: blocking `net.connect`/`tls_connect` stall other
-##! sockets during relay (re)connect for up to the connect/handshake timeout;
-##! `net.udp_bind` sets no socket buffers; a sparse packet arriving on a
-##! channel other than the preferred one waits one slice (1 ms).
+##! Limits of the transport loop: blocking `net.connect`/`tls_connect` stall
+##! other sockets during relay (re)connect for up to the connect/handshake
+##! timeout; `net.udp_bind` sets no socket buffers.
 
 use adapter.looplib as model
 use bytes
@@ -37,20 +37,15 @@ use net
 use time
 use unix
 
-const CH_WG = 0
-const CH_UNDERLAY = 1
-const CH_TLS = 2
-const CH_NONE = 3
-
 const CONNECT_TIMEOUT_MS = 1500
 const HANDSHAKE_TIMEOUT_MS = 1500
 const READ_CHUNK_BYTES = 65536
 const IDLE_SLICE_MAX_MS = 8
 const RELAY_RX_ROUNDS = 16
 
-# After a single event (one hop of an exchange) the loop hot-spins this many
-# microseconds with nonblocking polls before blocking, so the reply is picked
-# up on whichever channel it arrives on without waiting out a wait slice.
+# After activity the loop polls without blocking for this many microseconds so
+# a paced burst's next datagram is taken without a wait_any wake; idle still
+# blocks in wait_event.
 const SPIN_BUDGET_US = 1200
 
 type RelayConfig = {
@@ -75,10 +70,10 @@ type RelaySession = {
 }
 
 type ReadyEvent = {
-  channel: Int,
-  data: Bytes,
-  host: Str,
-  port: Int,
+  wg_ready: Bool,
+  underlay_ready: Bool,
+  tls_readable: Bool,
+  tls_writable: Bool,
 }
 
 proc usage() {
@@ -343,8 +338,6 @@ var dirty = false
 var relay_backoff = model.backoff_start()
 var stopping = false
 var dump_requested = false
-var prefer = CH_UNDERLAY
-var burst_prefer = false
 var idle_rounds = 0
 var session = RelaySession(
   conn: null, phase: .Idle, rx: empty_bytes, tx: empty_bytes, tx_off: 0, tx_kind: "",
@@ -605,7 +598,7 @@ proc relay_process_rx() -> Int {
 # Drains ready relay TLS input and pending output without blocking. Returns
 # the number of frames handled when at least one frame was decoded, or 1 when
 # only output was flushed; 0 when nothing happened. Frame count (not byte
-# count) separates bursts from a single ping-pong delivery for `update_prefer`.
+# count) separates a burst of frames from a single delivery.
 proc relay_io_nonblocking() -> Int {
   if session.phase == .Idle { return 0 }
   var frames = 0
@@ -794,46 +787,6 @@ proc drain_underlay_nonblocking() -> Int {
 
 proc relay_active() -> Bool { session.phase != .Idle }
 
-# Chooses the channel the next blocking wait prefers. More than one event on
-# one channel is a burst, which keeps arriving on that channel; a single event
-# is one hop of an exchange, whose answer comes back on the other channel. In
-# direct mode the channels are wg and underlay, in relay mode wg and TLS.
-proc update_prefer(wg_n: Int, under_n: Int, tls_n: Int) {
-  burst_prefer = false
-  if wg_n >= 2 and under_n == 0 and tls_n == 0 {
-    prefer = CH_WG
-    burst_prefer = true
-    return
-  }
-  if under_n >= 2 and wg_n == 0 and tls_n == 0 {
-    prefer = CH_UNDERLAY
-    burst_prefer = true
-    return
-  }
-  if tls_n >= 2 and wg_n == 0 and under_n == 0 {
-    prefer = CH_TLS
-    burst_prefer = true
-    return
-  }
-  if tls_n > 0 {
-    prefer = CH_WG
-    return
-  }
-  if wg_n > 0 {
-    prefer = if relay_active() { CH_TLS } else { CH_UNDERLAY }
-    return
-  }
-  if under_n > 0 {
-    prefer = CH_WG
-  }
-}
-
-proc next_prefer_channel() -> Int {
-  if prefer != CH_WG { return CH_WG }
-  if relay_active() { return CH_TLS }
-  CH_UNDERLAY
-}
-
 proc idle_slice_ms() -> Int {
   if idle_rounds <= 1 { return 1 }
   if idle_rounds <= 4 { return 2 }
@@ -841,59 +794,61 @@ proc idle_slice_ms() -> Int {
   IDLE_SLICE_MAX_MS
 }
 
-# Blocks up to `slice_ms` on the preferred channel and returns the first ready
-# event; `channel` CH_NONE means the slice expired. One function body to
-# replace with `net.wait_any(udp, tls_readable, tls_writable, listeners: [],
-# files: [], timeout)` (XSH-728), which reports readiness for every channel at
-# once and removes the slice and preference heuristic.
+proc positions_has(positions: List[Int], wanted: Int) -> Bool {
+  for position in positions {
+    return true when position == wanted
+  }
+  false
+}
+
+# Waits up to `slice_ms` for readiness on both UDP sockets and, while a relay
+# session exists, its TLS connection. `net.wait_any` (XSH-728) reports every
+# ready channel at once; all false means the slice expired. A closed or
+# foreign handle is terminal: the loop stops and exits like a signal stop.
 proc wait_event(slice_ms: Int) -> ReadyEvent {
-  let timeout = time.millis(slice_ms)
-  if prefer == CH_WG {
-    match wg_sock.recv_from(timeout: timeout) {
-      Ok(got) => return ReadyEvent(channel: CH_WG, data: got.data, host: got.host, port: got.port)
-      Err(problem) => {
-        if !is_timeout(problem) { return ReadyEvent(channel: CH_NONE, data: empty_bytes, host: "", port: 0) }
-      }
-    }
-  } else if prefer == CH_UNDERLAY {
-    match underlay_sock.recv_from(timeout: timeout) {
-      Ok(got) => return ReadyEvent(channel: CH_UNDERLAY, data: got.data, host: got.host, port: got.port)
-      Err(problem) => {
-        if !is_timeout(problem) { return ReadyEvent(channel: CH_NONE, data: empty_bytes, host: "", port: 0) }
-      }
-    }
-  } else if prefer == CH_TLS and relay_active() {
+  let nothing = ReadyEvent(
+    wg_ready: false, underlay_ready: false, tls_readable: false, tls_writable: false,
+  )
+  var tls_read = []
+  var tls_write = []
+  if relay_active() {
     if let conn = session.conn {
-      match net.wait_ready(readable: [conn], timeout: timeout) {
-        Ok(ready) => {
-          if ready.readable.len() > 0 {
-            return ReadyEvent(channel: CH_TLS, data: empty_bytes, host: "", port: 0)
-          }
-        }
-        Err(_) => ()
-      }
+      tls_read = [conn]
+      if session.tx_kind != "" { tls_write = [conn] }
     }
   }
-  ReadyEvent(channel: CH_NONE, data: empty_bytes, host: "", port: 0)
+  match net.wait_any(
+    udp: [wg_sock, underlay_sock],
+    tls_readable: tls_read,
+    tls_writable: tls_write,
+    timeout: time.millis(slice_ms),
+  ) {
+    Ok(ready) => ReadyEvent(
+      wg_ready: positions_has(ready.udp_readable, 0),
+      underlay_ready: positions_has(ready.udp_readable, 1),
+      tls_readable: positions_has(ready.readable, 0),
+      tls_writable: positions_has(ready.writable, 0),
+    )
+    Err(problem) => {
+      if !is_timeout(problem) { stopping = true }
+      nothing
+    }
+  }
 }
 
 proc wait_dispatch(slice_ms: Int) -> Bool {
-  let event = wait_event(slice_ms)
-  if event.channel == CH_WG {
-    handle_wg_datagram(event.data, event.host, event.port)
-    prefer = if relay_active() { CH_TLS } else { CH_UNDERLAY }
-    burst_prefer = false
-    return true
+  let ready = wait_event(slice_ms)
+  return false when stopping
+  var handled = 0
+  if ready.wg_ready { handled += drain_wg_nonblocking() }
+  if ready.underlay_ready { handled += drain_underlay_nonblocking() }
+  if ready.tls_readable {
+    handled += relay_io_nonblocking()
+  } else if ready.tls_writable {
+    relay_flush_tx()
+    handled += 1
   }
-  if event.channel == CH_UNDERLAY {
-    handle_underlay_datagram(event.data, event.host, event.port)
-    prefer = CH_WG
-    burst_prefer = false
-    return true
-  }
-  if event.channel == CH_TLS { return true }
-  prefer = next_prefer_channel()
-  false
+  handled > 0
 }
 
 # --- loop -------------------------------------------------------------------
@@ -941,23 +896,20 @@ while !stopping {
   let wg_n = drain_wg_nonblocking()
   let under_n = drain_underlay_nonblocking()
   let tls_n = relay_io_nonblocking()
-  update_prefer(wg_n, under_n, tls_n)
   let activity = wg_n + under_n + tls_n
   if activity > 0 {
     idle_rounds = 0
     continue
   }
   idle_rounds += 1
-  if idle_rounds == 1 and !burst_prefer {
+  if idle_rounds == 1 {
     let spin_start = (time.monotonic() ?? started_ns)
     var spun = false
     while !spun and (time.monotonic() ?? started_ns) - spin_start < SPIN_BUDGET_US * 1000 {
       let _ = time.sleep(time.millis(0))?
-      let spin_wg = drain_wg_nonblocking()
-      let spin_under = drain_underlay_nonblocking()
-      let spin_tls = relay_io_nonblocking()
-      update_prefer(spin_wg, spin_under, spin_tls)
-      if spin_wg + spin_under + spin_tls > 0 { spun = true }
+      if drain_wg_nonblocking() + drain_underlay_nonblocking() + relay_io_nonblocking() > 0 {
+        spun = true
+      }
     }
     if spun {
       idle_rounds = 0

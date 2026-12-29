@@ -15,7 +15,7 @@ export COPYFILE_DISABLE=1
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 root=$(CDPATH='' cd -- "$here/../.." && pwd)
 host=${XNET_HOST:-threadripper}
-stage=${XNET_STAGE:-/home/josh/repos/boss/.work/tmp/xnet-n2-e}
+stage=${XNET_STAGE:-/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-n2-e}
 tools=${XNET_TOOLS_DIR:-/home/josh/repos/boss/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565}
 image=${XNET_N2_IMAGE:-xnet-netns:alpine3.25-n2}
 base="alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e"

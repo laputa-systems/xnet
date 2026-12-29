@@ -20,8 +20,8 @@ here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 root=$(CDPATH='' cd -- "$here/../../.." && pwd)
 version=release-34d13701b43f9850420efc98e68b0f87bec74565
 host=${XNET_HOST:-threadripper}
-stage=${XNET_STAGE:-/home/josh/repos/boss/.work/tmp/xnet-n5-fuzz}
-tools=${XNET_TOOLS_DIR:-/home/josh/repos/boss/.work/tmp/xnet-n4b-tools/$version}
+stage=${XNET_STAGE:-/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-n5-fuzz}
+tools=${XNET_TOOLS_DIR:-/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-n4b-tools/$version}
 image=${XNET_N5_FUZZ_IMAGE:-xnet-netns:alpine3.25-n3}
 linux_xsh_sha=97807843b025a8194718a85f7beb5da2a6678261fa739e20995b1ab5bb6d4ad8
 linux_xsht_sha=2ef6ee8fd31b3134ad2c1e617271bf8cdc4830fca0226b665c8cca8d289e1fd9

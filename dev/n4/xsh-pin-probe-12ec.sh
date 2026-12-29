@@ -7,10 +7,10 @@ here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 root=$(CDPATH='' cd -- "$here/../.." && pwd)
 host=${XNET_HOST:-threadripper}
 version=release-12ec751eb459b63b7dc98f3336f4f07507a530ba
-tools=/home/josh/repos/boss/.work/tmp/xnet-n4b-tools/$version
-xdroot=/home/josh/repos/boss/.work/tmp/xnet-n4b-xd
+tools=/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-n4b-tools/$version
+xdroot=/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-n4b-xd
 image=xnet-netns:alpine3.25-n3
-stage=/home/josh/repos/boss/.work/tmp/xnet-n4-pinprobe-12ec
+stage=/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-n4-pinprobe-12ec
 out=$root/dev/n4/receipts/xsh-pin-probe-12ec.txt
 mkdir -p "$(dirname "$out")"
 commit=$(git -C "$root" rev-parse HEAD)

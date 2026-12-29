@@ -66,7 +66,7 @@ resolve_tools() {
     main_root=$(CDPATH='' cd -- "$(dirname -- "$git_dir")" && pwd)
     darwin_tools=${XNET_DARWIN_TOOLS:-$main_root/.work/tools/release-$release}
     arm64_tools=${XNET_ARM_TOOLS:-$main_root/.work/tools-34d13701-arm64}
-    x86_64_tools=${XNET_X86_TOOLS:-/home/josh/repos/boss/.work/tmp/xnet-n4b-tools/release-$release}
+    x86_64_tools=${XNET_X86_TOOLS:-/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-n4b-tools/release-$release}
 }
 
 require_clean_source() {
@@ -131,7 +131,7 @@ prepare_arm64() {
 
 prepare_x86_64() {
     scratch=$1
-    remote_stage=${XNET_STAGE:-/home/josh/repos/boss/.work/tmp/xnet-closure}
+    remote_stage=${XNET_STAGE:-/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-closure}
     if ! ssh -o BatchMode=yes -o ConnectTimeout=10 "$host" true 2>/dev/null; then
         die "cannot ssh to $host"
     fi

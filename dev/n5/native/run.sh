@@ -52,10 +52,10 @@ fi
 
 darwin_tools=${XNET_DARWIN_TOOLS:-$main_root/.work/tools/release-$release}
 arm_tools=${XNET_ARM_TOOLS:-$main_root/.work/tools-34d13701-arm64}
-x86_tools=${XNET_X86_TOOLS:-/home/josh/repos/boss/.work/tmp/xnet-n4b-tools/release-$release}
+x86_tools=${XNET_X86_TOOLS:-/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-n4b-tools/release-$release}
 xd_repo=${XNET_XD_REPO:-$main_root/../xd}
 host=${XNET_HOST:-threadripper}
-stage=${XNET_STAGE:-/home/josh/repos/boss/.work/tmp/xnet-n5-native}
+stage=${XNET_STAGE:-/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-n5-native}
 arm_image=${XNET_ARM_IMAGE:-xnet-netns:alpine3.25-n3-arm64}
 x86_image=${XNET_X86_IMAGE:-xnet-netns:alpine3.25-n3}
 

@@ -3,7 +3,7 @@
 # throwaway privileged Alpine container at the pinned digest, pull receipts.
 # Env:
 #   XNET_HOST (default threadripper)
-#   XNET_STAGE (default /home/josh/repos/boss/.work/tmp/xnet-spike-lane-b)
+#   XNET_STAGE (default /home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-spike-lane-b)
 #   XSH_LINUX_DIR (default /home/josh/repos/boss/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565)
 #   SECTIONS (passed to inside.sh)
 #   BUILD_BORINGTUN=1 to (re)build the pinned boringtun-cli binary on the Linux host
@@ -12,7 +12,7 @@ export COPYFILE_DISABLE=1
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 repo=$(CDPATH='' cd -- "$here/../.." && pwd)
 host=${XNET_HOST:-threadripper}
-stage=${XNET_STAGE:-/home/josh/repos/boss/.work/tmp/xnet-spike-lane-b}
+stage=${XNET_STAGE:-/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-spike-lane-b}
 linux_tools=${XSH_LINUX_DIR:-/home/josh/repos/boss/.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565}
 image="alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e"
 

@@ -76,11 +76,11 @@ cgroup; no claim attributes kernel WireGuard crypto to a CPU number.
 Receipts `dev/n6/goodput/receipts/ceiling.{json,txt}` (uncontended load1
 6.39→5.93 ≤ 8.00):
 
-| Path | Flows | Sink goodput median Mbps (range) | Loss % | Offered Mbps | Generator CPU ms/GiB | Container CPU ms/GiB |
-| --- | --- | --- | --- | --- | --- | --- |
-| loopback (same ns) | 1 | 11269.61 | 0 | 11269.01 | 755.30 | 758.78 |
-| loopback (same ns) | 4 | 36917.96 (36643.64–36934.48) | 0 | 36915.55 | 986.02 | 988.81 |
-| raw veth/bridge (a→b, no WG) | 4 | 28726.70 (28666.50–28971.51) | 0 | 28724.43 | 1094.06 | 1098.00 |
+| Path | Flows | Sink goodput median Mbps (range) | Sink Mpps | Loss % | Offered Mbps | Generator CPU ms/GiB | Container CPU ms/GiB |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| loopback (same ns) | 1 | 11269.61 | 1.17 | 0 | 11269.01 | 755.30 | 758.78 |
+| loopback (same ns) | 4 | 36917.96 (36643.64–36934.48) | 3.85 | 0 | 36915.55 | 986.02 | 988.81 |
+| raw veth/bridge (a→b, no WG) | 4 | 28726.70 (28666.50–28971.51) | 2.99 | 0 | 28724.43 | 1094.06 | 1098.00 |
 
 The generator saturates at ≥28.7 Gbps over the same raw veth/bridge path and
 ≥36.6 Gbps on loopback (4 flows) at ~1.0–1.1 s CPU per GiB — more than 5×

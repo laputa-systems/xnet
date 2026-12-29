@@ -28,6 +28,10 @@ export const RETRANSMIT_MAX_MS = 1600
 ## Interval of repeated standalone Ack/window updates, in milliseconds.
 export const ACK_INTERVAL_MS = 250
 
+## Most periodic Ack/window update repeats emitted after a fresh Ack, so a
+## window change still repeats for recovery without idling every 250 ms.
+export const ACK_REPEAT_LIMIT = 2
+
 ## Bounded attempts to deliver a Reset frame to the peer.
 export const MAX_RESET_ATTEMPTS = 3
 
@@ -97,6 +101,7 @@ export type ByteStream = {
   reset_last_ms: Int,
   last_ack_ms: Int,
   ack_due: Bool,
+  ack_repeats: Int,
   sent_chunks: Int,
   retransmits: Int,
   received_chunks: Int,
@@ -205,7 +210,7 @@ export pure new_stream() -> ByteStream {
     outbound: Outbound(next_seq: 0, fin_seq: null, chunks: [], peer_window: wire.RECV_WINDOW_BYTES, closed: false),
     inbound: Inbound(expected: 0, ready: bytes.zero(0)?, ooo: {}, ooo_bytes: 0, fin_eof: false),
     reset_out: null, reset_in: null, reset_sent: false, reset_attempts: 0,
-    reset_last_ms: 0, last_ack_ms: 0, ack_due: false,
+    reset_last_ms: 0, last_ack_ms: 0, ack_due: false, ack_repeats: 0,
     sent_chunks: 0, retransmits: 0, received_chunks: 0, duplicates: 0, drops: 0,
     acks_sent: 0, acks_received: 0, accepted_bytes: 0, delivered_bytes: 0,
     max_inbound: 0, max_outbound: 0,
@@ -282,12 +287,14 @@ export pure retransmit_delay_ms(attempts: Int) -> Int {
   if delay > RETRANSMIT_MAX_MS { RETRANSMIT_MAX_MS } else { delay }
 }
 
-# Whether a standalone Ack/window update should repeat while the inbound
-# stream is open, so a lost window update cannot leave the peer stuck.
+# Whether a standalone Ack/window update should repeat after the fresh Ack,
+# bounded so a lost window update can still recover without idle repeats once
+# nothing new remains to acknowledge.
 pure ack_update_due(flow: ByteStream, now_ms: Int) -> Bool {
   if flow.ack_due { return true }
   if flow.received_chunks == 0 and flow.delivered_bytes == 0 { return false }
   if inbound_eof(flow) { return false }
+  if flow.ack_repeats >= ACK_REPEAT_LIMIT { return false }
   now_ms - flow.last_ack_ms >= ACK_INTERVAL_MS
 }
 
@@ -418,12 +425,19 @@ export pure pump(flow: ByteStream, now_ms: Int) -> FrameBatch {
   next.outbound.chunks = chunks
   if !frames.is_empty() {
     next.ack_due = false
+    next.ack_repeats = 0
     next.last_ack_ms = now_ms
   } else if ack_update_due(next, now_ms) {
+    let fresh = next.ack_due
     let empty = bytes.zero(0)?
     frames = [@frames, wire.Frame(kind: .Ack, seq: 0, ack: ack, window: window, data: empty)]
     next.acks_sent += 1
     next.ack_due = false
+    if fresh {
+      next.ack_repeats = 0
+    } else {
+      next.ack_repeats += 1
+    }
     next.last_ack_ms = now_ms
   }
   FrameBatch(flow: next, frames: frames)
@@ -555,6 +569,7 @@ export pure receive_frame(flow: ByteStream, frame: wire.Frame) -> Result[ByteStr
     next.inbound.ooo = {}
     next.inbound.ooo_bytes = 0
     next.ack_due = false
+    next.ack_repeats = 0
     return Ok(next)
   }
   if next.reset_out != null { return Ok(next) }
@@ -606,5 +621,6 @@ export pure reset_stream(flow: ByteStream, reason: wire.ResetReason, text: Str) 
   next.outbound.chunks = []
   next.outbound.closed = true
   next.ack_due = false
+  next.ack_repeats = 0
   next
 }

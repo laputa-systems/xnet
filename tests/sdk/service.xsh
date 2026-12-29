@@ -87,6 +87,7 @@ proc device_state(device: Str, seed: Str, map: ctl.PeerMap, policy: pol.Policy) 
   Ok(state.DeviceState(
     device: device, config: config, map: map, policy: policy, relay: null,
     self_public: control_public, wg_public: wg_public,
+    map_signature: state.map_signature(config), persisted_high_water_ms: map.high_water_ms,
   ))
 }
 
@@ -238,6 +239,57 @@ test hello_replay_cache_survives_session_removal {
   let _ = fx.target.close()
 }
 
+test hello_replay_reply_is_bound_to_accepted_source {
+  let now_ms = 1000
+  let fx = fixture(now_ms, 50000)?
+  let closed = net.listen("127.0.0.1", 0)?
+  let closed_port = closed.port
+  let _ = closed.close()
+  let spec = service.RegisteredService(
+    name: "echo", port: 7000, target_host: "127.0.0.1", target_port: closed_port,
+  )
+  let sessions: Map[service.ServiceSession] = {}
+  let built = handshake.build_hello(ALPHA_SEED, "alpha", "echo")?
+  let first = standard_ingest(
+    fx.beta, spec, sessions, service.new_replay_cache(), service.new_hello_rate(),
+    now_ms, built.hello, "127.0.0.1", 4444,
+  )
+  assert first.outgoing.len() == 1
+  let reply = first.outgoing[0].payload
+  let removed: Map[service.ServiceSession] = {}
+  # A replay from another direct source port is dropped, never answered.
+  let wrong = standard_ingest(
+    fx.beta, spec, removed, first.replays, first.rate, now_ms, built.hello, "127.0.0.1", 5555,
+  )
+  assert wrong.events.bad_hello == 1 and wrong.events.duplicate_hello == 0
+  assert wrong.outgoing.len() == 0 and wrong.sessions.len() == 0
+  # Replay from the accepted source still returns the identical cached Reply.
+  let same = standard_ingest(
+    fx.beta, spec, removed, wrong.replays, wrong.rate, now_ms, built.hello, "127.0.0.1", 4444,
+  )
+  assert same.events.duplicate_hello == 1 and same.events.bad_hello == 0
+  assert same.outgoing.len() == 1 and same.outgoing[0].payload == reply
+  # Relay sources bind to the accepted device identity.
+  let relay_built = handshake.build_hello(ALPHA_SEED, "alpha", "echo")?
+  let relay_first = service.ingest_payload(
+    fx.beta, spec, removed, service.new_replay_cache(), 8, now_ms, relay_built.hello,
+    "relay", "", 0, "alpha", service.new_hello_rate(),
+  )
+  assert relay_first.outgoing.len() == 1
+  let relay_wrong = service.ingest_payload(
+    fx.beta, spec, removed, relay_first.replays, 8, now_ms, relay_built.hello,
+    "relay", "", 0, "gamma", relay_first.rate,
+  )
+  assert relay_wrong.events.bad_hello == 1 and relay_wrong.outgoing.len() == 0
+  let relay_same = service.ingest_payload(
+    fx.beta, spec, removed, relay_wrong.replays, 8, now_ms, relay_built.hello,
+    "relay", "", 0, "alpha", relay_wrong.rate,
+  )
+  assert relay_same.outgoing.len() == 1
+  assert relay_same.outgoing[0].payload == relay_first.outgoing[0].payload
+  let _ = fx.target.close()
+}
+
 proc hello_and_reply(state_value: state.DeviceState, spec: service.RegisteredService, now_ms: Int) -> Result[HelloCtx] {
   let built = handshake.build_hello(ALPHA_SEED, "alpha", "echo")?
   let empty: Map[service.ServiceSession] = {}
@@ -335,6 +387,22 @@ test established_session_resets_on_revocation_and_policy_change {
   assert advanced.events.sessions_reset == 0
   let revoked = server_reset_frames(advanced.outgoing, ctx.client)?
   assert revoked.reasons == [wire.PeerUnknown]
+  # The cheap per-record liveness path also marks a revoked peer for reset.
+  let ctx3 = hello_and_reply(fx.beta, fx.service, now_ms)?
+  let frame = wire.Frame(kind: .Data, seq: 0, ack: 0, window: wire.RECV_WINDOW_BYTES, data: bytes.from_text("late"))
+  let sealed = sess.seal_frame(ctx3.client, frame)?
+  let revoked_record = standard_ingest(
+    reduced_state, fx.service, ctx3.sessions, ctx3.replays, ctx3.rate, now_ms + 10,
+    sealed.record, "127.0.0.1", 4444,
+  )
+  assert revoked_record.events.frames_received == 0
+  let marked = revoked_record.sessions.get(ctx3.hello.sid.hex())?
+  let recorded = marked.flow.reset_out
+  if let info = recorded {
+    assert info.reason == .PeerUnknown
+  } else {
+    assert false
+  }
   # Policy changed to deny alpha: reset with denied.
   let ctx2 = hello_and_reply(fx.beta, fx.service, now_ms)?
   let denied_policy = pol.Policy(rules: [])

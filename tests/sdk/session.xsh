@@ -461,6 +461,52 @@ test lost_window_update_repeats_periodic_ack {
   assert session.pump(flow, 1000 + session.ACK_INTERVAL_MS * 4).frames.is_empty()
 }
 
+test periodic_ack_repeats_are_bounded_and_window_recovery_repeats {
+  var flow = session.new_stream()
+  flow = session.receive_frame(flow, data_frame(0, fill(5, 100)?)?)?
+  let read = session.read_app(flow, 100)
+  flow = read.flow
+  let first = session.pump(flow, 1000)
+  flow = first.flow
+  assert first.frames.len() == 1 and first.frames[0].kind == .Ack
+  assert flow.acks_sent == 1
+  # At most ACK_REPEAT_LIMIT periodic repeats, then Acks stop with inbound
+  # drained before the peer FIN.
+  var step = 1
+  while step <= session.ACK_REPEAT_LIMIT {
+    let repeat = session.pump(flow, 1000 + session.ACK_INTERVAL_MS * step)
+    flow = repeat.flow
+    assert repeat.frames.len() == 1 and repeat.frames[0].kind == .Ack
+    step += 1
+  }
+  assert flow.acks_sent == 1 + session.ACK_REPEAT_LIMIT
+  assert session.pump(flow, 1000 + session.ACK_INTERVAL_MS * (session.ACK_REPEAT_LIMIT + 1)).frames.is_empty()
+  assert session.pump(flow, 1000 + session.ACK_INTERVAL_MS * (session.ACK_REPEAT_LIMIT + 4)).frames.is_empty()
+  # Window-0 recovery still repeats its open-window Ack.
+  var full = session.new_stream()
+  var seq = 0
+  while seq < 64 {
+    full = session.receive_frame(full, data_frame(seq, fill(9, wire.CHUNK_BYTES)?)?)?
+    seq += 1
+  }
+  let zero = session.pump(full, 2000)
+  full = zero.flow
+  assert zero.frames.len() == 1 and zero.frames[0].window == 0
+  let drained = session.read_app(full, 1000)
+  full = drained.flow
+  let recovered = session.pump(full, 2010)
+  full = recovered.flow
+  assert recovered.frames.len() == 1 and recovered.frames[0].window == 1000
+  let repeat = session.pump(full, 2010 + session.ACK_INTERVAL_MS)
+  full = repeat.flow
+  assert repeat.frames.len() == 1 and repeat.frames[0].kind == .Ack
+  assert repeat.frames[0].ack == 64 and repeat.frames[0].window == 1000
+  let second = session.pump(full, 2010 + session.ACK_INTERVAL_MS * 2)
+  full = second.flow
+  assert second.frames.len() == 1 and second.frames[0].window == 1000
+  assert session.pump(full, 2010 + session.ACK_INTERVAL_MS * 3).frames.is_empty()
+}
+
 test post_fin_chunks_are_ignored {
   var flow = session.new_stream()
   flow = session.receive_frame(flow, data_frame(0, fill(1, 50)?)?)?

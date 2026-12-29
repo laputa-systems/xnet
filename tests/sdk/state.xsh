@@ -220,6 +220,56 @@ test reload_picks_up_refreshed_map_and_policy {
   let _ = fx.root.close()
 }
 
+test persist_high_water_does_not_clobber_refreshed_map {
+  let now_ms = 1000
+  let expires_ms = 50000
+  let fx = fixture(now_ms, expires_ms)?
+  let loaded = state.load_state(fx.agent_path, 2000)?
+  let old_observed = 10000
+  # `sdk refresh` writes a newer map (generation 2, beta revoked) while an
+  # endpoint still holds the generation 1 state loaded above.
+  let self = self_peer(3000, expires_ms)?
+  let refreshed = build_map(loaded.map, 2, 3000, expires_ms, self, [])?
+  write_map(fx.state_dir, refreshed)?
+  let refreshed_sig = state.map_signature(fx.config)
+  # Both a periodic persist tick and the stop-time write skip because the
+  # on-disk map signature no longer matches the loaded state.
+  let tick = state.persist_high_water(loaded, old_observed)?
+  assert tick.map.high_water_ms == old_observed
+  let stop = state.persist_high_water(tick, old_observed + 2000)?
+  assert stop.map.high_water_ms == old_observed + 2000
+  # The refreshed map survives untouched: generation 2 without beta and the
+  # refresh's own high-water mark, not the old state's advanced one.
+  let on_disk = agentlib.load_map_for(fx.config)?
+  if let disk_map = on_disk {
+    assert disk_map.generation == 2
+    assert !("beta" in disk_map.peers)
+    assert disk_map.high_water_ms < old_observed
+  } else {
+    assert false
+  }
+  assert state.map_signature(fx.config) == refreshed_sig
+  # Reload picks up generation 2, keeps the previously observed high-water
+  # mark even when the wall clock moved backwards, and applies the revocation.
+  let reloaded = state.reload_state(stop, 5000)?
+  assert reloaded.map.generation == 2
+  assert !("beta" in reloaded.map.peers)
+  assert reloaded.map.high_water_ms >= old_observed + 2000
+  let reason = denial_reason(state.active_peer(reloaded, "beta", 5000))?
+  assert reason == "xnet-sdk-denied:unknown-peer"
+  # A later persist writes the refreshed map with the conserved high-water.
+  let written = state.persist_high_water(reloaded, 13000)?
+  assert written.map.high_water_ms == 13000
+  let after = agentlib.load_map_for(fx.config)?
+  if let final_map = after {
+    assert final_map.generation == 2 and !("beta" in final_map.peers)
+    assert final_map.high_water_ms == 13000
+  } else {
+    assert false
+  }
+  let _ = fx.root.close()
+}
+
 test relay_load_requires_matching_private_ca_pin {
   let fx = fixture(1000, 50000)?
   let ca_file = f"{fx.dir}/relay-ca.pem"

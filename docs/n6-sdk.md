@@ -5,7 +5,9 @@ named service streams without TUN privileges) and `N6-F-NEG-001` (unauthorized
 peers denied with bounded backpressure). Independent security review
 `docs/reviews/n6-sdk-review.md` returned NOT AS-IS with eight MUST-FIX items;
 all eight are resolved on `lane-sdk-fix` with regression tests and refreshed
-receipts, and the cases are back at `passing` pending re-review. Receipts:
+receipts; the independent re-review on `ca75f36` returned APPROVE WITH NOTES
+and its bounded high-water/refresh race plus minor notes are fixed on
+`lane-sdk-followup` (recorded in `docs/reviews/n6-sdk-review.md`). Receipts:
 `dev/n6/sdk/receipts/`. Design authority: [docs/roadmap.md](roadmap.md) N6
 exit evidence and the "Native API" decision; security boundary:
 [docs/threat-model.md](threat-model.md).
@@ -60,15 +62,18 @@ rootless API clients", "Underlay network", "Controller", "Relay").
   the name selects the service, and the declared port is what policy matches.
   Authorization happens before the target is connected.
 - **Liveness and revocation.** A running listener or client observes the
-  current time every tick, revalidates map/self/peer liveness and the policy
-  decision for every open session (and every record for a session), and resets
-  the stream with `map-expired`, `unknown-peer` or `denied` without needing any
-  new packet from the peer. It also checks the state-directory fingerprint every
-  100 ms and reloads map, policy and relay state written by `sdk refresh`; a
-  revoked peer or denied policy therefore tears down existing sessions. The map
-  high-water mark is observed at load, every tick in memory, persisted every
-  second and on stop, so a wall clock step backwards never revives expired
-  authority.
+  current time every tick and revalidates every open session's map/self/peer
+  liveness and policy decision each tick; between ticks, every inbound record
+  runs a cheap liveness, revocation and peer-control-key check without the
+  policy scan. A failed check resets the stream with `map-expired`,
+  `unknown-peer` or `denied` without needing any new packet from the peer. It
+  also checks the state-directory fingerprint every 100 ms and reloads map,
+  policy and relay state written by `sdk refresh`; a revoked peer or denied
+  policy therefore tears down existing sessions. The map high-water mark is
+  observed at load and every tick in memory, persisted every second and on
+  stop only while `map.bin` still matches the signature loaded with the state
+  (a concurrent refresh wins and the reload picks it up), and conserved across
+  reload, so a wall clock step backwards never revives expired authority.
 - **Hello handling.** Unknown devices and Hellos whose signature fails against
   the claimed map device are dropped silently: no Reply is signed, no membership
   or lease oracle is exposed, and only bounded counters change. A 64-token
@@ -122,8 +127,10 @@ handshake timeout):
    never opens a second session for it. Accepted Hellos and Replies are also
    kept in a bounded process-lifetime replay cache (`MAX_HELLO_REPLAY = 1024`,
    oldest evicted), so replaying an exact Hello after its session was removed
-   returns the cached Reply without opening a session or connecting the target;
-   the same sid with different bytes is refused.
+   returns the cached Reply without opening a session or connecting the target
+   only from the accepted source (a direct host/port or relay sending device);
+   a reply replay from another source, or the same sid with different bytes, is
+   refused.
 
 Record layer: `[u8 version][16 sid][u64 counter BE]` as AAD, nonce
 `[4 zero][u64 counter BE]`, ciphertext+tag = ChaCha20-Poly1305 over one encoded
@@ -146,9 +153,11 @@ Unacknowledged chunks are retransmitted with exponential backoff starting at
 at `RETRANSMIT_MAX_MS = 1600`, at most 16 per tick, and only while the chunk
 fits the peer's advertised window (a zero window suppresses data retransmits
 entirely). A standalone Ack/window update repeats every `ACK_INTERVAL_MS = 250`
-while the inbound stream is open so a lost window update cannot deadlock a peer
-at window 0. A Reset frame is retransmitted up to `MAX_RESET_ATTEMPTS = 3`
-times with the same backoff before the session is removed.
+up to `ACK_REPEAT_LIMIT = 2` periodic repeats after a fresh Ack, so a lost
+window change (window 0 or recovery) still repeats without idle Acks once
+inbound is drained before FIN. A Reset frame is retransmitted up to
+`MAX_RESET_ATTEMPTS = 3` times with the same backoff before the session is
+removed.
 
 Transports:
 
@@ -175,11 +184,11 @@ Library modules under `src/sdk/`:
 | --- | --- |
 | `wire.xsh` | Bounded handshake, frame and record codecs, enums and limits |
 | `handshake.xsh` | Ephemeral keys, signed Hello/Reply, transcript-bound HKDF keys |
-| `session.xsh` | Replay window, record seal/open, reliable stream state machine with bounded retransmits and periodic window updates |
+| `session.xsh` | Replay window, record seal/open, reliable stream state machine with bounded retransmits and bounded periodic window updates |
 | `authz.xsh` | `authorize(map, policy, self, peer, service, now)` and peer liveness; device list comes from `apply.devices_from_map` |
-| `state.xsh` | `load_state`, `refresh`, `reload_state`, `observe_state`, `persist_high_water`, `fingerprint`; high-water persistence, private state checks, relay CA pin |
+| `state.xsh` | `load_state`, `refresh`, `reload_state`, `observe_state`, `persist_high_water`, `fingerprint`, `map_signature`; `DeviceState` carries the loaded map signature and persisted high-water for race-safe persistence; private state checks, relay CA pin |
 | `transport.xsh` | `relay_connect(relay, device, configured_ca_file)` CA pin, `relay_queue`/`relay_pump`/`relay_close`, bounded outbox, `udp_send` |
-| `service.xsh` | `run_service(config, state)`, `ingest_payload(...) -> IngestResult`, `advance_sessions(state, service, sessions, now, idle) -> AdvanceResult`, rate limit and Hello replay cache |
+| `service.xsh` | `run_service(config, state)`, `ingest_payload(...) -> IngestResult`, `advance_sessions(state, service, sessions, now, idle) -> AdvanceResult`, rate limit, source-bound Hello replay cache, per-record liveness and per-tick policy revalidation |
 | `client.xsh` | `run_client(config, state)`, `open_once`, `close_link`, `judge_reply` |
 
 CLI `xsh src/sdk/sdk.xsh`:
@@ -227,9 +236,9 @@ EOF. The socket file is created by `unix.listen_stream` with mode 0600.
 | Open sessions per listener | `max_sessions` (default 32) | New verified Hello is answered with signed `backpressure` denial |
 | Invalid records per session | `MAX_BAD_RECORDS = 64` | Session is reset with `protocol` on the 64th invalid record |
 | Hello token bucket | `HELLO_RATE_BURST = 64`, `HELLO_RATE_PER_SECOND = 64` | Excess Hellos are dropped before cryptography and counted as `hello_rate_limited` |
-| Hello replay cache | `MAX_HELLO_REPLAY = 1024` | Oldest entry evicted; exact replays get the cached Reply and never reopen a target connection |
+| Hello replay cache | `MAX_HELLO_REPLAY = 1024` | Oldest entry evicted; exact replays from the accepted source get the cached Reply and never reopen a target connection; other sources are dropped |
 | Retransmit backoff | 100 ms base, `RETRANSMIT_MAX_MS = 1600` cap | At most 16 chunks retransmitted per tick; chunks outside the advertised peer window are not retransmitted |
-| Window update interval | `ACK_INTERVAL_MS = 250` | Standalone Ack/window update repeats while the inbound stream is open; a lost update cannot deadlock |
+| Window update interval | `ACK_INTERVAL_MS = 250`, `ACK_REPEAT_LIMIT = 2` | Standalone Ack/window update repeats up to 2 times after a fresh Ack while inbound is open; stops once inbound is drained; a lost window update cannot deadlock |
 | Reset attempts | `MAX_RESET_ATTEMPTS = 3` | Reset retransmitted with backoff, then the session is removed |
 | Target connect | 500 ms | A single-threaded listener waits at most 500 ms to connect an accepted session's local target |
 | Chunk | `CHUNK_BYTES = 1024` | Larger application writes are split; records stay below `MAX_RECORD_BYTES = 1088` |
@@ -241,20 +250,21 @@ Counters in `sdk-listen summary` and `sdk-connect summary` expose peaks
 ## Verified behaviour and evidence
 
 - `tests/sdk/wire.xsh` (4 tests), `tests/sdk/handshake.xsh` (5),
-  `tests/sdk/session.xsh` (8), `tests/sdk/authz.xsh` (2), `tests/sdk/client.xsh`
-  (1), `tests/sdk/state.xsh` (4), `tests/sdk/transport.xsh` (2) and
-  `tests/sdk/service.xsh` (6) run in-process and on every platform: codec bounds
+  `tests/sdk/session.xsh` (9), `tests/sdk/authz.xsh` (2), `tests/sdk/client.xsh`
+  (1), `tests/sdk/state.xsh` (5), `tests/sdk/transport.xsh` (2) and
+  `tests/sdk/service.xsh` (7) run in-process and on every platform: codec bounds
   and trailing-byte refusal, signature and transcript binding, directional key
   agreement, record replay/tamper refusal, flow-control windows, window-0
-  retransmit suppression and capped exponential backoff, periodic Ack/window
-  update recovery, bounded Reset retries, post-FIN chunk ignoring, FIN/EOF and
-  Reset, policy decisions identical to `contracts.policy` / the firewall device
-  list, `judge_reply` mismatch/denial/low-order handling, relay outbox drops,
-  relay CA path/digest pin at load and connect, persisted high-water rollback
-  resistance, state reload, state directory 0700 and file 0600 checks, silent
+  retransmit suppression and capped exponential backoff, bounded periodic
+  Ack/window repeats and window-recovery repeat, bounded Reset retries,
+  post-FIN chunk ignoring, FIN/EOF and Reset, policy decisions identical to
+  `contracts.policy` / the firewall device list, `judge_reply`
+  mismatch/denial/low-order handling, relay outbox drops, relay CA path/digest
+  pin at load and connect, persisted high-water rollback resistance and refresh
+  clobber guard, state reload, state directory 0700 and file 0600 checks, silent
   unknown/unauthenticated Hello drops, signed low-order bad-request, Hello rate
-  limit and replay cache, lease/revocation/policy revalidation and the 64th
-  bad-record reset.
+  limit and source-bound replay cache, cheap per-record liveness with per-tick
+  policy revalidation and the 64th bad-record reset.
 - `tests/sdk/e2e.xsh` (14 tests) runs real loopback UDP and real TLS relay
   sessions in-process: direct named stream without TUN (1 MiB through a stalled
   target), relay fallback stream, policy / unknown-service / silent unknown-peer
@@ -269,30 +279,32 @@ Counters in `sdk-listen summary` and `sdk-connect summary` expose peaks
   client lease expiry resets without new packets, Hello replay after session
   removal not reopening a target, and real-transport tamper/replay injection
   rejected with the 64th bad record resetting the session. Full suite on darwin
-  with the pinned pair: `xsht check .` clean (200 files), `xsht test` 428
-  passed, 0 failed, 0 skipped (46 SDK tests, 23 new since the review).
+  with the pinned pair: `xsht check .` clean (200 files), `xsht test` 431
+  passed, 0 failed, 0 skipped (49 SDK tests, 26 new since the review).
 - `dev/n6/sdk/run.xsh` in the pinned Alpine container on threadripper
   (`dev/n6/sdk/run-host.xsh` drives it; image `xnet-netns:alpine3.25-n3`, kernel
   7.3.9, `--privileged --network none`, four netns hub/alpha/beta/svc, SDK
   processes as uid 65534 via `su nobody`, xsh sha256 `97807843…`): receipt
-  `dev/n6/sdk/receipts/n6-sdk.txt` at harness commit `30248ec`, **43 PASS /
+  `dev/n6/sdk/receipts/n6-sdk.txt` at harness commit `9326548` (fix commits
+  `8a6a561` and `9326548`, receipt commit `a58b676`), **43 PASS /
   0 FAIL / 10 SETUP** (setup checks counted separately, not as PASS). It proves
   end to end with the real CLI: controller serve + invite + enroll for alpha and
   beta over the pinned control TLS channel (uid 65534); `sdk refresh` fetching
   map/policy/relay grant (generation 2, peers 1, `policy=true relay=true`) with
   0600 private files and 0700 state directories; direct UDP named-service stream
   of 1 MiB through a 500 ms stalled echo target (app `match=true eof=true
-  blocked=10`, service/client `bytes_to_peers=bytes_to_target=1048576`, bounds
-  `max_outbound=131072`, `max_inbound=53248`, `max_local_pending=4096`,
+  blocked=6`, service/client `bytes_to_peers=bytes_to_target=1048576`, bounds
+  `max_outbound=131072`, `max_inbound=4096`, `max_local_pending=4096`,
   `max_target_pending=4096` and service peaks `max_inbound=65536`,
-  `max_outbound=57344`); underlay pcap 2,915 packets / 2,341,746 captured bytes
-  (2,388,410 file bytes) with the plaintext marker absent, and a plaintext UDP
-  control capture (16 packets, marker visible); no wg/tun interface in alpha or
-  beta; relay fallback stream (relay `accepted=2 binds=2 forwarded_frames=17
-  forwarded_bytes=9668 backpressure=0`, relay TLS pcaps 35 packets/16,338
-  bytes on alpha and 38 packets/16,533 bytes on beta with the marker absent,
-  4096-byte echo matched); stable denials for policy, unknown-service and
-  map-expired plus the CLI unknown-peer (local pre-dial) and backpressure
+  `max_outbound=8192`); underlay pcap 3,007 packets / 2,380,170 captured bytes
+  (2,428,306 file bytes) with the plaintext marker absent, and a plaintext UDP
+  control capture (12 packets, marker visible); no wg/tun interface in alpha or
+  beta; relay fallback stream (relay `accepted=2 binds=2 rejections=0
+  forwarded_frames=17 forwarded_bytes=9668 backpressure=0`, both relay TLS
+  pcaps required: 35 packets/16,338 bytes on alpha and 37 packets/16,467 bytes
+  on beta with the marker absent, 4096-byte echo matched); stable denials for
+  policy, unknown-service and map-expired plus the CLI unknown-peer (local
+  pre-dial) and backpressure
   denials, each with `accepted=0` (except the held first backpressure session,
   `accepted=1 denied_backpressure=1 max_sessions_open=1 sessions_completed=1`)
   and `target connections=0` for denials; `hello_probe` low-order signed
@@ -303,7 +315,7 @@ Counters in `sdk-listen summary` and `sdk-connect summary` expose peaks
 - The closure manifest (`dev/n6/native-compile/closure.json`) keeps the
   reachable module set unchanged (44 modules, none under `src/sdk/`); the 9
   `src/sdk/` modules remain listed as unreachable with updated line/byte counts
-  after the review fixes.
+  after the follow-up fixes.
 
 ## Honest limitations and residuals
 
@@ -338,9 +350,12 @@ Counters in `sdk-listen summary` and `sdk-connect summary` expose peaks
   bind. State reload picks up refreshed map/policy/relay records for new
   decisions and session resets but does not rebind an already active relay
   link.
-- The Hello replay cache is bounded to 1024 entries (oldest evicted) and the
-  high-water mark is persisted every second and on stop, so a crash leaves at
-  most the trailing interval of observed time unpersisted; neither weakens the
-  lease checks against a running process.
+- The Hello replay cache is bounded to 1024 entries (oldest evicted) and its
+  cached Replies are bound to the accepted source; the high-water mark is
+  persisted every second and on stop only while `map.bin` still matches the
+  loaded signature (a concurrent refresh suppresses the stale write until the
+  100 ms reload), so a crash leaves at most the trailing interval of observed
+  time unpersisted and neither weakens the lease checks against a running
+  process.
 - Lab-only: no production defaults, no public endpoints, no live host
   enrolment or routes.

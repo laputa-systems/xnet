@@ -9,7 +9,7 @@ host=${XNET_HOST:-threadripper}
 version=release-7ba9a9736234a99d5fa9aa6fc1cff44a65c119bd
 tools=/home/josh/repos/boss/.work/tools/$version
 image=xnet-netns:alpine3.25-n3
-stage=/home/josh/repos/boss/.work/tmp/xnet-n4-pinprobe
+stage=/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-n4-pinprobe
 out=$root/dev/n4/receipts/xsh-pin-probe.txt
 mkdir -p "$(dirname "$out")"
 commit=$(git -C "$root" rev-parse HEAD)

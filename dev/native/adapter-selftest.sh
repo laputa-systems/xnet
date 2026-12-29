@@ -9,7 +9,7 @@ export COPYFILE_DISABLE=1
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 repo=$(CDPATH='' cd -- "$here/../.." && pwd)
 host=${XNET_HOST:-threadripper}
-stage=${XNET_STAGE:-/home/josh/repos/boss/.work/tmp/xnet-native-b1-adapter}
+stage=${XNET_STAGE:-/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-native-b1-adapter}
 image="alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e"
 receipt="$here/receipts/adapter-selftest.txt"
 mkdir -p "$here/receipts"

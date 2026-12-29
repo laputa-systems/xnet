@@ -34,7 +34,7 @@ if [ -z "$tools" ] || [ ! -x "$tools/xsh" ] || [ ! -x "$tools/xsht" ]; then
   printf 'run: pinned xsh/xsht pair not found; set XNET_SOAK_TOOLS to the %s directory\n' "$tool_pin" >&2
   exit 1
 fi
-remote_stage=${XNET_SOAK_STAGE:-/home/josh/repos/boss/.work/tmp/xnet-n5-soak}
+remote_stage=${XNET_SOAK_STAGE:-/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-n5-soak}
 remote_tools=${XNET_SOAK_REMOTE_TOOLS:-/home/josh/repos/boss/.work/tools/$tool_pin}
 image=${XNET_SOAK_NETNS_IMAGE:-xnet-netns:alpine3.25-n3}
 allow_dirty=${XNET_SOAK_ALLOW_DIRTY:-0}

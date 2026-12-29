@@ -154,7 +154,7 @@ XNET_SECTIONS=teardown-restart sh tests/netns/run-n1.sh
 The driver refuses a dirty worktree unless `XNET_ALLOW_DIRTY=1` (so receipts
 name a real commit), verifies the pinned Linux xsh/xsht digests, stages the
 worktree minus `.work/` and `.git/` at `XNET_STAGE` (default
-`/home/josh/repos/boss/.work/tmp/xnet-n1-e`), builds
+`/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-n1-e`), builds
 `xnet-netns:alpine3.25-n1` from `tests/netns/Dockerfile`, and runs:
 
 ```sh

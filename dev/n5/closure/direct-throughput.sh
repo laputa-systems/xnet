@@ -22,7 +22,7 @@ require_clean_source
 resolve_tools
 
 image_sha=${XNET_X86_IMAGE_SHA:-sha256:292ebc82cd5a74cbf524b52089836b2a1686a3ce5f8e8767a75abc3b5c65d30b}
-remote_stage=${XNET_STAGE:-/home/josh/repos/boss/.work/tmp/xnet-direct-throughput}
+remote_stage=${XNET_STAGE:-/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-direct-throughput}
 remote_prepared=0
 
 rm -rf "$scratch"

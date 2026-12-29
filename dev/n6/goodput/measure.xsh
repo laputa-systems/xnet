@@ -660,7 +660,7 @@ set -eu
 mkdir -p {certs_dir}
 chmod 700 {certs_dir}
 openssl req -x509 -newkey rsa:2048 -nodes -keyout {certs_dir}/ca.key -out {certs_dir}/ca.pem -days 365 -subj /CN=xnet-n6-goodput-ca -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign,cRLSign >/dev/null 2>&1
-chmod 600 {certs_dir}/ca.key
+chmod 600 {certs_dir}/ca.key {certs_dir}/ca.pem
 openssl dgst -sha256 -binary {certs_dir}/ca.pem | openssl base64 -A
 """
   ca_sha256 = must_sh(script, 60000, "gen-ca").trim()

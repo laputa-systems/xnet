@@ -1903,6 +1903,8 @@ proc alpha_check_git() -> Bool {
     GIT_COMMITTER_EMAIL: "xnet-lab@example.invalid",
   }
   let one_text = f"{work_text}/one"
+  remove_if_present(fp"{one_text}")
+  remove_if_present(fp"{work_text}/two")
   let clone_started = time.now()
   let clone_err = git_step(["/usr/bin/git", "clone", "--quiet", remote, one_text], git_env)
   let clone_ms = time.now() - clone_started
@@ -2152,11 +2154,15 @@ proc sync_filesystem() {
   }
 }
 
+proc alpha_persist_fail(reason: Str) {
+  check_fail("enrollment-persist", f"reason={short_token(reason)} boot=2 state_preserved={bool_word(persist_ok)} echo={bool_word(dataplane_ok)} ssh={bool_word(ssh_gate_ok)} git={bool_word(git_ok)}")
+}
+
 proc run_alpha() {
-  if !check_boot() { return }
-  if !check_package("package") { return }
+  if !check_boot() { if boot == 2 { alpha_persist_fail("boot-failed") }; return }
+  if !check_package("package") { if boot == 2 { alpha_persist_fail("package-failed") }; return }
   let _ = check_firewall_narrow()
-  if !check_net() { return }
+  if !check_net() { if boot == 2 { alpha_persist_fail("net-failed") }; return }
   let _ = prepare_ssh_account()
   alpha_start_fingerprint_serve()
   if boot == 1 {
@@ -2166,7 +2172,7 @@ proc run_alpha() {
     if !check_daemon_sync("daemon-sync", 1, DAEMON_SYNC_TIMEOUT_MS) { return }
   } else {
     persist_ok = check_persistence_prereqs("state-preserved")
-    if !check_daemon_sync("daemon-persist", 2, DAEMON_SYNC_TIMEOUT_MS) { return }
+    if !check_daemon_sync("daemon-persist", 2, DAEMON_SYNC_TIMEOUT_MS) { alpha_persist_fail("daemon-not-synced"); return }
   }
   let _ = wait_path_mode("direct-path", "direct", 90000)
   let _ = alpha_dataplane()

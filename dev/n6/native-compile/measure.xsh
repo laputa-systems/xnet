@@ -327,6 +327,12 @@ proc terminate_process(pid: Int) {
   }
 }
 
+proc sample_owned_process(pid: Int, linux: Bool, settle_ms: Int, count: Int, interval_ms: Int) -> List[ProcSample] {
+  defer { terminate_process(pid) }
+  if settle_ms > 0 { sleep_ms(settle_ms) }
+  collect_samples(pid, linux, count, interval_ms)
+}
+
 proc parse_throughput(receipt_path: Str, root: Path) -> ThroughputReport {
   if receipt_path.is_empty() {
     return ThroughputReport(
@@ -569,7 +575,8 @@ if pid > 0 {
   let idle_path = absolute_path(root, idle_script)
   spawn_command = f"{runtime_path.display()} {idle_path.display()}"
   let command = process.command_argv(
-    runtime_path, [runtime_path.display(), idle_path.display()], cwd: root, env: {XSH_MODULE_PATH: ""},
+    runtime_path, [runtime_path.display(), idle_path.display()], cwd: root,
+    env: {XSH_MODULE_PATH: "", XSH_PREPARED_CACHE: "off"},
   )
   match process.spawn(command) {
     Ok(child) => {
@@ -584,7 +591,7 @@ if pid > 0 {
   for spawn_arg in spawn_args { argv = [@argv, spawn_arg] }
   let spawn_joined = spawn_args.join(" ")
   spawn_command = if spawn_joined.is_empty() { binary_path.display() } else { f"{binary_path.display()} {spawn_joined}" }
-  let command = process.command_argv(binary_path, argv, cwd: root, env: {XSH_MODULE_PATH: ""})
+  let command = process.command_argv(binary_path, argv, cwd: root, env: {XSH_MODULE_PATH: "", XSH_PREPARED_CACHE: "off"})
   match process.spawn(command) {
     Ok(child) => {
       pid = child.pid
@@ -609,9 +616,12 @@ var memory_private_samples: List[Int] = []
 var memory_hwm_peak = 0
 var sample_lines: List[Str] = []
 if pid > 0 and memory_reason.is_empty() {
-  if settle_ms > 0 { sleep_ms(settle_ms) }
-  let samples = collect_samples(pid, linux, sample_count, interval_ms)
-  if spawned { terminate_process(pid) }
+  let samples = if spawned {
+    sample_owned_process(pid, linux, settle_ms, sample_count, interval_ms)
+  } else {
+    if settle_ms > 0 { sleep_ms(settle_ms) }
+    collect_samples(pid, linux, sample_count, interval_ms)
+  }
   if samples.is_empty() {
     memory_reason = "no-valid-samples"
   } else {
@@ -686,9 +696,16 @@ lines = [@lines, f"size_vs_interpreted_bytes={interpreted_baseline_bytes} ratio_
 lines = [@lines, f"target_compare kind=size bytes={size_total} target_bytes={SIZE_TARGET_BYTES} ratio_to_target={ratio_text(size_total, SIZE_TARGET_BYTES)} gap_bytes={size_gap} status={size_status}"]
 lines = [@lines, "--- idle memory ---"]
 let memory_reason_text = if memory_reason.is_empty() { "none" } else { memory_reason }
+let memory_note = if linux {
+  "Linux primary metric is Pss from /proc/<pid>/smaps_rollup; Private_Clean+Private_Dirty and VmRSS/VmHWM are recorded; PSS splits pages shared with another process mapping the same executable inode, so measure the interpreted runtime from a distinct copy or --pid via a non-XSH driver"
+} else {
+  "macOS reference uses RSS via process.stats; Pss is Linux-only"
+}
 lines = [@lines, f"memory_measured={memory_measured} reason={memory_reason_text}"]
 lines = [@lines, f"memory_metric={memory_metric} method={memory_method}"]
+lines = [@lines, f"memory_note={memory_note}"]
 lines = [@lines, f"memory_pid={pid} spawned={spawned} command={spawn_command}"]
+lines = [@lines, "memory_spawn_env=XSH_MODULE_PATH= XSH_PREPARED_CACHE=off"]
 lines = [@lines, f"settle_ms={settle_ms} samples_requested={sample_count} interval_ms={interval_ms}"]
 for line in sample_lines { lines = [@lines, line] }
 lines = [@lines, f"memory_samples_bytes={ints_csv(memory_samples)}"]

@@ -7,7 +7,7 @@
 use time
 
 var ticks = 0
-while ticks < 2000 {
+while ticks < 240 {
   let _ = time.sleep(500ms)?
   ticks += 1
 }

@@ -1145,10 +1145,17 @@
       "requirement": "docs/roadmap.md N6 exit evidence: compare equivalent Iroh workloads; no QUIC obligation",
       "method": "benchmark",
       "evidence": [
-        "dev/bench/receipts/pending-lane-e/n6-iroh-comparison.json (placeholder)"
+        "dev/bench/receipts/n6-iroh-comparison.json",
+        "dev/bench/receipts/n6-iroh-comparison.md",
+        "dev/n6/iroh-bench/receipts/n6-iroh-measured.json",
+        "dev/n6/iroh-bench/receipts/n6-xnet-direct-throughput-c-same-window.txt",
+        "dev/n6/iroh-bench/receipts/n6-xnet-n3-bench-c-same-window.md",
+        "dev/n6/iroh-bench/run.xsh",
+        "dev/n6/iroh-bench/run-host.xsh",
+        "dev/n6/iroh-bench/README.md"
       ],
-      "status": "planned",
-      "notes": "Skeleton only; no numbers recorded at freeze."
+      "status": "passing",
+      "notes": "Measured on threadripper (32 CPUs, Linux 7.3.9-0-stable x86_64, Alpine 3.25.1 image xnet-netns:alpine3.25-n3, --network none, hub bridge/veth MTU 1420, load1 5.15->4.59 Iroh, 5.23->5.34 xnet direct same-window, 4.61 relay same-window; within load1<=8.00). Iroh 1.4.1 (Cargo.lock sha256 b5ce05bb..., rustc 1.99.1, default-features=false tls-ring, RelayMode::Disabled, no address lookup, direct UDP, ALPN xnet/iroh-bench/1; binary sha256 3e6aa489...). Workloads (5 repeats, medians): rtt64x500 p50 49 us / p95 96 us (vs xnet direct C same-window 68.9 / 216.4 us; pinned direct C 61.3 / 101.6; relay C 258.4); blast1200x2000 sink 2357.281 Mbps (offered 2375.978; client CPU 5.412 ms/MiB) vs xnet direct C same-window sink 170.64 Mbps (kernel WG baseline 169.01; pinned C 172.89; XSH 171.81; relay C 167.85 same-window / 172.20 pinned) and adapter CPU C 1.31/1.36 direct, 2.19/1.75 relay ms/MiB (XSH 73.09/72.45 direct, 49.83/48.95 relay); echo1m 2242.169 Mbps median (2/5 repeats ~30 ms stall, 260-3154 range) vs xnet SDK functional 1 MiB direct / 4096 B relay echo only (no timing); connection setup p50 1.382 ms / p95 2.157 ms (20 fresh connections/repeat; unrecorded warmup 1.017 s) vs xnet not measured. Comparison is workload-level, not parity: compiled Rust QUIC stack vs kernel WireGuard + adapter + interpreted XSH net_bench; the xnet kernel-WG baseline in the same harness also tops at ~170 Mbps (XSH harness ceiling), so the 13.8x sink ratio is not a dataplane capacity ratio; CPU definitions differ (full process vs adapter-only); Iroh relay/NAT fallback not measured (lab-only --network none, public n0 relay not contacted); single-host loopback, host not idle. qualification_claim=false; receipt dev/bench/receipts/n6-iroh-comparison.{json,md}."
     },
     {
       "id": "N7-A-REVIEW-001",

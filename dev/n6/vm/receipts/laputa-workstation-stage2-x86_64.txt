@@ -1,0 +1,231 @@
+== xnet N6-F-UNIT-005 installed Laputa stage-2b (packaged xnet) qualification ==
+case=N6-F-UNIT-005
+date=2026-12-29T07:32:30Z
+xnet-commit=9ae107dc7ea56fde110a38772b07dc849ef08baf
+laputa-commit=9fbe0313
+profile=qemu-workstation arch=x86_64 accel=kvm host=threadripper qemu=QEMU emulator version 11.1.4 stage=2b
+install=packaged desktop_session=exercised unit_patch=none shipped-unit-ok sha256=d5aac1804a4253ff1895005dc494614037f996417f94ba5c27831ae575862637 trust_policy=not-needed unit-reads-trust xnet-pin=e591136c launcher=launcher display=egl-headless
+kernel=/home/josh/repos/laputa-systems/laputa/.work/wt/xnet-stage2/target/laputa/qemu-workstation/current/vmlinuz sha256=ea6ad39aaa44c1a3de6c7339c8dc09a1db7482620461a82f4a72d47cfebcbb6b
+disk=/home/josh/repos/laputa-systems/laputa/.work/wt/xnet-stage2/target/laputa-installer-x86_64-qemu/laputa-target.img sha256=d621f28a56105d10f99e04e451dad35eff6d5f232d043554ef8ee1ecb5ee9e67 format=raw
+disk_source=/home/josh/repos/laputa-systems/laputa/.work/wt/xnet-stage2/target/laputa-installer-x86_64-qemu/laputa-target.img
+overlays=/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-vm-2b/work/run2/overlay-alpha.qcow2,/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-vm-2b/work/run2/overlay-beta.qcow2 (qcow2 -F raw -b /home/josh/repos/laputa-systems/laputa/.work/wt/xnet-stage2/target/laputa-installer-x86_64-qemu/laputa-target.img; same overlays across the reboot)
+topology=alpha installed qemu-workstation node 100.64.0.1 (10.99.1.11 on socket-netdev LAN, eth0 slirp) + beta second qemu-workstation VM 100.64.0.2 (10.99.1.12) as lab SSH/Git peer (lab-staged oxish-server: login 22, git 2222); host lab controller 10.0.2.2:8443 relay 10.0.2.2:1443 over slirp
+proof=laputa CI hook (04-workstation-proof.boot): SMBIOS OEM laputa.cmdline-extra=LAPUTA_WORKSTATION_PROOF=1 LAPUTA_PROOF_DISK=/dev/vdb LAPUTA_PROOF_PROGRAM=stage2-drill.xsh -> LAPUTA_PROOF_DISK=/dev/vdb LAPUTA_PROOF_PROGRAM=stage2-drill.xsh -> /run/laputa-proof/setup.xsh (stage2-setup.xsh) stages the drill and lab inputs to /tmp/xnet-lab and /usr/lib/laputa/stage2-drill.xsh ONLY; the xnet daemon is started by the image xinit service xnet (never by the hook or the drill); alpha's drill additionally starts laputa's qemu-workstation-proof.xsh (staged from laputa guest/) on boot 1 and the host types LAPUTA! when LAPUTA_WORKSTATION_READY appears
+boot=x86_64 OVMF firmware boot: -M q35,accel=kvm -vga none -cpu host -smp 4 -m 4G; installed ESP EFI bundle loads the profile kernel; virtio-blk-pci root overlay /dev/vda + lab proof disk /dev/vdb (readonly); virtio-gpu-pci + virtio-gpu-gl-pci,venus=on,blob=on,hostmem=256M -display egl-headless; virtio-sound-pci wav; launcher=launcher (5500M)
+lab_steps=boot 1 lab writes /etc/xnet/agent.json (package ships /etc/xnet without config), lab CA /etc/xnet/ca.pem and stages the one-time invite; each boot the lab sets net.ipv6.conf.{all,default}.disable_ipv6=0 at runtime (laputa-net ships 1 and qemu-workstation omits laputa-net-ipv6; xnet's wg0 fd00::/128 addresses need IPv6; remove when laputa composes laputa-net-ipv6 into qemu-workstation/qemu-developer); eth1 static lab address 10.99.1.11/12 via rtnetlink (guest/labnet.xsh); /run/xnet created if absent; lab marker/fingerprint UDP servers inside 52840-52903; beta (workstation image has no oxish server) runs the lab-staged x86_64 oxish-server/oxish-keygen/oxish-session from the pinned ssh-build release (oxish 0.2.0, release-14ef69a2, archive sha256 b051a4da080c5b238faa0d62cff1c2feed1a47eb1625834012b54b7048710b6a, staged in /tmp/xnet-lab/bin then /tmp/xnet-ssh/bin): login-mode oxish-server on 100.64.0.2:22 as root with lab accounts/passwd/group files and a lab host key persisted under /var/tmp/xnet-lab, Git-mode oxish-server on 100.64.0.2:2222 as the unprivileged laputa account; alpha runs the installed /usr/lib/xnet/bin/xsh ssh module and /usr/bin/ssh (oxish-client) and git OUT to beta over the mesh with beta's served host-key fingerprint pinned in known_hosts; desktop session checked from the guest (compositor tinyland process + /run/user/1000/tinyland-wayland-0.sock + wayland-0 + Tinyland control socket window list); alpha starts laputa's qemu-workstation-proof.xsh on boot 1 (staged from the laputa tree in guest/workstation-proof.xsh) and the host types LAPUTA! at LAPUTA_WORKSTATION_READY; lab controller/relay/certs/DNS/echo tools on host loopback and proof disk; qcow2 overlays + host quit/relaunch for the reboot. NOT done: /etc/nftables.conf never edited, daemon never started by the drill, installed disk image never written
+qualification_caveat=workstation profile (x86_64 OVMF boot on threadripper KVM+virgl); IPv6 enabled at runtime by the lab because qemu-workstation omits laputa-net-ipv6 (laputa profile follow-up); 4G guest memory is the profile bundle value (qemu-workstation inherits qemu-tinyland-browser 4096M; -m 12G hangs this kernel in early boot on threadripper); 2x12G launcher admission was refused in the shared 32G experimental cgroup tree, so each VM runs with --memory-max 5500M; beta's oxish server binaries, host key and lab accounts are lab-staged (the installed workstation image ships oxish-client and git only)
+reboot=quit-relaunch-same-overlays
+--- alpha boot 1 console (XNET/LAPUTA/xinit lines) ---
+LAPUTA_STATE_MOUNTED /dev/vda5
+XNET_SETUP_OK payload=20 boot=1 install=packaged config=written invite=staged ca=staged trust_policy=not-needed unit-reads-trust ipv6_sysctl=enabled was=1 now=0 unit_patch=none shipped-unit-ok sha256=d5aac1804a4253ff1895005dc494614037f996417f94ba5c27831ae575862637 etc_xnet=present state_dir=present run_dir=created workstation_proof=installed
+XNET_MARKER XNET-VM-MARKER-f0a1df2faa5d
+XNET_EVENT boot-start boot=1 role=alpha device=alpha install=packaged
+XNET_CHECK boot PASS boot=1 kernel=7.2.15 wireguard=1.0.0 role=alpha install=packaged
+XNET_CHECK package PASS boot=1 install=packaged xsh_sha256=97807843b025a8194718a85f7beb5da2a6678261fa739e20995b1ab5bb6d4ad8 adapter_sha256=edcf9abf5e46766ea87b0f08a6e282ab190f6c55f8a3e6166537f49fc76fd1a4 daemon_sha256=835038f94f5df8c710cb207f2a32e0993339cbfbe9b24da94ef0b0264a2735b9 unit=/usr/lib/xinit/services/xnet.xsh unit_sha256=d5aac1804a4253ff1895005dc494614037f996417f94ba5c27831ae575862637 etc_xnet=755 var_lib_xnet=700 config=/etc/xnet/agent.json
+XNET_CHECK firewall-narrow PASS boot=1 wg0_accept=yes udp_dport=52840-52903 tcp22=yes input_policy=drop forward_policy=drop output_policy=accept file_sha256=df3dde9df70c6d3ddf5e878668071bf7a1979eb7f5cabd593d4c558be216be3f
+XNET_CHECK net PASS boot=1 eth0=10.0.2.15 eth1=10.99.1.11
+XNET_CHECK desktop-session PASS boot=1 uid=1000 compositor=tinyland pid=156 bar_pid=172 compositor_count=1 cgroup=/xinit/tinyland control_socket=/run/user/1000/tinyland-wayland-0.sock wayland=/run/user/1000/wayland-0 windows=1 workspace=1 layout=tile output=1280x800 first_window=Ghostty elapsed_ms=3
+XNET_CHECK diag INFO accounts-edit=skipped boot=1 reason=workstation-lab-ssh-server
+XNET_CHECK diag INFO desktop-proof=laputa-started boot=1 pid=195 host_types_ready_answer=yes
+XNET_CHECK join PASS boot=1 device=alpha v4=100.64.0.1 invite_was=file invite_consumed=yes
+XNET_CHECK diag INFO marker-serve=alpha.enrolled port=52851 pid=203
+XNET_CHECK diag INFO xinit-restart-xnet exit=0 xnet_restart_queued
+XNET_CHECK daemon-sync PASS boot=1 generation=2 peers=1 active=1 pid=210 supervisor=xinit cgroup=/sys/fs/cgroup/xinit/xnet module_path=yes sync=ok path=relay
+XNET_CHECK direct-path PASS boot=1 device=alpha generation=2 peers=1 active=1 relay=ready path=direct elapsed_ms=602
+XNET_CHECK dataplane PASS boot=1 proto=udp,tcp payload=XNET-VM-MARKER-f0a1df2faa5d elapsed_ms=16 attempts=1
+XNET_EVENT flap-ready
+XNET_CHECK roam-fallback PASS boot=1 path=relay echoes_ok=1 elapsed_ms=2720
+XNET_EVENT relay-restart-request
+XNET_CHECK relay-recovery PASS boot=1 resumed_after_ms=107 reload=no invite_absent=yes echoes_ok=3 relay_connects=0
+XNET_EVENT link-restore-request
+LAPUTA_WORKSTATION_IDLE used_kib=231580 total_kib=4022812 tinyland_kib=11760 tinyland-bar_kib=1992 ghostty-custom_kib=62612 root_used_bytes=2466156544
+LAPUTA_WORKSTATION_EMPTY_DESKTOP ok
+LAPUTA_WORKSTATION_PROGRAM uid=1000 bytes=4801816 kept=false
+LAPUTA_WORKSTATION_READY
+XNET_CHECK roam-recover PASS boot=1 path=direct elapsed_ms=3232 echoes_ok=19
+XNET_EVENT suspend-request
+LAPUTA_WORKSTATION_TYPED !ATUPAL
+LAPUTA_WORKSTATION_WINDOWS terminal and browser ok
+LAPUTA_BROWSER_PROCESS pid=374 rss_kb=212908
+LAPUTA_BROWSER_PROCESS pid=378 rss_kb=2028
+LAPUTA_BROWSER_PROCESS pid=380 rss_kb=1804
+LAPUTA_BROWSER_PROCESS pid=384 rss_kb=56616
+LAPUTA_BROWSER_PROCESS pid=385 rss_kb=56480
+LAPUTA_BROWSER_PROCESS pid=387 rss_kb=16428
+LAPUTA_BROWSER_PROCESS pid=406 rss_kb=115108
+LAPUTA_BROWSER_PROCESS pid=409 rss_kb=86688
+LAPUTA_BROWSER_PROCESS pid=410 rss_kb=22100
+LAPUTA_BROWSER_PROCESS pid=426 rss_kb=48076
+LAPUTA_BROWSER_PROCESS pid=452 rss_kb=72708
+LAPUTA_BROWSER_PROCESS pid=453 rss_kb=109276
+LAPUTA_BROWSER_PROCESS pid=476 rss_kb=76172
+LAPUTA_BROWSER_RENDERER pid=452 no_new_privs=1 seccomp=2 nspid=452/14/1 user=user:[4026532484] pidns=pid:[4026532429] net=net:[4026532432]
+LAPUTA_BROWSER_RENDERER pid=453 no_new_privs=1 seccomp=2 nspid=453/15/1 user=user:[4026532484] pidns=pid:[4026532485] net=net:[4026532432]
+LAPUTA_BROWSER_SANDBOX renderers=2 uid=1000 flags=clean ok
+LAPUTA_BROWSER_COMPOSITING renderers=gpu ok
+LAPUTA_BROWSER_GPU_LIBRARIES pid=406 seccomp=2 /usr/lib/libEGL.so.1.0.0 /usr/lib/libgallium-26.2.4.so /usr/lib/gbm/dri_gbm.so /usr/lib/libgbm.so.1.0.0
+LAPUTA_WORKSTATION_TILE browser=10+686 terminal=708+562
+LAPUTA_PROOF_SCREENSHOT desktop-windows
+LAPUTA_WORKSTATION_MONOCLE width=1276 of=1280
+LAPUTA_WORKSTATION_WORKSPACES ok
+LAPUTA_BROWSER_REQUESTS log_bytes=55785 hosts= ok
+LAPUTA_WORKSTATION_CLOSE browser=closed terminal=open ok
+LAPUTA_WORKSTATION_SESSION compositor=156 same ok
+LAPUTA_WORKSTATION_OK
+XNET_CHECK suspend-resume PASS boot=1 host_stop_cont=6s echoes_ok=1 resumed_after_ms=101
+XNET_CHECK dns PASS boot=1 name=svc.mesh.xnet answer=100.64.0.2 split=db.corp.example split_answer=192.0.2.99 upstream_hits=1 mesh_leaks=0 elapsed_ms=22
+XNET_CHECK idle-memory PASS boot=1 pss_kB=27400 rss_kB=37228 target_kB=5120 status=over samples=3 pid=210
+XNET_CHECK diag INFO marker-serve=alpha.stable port=52852 pid=516
+XNET_CHECK diag INFO beta-key-pinned boot=1 fp=SHA256:3LaVYxw6YwQCoGlHdrxEQ8spwL4XMqFsLYHVxo663gk computed=yes keygen=/tmp/xnet-lab/bin/oxish-keygen
+XNET_CHECK ssh-out PASS boot=1 user=netlab host=100.64.0.2 port=22 ssh_client=/usr/bin/ssh host_key=SHA256:3LaVYxw6YwQCoGlHdrxEQ8spwL4XMqFsLYHVxo663gk known_hosts=pinned marker=XNET-SSH-MARKER-1798529475031-114 elapsed_ms=198
+XNET_CHECK diag INFO alpha-pre-git path=direct sync=ok tcp2222=connected tcp22=connected host_key=SHA256:3LaVYxw6YwQCoGlHdrxEQ8spwL4XMqFsLYHVxo663gk boot=1
+XNET_CHECK git-clone-over-xnet PASS boot=1 remote=ssh://git@100.64.0.2:2222/app.git ssh_client=/usr/bin/ssh git_found=yes host_key=SHA256:3LaVYxw6YwQCoGlHdrxEQ8spwL4XMqFsLYHVxo663gk known_hosts=pinned elapsed_ms=247
+XNET_CHECK git-push-over-xnet PASS boot=1 commit=fb2db087ccc4b0264d918d0301554f4fbe018f0a branch=main file_sha256=c3adc9835b23b256ff681dd96e0c919980d984166f2d62b9fe8c7b99b4e18c71 remote=ssh://git@100.64.0.2:2222/app.git elapsed_ms=173
+XNET_CHECK git-clone-roundtrip PASS boot=1 sha256=c3adc9835b23b256ff681dd96e0c919980d984166f2d62b9fe8c7b99b4e18c71 bare_repo=app.git matches=yes elapsed_ms=223
+XNET_CHECK diag INFO marker-serve=alpha.phase1-done port=52857 pid=558
+XNET_EVENT reboot-request boot=1 role=alpha
+XNET_CHECK summary boot=1 role=alpha pass=19 fail=0 unsupported=0 install=packaged
+XNET_GUEST_CHECKS_BOOT1_DONE
+--- alpha boot 2 console (XNET/LAPUTA/xinit lines) ---
+LAPUTA_STATE_MOUNTED /dev/vda5
+XNET_SETUP_OK payload=20 boot=2 install=packaged config=preserved invite=absent ca=staged trust_policy=not-needed unit-reads-trust ipv6_sysctl=enabled was=1 now=0 unit_patch=none shipped-unit-ok sha256=d5aac1804a4253ff1895005dc494614037f996417f94ba5c27831ae575862637 etc_xnet=present state_dir=present run_dir=created workstation_proof=installed
+XNET_MARKER XNET-VM-MARKER-f0a1df2faa5d
+XNET_EVENT boot-start boot=2 role=alpha device=alpha install=packaged
+XNET_CHECK boot PASS boot=2 kernel=7.2.15 wireguard=1.0.0 role=alpha install=packaged
+XNET_CHECK package PASS boot=2 install=packaged xsh_sha256=97807843b025a8194718a85f7beb5da2a6678261fa739e20995b1ab5bb6d4ad8 adapter_sha256=edcf9abf5e46766ea87b0f08a6e282ab190f6c55f8a3e6166537f49fc76fd1a4 daemon_sha256=835038f94f5df8c710cb207f2a32e0993339cbfbe9b24da94ef0b0264a2735b9 unit=/usr/lib/xinit/services/xnet.xsh unit_sha256=d5aac1804a4253ff1895005dc494614037f996417f94ba5c27831ae575862637 etc_xnet=755 var_lib_xnet=700 config=/etc/xnet/agent.json
+XNET_CHECK firewall-narrow PASS boot=2 wg0_accept=yes udp_dport=52840-52903 tcp22=yes input_policy=drop forward_policy=drop output_policy=accept file_sha256=df3dde9df70c6d3ddf5e878668071bf7a1979eb7f5cabd593d4c558be216be3f
+XNET_CHECK net PASS boot=2 eth0=10.0.2.15 eth1=10.99.1.11
+XNET_CHECK desktop-session PASS boot=2 uid=1000 compositor=tinyland pid=151 bar_pid=177 compositor_count=1 cgroup=/xinit/tinyland control_socket=/run/user/1000/tinyland-wayland-0.sock wayland=/run/user/1000/wayland-0 windows=1 workspace=1 layout=tile output=1280x800 first_window=Ghostty elapsed_ms=3
+XNET_CHECK diag INFO accounts-edit=skipped boot=2 reason=workstation-lab-ssh-server
+XNET_CHECK state-preserved PASS boot=2 invite_absent=yes config_keys=present control_seed=present wg_key=present state_dir=/var/lib/xnet map_bin=present status_file=present
+XNET_CHECK daemon-persist PASS boot=2 generation=2 peers=1 active=1 pid=173 supervisor=xinit cgroup=/sys/fs/cgroup/xinit/xnet module_path=yes sync=ok path=direct
+XNET_CHECK direct-path PASS boot=2 device=alpha generation=2 peers=1 active=1 relay=ready path=direct elapsed_ms=1
+XNET_CHECK dataplane PASS boot=2 proto=udp,tcp payload=XNET-VM-MARKER-f0a1df2faa5d elapsed_ms=52 attempts=1
+XNET_CHECK diag INFO marker-serve=alpha.stable port=52852 pid=217
+XNET_CHECK diag INFO beta-key-pinned boot=2 fp=SHA256:3LaVYxw6YwQCoGlHdrxEQ8spwL4XMqFsLYHVxo663gk computed=yes keygen=/tmp/xnet-lab/bin/oxish-keygen
+XNET_CHECK ssh-out PASS boot=2 user=netlab host=100.64.0.2 port=22 ssh_client=/usr/bin/ssh host_key=SHA256:3LaVYxw6YwQCoGlHdrxEQ8spwL4XMqFsLYHVxo663gk known_hosts=pinned marker=XNET-SSH-MARKER-1798529539386-112 elapsed_ms=99
+XNET_CHECK diag INFO alpha-pre-git path=direct sync=ok tcp2222=connected tcp22=connected host_key=SHA256:3LaVYxw6YwQCoGlHdrxEQ8spwL4XMqFsLYHVxo663gk boot=2
+XNET_CHECK git-clone-over-xnet PASS boot=2 remote=ssh://git@100.64.0.2:2222/app.git ssh_client=/usr/bin/ssh git_found=yes host_key=SHA256:3LaVYxw6YwQCoGlHdrxEQ8spwL4XMqFsLYHVxo663gk known_hosts=pinned elapsed_ms=249
+XNET_CHECK git-push-over-xnet PASS boot=2 commit=500306fd395384a4e698771fa3091916ed5be7dd branch=main file_sha256=d272d52ba14eab1447e76657e7be808c2d3d4fac9d123b85d84ba1f776055bad remote=ssh://git@100.64.0.2:2222/app.git elapsed_ms=169
+XNET_CHECK git-clone-roundtrip PASS boot=2 sha256=d272d52ba14eab1447e76657e7be808c2d3d4fac9d123b85d84ba1f776055bad bare_repo=app.git matches=yes elapsed_ms=256
+XNET_CHECK enrollment-persist PASS boot=2 daemon=xinit-supervised enrolled_this_boot=no invite_absent=yes state_preserved=yes echo=ok ssh=ok git=ok generation=2 peers=1 active=1 path=direct
+XNET_CHECK diag INFO marker-serve=alpha.done port=52850 pid=262
+XNET_CHECK diag INFO accounts-restore=none
+XNET_CHECK diag INFO xnet-status=xnet_running_pid=173_ready=true_log=append_desired=up_restarts=0_cgroup=/sys/fs/cgroup/xinit/xnet_state=running_generation=2_peers=1_active=1_path=direct
+XNET_CHECK diag INFO xnet-log=device=alpha generation=2 peers=1 active=1 relay=ready path=direct|daemon device=alpha generation=2 peers=1 active=1 relay=ready path=direct|daemon-event kind=probe tick=158 peer=beta outcome=answered rtt_ms=224 source=10.99.1.12:52900|daemon device=alpha generation=2 peers=1 active=1 relay=ready path=direct|daemon device=alpha generation=2 peers=1 active=1 relay=ready path=direct|daemon device=alpha generation=2 peers=1 active=1 relay=ready path=direct|daemon-event kind=sync tick=161 outcome=ok generation=2 peers=1 active=1 live=true relay=available|daemon-event kind=probe tick=161 peer=beta outcome=answered rtt_ms=228 source=10.99.1.12:52900|daemon device=alpha generation=2 peers=1 active=1 relay=ready path=direct|daemon device=alpha generation=2 peers=1 active=1 relay=ready path=direct|
+XNET_CHECK summary boot=2 role=alpha pass=14 fail=0 unsupported=0 install=packaged
+XNET_GUEST_CHECKS_DONE
+--- beta boot 1 console (XNET/LAPUTA/xinit lines) ---
+LAPUTA_STATE_MOUNTED /dev/vda5
+XNET_SETUP_OK payload=21 boot=1 install=packaged config=written invite=staged ca=staged trust_policy=not-needed unit-reads-trust ipv6_sysctl=enabled was=1 now=0 unit_patch=none shipped-unit-ok sha256=d5aac1804a4253ff1895005dc494614037f996417f94ba5c27831ae575862637 etc_xnet=present state_dir=present run_dir=created workstation_proof=absent
+XNET_MARKER XNET-VM-MARKER-62ecc5949a52
+XNET_EVENT boot-start boot=1 role=beta device=beta install=packaged
+XNET_CHECK boot PASS boot=1 kernel=7.2.15 wireguard=1.0.0 role=beta install=packaged
+XNET_CHECK peer-package PASS boot=1 install=packaged xsh_sha256=97807843b025a8194718a85f7beb5da2a6678261fa739e20995b1ab5bb6d4ad8 adapter_sha256=edcf9abf5e46766ea87b0f08a6e282ab190f6c55f8a3e6166537f49fc76fd1a4 daemon_sha256=835038f94f5df8c710cb207f2a32e0993339cbfbe9b24da94ef0b0264a2735b9 unit=/usr/lib/xinit/services/xnet.xsh unit_sha256=d5aac1804a4253ff1895005dc494614037f996417f94ba5c27831ae575862637 etc_xnet=755 var_lib_xnet=700 config=/etc/xnet/agent.json
+XNET_CHECK net PASS boot=1 eth0=10.0.2.15 eth1=10.99.1.12
+XNET_CHECK desktop-session PASS boot=1 uid=1000 compositor=tinyland pid=155 bar_pid=170 compositor_count=1 cgroup=/xinit/tinyland control_socket=/run/user/1000/tinyland-wayland-0.sock wayland=/run/user/1000/wayland-0 windows=1 workspace=1 layout=tile output=1280x800 first_window=Ghostty elapsed_ms=3
+XNET_CHECK diag INFO beta-alpha-enrolled=ok boot=1 elapsed_ms=1
+XNET_CHECK peer-join PASS boot=1 device=beta v4=100.64.0.2 invite_was=file invite_consumed=yes
+XNET_CHECK diag INFO xinit-restart-xnet exit=0 xnet_restart_queued
+XNET_CHECK peer-daemon-sync PASS boot=1 generation=2 peers=1 active=1 pid=200 supervisor=xinit cgroup=/sys/fs/cgroup/xinit/xnet module_path=yes sync=ok path=relay
+XNET_EVENT beta-servers-ready udp=210 tcp=212 boot=1
+XNET_CHECK peer-ssh-server PASS boot=1 server=/tmp/xnet-ssh/bin/oxish-server mode=login run_as=root bind=100.64.0.2 port=22 operator=netlab accounts=/tmp/xnet-ssh/accounts passwd=/tmp/xnet-ssh/passwd host_key=/tmp/xnet-ssh/host_ed25519_key host_key_fingerprint=SHA256:3LaVYxw6YwQCoGlHdrxEQ8spwL4XMqFsLYHVxo663gk pid=220
+XNET_CHECK diag INFO marker-serve=beta.git.key port=52856 pid=240
+XNET_CHECK peer-git-server PASS boot=1 server=/tmp/xnet-ssh/bin/oxish-server run_as=laputa uid=1000 bind=100.64.0.2 port=2222 user=git repo_root=/tmp/xnet-git/srv bare_repo=app.git host_key_copy=/tmp/xnet-git/host_key host_key_fingerprint=SHA256:3LaVYxw6YwQCoGlHdrxEQ8spwL4XMqFsLYHVxo663gk authorized_key=lab git_access=write pid=230
+XNET_CHECK peer-path PASS boot=1 device=beta generation=2 peers=1 active=1 relay=ready path=direct elapsed_ms=902
+XNET_CHECK diag INFO beta-wg=wgdiag_listen_port=51820_peers=1_wgdiag_peer_endpoint=127.0.0.1:51830_last_handshake_sec=1798529448_rx_bytes=932_tx_bytes=684_allowed=100.64.0.1/32,fd00::1/128
+XNET_CHECK diag INFO beta-dev-wg0=wg0:_932_9_0_0_0_0_0_0_684_7_0_0_0_0_0_0
+XNET_CHECK diag INFO beta-path=direct relay_connects=1 sync=ok boot=1
+XNET_CHECK diag INFO beta-daemon-detail=events=daemon-event_kind=probe_tick=8_peer=alpha_outcome=answered_rtt_ms=212_source=10.99.1.11:52900_|_daemon-event_kind=path_tick=8_peer=alpha_mode=direct_file=mode=direct_peer=10.99.1.11:52840_|_daemon-eve
+XNET_CHECK diag INFO beta-echo-udp=echoed udp count=2 bytes=27 from=100.64.0.1
+XNET_CHECK diag INFO beta-echo-tcp=ready tcp 100.64.0.2 9822
+XNET_CHECK diag INFO beta-git-server-alive=yes pid=230 self_probe=connected log=[2m2026-12-29T07:30:48.014399Z[0m [32m INFO[0m [2moxish_server[0m[2m:[0m listening for connections [3maddr[0m[2m=[0m100.64.0.2:2222 [3maccepting[0m[2m=[0m"IPv4" [3mmode[0m[2m=[0mGit
+XNET_CHECK diag INFO beta-alpha-phase1-done=ok boot=1 elapsed_ms=33616
+XNET_EVENT reboot-request boot=1 role=beta
+XNET_CHECK summary boot=1 role=beta pass=9 fail=0 unsupported=0 install=packaged
+XNET_GUEST_CHECKS_BOOT1_DONE
+--- beta boot 2 console (XNET/LAPUTA/xinit lines) ---
+LAPUTA_STATE_MOUNTED /dev/vda5
+XNET_SETUP_OK payload=21 boot=2 install=packaged config=preserved invite=absent ca=staged trust_policy=not-needed unit-reads-trust ipv6_sysctl=enabled was=1 now=0 unit_patch=none shipped-unit-ok sha256=d5aac1804a4253ff1895005dc494614037f996417f94ba5c27831ae575862637 etc_xnet=present state_dir=present run_dir=created workstation_proof=absent
+XNET_MARKER XNET-VM-MARKER-62ecc5949a52
+XNET_EVENT boot-start boot=2 role=beta device=beta install=packaged
+XNET_CHECK boot PASS boot=2 kernel=7.2.15 wireguard=1.0.0 role=beta install=packaged
+XNET_CHECK peer-package PASS boot=2 install=packaged xsh_sha256=97807843b025a8194718a85f7beb5da2a6678261fa739e20995b1ab5bb6d4ad8 adapter_sha256=edcf9abf5e46766ea87b0f08a6e282ab190f6c55f8a3e6166537f49fc76fd1a4 daemon_sha256=835038f94f5df8c710cb207f2a32e0993339cbfbe9b24da94ef0b0264a2735b9 unit=/usr/lib/xinit/services/xnet.xsh unit_sha256=d5aac1804a4253ff1895005dc494614037f996417f94ba5c27831ae575862637 etc_xnet=755 var_lib_xnet=700 config=/etc/xnet/agent.json
+XNET_CHECK net PASS boot=2 eth0=10.0.2.15 eth1=10.99.1.12
+XNET_CHECK desktop-session PASS boot=2 uid=1000 compositor=tinyland pid=144 bar_pid=173 compositor_count=1 cgroup=/xinit/tinyland control_socket=/run/user/1000/tinyland-wayland-0.sock wayland=/run/user/1000/wayland-0 windows=1 workspace=1 layout=tile output=1280x800 first_window=Ghostty elapsed_ms=3
+XNET_CHECK peer-state-preserved PASS boot=2 invite_absent=yes config_keys=present control_seed=present wg_key=present state_dir=/var/lib/xnet map_bin=present status_file=present
+XNET_CHECK peer-daemon-persist PASS boot=2 generation=2 peers=1 active=1 pid=172 supervisor=xinit cgroup=/sys/fs/cgroup/xinit/xnet module_path=yes sync=ok path=direct
+XNET_EVENT beta-servers-ready udp=201 tcp=203 boot=2
+XNET_CHECK peer-ssh-server PASS boot=2 server=/tmp/xnet-ssh/bin/oxish-server mode=login run_as=root bind=100.64.0.2 port=22 operator=netlab accounts=/tmp/xnet-ssh/accounts passwd=/tmp/xnet-ssh/passwd host_key=/tmp/xnet-ssh/host_ed25519_key host_key_fingerprint=SHA256:3LaVYxw6YwQCoGlHdrxEQ8spwL4XMqFsLYHVxo663gk pid=209
+XNET_CHECK diag INFO marker-serve=beta.git.key port=52856 pid=229
+XNET_CHECK peer-git-server PASS boot=2 server=/tmp/xnet-ssh/bin/oxish-server run_as=laputa uid=1000 bind=100.64.0.2 port=2222 user=git repo_root=/tmp/xnet-git/srv bare_repo=app.git host_key_copy=/tmp/xnet-git/host_key host_key_fingerprint=SHA256:3LaVYxw6YwQCoGlHdrxEQ8spwL4XMqFsLYHVxo663gk authorized_key=lab git_access=write pid=219
+XNET_CHECK peer-path PASS boot=2 device=beta generation=2 peers=1 active=1 relay=ready path=direct elapsed_ms=0
+XNET_CHECK diag INFO beta-wg=wgdiag_listen_port=51820_peers=1_wgdiag_peer_endpoint=127.0.0.1:51830_last_handshake_sec=0_rx_bytes=0_tx_bytes=0_allowed=100.64.0.1/32,fd00::1/128
+XNET_CHECK diag INFO beta-dev-wg0=wg0:_0_0_0_0_0_0_0_0_0_0_0_0_0_0_0_0
+XNET_CHECK diag INFO beta-path=direct relay_connects=0 sync=ok boot=2
+XNET_CHECK diag INFO beta-daemon-detail=events=daemon-event_kind=sync_tick=63_outcome=ok_generation=2_peers=1_active=1_live=true_relay=available_|_daemon-event_kind=probe_tick=65_peer=alpha_outcome=answered_rtt_ms=211_source=10.99.1.11:52900_|_dae
+XNET_CHECK diag INFO beta-echo-udp=ready udp 100.64.0.2 9821
+XNET_CHECK diag INFO beta-echo-tcp=ready tcp 100.64.0.2 9822
+XNET_CHECK diag INFO beta-git-server-alive=yes pid=219 self_probe=connected log=[2m2026-12-29T07:32:01.806500Z[0m [32m INFO[0m [2moxish_server[0m[2m:[0m listening for connections [3maddr[0m[2m=[0m100.64.0.2:2222 [3maccepting[0m[2m=[0m"IPv4" [3mmode[0m[2m=[0mGit
+XNET_CHECK diag INFO beta-alpha-done=ok boot=2 elapsed_ms=19609
+XNET_CHECK diag INFO xnet-status=xnet_running_pid=172_ready=true_log=append_desired=up_restarts=0_cgroup=/sys/fs/cgroup/xinit/xnet_state=running_generation=2_peers=1_active=1_path=direct
+XNET_CHECK summary boot=2 role=beta pass=9 fail=0 unsupported=0 install=packaged
+XNET_GUEST_CHECKS_DONE
+--- host checks ---
+XNET_CHECK zero-plaintext-host PASS boot=1 marker=XNET-VM-MARKER-f0a1df2faa5d pcap=/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-vm-2b/work/run2/alpha-underlay.pcap bytes=81120
+XNET_CHECK zero-plaintext-host PASS boot=2 marker=XNET-VM-MARKER-f0a1df2faa5d pcap=/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-vm-2b/work/run2/alpha-underlay-boot2.pcap bytes=90022
+XNET_CHECK host-workstation-proof READY=1 OK=1 FAILED=0 alpha_desktop_session=exercised boot=1
+--- summary ---
+alpha_pass=33 alpha_fail=0 alpha_unsupported=0 beta_pass=18 beta_fail=0 beta_unsupported=0 install=packaged profile=qemu-workstation arch=x86_64 host=threadripper desktop_session=exercised reboot=yes zero_plaintext_boot1=PASS zero_plaintext_boot2=PASS
+--- alpha boot 1 raw tail ---
+| LAPUTA_BROWSER_SANDBOX renderers=2 uid=1000 flags=clean ok
+| LAPUTA_BROWSER_COMPOSITING renderers=gpu ok
+| LAPUTA_BROWSER_GPU_LIBRARIES pid=406 seccomp=2 /usr/lib/libEGL.so.1.0.0 /usr/lib/libgallium-26.2.4.so /usr/lib/gbm/dri_gbm.so /usr/lib/libgbm.so.1.0.0
+| LAPUTA_WORKSTATION_TILE browser=10+686 terminal=708+562
+| LAPUTA_PROOF_SCREENSHOT desktop-windows
+| LAPUTA_WORKSTATION_MONOCLE width=1276 of=1280
+| LAPUTA_WORKSTATION_WORKSPACES ok
+| LAPUTA_BROWSER_REQUESTS log_bytes=55785 hosts= ok
+| LAPUTA_WORKSTATION_CLOSE browser=closed terminal=open ok
+| LAPUTA_WORKSTATION_SESSION compositor=156 same ok
+| LAPUTA_WORKSTATION_OK
+| XNET_CHECK suspend-resume PASS boot=1 host_stop_cont=6s echoes_ok=1 resumed_after_ms=101
+| XNET_CHECK dns PASS boot=1 name=svc.mesh.xnet answer=100.64.0.2 split=db.corp.example split_answer=192.0.2.99 upstream_hits=1 mesh_leaks=0 elapsed_ms=22
+| XNET_CHECK idle-memory PASS boot=1 pss_kB=27400 rss_kB=37228 target_kB=5120 status=over samples=3 pid=210
+| XNET_CHECK diag INFO marker-serve=alpha.stable port=52852 pid=516
+| XNET_CHECK diag INFO beta-key-pinned boot=1 fp=SHA256:3LaVYxw6YwQCoGlHdrxEQ8spwL4XMqFsLYHVxo663gk computed=yes keygen=/tmp/xnet-lab/bin/oxish-keygen
+| XNET_CHECK ssh-out PASS boot=1 user=netlab host=100.64.0.2 port=22 ssh_client=/usr/bin/ssh host_key=SHA256:3LaVYxw6YwQCoGlHdrxEQ8spwL4XMqFsLYHVxo663gk known_hosts=pinned marker=XNET-SSH-MARKER-1798529475031-114 elapsed_ms=198
+| XNET_CHECK diag INFO alpha-pre-git path=direct sync=ok tcp2222=connected tcp22=connected host_key=SHA256:3LaVYxw6YwQCoGlHdrxEQ8spwL4XMqFsLYHVxo663gk boot=1
+| XNET_CHECK git-clone-over-xnet PASS boot=1 remote=ssh://git@100.64.0.2:2222/app.git ssh_client=/usr/bin/ssh git_found=yes host_key=SHA256:3LaVYxw6YwQCoGlHdrxEQ8spwL4XMqFsLYHVxo663gk known_hosts=pinned elapsed_ms=247
+| XNET_CHECK git-push-over-xnet PASS boot=1 commit=fb2db087ccc4b0264d918d0301554f4fbe018f0a branch=main file_sha256=c3adc9835b23b256ff681dd96e0c919980d984166f2d62b9fe8c7b99b4e18c71 remote=ssh://git@100.64.0.2:2222/app.git elapsed_ms=173
+| XNET_CHECK git-clone-roundtrip PASS boot=1 sha256=c3adc9835b23b256ff681dd96e0c919980d984166f2d62b9fe8c7b99b4e18c71 bare_repo=app.git matches=yes elapsed_ms=223
+| XNET_CHECK diag INFO marker-serve=alpha.phase1-done port=52857 pid=558
+| XNET_EVENT reboot-request boot=1 role=alpha
+| XNET_CHECK summary boot=1 role=alpha pass=19 fail=0 unsupported=0 install=packaged
+| XNET_GUEST_CHECKS_BOOT1_DONE
+--- alpha boot 2 raw tail ---
+| XNET_EVENT boot-start boot=2 role=alpha device=alpha install=packaged
+| XNET_CHECK boot PASS boot=2 kernel=7.2.15 wireguard=1.0.0 role=alpha install=packaged
+| XNET_CHECK package PASS boot=2 install=packaged xsh_sha256=97807843b025a8194718a85f7beb5da2a6678261fa739e20995b1ab5bb6d4ad8 adapter_sha256=edcf9abf5e46766ea87b0f08a6e282ab190f6c55f8a3e6166537f49fc76fd1a4 daemon_sha256=835038f94f5df8c710cb207f2a32e0993339cbfbe9b24da94ef0b0264a2735b9 unit=/usr/lib/xinit/services/xnet.xsh unit_sha256=d5aac1804a4253ff1895005dc494614037f996417f94ba5c27831ae575862637 etc_xnet=755 var_lib_xnet=700 config=/etc/xnet/agent.json
+| XNET_CHECK firewall-narrow PASS boot=2 wg0_accept=yes udp_dport=52840-52903 tcp22=yes input_policy=drop forward_policy=drop output_policy=accept file_sha256=df3dde9df70c6d3ddf5e878668071bf7a1979eb7f5cabd593d4c558be216be3f
+| XNET_CHECK net PASS boot=2 eth0=10.0.2.15 eth1=10.99.1.11
+| XNET_CHECK desktop-session PASS boot=2 uid=1000 compositor=tinyland pid=151 bar_pid=177 compositor_count=1 cgroup=/xinit/tinyland control_socket=/run/user/1000/tinyland-wayland-0.sock wayland=/run/user/1000/wayland-0 windows=1 workspace=1 layout=tile output=1280x800 first_window=Ghostty elapsed_ms=3
+| XNET_CHECK diag INFO accounts-edit=skipped boot=2 reason=workstation-lab-ssh-server
+| XNET_CHECK state-preserved PASS boot=2 invite_absent=yes config_keys=present control_seed=present wg_key=present state_dir=/var/lib/xnet map_bin=present status_file=present
+| XNET_CHECK daemon-persist PASS boot=2 generation=2 peers=1 active=1 pid=173 supervisor=xinit cgroup=/sys/fs/cgroup/xinit/xnet module_path=yes sync=ok path=direct
+| XNET_CHECK direct-path PASS boot=2 device=alpha generation=2 peers=1 active=1 relay=ready path=direct elapsed_ms=1
+| XNET_CHECK dataplane PASS boot=2 proto=udp,tcp payload=XNET-VM-MARKER-f0a1df2faa5d elapsed_ms=52 attempts=1
+| XNET_CHECK diag INFO marker-serve=alpha.stable port=52852 pid=217
+| XNET_CHECK diag INFO beta-key-pinned boot=2 fp=SHA256:3LaVYxw6YwQCoGlHdrxEQ8spwL4XMqFsLYHVxo663gk computed=yes keygen=/tmp/xnet-lab/bin/oxish-keygen
+| XNET_CHECK ssh-out PASS boot=2 user=netlab host=100.64.0.2 port=22 ssh_client=/usr/bin/ssh host_key=SHA256:3LaVYxw6YwQCoGlHdrxEQ8spwL4XMqFsLYHVxo663gk known_hosts=pinned marker=XNET-SSH-MARKER-1798529539386-112 elapsed_ms=99
+| XNET_CHECK diag INFO alpha-pre-git path=direct sync=ok tcp2222=connected tcp22=connected host_key=SHA256:3LaVYxw6YwQCoGlHdrxEQ8spwL4XMqFsLYHVxo663gk boot=2
+| XNET_CHECK git-clone-over-xnet PASS boot=2 remote=ssh://git@100.64.0.2:2222/app.git ssh_client=/usr/bin/ssh git_found=yes host_key=SHA256:3LaVYxw6YwQCoGlHdrxEQ8spwL4XMqFsLYHVxo663gk known_hosts=pinned elapsed_ms=249
+| XNET_CHECK git-push-over-xnet PASS boot=2 commit=500306fd395384a4e698771fa3091916ed5be7dd branch=main file_sha256=d272d52ba14eab1447e76657e7be808c2d3d4fac9d123b85d84ba1f776055bad remote=ssh://git@100.64.0.2:2222/app.git elapsed_ms=169
+| XNET_CHECK git-clone-roundtrip PASS boot=2 sha256=d272d52ba14eab1447e76657e7be808c2d3d4fac9d123b85d84ba1f776055bad bare_repo=app.git matches=yes elapsed_ms=256
+| XNET_CHECK enrollment-persist PASS boot=2 daemon=xinit-supervised enrolled_this_boot=no invite_absent=yes state_preserved=yes echo=ok ssh=ok git=ok generation=2 peers=1 active=1 path=direct
+| XNET_CHECK diag INFO marker-serve=alpha.done port=52850 pid=262
+| XNET_CHECK diag INFO accounts-restore=none
+| XNET_CHECK diag INFO xnet-status=xnet_running_pid=173_ready=true_log=append_desired=up_restarts=0_cgroup=/sys/fs/cgroup/xinit/xnet_state=running_generation=2_peers=1_active=1_path=direct
+| XNET_CHECK diag INFO xnet-log=device=alpha generation=2 peers=1 active=1 relay=ready path=direct|daemon device=alpha generation=2 peers=1 active=1 relay=ready path=direct|daemon-event kind=probe tick=158 peer=beta outcome=answered rtt_ms=224 source=10.99.1.12:52900|daemon device=alpha generation=2 peers=1 active=1 relay=ready path=direct|daemon device=alpha generation=2 peers=1 active=1 relay=ready path=direct|daemon device=alpha generation=2 peers=1 active=1 relay=ready path=direct|daemon-event kind=sync tick=161 outcome=ok generation=2 peers=1 active=1 live=true relay=available|daemon-event kind=probe tick=161 peer=beta outcome=answered rtt_ms=228 source=10.99.1.12:52900|daemon device=alpha generation=2 peers=1 active=1 relay=ready path=direct|daemon device=alpha generation=2 peers=1 active=1 relay=ready path=direct|
+| XNET_CHECK summary boot=2 role=alpha pass=14 fail=0 unsupported=0 install=packaged
+| XNET_GUEST_CHECKS_DONE

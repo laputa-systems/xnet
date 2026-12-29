@@ -628,9 +628,18 @@ collect_receipt() {
 # on macOS), XNET_VM_WORK, XNET_VM_RECEIPT, XNET_VM_TIMEOUT.
 
 lab_init_params() {
-  gitdir=$(git -C "$repo" rev-parse --git-common-dir)
-  case "$gitdir" in /*) ;; *) gitdir="$repo/$gitdir" ;; esac
-  main_root=$(CDPATH='' cd -- "$(dirname -- "$gitdir")" && pwd)
+  git_top=$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null || true)
+  gitdir=""
+  if [ -n "$git_top" ] && [ "$(CDPATH='' cd -- "$git_top" && pwd)" = "$repo" ]; then
+    gitdir=$(git -C "$repo" rev-parse --git-common-dir)
+  fi
+  if [ -n "$gitdir" ]; then
+    case "$gitdir" in /*) ;; *) gitdir="$repo/$gitdir" ;; esac
+    main_root=$(CDPATH='' cd -- "$(dirname -- "$gitdir")" && pwd)
+  else
+    # Staged driver tree on a remote host is not its own git checkout.
+    main_root=$repo
+  fi
   W=${XNET_VM_WORK:-$repo/.work/tmp/n6-vm}
   LAPUTA=${XNET_LAPUTA_DIR:-$main_root/../laputa}
   LAPUTA=$(CDPATH='' cd -- "$LAPUTA" 2>/dev/null && pwd || printf '%s' "$LAPUTA")
@@ -641,7 +650,15 @@ lab_init_params() {
   XSH_D=$TOOLS/xsh
   XSH_G=$TOOLS/xsh-$REL-aarch64-linux-musl
   ADAPTER=${XNET_VM_ADAPTER:-$W/build/xnet-adapter}
-  MKFS=${XNET_MKFS:-/opt/homebrew/opt/e2fsprogs/sbin/mke2fs}
+  if [ -n "${XNET_MKFS:-}" ]; then
+    MKFS=$XNET_MKFS
+  elif [ -x /opt/homebrew/opt/e2fsprogs/sbin/mke2fs ]; then
+    MKFS=/opt/homebrew/opt/e2fsprogs/sbin/mke2fs
+  elif [ -x /sbin/mke2fs ]; then
+    MKFS=/sbin/mke2fs
+  else
+    MKFS=mke2fs
+  fi
   QEMU_AARCH64=${XNET_QEMU_AARCH64:-qemu-system-aarch64}
   LAN_PORT=${XNET_VM_LAN_PORT:-44211}
   RECEIPT=${XNET_VM_RECEIPT:-$here/receipts/laputa-desktop-vm.txt}
@@ -712,7 +729,7 @@ lab_start_relay() {
 }
 
 lab_stop_relay() {
-  : >"$LAB/relay.stop"
+  if [ -d "$LAB/relay" ]; then : >"$LAB/relay.stop"; fi
   lab_stop_pidfile "$LAB/relay/relay.pid"
   lab_wait_port_closed "$RELAY_PORT"
   rm -f "$LAB/relay/relay.pid"
@@ -732,7 +749,7 @@ lab_start_controller() {
 }
 
 lab_stop_controller() {
-  : >"$LAB/ctrl/stop"
+  if [ -d "$LAB/ctrl" ]; then : >"$LAB/ctrl/stop"; fi
   lab_stop_pidfile "$LAB/ctrl/controller.pid"
   lab_wait_port_closed "$CTRL_PORT"
   rm -f "$LAB/ctrl/controller.pid"
@@ -1177,7 +1194,33 @@ lab2_init() {
     qemu-maintained | qemu-workstation | qemu-developer) ;;
     *) lab_die "unsupported XNET_VM_PROFILE=$PROFILE for lab2-* (qemu-maintained or qemu-workstation)" ;;
   esac
-  DISK=${XNET_VM_DISK:-$LAPUTA/target/laputa-installer-aarch64-qemu/laputa-target.img}
+  ARCH=${XNET_VM_ARCH:-}
+  if [ -z "$ARCH" ]; then
+    case "$PROFILE" in
+      qemu-workstation) ARCH=x86_64 ;;
+      *) ARCH=aarch64 ;;
+    esac
+  fi
+  case "$ARCH" in
+    aarch64 | x86_64) ;;
+    *) lab_die "unsupported XNET_VM_ARCH=$ARCH for lab2-* (aarch64 or x86_64)" ;;
+  esac
+  HOST=${XNET_VM_HOST:-local}
+  REMOTE=0
+  ON_HOST=1
+  case "$HOST" in
+    local) ;;
+    threadripper)
+      if [ "$(uname -s)" = Linux ] && [ "$(uname -n 2>/dev/null || printf '')" = "$HOST" ]; then
+        ON_HOST=1
+      else
+        ON_HOST=0
+        REMOTE=1
+      fi
+      ;;
+    *) lab_die "unsupported XNET_VM_HOST=$HOST for lab2-* (local or threadripper)" ;;
+  esac
+  DISK=${XNET_VM_DISK:-$LAPUTA/target/laputa-installer-$ARCH-qemu/laputa-target.img}
   DISK_SOURCE=${XNET_VM_DISK_SOURCE:-$DISK}
   KERNEL=${XNET_VM_KERNEL:-$LAPUTA/target/laputa/$PROFILE/current/vmlinuz}
   DISK_FORMAT=${XNET_VM_DISK_FORMAT:-raw}
@@ -1190,7 +1233,11 @@ lab2_init() {
   if [ -n "${XNET_VM_RECEIPT:-}" ]; then
     RECEIPT=$XNET_VM_RECEIPT
   elif [ "$PROFILE" = qemu-workstation ]; then
-    RECEIPT=$here/receipts/laputa-workstation-stage2.txt
+    if [ "$ARCH" = x86_64 ]; then
+      RECEIPT=$here/receipts/laputa-workstation-stage2-x86_64.txt
+    else
+      RECEIPT=$here/receipts/laputa-workstation-stage2.txt
+    fi
   else
     RECEIPT=$here/receipts/laputa-stage2a-$PROFILE.txt
   fi
@@ -1204,12 +1251,41 @@ lab2_init() {
   MEMORY=${XNET_VM_MEMORY:-1536M}
   SMP=${XNET_VM_SMP:-2}
   if [ "$PROFILE" = qemu-workstation ]; then
-    [ -n "${XNET_VM_MEMORY:-}" ] || MEMORY=4096M
+    # qemu-workstation inherits the browser profile's 4096M (installed-state
+    # proof runs at 4G); 12G hangs this kernel in early boot on threadripper.
+    [ -n "${XNET_VM_MEMORY:-}" ] || MEMORY=4G
     [ -n "${XNET_VM_SMP:-}" ] || SMP=4
   fi
+  QEMU_AARCH64=${XNET_QEMU_AARCH64:-qemu-system-aarch64}
+  QEMU_X86_64=${XNET_QEMU_X86_64:-qemu-system-x86_64}
+  LAUNCHER=${XNET_VM_LAUNCHER:-smolrunners-launcher}
+  LAUNCH_MODE=none
+  if [ "$HOST" = threadripper ] && [ "$ON_HOST" = 1 ] && [ "$LAUNCHER" != none ]; then
+    LAUNCH_MODE=launcher
+  fi
+  MEMORY_MAX=${XNET_VM_MEMORY_MAX:-}
+  if [ -z "$MEMORY_MAX" ]; then
+    # The experimental cgroup tree is shared (32G total, other lanes hold
+    # ~17-20G); 2x12G admission was refused and a 4608M budget was OOM-tight
+    # for a 4G guest, so each VM runs in a 5500M budget. Set
+    # XNET_VM_MEMORY_MAX to raise it.
+    if [ "$LAUNCH_MODE" = launcher ]; then MEMORY_MAX=5500M; else MEMORY_MAX=$MEMORY; fi
+  fi
+  DISPLAY_MODE=${XNET_QEMU_DISPLAY:-egl-headless}
+  FIRMWARE_DIR=${XNET_VM_FIRMWARE_DIR:-/usr/share/qemu}
   LAPUTA_COMMIT=${XNET_VM_LAPUTA_COMMIT:-unknown}
+  XNET_PKG=${XNET_VM_XNET_PKG:-unknown}
   LAB_TIMEOUT=${XNET_VM_TIMEOUT:-1200}
-  CMDLINE_STAGE2="console=ttyAMA0 root=PARTLABEL=LAPUTA_ROOT rootfstype=ext4 rootwait rootdelay=2 rw init=/init LAPUTA_PROOF_DISK=/dev/vda LAPUTA_PROOF_PROGRAM=stage2-drill.xsh"
+  if [ "$ARCH" = x86_64 ]; then
+    # OVMF firmware boot: the installed disk's EFI bundle holds root/init; the
+    # SMBIOS OEM string adds the proof disk words (proof disk enumerates second
+    # as /dev/vdb, installed disk /dev/vda).
+    CMDLINE_STAGE2_X86="laputa.cmdline-extra=LAPUTA_WORKSTATION_PROOF=1 LAPUTA_PROOF_DISK=/dev/vdb LAPUTA_PROOF_PROGRAM=stage2-drill.xsh"
+    CMDLINE_STAGE2=
+  else
+    CMDLINE_STAGE2="console=ttyAMA0 root=PARTLABEL=LAPUTA_ROOT rootfstype=ext4 rootwait rootdelay=2 rw init=/init LAPUTA_PROOF_DISK=/dev/vda LAPUTA_PROOF_PROGRAM=stage2-drill.xsh"
+    CMDLINE_STAGE2_X86=
+  fi
 }
 
 lab2_write_agent_config() { # role out
@@ -1258,12 +1334,16 @@ lab2_write_lab_env() { # role out
     beta) dev=beta; peer=alpha; lan=$BETA_LAN; peer_lan=$ALPHA_LAN; peer_v4=100.64.0.1; ssh_host=100.64.0.1 ;;
   esac
   marker="XNET-VM-MARKER-$(od -An -N6 -tx1 /dev/urandom | tr -d ' \n')"
+  operator=""
+  if [ "$PROFILE" = qemu-workstation ]; then operator=netlab; fi
   cat >"$out" <<EOF
 XNET_ROLE=$role
 XNET_DEVICE=$dev
 XNET_ALPHA_V4=100.64.0.1
 XNET_BETA_V4=100.64.0.2
 XNET_PEER_V4=$peer_v4
+XNET_PROFILE=$PROFILE
+XNET_ARCH=$ARCH
 XNET_AGENT_CFG=/etc/xnet/agent.json
 XNET_INVITE=/tmp/xnet-lab/invite.bin
 XNET_CONTROLLER_HOST=$HOST_LAB_IP
@@ -1273,7 +1353,7 @@ XNET_LAN_IP=$lan
 XNET_PEER_LAN_IP=$peer_lan
 XNET_UNDERLAY_PORT=$UNDERLAY_PORT
 XNET_PROBE_PORT=$PROBE_PORT
-XNET_OPERATOR=
+XNET_OPERATOR=$operator
 XNET_SSH_PUBKEY=$SSH_PUBLINE
 XNET_SSH_KEY=/tmp/xnet-lab/ssh/id_ed25519
 XNET_SERVER_HOST=$ssh_host
@@ -1334,9 +1414,27 @@ EOF
   rm -f "$LAB/ssh/id_ed25519" "$LAB/ssh/id_ed25519.pub"
   ssh-keygen -q -t ed25519 -N '' -f "$LAB/ssh/id_ed25519" -C xnet-lab >/dev/null
   SSH_PUBLINE="$(awk '{print $1 " " $2 " " $3}' "$LAB/ssh/id_ed25519.pub")"
+  OXISH_EXTRACT=""
+  if [ "$PROFILE" = qemu-workstation ]; then
+    [ "$ARCH" = x86_64 ] || lab_die "qemu-workstation lab staging is x86_64 only"
+    oxish_url="https://github.com/laputa-systems/ssh-build/releases/download/release-14ef69a2b82eb04923d23e80135262862a54bcd4/oxish-0.2.0-x86_64-unknown-linux-musl.tar.xz"
+    oxish_sha="b051a4da080c5b238faa0d62cff1c2feed1a47eb1625834012b54b7048710b6a"
+    oxish_archive=${XNET_VM_OXISH_ARCHIVE:-$W/oxish-0.2.0-x86_64-unknown-linux-musl.tar.xz}
+    if [ ! -f "$oxish_archive" ]; then
+      curl -fsSL -o "$oxish_archive" "$oxish_url" || lab_die "failed to fetch pinned oxish release archive"
+    fi
+    got_oxish_sha=$(sha256_file "$oxish_archive")
+    [ "$got_oxish_sha" = "$oxish_sha" ] || lab_die "oxish release archive digest mismatch: $got_oxish_sha"
+    OXISH_EXTRACT=$LAB/oxish-release
+    rm -rf "$OXISH_EXTRACT"; mkdir -p "$OXISH_EXTRACT"
+    tar -xJf "$oxish_archive" -C "$OXISH_EXTRACT" || lab_die "oxish release archive extract failed"
+    for oxish_b in oxish-server oxish-keygen oxish-session; do
+      [ -f "$OXISH_EXTRACT/bin/$oxish_b" ] || lab_die "oxish release archive lacks bin/$oxish_b"
+    done
+  fi
   for role in alpha beta; do
     P=$LAB/proof/$role
-    rm -rf "$P"; mkdir -p "$P/payload/tools" "$P/payload/certs" "$P/payload/config" "$P/payload/guest" "$P/payload/ssh"
+    rm -rf "$P"; mkdir -p "$P/payload/bin" "$P/payload/tools" "$P/payload/certs" "$P/payload/config" "$P/payload/guest" "$P/payload/ssh"
     cp "$here/guest/stage2-setup.xsh" "$P/setup.xsh"
     for g in "$here"/guest/*.xsh; do
       [ "$(basename "$g")" = setup.xsh ] && continue
@@ -1354,6 +1452,18 @@ EOF
     chmod 600 "$P/payload/ssh/id_ed25519"
     lab2_write_lab_env "$role" "$P/payload/lab.env"
     chmod 600 "$P/payload/lab.env"
+    if [ "$PROFILE" = qemu-workstation ]; then
+      cp "$OXISH_EXTRACT/bin/oxish-keygen" "$P/payload/bin/oxish-keygen"
+      chmod 755 "$P/payload/bin/oxish-keygen"
+      if [ "$role" = beta ]; then
+        cp "$OXISH_EXTRACT/bin/oxish-server" "$P/payload/bin/oxish-server"
+        cp "$OXISH_EXTRACT/bin/oxish-session" "$P/payload/bin/oxish-session"
+        chmod 755 "$P/payload/bin/oxish-server" "$P/payload/bin/oxish-session"
+      fi
+      if [ "$role" = alpha ] && [ -f "$LAPUTA/guest/qemu-workstation-proof.xsh" ]; then
+        cp "$LAPUTA/guest/qemu-workstation-proof.xsh" "$P/payload/guest/workstation-proof.xsh"
+      fi
+    fi
     if [ "$stage_provisional" = 1 ]; then
       mkdir -p "$P/payload/package"
       cp "$XSH_AARCH64" "$P/payload/package/xsh"
@@ -1369,6 +1479,23 @@ EOF
     lab_log "stage2 proof disk staged: $img ($(wc -c <"$img" | tr -d ' ') bytes) role=$role profile=$PROFILE payload=$prov_word marker=$(sed -n 's/^XNET_MARKER=//p' "$P/payload/lab.env")"
   done
   lab_log "stage2 stage complete: proof disks + lab configs under $LAB (controller/relay start in run)"
+}
+
+lab2_launch_qemu() { # role boot pidfile -- argv...
+  l2q_role=$1 l2q_boot=$2 l2q_pidf=$3
+  shift 3
+  [ "${1:-}" = -- ] && shift
+  l2q_log=$RUN/qemu-$l2q_role-boot$l2q_boot.log
+  if [ "$LAUNCH_MODE" = launcher ]; then
+    l2q_cg=/sys/fs/cgroup/experimental/qualification/xnet-2b-$l2q_role-$l2q_boot
+    rmdir "$l2q_cg" 2>/dev/null || true
+    mkdir -p "$l2q_cg" 2>/dev/null || true
+    nohup doas "$LAUNCHER" --cgroup "$l2q_cg" --memory-max "$MEMORY_MAX" -- "$@" >"$l2q_log" 2>&1 < /dev/null &
+  else
+    nohup "$@" >"$l2q_log" 2>&1 < /dev/null &
+  fi
+  echo $! >"$l2q_pidf"
+  lab_log "started $l2q_role boot $l2q_boot qemu pid $(cat "$l2q_pidf") launcher=$LAUNCH_MODE log $l2q_log"
 }
 
 lab2_start_vm() { # role boot listen|connect
@@ -1399,18 +1526,35 @@ lab2_start_vm() { # role boot listen|connect
   else
     l2_mac0=52:54:00:12:34:04
   fi
+  if [ "$ARCH" = x86_64 ]; then
+    l2_gpu="-device virtio-gpu-pci,xres=1280,yres=800 -device virtio-gpu-gl-pci,xres=1280,yres=800,venus=on,blob=on,hostmem=256M"
+    l2_audio="-audiodev wav,id=snd0,path=$RUN/audio-$l2_role-$l2_boot.wav -device virtio-sound-pci,streams=1,audiodev=snd0"
+    l2_fw="-drive if=pflash,format=raw,unit=0,readonly=on,file=$FIRMWARE_DIR/edk2-x86_64-code.fd -drive if=pflash,format=raw,unit=1,snapshot=on,file=$FIRMWARE_DIR/edk2-i386-vars.fd"
+    # shellcheck disable=SC2086
+    lab2_launch_qemu "$l2_role" "$l2_boot" "$l2_pidf" -- "$QEMU_X86_64" \
+      -M q35,accel=kvm -vga none -cpu host -smp "$SMP" -m "$MEMORY" \
+      $l2_fw \
+      -smbios "type=11,value=$CMDLINE_STAGE2_X86" \
+      -drive if=none,id=root,format=qcow2,file="$l2_overlay" -device virtio-blk-pci,drive=root,bootindex=0 \
+      -drive if=none,id=proof,format=raw,readonly=on,file="$l2_proof" -device virtio-blk-pci,drive=proof \
+      -netdev user,id=net0 -device virtio-net-pci,id=nic0,netdev=net0,mac=$l2_mac0 \
+      $l2_lan $l2_extra \
+      $l2_gpu $l2_audio \
+      -device virtio-keyboard-pci -device virtio-tablet-pci -device virtio-mouse-pci \
+      -display "$DISPLAY_MODE" -serial "file:$l2_clog" \
+      -monitor "unix:$l2_mon,server,nowait" -no-reboot
+    return
+  fi
   # shellcheck disable=SC2086
-  "$QEMU_AARCH64" -M virt,accel=hvf,highmem=on -cpu host -smp "$SMP" -m "$MEMORY" \
+  lab2_launch_qemu "$l2_role" "$l2_boot" "$l2_pidf" -- "$QEMU_AARCH64" \
+    -M virt,accel=hvf,highmem=on -cpu host -smp "$SMP" -m "$MEMORY" \
     -kernel "$KERNEL" -append "$CMDLINE_STAGE2" \
     -drive if=none,id=root,format=qcow2,file="$l2_overlay" -device virtio-blk-device,drive=root \
     -drive if=none,id=proof,format=raw,readonly=on,file="$l2_proof" -device virtio-blk-device,drive=proof \
     -netdev user,id=net0 -device virtio-net-pci,id=nic0,netdev=net0,mac=$l2_mac0 \
     $l2_lan $l2_extra \
     -display none -serial "file:$l2_clog" \
-    -monitor "unix:$l2_mon,server,nowait" \
-    >"$RUN/qemu-$l2_role-boot$l2_boot.log" 2>&1 &
-  echo $! >"$l2_pidf"
-  lab_log "started $l2_role boot $l2_boot qemu pid $(cat "$l2_pidf") log $l2_clog"
+    -monitor "unix:$l2_mon,server,nowait"
 }
 
 lab2_do_reboot() {
@@ -1470,7 +1614,13 @@ lab2_run() {
   # (invitations are single-use; the overlays are created fresh below and then
   # reused only across boot 1 -> boot 2 inside this run).
   lab2_stage
-  command -v "$QEMU_AARCH64" >/dev/null 2>&1 || lab_die "missing executable $QEMU_AARCH64 (put qemu-system-aarch64 on PATH or set XNET_QEMU_AARCH64)"
+  if [ "$ARCH" = x86_64 ]; then
+    command -v "$QEMU_X86_64" >/dev/null 2>&1 || lab_die "missing executable $QEMU_X86_64 (put qemu-system-x86_64 on PATH or set XNET_QEMU_X86_64)"
+    lab_need_file "$FIRMWARE_DIR/edk2-x86_64-code.fd" "OVMF code firmware"
+    lab_need_file "$FIRMWARE_DIR/edk2-i386-vars.fd" "OVMF vars template"
+  else
+    command -v "$QEMU_AARCH64" >/dev/null 2>&1 || lab_die "missing executable $QEMU_AARCH64 (put qemu-system-aarch64 on PATH or set XNET_QEMU_AARCH64)"
+  fi
   command -v qemu-img >/dev/null 2>&1 || lab_die "qemu-img not found"
   rm -rf "$RUN"; mkdir -p "$RUN"
   rm -f "$LAB/relay.stop" "$LAB/ctrl/stop"
@@ -1493,11 +1643,21 @@ lab2_run() {
   lab_log "both guests boot 1 wait finished"
   deadline=$(($(date +%s) + LAB_TIMEOUT))
   rebooted=0
+  desktop_typed=0
   while :; do
     lab_handle_event flap-ready
     lab_handle_event relay-restart-request
     lab_handle_event link-restore-request
     lab_handle_event suspend-request
+    if [ "$desktop_typed" = 0 ] && [ "$PROFILE" = qemu-workstation ] && grep -q "LAPUTA_WORKSTATION_READY" "$RUN/console-alpha.log" 2>/dev/null; then
+      lab_log "workstation proof READY seen; typing desktop answer via monitor"
+      for l2k in caps_lock l a p u t a caps_lock shift-1; do
+        lab_mon "$RUN/mon-alpha.sock" "sendkey $l2k"
+        sleep 0.1
+      done
+      lab_mon "$RUN/mon-alpha.sock" "sendkey ret"
+      desktop_typed=1
+    fi
     if [ "$rebooted" = 0 ]; then
       if grep -q "XNET_EVENT reboot-request" "$RUN/console-alpha.log" 2>/dev/null; then
         l2_i=0
@@ -1570,6 +1730,7 @@ lab2_run() {
   lab_stop_pidfile "$RUN/qemu-beta.pid"
   lab_stop_relay 2>/dev/null || true
   lab_stop_controller 2>/dev/null || true
+  lab2_cleanup_cgroups
   lab2_collect_receipt "$rebooted"
 }
 
@@ -1606,9 +1767,24 @@ lab2_collect_receipt() {
   trust_policy=$(grep -h -m1 '^XNET_SETUP_OK' "$A1" 2>/dev/null | sed -n 's/.*trust_policy=\([^ ]*\)\( [^ ]*\).*etc_xnet=.*/\1\2/p' | head -1 || true)
   [ -n "$trust_policy" ] || trust_policy=unknown
   stage_word=2a
-  [ "$PROFILE" = qemu-workstation ] && stage_word=2
+  if [ "$PROFILE" = qemu-workstation ]; then stage_word=2b; fi
   desktop_word=not-exercised
-  [ "$PROFILE" = qemu-workstation ] && desktop_word=required-not-asserted
+  if [ "$PROFILE" = qemu-workstation ]; then
+    desktop_word=missing
+    if cat "$A1" "$A2" 2>/dev/null | grep -q '^XNET_CHECK desktop-session PASS'; then
+      desktop_word=exercised
+    elif cat "$A1" "$A2" 2>/dev/null | grep -q '^XNET_CHECK desktop-session '; then
+      desktop_word=failed
+    fi
+  fi
+  qemu_ver_bin=$QEMU_AARCH64
+  accel_word=hvf
+  if [ "$ARCH" = x86_64 ]; then
+    qemu_ver_bin=$QEMU_X86_64
+    accel_word=kvm
+  fi
+  qemu_version=$("$qemu_ver_bin" --version 2>/dev/null | head -1 || printf unknown)
+  [ -n "$qemu_version" ] || qemu_version=unknown
   disk_sha=${XNET_VM_DISK_SHA256:-}
   if [ -z "$disk_sha" ]; then disk_sha=$(sha256_file "$DISK" 2>/dev/null || printf cached); fi
   kernel_sha=$(sha256_file "$KERNEL" 2>/dev/null || printf unknown)
@@ -1616,16 +1792,30 @@ lab2_collect_receipt() {
     echo "== xnet N6-F-UNIT-005 installed Laputa stage-$stage_word (packaged xnet) qualification =="
     echo "case=N6-F-UNIT-005"
     echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-    echo "xnet-commit=$(git -C "$repo" rev-parse HEAD 2>/dev/null || printf unknown)"
+    echo "xnet-commit=${XNET_VM_XNET_COMMIT:-$(git -C "$repo" rev-parse HEAD 2>/dev/null || printf unknown)}"
     echo "laputa-commit=$LAPUTA_COMMIT"
-    echo "profile=$PROFILE arch=aarch64 accel=hvf qemu=$($QEMU_AARCH64 --version | head -1) stage=$stage_word"
-    echo "install=$install desktop_session=$desktop_word unit_patch=$unit_patch trust_policy=$trust_policy"
+    echo "profile=$PROFILE arch=$ARCH accel=$accel_word host=$HOST qemu=$qemu_version stage=$stage_word"
+    if [ "$PROFILE" = qemu-workstation ]; then
+      echo "install=$install desktop_session=$desktop_word unit_patch=$unit_patch trust_policy=$trust_policy xnet-pin=$XNET_PKG launcher=$LAUNCH_MODE display=$DISPLAY_MODE"
+    else
+      echo "install=$install desktop_session=$desktop_word unit_patch=$unit_patch trust_policy=$trust_policy"
+    fi
     echo "kernel=$KERNEL sha256=$kernel_sha"
     echo "disk=$DISK sha256=$disk_sha format=$DISK_FORMAT"
     echo "disk_source=$DISK_SOURCE"
     echo "overlays=$RUN/overlay-alpha.qcow2,$RUN/overlay-beta.qcow2 (qcow2 -F $DISK_FORMAT -b $DISK; same overlays across the reboot)"
-    echo "topology=alpha installed node 100.64.0.1 (10.99.1.11 on socket-netdev LAN, eth0 slirp) + beta lab peer 100.64.0.2 (10.99.1.12); host lab controller 10.0.2.2:$CTRL_PORT relay 10.0.2.2:$RELAY_PORT over slirp"
-    echo "proof=laputa CI hook (04-workstation-proof.boot): LAPUTA_PROOF_DISK=/dev/vda LAPUTA_PROOF_PROGRAM=stage2-drill.xsh -> /run/laputa-proof/setup.xsh (stage2-setup.xsh) stages the drill and lab inputs to /tmp/xnet-lab and /usr/lib/laputa/stage2-drill.xsh ONLY; the xnet daemon is started by the image xinit service xnet (never by the hook or the drill)"
+    if [ "$PROFILE" = qemu-workstation ]; then
+      echo "topology=alpha installed qemu-workstation node 100.64.0.1 (10.99.1.11 on socket-netdev LAN, eth0 slirp) + beta second qemu-workstation VM 100.64.0.2 (10.99.1.12) as lab SSH/Git peer (lab-staged oxish-server: login 22, git 2222); host lab controller 10.0.2.2:$CTRL_PORT relay 10.0.2.2:$RELAY_PORT over slirp"
+      echo "proof=laputa CI hook (04-workstation-proof.boot): SMBIOS OEM $CMDLINE_STAGE2_X86 -> LAPUTA_PROOF_DISK=/dev/vdb LAPUTA_PROOF_PROGRAM=stage2-drill.xsh -> /run/laputa-proof/setup.xsh (stage2-setup.xsh) stages the drill and lab inputs to /tmp/xnet-lab and /usr/lib/laputa/stage2-drill.xsh ONLY; the xnet daemon is started by the image xinit service xnet (never by the hook or the drill); alpha's drill additionally starts laputa's qemu-workstation-proof.xsh (staged from laputa guest/) on boot 1 and the host types LAPUTA! when LAPUTA_WORKSTATION_READY appears"
+      echo "boot=x86_64 OVMF firmware boot: -M q35,accel=kvm -vga none -cpu host -smp $SMP -m $MEMORY; installed ESP EFI bundle loads the profile kernel; virtio-blk-pci root overlay /dev/vda + lab proof disk /dev/vdb (readonly); virtio-gpu-pci + virtio-gpu-gl-pci,venus=on,blob=on,hostmem=256M -display $DISPLAY_MODE; virtio-sound-pci wav; launcher=$LAUNCH_MODE ($MEMORY_MAX)"
+    else
+      echo "topology=alpha installed node 100.64.0.1 (10.99.1.11 on socket-netdev LAN, eth0 slirp) + beta lab peer 100.64.0.2 (10.99.1.12); host lab controller 10.0.2.2:$CTRL_PORT relay 10.0.2.2:$RELAY_PORT over slirp"
+      echo "proof=laputa CI hook (04-workstation-proof.boot): LAPUTA_PROOF_DISK=/dev/vda LAPUTA_PROOF_PROGRAM=stage2-drill.xsh -> /run/laputa-proof/setup.xsh (stage2-setup.xsh) stages the drill and lab inputs to /tmp/xnet-lab and /usr/lib/laputa/stage2-drill.xsh ONLY; the xnet daemon is started by the image xinit service xnet (never by the hook or the drill)"
+    fi
+    if [ "$PROFILE" = qemu-workstation ]; then
+      echo "lab_steps=boot 1 lab writes /etc/xnet/agent.json (package ships /etc/xnet without config), lab CA /etc/xnet/ca.pem and stages the one-time invite; each boot the lab sets net.ipv6.conf.{all,default}.disable_ipv6=0 at runtime (laputa-net ships 1 and qemu-workstation omits laputa-net-ipv6; xnet's wg0 fd00::/128 addresses need IPv6; remove when laputa composes laputa-net-ipv6 into qemu-workstation/qemu-developer); eth1 static lab address 10.99.1.11/12 via rtnetlink (guest/labnet.xsh); /run/xnet created if absent; lab marker/fingerprint UDP servers inside 52840-52903; beta (workstation image has no oxish server) runs the lab-staged x86_64 oxish-server/oxish-keygen/oxish-session from the pinned ssh-build release (oxish 0.2.0, release-14ef69a2, archive sha256 b051a4da080c5b238faa0d62cff1c2feed1a47eb1625834012b54b7048710b6a, staged in /tmp/xnet-lab/bin then /tmp/xnet-ssh/bin): login-mode oxish-server on 100.64.0.2:22 as root with lab accounts/passwd/group files and a lab host key persisted under /var/tmp/xnet-lab, Git-mode oxish-server on 100.64.0.2:2222 as the unprivileged laputa account; alpha runs the installed /usr/lib/xnet/bin/xsh ssh module and /usr/bin/ssh (oxish-client) and git OUT to beta over the mesh with beta's served host-key fingerprint pinned in known_hosts; desktop session checked from the guest (compositor tinyland process + /run/user/1000/tinyland-wayland-0.sock + wayland-0 + Tinyland control socket window list); alpha starts laputa's qemu-workstation-proof.xsh on boot 1 (staged from the laputa tree in guest/workstation-proof.xsh) and the host types LAPUTA! at LAPUTA_WORKSTATION_READY; lab controller/relay/certs/DNS/echo tools on host loopback and proof disk; qcow2 overlays + host quit/relaunch for the reboot. NOT done: /etc/nftables.conf never edited, daemon never started by the drill, installed disk image never written"
+      echo "qualification_caveat=workstation profile (x86_64 OVMF boot on threadripper KVM+virgl); IPv6 enabled at runtime by the lab because qemu-workstation omits laputa-net-ipv6 (laputa profile follow-up); 4G guest memory is the profile bundle value (qemu-workstation inherits qemu-tinyland-browser 4096M; -m 12G hangs this kernel in early boot on threadripper); 2x12G launcher admission was refused in the shared 32G experimental cgroup tree, so each VM runs with --memory-max 5500M; beta's oxish server binaries, host key and lab accounts are lab-staged (the installed workstation image ships oxish-client and git only)"
+    else
     case "$unit_patch" in
       none*) case "$trust_policy" in
           not-needed* | regular-file*)
@@ -1643,6 +1833,7 @@ lab2_collect_receipt() {
         echo "qualification_caveat=unit patched in lab overlay (unit_patch=$unit_patch trust_policy=$trust_policy) pending laputa rebuild; re-run on the rebuilt image to drop these lab steps and take the clean receipt"
         ;;
     esac
+    fi
 
     echo "reboot=$([ "$l2r_rebooted" = 1 ] && echo quit-relaunch-same-overlays || echo not-rebooted)"
     echo "--- alpha boot 1 console (XNET/LAPUTA/xinit lines) ---"
@@ -1658,8 +1849,14 @@ lab2_collect_receipt() {
     if [ "$l2r_rebooted" = 1 ]; then
       echo "XNET_CHECK zero-plaintext-host $zpt2 boot=2 marker=$marker pcap=$RUN/alpha-underlay-boot2.pcap bytes=$(wc -c <"$RUN/alpha-underlay-boot2.pcap" 2>/dev/null | tr -d ' ' || printf 0)"
     fi
+    if [ "$PROFILE" = qemu-workstation ]; then
+      ws_ready=$(cat "$A1" "$A2" 2>/dev/null | grep -c '^LAPUTA_WORKSTATION_READY' || true)
+      ws_ok=$(cat "$A1" "$A2" 2>/dev/null | grep -c '^LAPUTA_WORKSTATION_OK' || true)
+      ws_failed=$(cat "$A1" "$A2" 2>/dev/null | grep -c '^LAPUTA_WORKSTATION_FAILED' || true)
+      echo "XNET_CHECK host-workstation-proof READY=${ws_ready:-0} OK=${ws_ok:-0} FAILED=${ws_failed:-0} alpha_desktop_session=$desktop_word boot=1"
+    fi
     echo "--- summary ---"
-    echo "alpha_pass=$pass_a alpha_fail=$fail_a alpha_unsupported=$unsup_a beta_pass=$pass_b beta_fail=$fail_b beta_unsupported=$unsup_b install=$install profile=$PROFILE reboot=$([ "$l2r_rebooted" = 1 ] && echo yes || echo no) zero_plaintext_boot1=$zpt1 zero_plaintext_boot2=$zpt2"
+    echo "alpha_pass=$pass_a alpha_fail=$fail_a alpha_unsupported=$unsup_a beta_pass=$pass_b beta_fail=$fail_b beta_unsupported=$unsup_b install=$install profile=$PROFILE arch=$ARCH host=$HOST desktop_session=$desktop_word reboot=$([ "$l2r_rebooted" = 1 ] && echo yes || echo no) zero_plaintext_boot1=$zpt1 zero_plaintext_boot2=$zpt2"
     echo "--- alpha boot 1 raw tail ---"
     tail -n 25 "$A1" 2>/dev/null | while IFS= read -r line; do echo "| $line"; done
     if [ "$l2r_rebooted" = 1 ]; then
@@ -1668,6 +1865,54 @@ lab2_collect_receipt() {
     fi
   } >"$RECEIPT"
   lab_log "stage2 receipt written: $RECEIPT (alpha pass=$pass_a fail=$fail_a unsup=$unsup_a; beta pass=$pass_b fail=$fail_b unsup=$unsup_b; install=$install; zero-plaintext=$zpt1/$zpt2)"
+}
+
+lab2_remote_run() { # lab2-command
+  l2r_cmd=$1
+  l2r_host=$HOST
+  l2r_root=${XNET_VM_REMOTE_WORK:-/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-vm-2b}
+  l2r_stage=$l2r_root/stage
+  l2r_tools=$TOOLS/xsh-$REL-x86_64-linux-musl
+  lab_need "$l2r_tools" "x86_64 xsh pin for remote host $l2r_host"
+  lab_need_file "$repo/dev/n6/vm/run.sh"
+  lab_log "remote $l2r_host: staging driver and x86_64 xsh pin under $l2r_stage"
+  # shellcheck disable=SC2029  # remote paths expand on the client into single-quoted words
+  COPYFILE_DISABLE=1 tar -cf - -C "$repo" dev/n6/vm/run.sh dev/n6/vm/guest src tests/n1/probe tests/netns/dns_client tests/netns/dns_stub |
+    ssh "$l2r_host" "rm -rf '$l2r_stage/repo' && mkdir -p '$l2r_stage/repo' && tar -xf - -C '$l2r_stage/repo'" 2>/dev/null
+  # shellcheck disable=SC2029
+  ssh "$l2r_host" "mkdir -p '$l2r_stage/repo/.work/tools/$REL' && cat > '$l2r_stage/repo/.work/tools/$REL/xsh' && chmod 755 '$l2r_stage/repo/.work/tools/$REL/xsh'" <"$l2r_tools"
+  # shellcheck disable=SC2029
+  ssh "$l2r_host" "mkdir -p '$l2r_root/work' '$l2r_root/receipts'"
+  l2r_work=${XNET_VM_WORK:-$l2r_root/work}
+  l2r_receipt=$l2r_root/receipts/$(basename "$RECEIPT")
+  l2r_xnet_commit=${XNET_VM_XNET_COMMIT:-$(git -C "$repo" rev-parse HEAD 2>/dev/null || printf unknown)}
+  l2r_disk_sha=${XNET_VM_DISK_SHA256:-}
+  l2r_env="XNET_VM_PROFILE=$PROFILE XNET_VM_ARCH=$ARCH XNET_VM_HOST=$HOST XNET_LAPUTA_DIR=$LAPUTA XNET_VM_DISK=$DISK XNET_VM_KERNEL=$KERNEL XNET_VM_WORK=$l2r_work XNET_VM_RECEIPT=$l2r_receipt XNET_VM_LAPUTA_COMMIT=$LAPUTA_COMMIT XNET_VM_XNET_COMMIT=$l2r_xnet_commit XNET_VM_XNET_PKG=$XNET_PKG XNET_VM_DISK_SHA256=$l2r_disk_sha XNET_VM_MEMORY=$MEMORY XNET_VM_SMP=$SMP XNET_VM_MEMORY_MAX=${XNET_VM_MEMORY_MAX:-} XNET_VM_LAUNCHER=$LAUNCHER XNET_QEMU_DISPLAY=$DISPLAY_MODE XNET_VM_TIMEOUT=$LAB_TIMEOUT XNET_VM_OXISH_ARCHIVE=${XNET_VM_OXISH_ARCHIVE:-}"
+  set +e
+  # shellcheck disable=SC2029
+  ssh "$l2r_host" "cd '$l2r_stage/repo' && env $l2r_env sh dev/n6/vm/run.sh $l2r_cmd"
+  l2r_status=$?
+  set -e
+  # shellcheck disable=SC2029
+  if ssh "$l2r_host" "test -f '$l2r_receipt'"; then
+    mkdir -p "$(dirname "$RECEIPT")"
+    scp -q "$l2r_host:$l2r_receipt" "$RECEIPT" || true
+  fi
+  if [ "$l2r_status" -ne 0 ]; then
+    mkdir -p "$W/remote-run2" 2>/dev/null || true
+    for l2r_f in console-alpha.log console-beta.log console-alpha-boot2.log console-beta-boot2.log; do
+      scp -q "$l2r_host:$l2r_work/run2/$l2r_f" "$W/remote-run2/$l2r_f" 2>/dev/null || true
+    done
+  fi
+  return "$l2r_status"
+}
+
+lab2_cleanup_cgroups() {
+  [ "$LAUNCH_MODE" = launcher ] || return 0
+  for l2c in /sys/fs/cgroup/experimental/qualification/xnet-2b-*; do
+    [ -d "$l2c" ] || continue
+    rmdir "$l2c" 2>/dev/null || true
+  done
 }
 
 lab2_status() {
@@ -1698,12 +1943,19 @@ lab2_stop_all() {
 
 lab2_main() {
   case "${1:-lab2-all}" in
+    lab2-stage | lab2-run | lab2-all | lab2-status | lab2-stop) ;;
+    *) lab_die "usage: sh dev/n6/vm/run.sh lab2-stage|lab2-run|lab2-all|lab2-status|lab2-stop" ;;
+  esac
+  if [ "$REMOTE" = 1 ]; then
+    lab2_remote_run "$1"
+    return
+  fi
+  case "$1" in
     lab2-stage) lab2_stage ;;
     lab2-run) lab2_run ;;
     lab2-all) lab2_stage; lab2_run ;;
     lab2-status) lab2_status ;;
     lab2-stop) lab2_stop_all ;;
-    *) lab_die "usage: sh dev/n6/vm/run.sh lab2-stage|lab2-run|lab2-all|lab2-status|lab2-stop" ;;
   esac
 }
 

@@ -243,6 +243,38 @@ proc install_provisional() -> Result[Unit, Error] {
   Ok(())
 }
 
+proc enable_ipv6_sysctl() -> Result[Str, Error] {
+  ## laputa-net turns IPv6 off (disable_ipv6=1) and the qemu-workstation
+  ## profile (composed from qemu-developer) omits laputa-net-ipv6, so the xnet
+  ## daemon's fd00::/128 mesh addresses on wg0 fail with EACCES. The lab turns
+  ## IPv6 back on for this disposable boot (runtime sysctl only); remove once
+  ## laputa composes laputa-net-ipv6 into qemu-developer/qemu-workstation.
+  let all_path = fp"/proc/sys/net/ipv6/conf/all/disable_ipv6"
+  let default_path = fp"/proc/sys/net/ipv6/conf/default/disable_ipv6"
+  let kind = all_path.kind()?
+  if kind != "file" { return Ok("absent") }
+  let before = all_path.read_text()?.trim()
+  ## procfs rejects chmod, so write without a mode (a bare open/write).
+  let _ = all_path.write("0")?
+  if default_path.kind()? == "file" {
+    let _ = default_path.write("0")?
+  }
+  let after = all_path.read_text()?.trim()
+  if after == "0" and before == "0" { return Ok("already-enabled") }
+  Ok(f"enabled was={before} now={after}")
+}
+
+proc install_optional_proof() -> Result[Str, Error] {
+  ## The stage-2b lab may stage laputa's desktop proof (qemu-workstation-proof.xsh)
+  ## so the drill can start it and the host can record LAPUTA_WORKSTATION_READY.
+  let source = fp"{LAB_DIR}/guest/workstation-proof.xsh"
+  let kind = source.kind()?
+  if kind == null { return Ok("absent") }
+  if kind != "file" { fail f"{LAB_DIR}/guest/workstation-proof.xsh is a {kind}, not a file" }
+  let _ = fs.install(source, fp"/usr/lib/laputa/qemu-workstation-proof.xsh", mode: 0o755, parents: true, overwrite: true)?
+  Ok("installed")
+}
+
 proc install_drill() -> Result[Unit, Error] {
   let source = fp"{DRILL_SOURCE}"
   let source_kind = source.kind()?
@@ -415,12 +447,14 @@ proc run_setup() -> Result[Str, Error] {
   }
   let invite_action = if boot == 1 { "staged" } else { "absent" }
   let trust_action = regularize_trust_policy()?
+  let ipv6_action = enable_ipv6_sysctl()?
   let state_created = ensure_dir_tracked(STATE_DIR, 0o700)?
   let _ = install_drill()?
+  let proof_action = install_optional_proof()?
   let unit_patch = patch_xnet_unit()?
   let _ = fp"{LAB_DIR}/boot".write(f"{boot}\n", mode: 0o600)?
   let _ = fp"{LAB_DIR}/install-mode".write(f"{mode}\n", mode: 0o600)?
-  Ok(f"payload={files} boot={boot} install={mode} config={config_action} invite={invite_action} ca=staged trust_policy={trust_action} unit_patch={unit_patch} etc_xnet={dir_word(etc_created)} state_dir={dir_word(state_created)} run_dir={dir_word(run_created)}")
+  Ok(f"payload={files} boot={boot} install={mode} config={config_action} invite={invite_action} ca=staged trust_policy={trust_action} ipv6_sysctl={ipv6_action} unit_patch={unit_patch} etc_xnet={dir_word(etc_created)} state_dir={dir_word(state_created)} run_dir={dir_word(run_created)} workstation_proof={proof_action}")
 }
 
 let outcome = try { run_setup()? }

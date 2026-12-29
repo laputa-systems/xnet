@@ -44,6 +44,7 @@ use json
 use net
 use process
 use time
+use unix
 
 const DEFAULT_LAB_DIR = "/tmp/xnet-lab"
 const DEFAULT_PERSIST_DIR = "/var/tmp/xnet-lab"
@@ -106,6 +107,31 @@ type ZoneDoc = {name: Str, records: List[ZoneRecord]}
 type SplitServer = {address: Str, port: Int, family: Str}
 type SplitRule = {suffix: Str, servers: List[SplitServer]}
 
+type DesktopReply = {ok: Bool}
+type DesktopWindow = {
+  app_id: Str,
+  id: Int,
+  title: Str,
+  workspace: Int,
+  focused: Bool,
+  visible: Bool,
+  floating: Bool,
+  x: Int,
+  y: Int,
+  width: Int,
+  height: Int,
+}
+type DesktopWorkspace = {number: Int, layout: Str}
+type DesktopOutput = {width: Int, height: Int}
+type DesktopState = {
+  workspace: Int,
+  focused: Int?,
+  output: DesktopOutput,
+  workspaces: List[DesktopWorkspace],
+  windows: List[DesktopWindow],
+}
+type SessionProcs = {compositor_pid: Int, bar_pid: Int, compositor_count: Int}
+
 var lab_dir_text = DEFAULT_LAB_DIR
 var persist_dir_text = DEFAULT_PERSIST_DIR
 var xsh_path = DEFAULT_XSH
@@ -116,6 +142,14 @@ var state_dir_text = DEFAULT_STATE
 var install_mode = "unknown"
 var boot = 1
 var settings: Map[Str] = {}
+var profile_name = ""
+var arch_name = ""
+var beta_key_loaded = false
+var beta_key_fp = ""
+var beta_key_pub = ""
+var beta_key_error = "unavailable"
+var login_server_pid = 0
+var desktop_proof_started = false
 var role = ""
 var device_name = ""
 var peer_name = ""
@@ -242,6 +276,12 @@ proc populate_settings(text: Str) {
   event_timeout_ms = setting_int("XNET_EVENT_TIMEOUT_S", 45) * 1000
   check_timeout_ms = setting_int("XNET_CHECK_TIMEOUT_S", 20) * 1000
   serve_seconds = setting_int("XNET_SERVE_SECONDS", 900)
+  profile_name = setting("XNET_PROFILE", "")
+  arch_name = setting("XNET_ARCH", "")
+}
+
+proc is_workstation() -> Bool {
+  profile_name == "qemu-workstation"
 }
 
 proc init_settings() -> Result[Unit, Error] {
@@ -1559,8 +1599,24 @@ proc alpha_idle_memory() {
   )
 }
 
-proc read_oxish_fingerprint() -> Str {
-  match run_capture(["/usr/bin/oxish-keygen", "-l", "-f", OXISH_HOST_KEY], 10000, {}) {
+proc oxish_keygen_bin() -> Str {
+  if path_kind_text("/usr/bin/oxish-keygen") == "file" { return "/usr/bin/oxish-keygen" }
+  let staged = f"{lab_dir_text}/bin/oxish-keygen"
+  if path_kind_text(staged) == "file" { return staged }
+  "/usr/bin/oxish-keygen"
+}
+
+proc lab_oxish_host_key() -> Str {
+  if is_workstation() { "/tmp/xnet-ssh/host_ed25519_key" } else { OXISH_HOST_KEY }
+}
+
+proc lab_oxish_server_bin() -> Str {
+  if is_workstation() { "/tmp/xnet-ssh/bin/oxish-server" } else { "/usr/bin/oxish-server" }
+}
+
+proc read_key_fingerprint(key_path_text: Str) -> Str {
+  let keygen = oxish_keygen_bin()
+  match run_capture([keygen, "-l", "-f", key_path_text], 10000, {}) {
     Ok(out) => {
       let combined = out.stdout + "\n" + out.stderr
       for field in combined.fields() {
@@ -1572,8 +1628,9 @@ proc read_oxish_fingerprint() -> Str {
   }
 }
 
-proc read_oxish_pubkey() -> Str {
-  match run_capture(["/usr/bin/oxish-keygen", "-y", "-f", OXISH_HOST_KEY], 10000, {}) {
+proc read_key_pubkey(key_path_text: Str) -> Str {
+  let keygen = oxish_keygen_bin()
+  match run_capture([keygen, "-y", "-f", key_path_text], 10000, {}) {
     Ok(out) => {
       if out.exit == 0 {
         for raw in out.stdout.split("\n") {
@@ -1585,6 +1642,14 @@ proc read_oxish_pubkey() -> Str {
     }
     Err(_) => "",
   }
+}
+
+proc read_oxish_fingerprint() -> Str {
+  read_key_fingerprint(lab_oxish_host_key())
+}
+
+proc read_oxish_pubkey() -> Str {
+  read_key_pubkey(lab_oxish_host_key())
 }
 
 proc alpha_start_fingerprint_serve() {
@@ -1685,6 +1750,433 @@ proc lookup_account(name: Str) -> Account? {
   null
 }
 
+proc session_uid() -> Int {
+  if let account = lookup_account("laputa") { return account.uid }
+  1000
+}
+
+proc compose_cgroup(pid: Int) -> Str {
+  let text = read_text_or_empty(f"/proc/{pid}/cgroup")
+  for raw in text.split("\n") {
+    let line = raw.trim()
+    let at = line.find("::")
+    if let index = at {
+      return line[index + 2..line.byte_len()]
+    }
+  }
+  ""
+}
+
+proc scan_session_procs(uid: Int) -> Result[SessionProcs, Error] {
+  var comp_pid = 0
+  var bar_pid = 0
+  var comp_count = 0
+  for entry in process.list()? {
+    if entry.status == "Z" { continue }
+    let command = entry.command.require(Str)?
+    let pid = entry.pid.require(Int)?
+    let owner = entry.uid.require(Int)?
+    if owner == uid and command == "tinyland" {
+      comp_count += 1
+      comp_pid = pid
+    }
+    if owner == uid and command == "tinyland-bar" { bar_pid = pid }
+  }
+  Ok(SessionProcs(compositor_pid: comp_pid, bar_pid: bar_pid, compositor_count: comp_count))
+}
+
+proc desktop_request(socket: Path, body: Record) -> Result[Any, Error] {
+  let fd = unix.connect_stream(socket, timeout: 5s)?
+  defer unix.close_fd(fd)
+  let line = bytes.from_text(f"{json.encode(body)?}\n")
+  guard unix.write_fd(fd, line)? == line.len() else { fail "control socket took part of a request" }
+  var answer = b""
+  while !answer.ends_with(b"\n") {
+    guard !unix.poll_fd(fd, ["readable"], timeout_ms: 5000)?.is_empty() else { fail "control socket did not answer" }
+    let part = unix.read_fd(fd, 65536)?
+    guard !part.is_empty() else { fail "control socket closed without an answer" }
+    answer = bytes.concat([answer, part])
+  }
+  let text = answer.utf8()?
+  let value = json.decode(text)?
+  guard value.require(DesktopReply)?.ok else { fail "Tinyland refused the state request" }
+  value
+}
+
+proc desktop_state(socket: Path) -> Result[DesktopState, Error] {
+  json.get(desktop_request(socket, {request: "state"})?, ["state"])?.require()?
+}
+
+proc check_desktop_session() -> Bool {
+  let uid = session_uid()
+  let runtime = f"/run/user/{uid}"
+  let socket_text = f"{runtime}/tinyland-wayland-0.sock"
+  let wayland_text = f"{runtime}/wayland-0"
+  let started = time.now()
+  var socket_ready = false
+  var wayland_ready = false
+  var procs = SessionProcs(compositor_pid: 0, bar_pid: 0, compositor_count: 0)
+  var windows = 0
+  var workspace = 0
+  var output = ""
+  var layout = ""
+  var window_title = ""
+  var state_note = "waiting"
+  while time.now() - started < 90000 {
+    if !socket_ready {
+      if path_kind_text(socket_text) == "socket" { socket_ready = true }
+    }
+    if !wayland_ready {
+      if path_kind_text(wayland_text) == "socket" { wayland_ready = true }
+    }
+    match scan_session_procs(uid) {
+      Ok(value) => { procs = value },
+      Err(_) => (),
+    }
+    if socket_ready and procs.compositor_count >= 1 {
+      match desktop_state(fp"{socket_text}") {
+        Ok(state) => {
+          windows = state.windows.len()
+          workspace = state.workspace
+          output = f"{state.output.width}x{state.output.height}"
+          if workspace >= 1 and workspace <= state.workspaces.len() {
+            layout = state.workspaces[workspace - 1].layout
+          }
+          if windows >= 1 {
+            window_title = short_token(state.windows[0].title)
+            state_note = "ok"
+            break
+          }
+          state_note = "no-windows-yet"
+        },
+        Err(problem) => { state_note = short_token(problem.message) },
+      }
+    }
+    sleep_ms(500)
+  }
+  let elapsed = time.now() - started
+  let cgroup = if procs.compositor_pid > 0 { compose_cgroup(procs.compositor_pid) } else { "" }
+  let ok = procs.compositor_count == 1 and procs.compositor_pid > 0 and procs.bar_pid > 0
+    and socket_ready and wayland_ready and windows >= 1
+  if ok {
+    check_pass(
+      "desktop-session",
+      f"boot={boot} uid={uid} compositor=tinyland pid={procs.compositor_pid} bar_pid={procs.bar_pid} compositor_count={procs.compositor_count} cgroup={short_token(cgroup)} control_socket={socket_text} wayland={wayland_text} windows={windows} workspace={workspace} layout={layout} output={output} first_window={window_title} elapsed_ms={elapsed}",
+    )
+    true
+  } else {
+    check_fail(
+      "desktop-session",
+      f"reason=desktop-not-ready boot={boot} uid={uid} compositor_pid={procs.compositor_pid} compositor_count={procs.compositor_count} bar_pid={procs.bar_pid} cgroup={short_token(cgroup)} control_socket_present={bool_word(socket_ready)} wayland_present={bool_word(wayland_ready)} windows={windows} state={state_note} elapsed_ms={elapsed}",
+    )
+    false
+  }
+}
+
+proc spawn_console_detached(argv: List[Str]) -> Result[Int, Error] {
+  let command = process.command_argv(
+    argv[0], argv, cwd: fp"/", env: {PATH: "/usr/bin:/bin"},
+    detach: true, new_session: true, ignore_hup: true,
+    stdout: fp"/dev/console", stderr: fp"/dev/console",
+  )
+  let child = process.spawn(command)?
+  Ok(child.pid)
+}
+
+proc alpha_start_desktop_proof() {
+  if !is_workstation() { return }
+  let proof_path = "/usr/lib/laputa/qemu-workstation-proof.xsh"
+  if path_kind_text(proof_path) != "file" {
+    emit_check("diag", "INFO", f"desktop-proof=absent boot={boot} path={proof_path}")
+    return
+  }
+  match spawn_console_detached(["/usr/bin/xsh", proof_path]) {
+    Ok(pid) => {
+      desktop_proof_started = true
+      emit_check("diag", "INFO", f"desktop-proof=laputa-started boot={boot} pid={pid} host_types_ready_answer=yes")
+    },
+    Err(problem) => {
+      emit_check("diag", "INFO", f"desktop-proof=spawn-failed boot={boot} detail={short_token(problem.message)}")
+    },
+  }
+}
+
+proc alpha_fetch_beta_key() -> Bool {
+  if beta_key_loaded { return true }
+  let key_file_text = f"{lab_dir_text}/beta.key"
+  let started = time.now()
+  var fetched = ""
+  while time.now() - started < GIT_WAIT_MS {
+    if fetch_udp(peer_lan_ip, BETA_GIT_FP_PORT, fp"{key_file_text}", 1500) {
+      let text = read_text_or_empty(key_file_text)
+      if text.find("fp=SHA256:") != null and text.find("pub=ssh-ed25519 ") != null {
+        fetched = text
+        break
+      }
+    }
+    sleep_ms(500)
+  }
+  if fetched.is_empty() {
+    beta_key_error = "fingerprint-unavailable"
+    return false
+  }
+  var fingerprint = ""
+  var pubkey = ""
+  for raw in fetched.split("\n") {
+    let line = raw.trim()
+    if line.starts_with("fp=") { fingerprint = line[3..line.byte_len()] }
+    if line.starts_with("pub=") { pubkey = line[4..line.byte_len()] }
+  }
+  if !fingerprint.starts_with("SHA256:") or !pubkey.starts_with("ssh-ed25519 ") {
+    beta_key_error = "key-format-invalid"
+    return false
+  }
+  let pub_file_text = f"{lab_dir_text}/beta.pub"
+  match fp"{pub_file_text}".write(pubkey + "\n", mode: 0o600) {
+    Ok(_) => (),
+    Err(_) => {
+      beta_key_error = "pub-write-failed"
+      return false
+    },
+  }
+  let computed = read_key_fingerprint(pub_file_text)
+  if computed != fingerprint {
+    beta_key_error = "hostkey-fingerprint-mismatch"
+    return false
+  }
+  beta_key_fp = fingerprint
+  beta_key_pub = pubkey
+  beta_key_loaded = true
+  emit_check("diag", "INFO", f"beta-key-pinned boot={boot} fp={fingerprint} computed=yes keygen={oxish_keygen_bin()}")
+  true
+}
+
+proc alpha_check_ssh_out() -> Bool {
+  let ssh_client = "/usr/bin/ssh"
+  if path_kind_text(ssh_client) != "file" {
+    check_unsupported("ssh-out", f"reason=no-ssh-client-in-image boot={boot} path={ssh_client}")
+    return false
+  }
+  if !alpha_fetch_beta_key() {
+    check_fail("ssh-out", f"reason=beta-key-{short_token(beta_key_error)} boot={boot}")
+    return false
+  }
+  let key_text = setting("XNET_SSH_KEY", f"{lab_dir_text}/ssh/id_ed25519")
+  if path_kind_text(key_text) != "file" {
+    check_fail("ssh-out", f"reason=lab-key-missing boot={boot} path={short_token(key_text)}")
+    return false
+  }
+  let operator = resolve_operator()
+  let work = fp"{lab_dir_text}/ssh-out"
+  match work.remove(missing_ok: true) {
+    Ok(_) => (),
+    Err(_) => (),
+  }
+  match work.mkdir(parents: true) {
+    Ok(_) => (),
+    Err(problem) => {
+      check_fail("ssh-out", f"reason=workdir-failed boot={boot} detail={short_token(problem.message)}")
+      return false
+    },
+  }
+  let _ = work.chmod(0o700)
+  let work_text = work.display()
+  let home_text = f"{work_text}/home"
+  let ssh_dir_text = f"{home_text}/.ssh"
+  match fp"{ssh_dir_text}".mkdir(parents: true) {
+    Ok(_) => (),
+    Err(problem) => {
+      check_fail("ssh-out", f"reason=ssh-dir-failed boot={boot} detail={short_token(problem.message)}")
+      return false
+    },
+  }
+  let _ = fp"{home_text}".chmod(0o700)
+  let _ = fp"{ssh_dir_text}".chmod(0o700)
+  let key_bytes = match fp"{key_text}".read_bytes() {
+    Ok(raw) => raw,
+    Err(problem) => {
+      check_fail("ssh-out", f"reason=lab-key-read-failed boot={boot} detail={short_token(problem.message)}")
+      return false
+    },
+  }
+  match fp"{ssh_dir_text}/id_ed25519".write(key_bytes, mode: 0o600) {
+    Ok(_) => (),
+    Err(problem) => {
+      check_fail("ssh-out", f"reason=lab-key-copy-failed boot={boot} detail={short_token(problem.message)}")
+      return false
+    },
+  }
+  let known_hosts_text = f"{peer_v4} {beta_key_pub}\n[{peer_v4}]:22 {beta_key_pub}\n"
+  match fp"{ssh_dir_text}/known_hosts".write(known_hosts_text, mode: 0o600) {
+    Ok(_) => (),
+    Err(problem) => {
+      check_fail("ssh-out", f"reason=known-hosts-write-failed boot={boot} detail={short_token(problem.message)}")
+      return false
+    },
+  }
+  let pid = process.current_pid() ?? 0
+  let ssh_marker = f"XNET-SSH-MARKER-{time.now()}-{pid}"
+  let command_source = f"print \"{ssh_marker}\""
+  let ssh_env = {HOME: home_text, SSH_AUTH_SOCK: "", PATH: "/usr/bin:/bin"}
+  ## oxish-client options are its own: no -l (user@host instead) and
+  ## --known-hosts for the pinned host key (UserKnownHostsFile is refused).
+  let argv = [
+    ssh_client,
+    "-i", f"{ssh_dir_text}/id_ed25519",
+    "--known-hosts", f"{ssh_dir_text}/known_hosts",
+    "-o", "StrictHostKeyChecking=yes",
+    "-o", "BatchMode=yes",
+    "-p", "22",
+    f"{operator}@{peer_v4}",
+    command_source,
+  ]
+  let started = time.now()
+  let deadline = started + event_timeout_ms
+  var last_error = "no-attempt"
+  var passed = false
+  while time.now() < deadline {
+    match run_capture(argv, 20000, ssh_env) {
+      Ok(out) => {
+        if out.exit == 0 and out.stdout.find(ssh_marker) != null {
+          passed = true
+          break
+        }
+        last_error = last_line_from_text(out.stderr + " " + out.stdout)
+      },
+      Err(problem) => { last_error = f"ssh-out:{problem.message}" },
+    }
+    sleep_ms(1000)
+  }
+  let elapsed = time.now() - started
+  if passed {
+    ssh_gate_ok = true
+    check_pass("ssh-out", f"boot={boot} user={token(operator)} host={peer_v4} port=22 ssh_client={ssh_client} host_key={beta_key_fp} known_hosts=pinned marker={ssh_marker} elapsed_ms={elapsed}")
+    true
+  } else {
+    ssh_gate_ok = false
+    check_fail("ssh-out", f"reason={short_token(last_error)} boot={boot} host={peer_v4} elapsed_ms={elapsed}")
+    false
+  }
+}
+
+proc beta_prepare_tmp_ssh() -> Result[Str, Error] {
+  let root = fp"/tmp/xnet-ssh"
+  let _ = root.remove(missing_ok: true)?
+  let bin = root / "bin"
+  bin.mkdir(parents: true)?
+  root.chmod(0o755)?
+  bin.chmod(0o755)?
+  let names = ["oxish-server", "oxish-keygen", "oxish-session"]
+  for name in names {
+    let source_text = f"{lab_dir_text}/bin/{name}"
+    if path_kind_text(source_text) != "file" {
+      fail f"staged lab binary missing: {source_text}"
+    }
+    let _ = fs.install(fp"{source_text}", fp"{bin.display()}/{name}", mode: 0o755, overwrite: true)?
+  }
+  let host_key = fp"/tmp/xnet-ssh/host_ed25519_key"
+  let persisted_text = f"{persist_dir_text}/oxish-host_ed25519_key"
+  if path_kind_text(persisted_text) == "file" {
+    let raw = fp"{persisted_text}".read_bytes()?
+    let _ = host_key.write(raw, mode: 0o600)?
+  } else {
+    let keygen = f"{bin.display()}/oxish-keygen"
+    let out = run_capture([keygen, "-f", host_key.display(), "-C", "xnet-lab-beta"], 15000, {})?
+    if out.exit != 0 {
+      let detail = short_token(out.stdout + " " + out.stderr)
+      fail f"oxish-keygen failed: {detail}"
+    }
+    let raw = host_key.read_bytes()?
+    let _ = persist_path().mkdir(parents: true)?
+    let _ = fp"{persisted_text}".write(raw, mode: 0o600)?
+  }
+  let _ = host_key.chmod(0o600)?
+  Ok("/tmp/xnet-ssh/bin")
+}
+
+proc beta_start_lab_login_server(bin: Str) -> Bool {
+  let account = match pick_git_account() {
+    Ok(found) => found,
+    Err(_) => {
+      check_fail("peer-ssh-server", f"reason=no-unprivileged-account boot={boot}")
+      return false
+    },
+  }
+  let operator = setting("XNET_OPERATOR", "netlab")
+  let pubkey_line = settings.get("XNET_SSH_PUBKEY") ?? ""
+  if pubkey_line.is_empty() {
+    check_fail("peer-ssh-server", f"reason=lab-pubkey-missing boot={boot}")
+    return false
+  }
+  let accounts_text = f"{operator} {pubkey_line}\n"
+  let passwd_text = f"{operator}:x:{account.uid}:{account.gid}:Lab Operator:{account.home}:/usr/bin/xsh-login\n"
+  let group_text = f"{account.name}:x:{account.gid}:\n"
+  for pair in [
+    {path: "/tmp/xnet-ssh/accounts", text: accounts_text},
+    {path: "/tmp/xnet-ssh/passwd", text: passwd_text},
+    {path: "/tmp/xnet-ssh/group", text: group_text},
+  ] {
+    match fp"{pair.path}".write(pair.text, mode: 0o600) {
+      Ok(_) => (),
+      Err(problem) => {
+        check_fail("peer-ssh-server", f"reason=account-file-write-failed boot={boot} path={pair.path} detail={short_token(problem.message)}")
+        return false
+      },
+    }
+  }
+  let host_key = "/tmp/xnet-ssh/host_ed25519_key"
+  let server_log_text = f"{persist_dir_text}/oxish-login-boot{boot}.log"
+  let argv = [
+    f"{bin}/oxish-server",
+    "--mode", "login",
+    "--bind", self_v4,
+    "--port", "22",
+    "--host-key-file", host_key,
+    "--accounts", "/tmp/xnet-ssh/accounts",
+    "--passwd-file", "/tmp/xnet-ssh/passwd",
+    "--group-file", "/tmp/xnet-ssh/group",
+  ]
+  let started = time.now()
+  var bound = false
+  var last_detail = "not-started"
+  while time.now() - started < 60000 and !bound {
+    match spawn_logged(argv, fp"{server_log_text}", {HOME: "/root", PATH: f"{bin}:/usr/bin:/bin", RUST_LOG: "info"}) {
+      Ok(pid) => {
+        login_server_pid = pid
+        let probe_deadline = time.now() + 3000
+        while time.now() < probe_deadline {
+          if !pid_alive(login_server_pid) { break }
+          if read_text_or_empty(server_log_text).find("listening for connections") != null {
+            bound = true
+            break
+          }
+          sleep_ms(100)
+        }
+        if !bound {
+          last_detail = last_log_line(server_log_text)
+          stop_process(login_server_pid)
+          login_server_pid = 0
+          sleep_ms(300)
+        }
+      },
+      Err(problem) => {
+        last_detail = f"spawn:{problem.message}"
+        sleep_ms(500)
+      },
+    }
+  }
+  if !bound {
+    check_fail("peer-ssh-server", f"reason=login-server-did-not-bind boot={boot} bind={self_v4} port=22 detail={short_token(last_detail)}")
+    return false
+  }
+  let fingerprint = read_oxish_fingerprint()
+  check_pass(
+    "peer-ssh-server",
+    f"boot={boot} server={bin}/oxish-server mode=login run_as=root bind={self_v4} port=22 operator={operator} accounts=/tmp/xnet-ssh/accounts passwd=/tmp/xnet-ssh/passwd host_key={host_key} host_key_fingerprint={fingerprint} pid={login_server_pid}",
+  )
+  true
+}
+
 proc pick_git_account() -> Result[Account, Error] {
   ## oxish-server in Git mode refuses to run as root; the lab runs it as the
   ## image's unprivileged laputa account (baselayout uid 1000), or the
@@ -1731,10 +2223,13 @@ proc run_capture_as(argv: List[Str], timeout_ms: Int, env_map: Record, uid: Int,
 }
 
 proc beta_start_git_server() -> Bool {
+  let server_bin = lab_oxish_server_bin()
+  let keygen_bin = oxish_keygen_bin()
+  let session_bin = if is_workstation() { "/tmp/xnet-ssh/bin/oxish-session" } else { "/usr/bin/oxish-session" }
   let missing = first_missing_path([
-    "/usr/bin/oxish-server",
-    "/usr/bin/oxish-keygen",
-    "/usr/bin/oxish-session",
+    server_bin,
+    keygen_bin,
+    session_bin,
     "/usr/bin/git",
     "/usr/bin/git-upload-pack",
     "/usr/bin/git-receive-pack",
@@ -1743,9 +2238,10 @@ proc beta_start_git_server() -> Bool {
     check_fail("peer-git-server", f"reason=git-server-binary-missing boot={boot} path={missing}")
     return false
   }
-  let host_key_kind = path_kind_text(OXISH_HOST_KEY)
+  let host_key_source = lab_oxish_host_key()
+  let host_key_kind = path_kind_text(host_key_source)
   if host_key_kind != "file" {
-    check_fail("peer-git-server", f"reason=oxish-host-key-missing boot={boot} path={OXISH_HOST_KEY} kind={short_token(host_key_kind)}")
+    check_fail("peer-git-server", f"reason=oxish-host-key-missing boot={boot} path={host_key_source} kind={short_token(host_key_kind)}")
     return false
   }
   let pubkey = settings.get("XNET_SSH_PUBKEY") ?? ""
@@ -1802,7 +2298,7 @@ proc beta_start_git_server() -> Bool {
   ## git dir (same bytes, same fingerprint) and the repo, authorized_keys and
   ## home are owned by that account.
   let host_key_copy_text = f"{git_dir.display()}/host_key"
-  let host_key_bytes = match fp"{OXISH_HOST_KEY}".read_bytes() {
+  let host_key_bytes = match fp"{host_key_source}".read_bytes() {
     Ok(raw) => raw,
     Err(problem) => {
       check_fail("peer-git-server", f"reason=host-key-read-failed boot={boot} detail={short_token(problem.message)}")
@@ -1853,7 +2349,7 @@ proc beta_start_git_server() -> Bool {
   }
   let server_log_text = f"{persist_dir_text}/git-server-boot{boot}.log"
   let argv = [
-    "/usr/bin/oxish-server",
+    server_bin,
     "-p", f"{GIT_PORT}",
     "--bind", self_v4,
     "--host-key-file", host_key_copy_text,
@@ -1908,7 +2404,7 @@ proc beta_start_git_server() -> Bool {
   }
   check_pass(
     "peer-git-server",
-    f"boot={boot} server=/usr/bin/oxish-server run_as={account.name} uid={account.uid} bind={self_v4} port={GIT_PORT} user={GIT_USER} repo_root={srv_text} bare_repo={GIT_REPO} host_key_copy={host_key_copy_text} host_key_fingerprint={fingerprint} authorized_key=lab git_access=write pid={git_server_pid}",
+    f"boot={boot} server={server_bin} run_as={account.name} uid={account.uid} bind={self_v4} port={GIT_PORT} user={GIT_USER} repo_root={srv_text} bare_repo={GIT_REPO} host_key_copy={host_key_copy_text} host_key_fingerprint={fingerprint} authorized_key=lab git_access=write pid={git_server_pid}",
   )
   true
 }
@@ -1986,55 +2482,12 @@ proc alpha_check_git() -> Bool {
       return false
     },
   }
-  let key_file_text = f"{work_text}/beta.git.key"
-  let fetch_started = time.now()
-  var got_key = false
-  while time.now() - fetch_started < GIT_WAIT_MS {
-    if fetch_udp(peer_lan_ip, BETA_GIT_FP_PORT, fp"{key_file_text}", 1500) {
-      if read_text_or_empty(key_file_text).find("fp=SHA256:") != null {
-        got_key = true
-        break
-      }
-    }
-    sleep_ms(500)
-  }
-  if !got_key {
-    check_fail("git", f"reason=beta-git-fingerprint-unavailable boot={boot} elapsed_ms={time.now() - fetch_started}")
+  if !alpha_fetch_beta_key() {
+    check_fail("git", f"reason=beta-key-{short_token(beta_key_error)} boot={boot}")
     return false
   }
-  let fetched = read_text_or_empty(key_file_text)
-  var fingerprint = ""
-  var pubkey = ""
-  for raw in fetched.split("\n") {
-    let line = raw.trim()
-    if line.starts_with("fp=") { fingerprint = line[3..line.byte_len()] }
-    if line.starts_with("pub=") { pubkey = line[4..line.byte_len()] }
-  }
-  if !fingerprint.starts_with("SHA256:") or !pubkey.starts_with("ssh-ed25519 ") {
-    check_fail("git", f"reason=beta-git-key-format-invalid boot={boot} file={short_token(fetched)}")
-    return false
-  }
-  let pub_file_text = f"{work_text}/beta.pub"
-  match fp"{pub_file_text}".write(pubkey + "\n", mode: 0o600) {
-    Ok(_) => (),
-    Err(problem) => {
-      check_fail("git", f"reason=pub-key-write-failed boot={boot} detail={short_token(problem.message)}")
-      return false
-    },
-  }
-  var computed = ""
-  match run_capture(["/usr/bin/oxish-keygen", "-l", "-f", pub_file_text], 10000, {}) {
-    Ok(out) => {
-      for field in (out.stdout + " " + out.stderr).fields() {
-        if field.starts_with("SHA256:") { computed = field }
-      }
-    }
-    Err(_) => (),
-  }
-  if computed != fingerprint {
-    check_fail("git", f"reason=hostkey-fingerprint-mismatch boot={boot} served={fingerprint} computed={token(computed)}")
-    return false
-  }
+  let fingerprint = beta_key_fp
+  let pubkey = beta_key_pub
   let known_hosts_text = f"[{peer_v4}]:{GIT_PORT} {pubkey}\n"
   match fp"{ssh_dir_text}/known_hosts".write(known_hosts_text, mode: 0o600) {
     Ok(_) => (),
@@ -2301,6 +2754,10 @@ proc cleanup_background() {
     stop_process(git_server_pid)
   }
   git_server_pid = 0
+  if login_server_pid > 0 and pid_alive(login_server_pid) {
+    stop_process(login_server_pid)
+  }
+  login_server_pid = 0
   lan_serve_pids = []
   dns_pids = []
 }
@@ -2321,6 +2778,58 @@ proc run_alpha() {
   if !check_package("package") { if boot == 2 { alpha_persist_fail("package-failed") }; return }
   let _ = check_firewall_narrow()
   if !check_net() { if boot == 2 { alpha_persist_fail("net-failed") }; return }
+  if is_workstation() {
+    let _ = check_desktop_session()
+    emit_check("diag", "INFO", f"accounts-edit=skipped boot={boot} reason=workstation-lab-ssh-server")
+    if boot == 1 {
+      alpha_start_desktop_proof()
+      if !enroll_self("join") { return }
+      let _ = publish_lan_marker("alpha.enrolled", "enrolled\n", ALPHA_ENROLLED_PORT, "lan-serve-enrolled.log")
+      restart_xnet()
+      if !check_daemon_sync("daemon-sync", 1, DAEMON_SYNC_TIMEOUT_MS) { return }
+    } else {
+      persist_ok = check_persistence_prereqs("state-preserved")
+      if !check_daemon_sync("daemon-persist", 2, DAEMON_SYNC_TIMEOUT_MS) { alpha_persist_fail("daemon-not-synced"); return }
+    }
+    let _ = wait_path_mode("direct-path", "direct", 90000)
+    let _ = alpha_dataplane()
+    if boot == 1 {
+      alpha_roam_fallback()
+      alpha_relay_recovery()
+      alpha_roam_recover()
+      alpha_suspend_resume()
+      alpha_dns()
+      alpha_idle_memory()
+    }
+    let _ = publish_lan_marker("alpha.stable", "stable\n", ALPHA_STABLE_PORT, "lan-serve-stable.log")
+    let _ = alpha_check_ssh_out()
+    let _ = alpha_check_git()
+    if boot == 1 {
+      let _ = publish_lan_marker("alpha.phase1-done", "done\n", ALPHA_PHASE1_DONE_PORT, "lan-serve-phase1.log")
+      sync_filesystem()
+      emit_event("reboot-request", "boot=1 role=alpha")
+      return
+    }
+    let last_status = read_status() ?? empty_status()
+    if persist_ok and dataplane_ok and ssh_gate_ok and git_ok {
+      check_pass(
+        "enrollment-persist",
+        f"boot=2 daemon=xinit-supervised enrolled_this_boot=no invite_absent=yes state_preserved=yes echo=ok ssh=ok git=ok generation={last_status.generation} peers={last_status.peers} active={last_status.active} path={last_status.path}",
+      )
+    } else {
+      check_fail(
+        "enrollment-persist",
+        f"reason=post-reboot-check-failed boot=2 state_preserved={bool_word(persist_ok)} echo={bool_word(dataplane_ok)} ssh={bool_word(ssh_gate_ok)} git={bool_word(git_ok)}",
+      )
+    }
+    let _ = publish_lan_marker("alpha.done", "done\n", ALPHA_DONE_PORT, "lan-serve-done.log")
+    let restored = restore_accounts()
+    diag_line("accounts-restore", restored)
+    diag_line("xnet-status", read_xinit_status("xnet").raw)
+    diag_line("xnet-log", tail_text("/var/log/xnet/current", 800))
+    sleep_ms(2000)
+    return
+  }
   let _ = prepare_ssh_account()
   alpha_start_fingerprint_serve()
   if boot == 1 {
@@ -2375,6 +2884,45 @@ proc run_beta() {
   if !check_boot() { return }
   if !check_package("peer-package") { return }
   if !check_net() { return }
+  if is_workstation() {
+    let _ = check_desktop_session()
+    if boot == 1 {
+      let _ = beta_wait_marker(ALPHA_ENROLLED_PORT, "enrolled", 90000, "alpha-enrolled")
+      if !enroll_self("peer-join") { return }
+      restart_xnet()
+      if !check_daemon_sync("peer-daemon-sync", 1, DAEMON_SYNC_TIMEOUT_MS) { return }
+    } else {
+      persist_ok = check_persistence_prereqs("peer-state-preserved")
+      if !check_daemon_sync("peer-daemon-persist", 2, DAEMON_SYNC_TIMEOUT_MS) { return }
+    }
+    beta_start_echo_servers()
+    match beta_prepare_tmp_ssh() {
+      Ok(bin) => {
+        let _ = beta_start_lab_login_server(bin)
+        let _ = beta_start_git_server()
+      },
+      Err(problem) => {
+        check_fail("peer-ssh-server", f"reason=oxish-staging-failed boot={boot} detail={short_token(problem.message)}")
+        check_fail("peer-git-server", f"reason=oxish-staging-failed boot={boot} detail={short_token(problem.message)}")
+      },
+    }
+    let _ = wait_path_mode("peer-path", "direct", 90000)
+    sleep_ms(500)
+    beta_dump_diag()
+    if boot == 1 {
+      let _ = beta_wait_marker(ALPHA_PHASE1_DONE_PORT, "done", 300000, "alpha-phase1-done")
+      cleanup_echo_servers()
+      cleanup_background()
+      sync_filesystem()
+      emit_event("reboot-request", "boot=1 role=beta")
+      return
+    }
+    let _ = beta_wait_marker(ALPHA_DONE_PORT, "done", 300000, "alpha-done")
+    cleanup_echo_servers()
+    cleanup_background()
+    diag_line("xnet-status", read_xinit_status("xnet").raw)
+    return
+  }
   if boot == 1 {
     let _ = beta_wait_marker(ALPHA_ENROLLED_PORT, "enrolled", 90000, "alpha-enrolled")
     if !enroll_self("peer-join") { return }

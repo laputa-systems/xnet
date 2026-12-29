@@ -225,7 +225,10 @@ export type ControllerConfig = {address: Str, port: Int, server_name: Str, ca_fi
 ## fields configure the continuous node daemon; absent fields use the daemon's
 ## documented defaults (`sync_interval_ms`, `path_probe_bind`,
 ## `path_probe_interval_ms`, `path_candidates`, `path_direct_peers`,
-## `path_fallback_mode`, `rotate_before_ms`, `stun_server`).
+## `path_fallback_mode`, `rotate_before_ms`, `stun_server`). `adapter_mode`
+## selects the adapter implementation: absent or `c` runs the native
+## `adapter_binary` (`xnet-adapter`), `xsh` runs `src/adapter/loop.xsh` under
+## the same XSH runtime as the agent and leaves `adapter_binary` unused.
 export type AgentConfig = {
   device: Str,
   interface: Str,
@@ -248,6 +251,7 @@ export type AgentConfig = {
   path_fallback_mode: Str? = null,
   rotate_before_ms: Int? = null,
   stun_server: Str? = null,
+  adapter_mode: Str? = null,
 }
 
 pure port_base_ok(base: Int) -> Bool { base >= 1024 and base + MAX_NODE_PEERS - 1 <= 65535 }
@@ -304,6 +308,11 @@ export pure validate_agent(config: AgentConfig) -> Result[AgentConfig, Error] {
   guard id.port_ok(config.listen_port) else { return Err(xerr.XnetError.Invalid(f"invalid listen port {config.listen_port}")) }
   let _ = check_controller(config.controller)?
   guard safe_absolute_path(config.adapter_binary, false) else { return Err(xerr.XnetError.Invalid("adapter_binary must be an absolute safe path")) }
+  if let adapter_kind = config.adapter_mode {
+    if adapter_kind != "c" and adapter_kind != "xsh" {
+      return Err(xerr.XnetError.Invalid(f"adapter_mode {adapter_kind} is not c or xsh"))
+    }
+  }
   guard safe_absolute_path(config.state_dir, true) else { return Err(xerr.XnetError.Invalid("state_dir must be an absolute safe path")) }
   guard port_base_ok(config.wg_bind_base) else { return Err(xerr.XnetError.Invalid(f"wg_bind_base {config.wg_bind_base} is out of range")) }
   guard port_base_ok(config.underlay_bind_base) else { return Err(xerr.XnetError.Invalid(f"underlay_bind_base {config.underlay_bind_base} is out of range")) }

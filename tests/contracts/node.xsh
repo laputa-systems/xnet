@@ -173,4 +173,10 @@ test agent_config_validation {
   assert node.validate_agent(overlap) is Err(_)
   let listen_conflict = node.AgentConfig(device: "alpha", interface: "wg0", listen_port: 52835, wg_private_key: "", control_seed: "", controller: controller, adapter_binary: enrolled.adapter_binary, state_dir: enrolled.state_dir, wg_bind_base: 52831, underlay_bind_base: 53822, lease_ms: 3600000, underlay_peers: {}, relay_ca_file: null)
   assert node.validate_agent(listen_conflict) is Err(_)
+  assert node.validate_agent({...draft, adapter_mode: null}) is Ok(_)
+  assert node.validate_agent({...draft, adapter_mode: "c"}) is Ok(_)
+  assert node.validate_agent({...draft, adapter_mode: "xsh"}) is Ok(_)
+  assert node.validate_agent({...draft, adapter_mode: ""}) is Err(_)
+  assert node.validate_agent({...draft, adapter_mode: "rust"}) is Err(_)
+  assert node.validate_agent({...draft, adapter_mode: "XSH"}) is Err(_)
 }

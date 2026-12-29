@@ -645,6 +645,9 @@ proc run_all() -> Result[Unit, Error] {
   let target_r_ok = wait_text(target_r.log, "target connections=", 5000)
   let target_r_log = read_text_opt(target_r.log)
   check("relay_target_echoed", target_r_ok and field_int(target_r_log, "received", -1) == 4096 and field_int(target_r_log, "echoed", -1) == 4096, "target=" + target_r_log.trim())
+  # Give libpcap's block buffer time to retire before tcpdump is signalled, so
+  # the capture file receives the packets the filter counted.
+  let _ = time.sleep(1500ms)?
   stop_pid(relay_cap_a)
   stop_pid(relay_cap_b)
   let relay_pcap_a = pcap_summary(f"{work}/cap/relay-alpha.pcap")?

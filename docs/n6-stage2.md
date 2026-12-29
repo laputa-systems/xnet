@@ -1,0 +1,455 @@
+# N6-F-UNIT-005 stage-2 installed Laputa contract (packaged xnet)
+
+Stage-2 contract between xnet and laputa (`laputa-systems/laputa`, packaging lane
+`b1cd17bf`) for running xnet as a normal installed Laputa system: a packaged
+payload under `/usr/lib/xnet`, a normal `xinit` service unit, narrowly scoped
+native nftables rules, enrolment that survives a reboot, and SSH and Git over
+the mesh on the installed disk. Stage 1 (`N6-F-UNIT-003`, proof-hook injected
+drill, lab accept-all input, lab accounts edit and no Git) stays recorded in
+[`dev/n6/vm/README.md`](../dev/n6/vm/README.md); stage 2 is this document and
+the drill in `dev/n6/vm/guest/stage2-*.xsh` driven by `dev/n6/vm/run.sh lab2-*`.
+
+The installed disk image is never modified: the lab boots `qemu-img create -f
+qcow2 -F raw -b <installed-disk> overlay.qcow2` and drives `format=qcow2` on
+that overlay, so state written during the run persists across the reboot inside
+the run and disappears with the overlay. The proof hook (`LAPUTA_PROOF_DISK`,
+`LAPUTA_PROOF_PROGRAM=stage2-drill.xsh`) is used only to stage the drill and
+lab inputs (`stage2-setup.xsh`); it does not start the xnet daemon.
+
+## Stage split: 2a headless, 2b workstation desktop
+
+Owner review `bd1a31ba` scopes stage 2 (`N6-F-UNIT-005`) to the installed
+`qemu-workstation` aarch64 profile. The desktop profile is currently blocked on
+the laputa side (x86_64-only chromium/play roots on aarch64, no
+virgl/egl-headless on sentry HVF), so laputa builds an updated headless
+`qemu-maintained` aarch64 image carrying the same xnet package, `xinit` unit,
+narrow nftables rules, `git` and `oxish-client`. The lab runs **stage 2a** on
+that installed headless disk first and records `profile=qemu-maintained
+stage=2a desktop_session=not-exercised`; the same drill and host driver target
+the `qemu-workstation` disk later (`XNET_VM_PROFILE=qemu-workstation
+XNET_VM_DISK=... XNET_VM_KERNEL=...`, receipt
+`dev/n6/vm/receipts/laputa-workstation-stage2.txt`), with the desktop session
+(GUI) and no-SSH-server gap recorded as the remaining stage-2b residual.
+
+## Package layout xnet expects installed
+
+| Path | Owner | Mode | Notes |
+| --- | --- | --- | --- |
+| `/usr/lib/xnet/src/` | xnet package | dirs 0755, files 0644 | xnet module tree (`src/`); `XSH_MODULE_PATH=/usr/lib/xnet/src` |
+| `/usr/lib/xnet/bin/xsh` | xnet package | 0755 | pinned XSH runtime `release-34d13701b43f9850420efc98e68b0f87bec74565`, aarch64 Linux musl, sha256 `38eb927f635c53912f57f49a7f581aa45a57a5b55f1345fd961ea6a69f800aeb`, 24,619,848 B; xnet calls `crypto.ed25519_*`/`crypto.x25519_public` from this pin (XSH-720/721) |
+| `/usr/lib/xnet/bin/xnet-adapter` | xnet package | 0755 | static aarch64 `xnet-adapter` (N5 build `6f093ade18f60b2eac0ba977c0c716e6b190d1e8c5b1af6884215d5c09806c97`, 19,804,776 B) until `N6-B-UNIT-003` retires it; the receipt records the digest actually installed |
+| `/etc/xnet/` | xnet package | dir 0755 | ships **no** config; the lab writes `/etc/xnet/agent.json` and `/etc/xnet/ca.pem` (lab steps) |
+| `/etc/xnet/ca.pem` | lab (each boot, identical bytes) | 0600 | lab controller/relay CA (`ca_file` and `relay_ca_file` in `agent.json`); it lives under `/etc/xnet` because the packaged unit's `confine.read` covers `/usr`, `/etc`, `/proc`, `/var/lib/xnet` but not `/tmp` |
+| `/etc/xnet/agent.json` | lab (boot 1) then `agent.xsh enroll` | 0600 | `contracts.node.AgentConfig`: `device`, `interface wg0`, `listen_port 51820`, `controller` (`address`, `port`, `server_name`, `ca_file`, `ca_sha256`), `adapter_binary /usr/lib/xnet/bin/xnet-adapter`, `state_dir /var/lib/xnet`, `wg_bind_base 51830`, `underlay_bind_base 52840`, `lease_ms`, `relay_ca_file`, optional path/daemon fields (`path_probe_bind`, `path_candidates`, `path_direct_peers`, `path_fallback_mode`, `sync_interval_ms`); `wg_private_key` and `control_seed` are written by `enroll` |
+| `/var/lib/xnet/` | xnet package | dir 0700 | durable state on the installed STATE partition (`/var` is bound from STATE): `map.bin`, `relay.json`, `relay.grant`, `routes.json`, `routes.state`, `policy.json`, `zone.json`, `split.json`, `daemon.status.json`, `path-<peer>.conf`, `adapters.json`, `adapter-<peer>.state`, `adapter-<peer>.log`; every file 0600 |
+| `/run/xnet/` | runtime (tmpfs) | dir 0700 | `stop` and `reload` files for the daemon; recreated every boot (the lab setup creates it if absent) |
+| `/usr/lib/xinit/services/xnet.xsh` | xinit unit (package; provisional lab fallback) | 0644 | longrun, targets `boot`, `dependencies.need` `firewall` and `net`, restart `always` 1000..30000 ms stable 10000 ms, logging `append` |
+| `/usr/bin/oxish-server`, `/usr/bin/oxish-keygen`, `/usr/bin/oxish-session` | `oxish` package (already in `qemu-maintained`) | 0755 | login server on 22 (stage-1 SSH check) and Git-mode server on beta |
+| `/usr/bin/git`, `/usr/bin/git-upload-pack`, `/usr/bin/git-receive-pack` | `git` package (added for stage 2a/2b) | 0755 | Git 2.56.0 static-pie |
+| `/usr/bin/ssh`, `/usr/bin/oxish-scp`, `/usr/bin/oxish-sftp` | `oxish-client` package (added) | 0755 | owned SSH client; Git finds `ssh` in `/usr/bin` first; `ssh -G` accepts Git's options (`package oxish-client` proof) |
+
+The drill checks the layout and records the installed digests (`package` check
+on alpha, `peer-package` on beta). `/usr/lib/xnet/src` in the image is the xnet
+package version built by laputa; the receipt records the image commit/digest
+and the packaged `daemon.xsh` digest.
+
+## xinit service invocation
+
+The unit (shipped by the xnet package as `/usr/lib/xinit/services/xnet.xsh`;
+the provisional lab fallback writes the same record before `xinit scan boot`
+starts, see below) launches:
+
+```text
+/usr/lib/xnet/bin/xsh /usr/lib/xnet/src/node/daemon.xsh \
+  --agent /etc/xnet/agent.json \
+  --stop-file /run/xnet/stop \
+  --reload-file /run/xnet/reload \
+  --tick-ms 500
+```
+
+with environment `XSH_MODULE_PATH=/usr/lib/xnet/src` (and `PATH`). XSH resolves
+non-standard modules only through `XSH_MODULE_PATH`; verified locally with the
+pinned runtime — `use node.daemon` fails without it (`only standard modules can
+be imported`) and `process.command_argv(..., env: {...})` merges with the
+service's environment, so the unit needs only that variable. The unit must not
+set `run_as` (the daemon needs root for kernel WireGuard generic netlink,
+rtnetlink, nftables and spawning the adapter).
+
+Service record shape (`process.command_argv`, `kind: "longrun"`, `targets:
+["boot"]`, `dependencies: {need: ["firewall", "net"]}`, `restart: {mode:
+"always", delay_ms: 1000, max_delay_ms: 30000, stable_after_ms: 10000}`,
+`logging: "append"`), matching `packages/oxish/service.xsh` conventions.
+Laputa's packaging recipe (`packages/xnet/service.xsh`, branch
+`feat/xnet-stage2`) was inspected while preparing this lane: it carries the
+same argv, `env: {XSH_MODULE_PATH: "/usr/lib/xnet/src"}`, `need: ["firewall",
+"net"]`, `restart` always 1000..30000/10000, `stop_timeout_ms: 10000`, logging
+append, and a `confine` block (`read: ["/usr", "/etc", "/proc",
+"/var/lib/xnet"]`, `write: ["/etc/xnet", "/var/lib/xnet", "/run/xnet"]`,
+`network: true`). The lab therefore keeps the CA under `/etc/xnet/ca.pem` (not
+`/tmp/xnet-lab/certs/ca.pem`, which the confined daemon could not read) and
+requires no config under `/tmp`.
+
+Lifecycle as built:
+
+1. Boot 1: `rc.boot` runs `firewall` (nfcrt loads `/etc/nftables.conf`) and
+   `net`; then `xinit scan boot` starts `xnet` once both are ready.
+2. Before enrolment the config has empty keys; `daemon.xsh` validates with
+   `validate_agent_keys` (`config error`, exit 2), so `xinit` restarts it with
+   backoff. The drill enrolls once with the packaged
+   `/usr/lib/xnet/bin/xsh /usr/lib/xnet/src/node/agent.xsh enroll --agent
+   /etc/xnet/agent.json --invitation /tmp/xnet-lab/invite.bin`, which rewrites
+   `/etc/xnet/agent.json` atomically with `control_seed` and `wg_private_key`,
+   then requests a normal service restart (`/usr/bin/xinit restart xnet`,
+   queued to the scanner inbox) so the supervised daemon starts immediately with
+   the enrolled config. The drill never spawns `daemon.xsh` itself.
+3. The daemon's first tick syncs with the controller, writes `map.bin`,
+   `relay.json`/`relay.grant`, routes/policy/DNS payloads, path files and
+   `daemon.status.json`, and supervises the adapter. A later config change can
+   be signalled by touching `/run/xnet/reload` (reload) or writing `rotate`
+   (online key rotation) without restarting.
+4. Supervision evidence (`daemon-sync` / `daemon-persist` / `peer-*` checks):
+   `daemon.status.json` `state=running`, `generation>=1`, `peers>=1`; the
+   `pid` equals `/usr/bin/xinit status xnet`'s `pid=`, xinit state `running`,
+   desired `up`; `/proc/<pid>/cgroup` places the daemon under `/xinit/xnet`;
+   `/proc/<pid>/cmdline` carries `/usr/lib/xnet/src/node/daemon.xsh` and
+   `/etc/xnet/agent.json`; `/proc/<pid>/environ` records whether
+   `XSH_MODULE_PATH=/usr/lib/xnet/src` is present.
+
+## Narrow native nftables ruleset
+
+Laputa owns the image `/etc/nftables.conf` (loaded by the `firewall` oneshot
+through `nfcrt`). The ruleset keeps the image's existing `policy drop` input
+chain and adds only the xnet ports and the mesh interface:
+
+```nft
+flush ruleset
+
+table inet filter {
+	chain input {
+		type filter hook input priority filter; policy drop;
+		ct state established,related accept
+		iif lo accept
+		tcp dport 22 accept
+		meta l4proto icmp accept
+		icmpv6 type { destination-unreachable, packet-too-big, time-exceeded, parameter-problem, echo-request } accept
+		icmpv6 type { nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert } ip6 hoplimit 255 accept
+		icmpv6 type mld-listener-query ip6 saddr fe80::/10 accept
+		ip6 saddr fe80::/10 udp sport 547 udp dport 546 accept
+		iifname "wg0" accept
+		udp dport 52840-52903 accept
+	}
+
+	chain forward {
+		type filter hook forward priority filter; policy drop;
+	}
+
+	chain output {
+		type filter hook output priority filter; policy accept;
+		meta skuid 123 tcp dport 4460 accept
+		meta skuid 123 udp dport 123 accept
+		tcp dport 4460 drop
+		udp dport 123 drop
+	}
+}
+```
+
+Why these two additions: `underlay_bind_base` is 52840 and the adapter binds
+`base + peer index` for up to `MAX_NODE_PEERS = 64` peers, so the lab direct
+underlay traffic is UDP 52840 and the probe socket is `path_probe_bind` UDP
+52900 (range 52840–52903); the mesh interface `wg0` carries all SSH, Git, DNS
+and echo traffic. Existing TCP 22 (oxish), ICMP, established/related, output
+policy accept and forward policy drop stay unchanged; there is no accept-all
+input replacement anywhere. The lab never edits `/etc/nftables.conf` on stage 2.
+
+Consequence for lab signalling: stage 1 served cross-guest lab markers and host
+key fingerprints over TCP ports 18080–18093 on the lab LAN, which the narrow
+ruleset drops (only TCP 22 is admitted, owned by `oxish-server`). Stage 2
+instead serves small marker/fingerprint files over UDP ports **inside** the
+admitted 52840–52903 range (`lan-serve-udp.xsh`; 52850–52857 are reserved for
+the lab: 52840 is the direct underlay and 52900 the probe socket). No extra
+firewall exception is needed for the lab. The DNS split upstream stub binds
+alpha's own LAN address, so its packets arrive as loopback input (`iif lo
+accept`).
+
+`firewall-narrow` check (`alpha`, boot 1) is a read-only inspection of
+`/etc/nftables.conf` (the image has no `nft` binary; the firewall module's
+readback limit is already recorded in `docs/acceptance.md`): it records the
+file's SHA-256 and asserts input policy drop (never accept), forward drop,
+output accept, `tcp dport 22 accept`, `iifname "wg0" accept`, and
+`udp dport 52840-52903 accept`.
+
+## Durable enrolment flow
+
+State partition bind: the installed system binds `/etc`, `/home` and `/var`
+from the STATE partition (xfs, GPT name `LAPUTA_STATE`,
+`system/installed_state.xsh`), so `/etc/xnet/agent.json`, `/etc/oxish/*`,
+`/var/lib/xnet/*` and the lab's `/var/tmp/xnet-lab/boot` counter persist across
+a reboot; `/tmp` and `/run` are tmpfs and are recreated.
+
+- **Boot 1.** The proof hook runs `/run/laputa-proof/setup.xsh` (staged from
+  `dev/n6/vm/guest/stage2-setup.xsh`) during `rc.boot`, before `xinit scan
+  boot`. The lab setup stages `/tmp/xnet-lab`, increments the persistent boot
+  counter (`/var/tmp/xnet-lab/boot` 0 -> 1), writes `/etc/xnet/agent.json`
+  (lab config, empty keys, 0600), stages the lab CA to `/etc/xnet/ca.pem`
+  (0600, re-staged identically each boot) and the one-time invitation
+  `/tmp/xnet-lab/invite.bin`, ensures `/run/xnet` exists, and installs the drill
+  to `/usr/lib/laputa/stage2-drill.xsh`. `firewall` and `net` come up, `xinit`
+  starts the `xnet` service; the daemon exits on the un-enrolled config and
+  restarts with backoff; the drill waits for `net` (eth1 static lab address,
+  eth0 slirp DHCP), enrolls alpha with the invitation (controller assigns
+  100.64.0.1), removes the staged invitation, runs `xinit restart xnet`, and
+  waits for the supervised daemon to sync (`daemon-sync`, generation 2, peers
+  1). Beta waits for alpha's `enrolled` LAN marker, enrolls as 100.64.0.2, and
+  restarts its own service the same way.
+- **Same-run reboot.** After the boot-1 pass (direct path, dataplane, roam
+  fallback to relay on the LAN link flap, relay restart recovery, link restore,
+  host `stop`/`cont` suspend, private DNS, idle memory, SSH beta->alpha, Git
+  round trip) alpha serves `phase1-done`, both roles `fs.sync()` and print
+  `XNET_EVENT reboot-request`. The host quits both QEMU processes and relaunches
+  them with the **same qcow2 overlays**, proof disks and command line (new
+  serial logs `console-<role>-boot2.log`). Overlay writes, including the STATE
+  partition, persist.
+- **Boot 2.** `rc.boot` re-runs the proof hook; setup reads the persistent
+  counter (1 -> 2), re-stages the tmpfs lab inputs (certs, lab SSH key,
+  `lab.env`, helpers) but **leaves `/etc/xnet/agent.json` untouched and stages
+  no invitation** (removes the payload copy). `xinit` starts the `xnet` service
+  from the image package with the persisted enrolled config. The drill does
+  not enroll: it checks the invitation is absent, `agent.json` still carries
+  `control_seed` and `wg_private_key`, `/var/lib/xnet/map.bin` and
+  `daemon.status.json` survived, the xinit-supervised daemon is running and
+  synced (`daemon-persist`, `peer-daemon-persist`), and echo, SSH and Git work
+  again; alpha then emits `XNET_CHECK enrollment-persist PASS`.
+
+Lab-only steps, explicitly (all on the disposable overlay; the installed disk
+image is never changed):
+
+1. Writing `/etc/xnet/agent.json` on boot 1 only (the package ships `/etc/xnet`
+   with no config) and the lab CA `/etc/xnet/ca.pem` each boot (identical
+   bytes; under `/etc/xnet` because of the unit's read confinement).
+2. Staging the one-time invitation from the proof disk and consuming it on
+   boot 1; not staging it on boot 2.
+3. Static lab LAN address 10.99.1.11/10.99.1.12 on eth1 via rtnetlink
+   (`guest/labnet.xsh`); eth0 stays slirp DHCP.
+4. Lab SSH keypair (host `ssh-keygen`) staged in the payload; alpha appends the
+   lab key to `/etc/oxish/accounts` **only if the accounts file does not already
+   carry it** (recorded as `accounts-edit=appended|none`), backing up the
+   original bytes and mode under `/var/tmp/xnet-lab/accounts.orig`, restarts
+   `oxish` through xinit, and restores the original at the end of boot 2
+   (`accounts-restore=restored`). Beta never edits accounts.
+5. Host lab controller (TLS, loopback port 8443, controller state SQLite),
+   relay (TLS, loopback 1443) with dev-only openssl CA/certs, invitations,
+   policy-set allow-all; guests reach them at 10.0.2.2 via slirp. Lab marker
+   and fingerprint UDP servers; lab DNS server/stub and echo servers; tools
+   `probe`, `dns_client`, `dns_stub` from the proof disk (not part of the
+   package).
+6. `/run/xnet` created by setup if absent (tmpfs); qcow2 overlays and the
+   quit/relaunch reboot; `fs.sync()` before the reboot request.
+7. Optional provisional lab install (`install=provisional-lab`): only when the
+   image does not yet ship the package (`/usr/lib/xnet/src/node/daemon.xsh` or
+   the unit missing); setup installs the staged payload into `/usr/lib/xnet`,
+   creates `/etc/xnet` 0755 and `/var/lib/xnet` 0700, and writes the lab
+   provisional unit `xinit-xnet.xsh` to `/usr/lib/xinit/services/xnet.xsh`.
+   This runs in `rc.boot` before `xinit scan boot`, so the scanner picks the
+   unit up on boot 1. It is labelled provisional in the receipt and does not
+   change `/etc/nftables.conf`; a packaged image is reported `install=packaged`.
+
+Never done on stage 2: starting `daemon.xsh` from the drill or proof hook;
+editing `/etc/nftables.conf`; writing the installed disk image itself.
+
+## SSH and Git over xnet design
+
+**SSH beta -> alpha** (same check as stage 1): alpha serves its installed
+`/etc/oxish/host_ed25519_key` SHA256 fingerprint (`oxish-keygen -l -f`) over
+the lab LAN as UDP marker `alpha.fpr` (port 52855); beta fetches it and runs
+the native XSH SSH client (`guest/ssh-check.xsh` under `/usr/lib/xnet/bin/xsh`)
+to alpha's mesh address 100.64.0.1:22 as the resolved operator
+(`resolve_operator`, the first `/etc/oxish/accounts` user), with the pinned
+host-key fingerprint, running one XSH source command that prints the marker.
+The host key and accounts file live on STATE `/etc` and persist across the
+reboot, so boot 2 repeats the same check without edits.
+
+**Git over xnet** (alpha clones/pushes to beta's bare repo over the mesh):
+
+- Server (beta, lab-started on the mesh address after beta's daemon sync):
+  `/usr/bin/oxish-server -p 2222 --bind 100.64.0.2 --host-key-file
+  /etc/oxish/host_ed25519_key --repo-root /tmp/xnet-lab/git/srv --git-dir
+  /usr/bin --authorized-keys /tmp/xnet-lab/git/authorized_keys --user git`.
+  `--bind` is required (default is 127.0.0.1). `--git-dir /usr/bin` is the git
+  install (`/usr/bin/git-upload-pack`, `/usr/bin/git-receive-pack`);
+  `oxish-session` is found as a sibling of `oxish-server` in `/usr/bin`.
+  `authorized_keys` is `git-access="write" <lab pubkey>` (0600, root-owned in a
+  0700 dir, as oxish-server's private-file rule requires). Bare repo created
+  with `/usr/bin/git init --quiet --bare -b main
+  /tmp/xnet-lab/git/srv/app.git` (root-owned 0700 tree). Host key is beta's
+  installed `/etc/oxish/host_ed25519_key` (created by the `oxish-hostkey`
+  oneshot, persisted on STATE `/etc`); beta serves `fp=SHA256:...` and
+  `pub=ssh-ed25519 ...` over the lab LAN UDP port 52856. Server readiness is a
+  TCP connect probe to 100.64.0.2:2222.
+- Pin (alpha): fetch beta's key file over the LAN, recompute the fingerprint of
+  the served public key with `/usr/bin/oxish-keygen -l -f`, refuse on mismatch
+  (`reason=hostkey-fingerprint-mismatch`), and write `[100.64.0.2]:2222
+  ssh-ed25519 ...` to `$HOME/.ssh/known_hosts` in a scratch HOME
+  (`/tmp/xnet-lab/git-client/home`, `.ssh` 0700, `id_ed25519` 0600 from the lab
+  key). This mirrors stage 1's fingerprint pinning; `oxish-client` refuses an
+  unknown or changed host key and never writes `known_hosts` itself.
+- Client (alpha): `/usr/bin/git` (2.56.0) with `GIT_SSH_COMMAND=/usr/bin/ssh`
+  (the `oxish-client` binary; Git also looks for `ssh` beside `git` in
+  `/usr/bin` first), `HOME=<scratch>`, `SSH_AUTH_SOCK=""`, `GIT_CONFIG_NOSYSTEM=1`
+  and lab author/committer identity env. Remote
+  `ssh://git@100.64.0.2:2222/app.git`. Checks: clone the empty bare repo
+  (`git-clone-over-xnet`), write `marker.txt`, `add`, `commit`, `push origin
+  HEAD:main` (`git-push-over-xnet`, with commit rev and marker sha256), clone
+  again into a second directory and compare content and sha256
+  (`git-clone-roundtrip`). Marker sha256 is computed by `guest/digest.xsh`
+  under the packaged runtime (`hash.sha256` accepts a Path).
+- Missing tooling is recorded honestly: no `/usr/bin/git` ->
+  `XNET_CHECK git UNSUPPORTED reason=no-git-in-image`; no `/usr/bin/ssh` ->
+  `UNSUPPORTED reason=no-ssh-client-in-image`. The stage-2a image carries both;
+  `qemu-maintained` previously lacked them (stage-1 limitation).
+
+Confirmed in the laputa tree (read-only survey): `qemu-workstation` composes
+`qemu-developer` (`git`, `oxish-client` -> `/usr/bin/ssh`) and
+`qemu-tinyland-*`; `oxish-server`/`oxish-keygen`/`oxish-session` come from the
+`oxish` package already in `qemu-maintained`; Git's package proof exercises
+`ssh -o SendEnv=GIT_PROTOCOL -o BatchMode=yes -p PORT -G`; the `git_over_ssh`
+fixture shows the exact `oxish-server` git-mode argv and `git-access` option
+used here. The workstation profile has no SSH server (stage 1's `oxish-server`
+login check needs the `oxish` package added there, or is recorded as a stage-2b
+gap on the workstation disk).
+
+## Stage-2 check list and mapping to N6-F-UNIT-005 gates
+
+Receipt: `dev/n6/vm/receipts/laputa-stage2a-qemu-maintained.txt` (stage 2a);
+`dev/n6/vm/receipts/laputa-workstation-stage2.txt` for the workstation disk.
+Every line is `XNET_CHECK <id> PASS|FAIL|UNSUPPORTED [boot=<n>] <fields>`;
+`XNET_EVENT`/`XNET_MARKER`/`XNET_SETUP_OK` lines are copied too. A skipped
+check is never counted as PASS.
+
+| Gate | Check ids | PASS criteria |
+| --- | --- | --- |
+| (a) packaged + xinit supervision | `package`, `peer-package`, `join`, `daemon-sync`, `peer-daemon-sync`, `daemon-persist`, `peer-daemon-persist` | `/usr/lib/xnet/{bin/xsh,bin/xnet-adapter,src/node/daemon.xsh}` and `/usr/lib/xinit/services/xnet.xsh` present (installed digests recorded), `/etc/xnet` 0755 and `/var/lib/xnet` 0700 dirs; enrollment via the packaged `agent.xsh`; `daemon.status.json` running, generation>=1, peers>=1 with pid == `xinit status xnet` pid, cgroup `/xinit/xnet`, cmdline `/usr/lib/xnet/src/node/daemon.xsh --agent /etc/xnet/agent.json`, `install=packaged` (or explicitly `provisional-lab`). No proof-hook daemon start, no daemon spawn by the drill |
+| (b) narrow firewall | `firewall-narrow` | `/etc/nftables.conf` (digest recorded) has input policy drop, forward drop, output accept, `tcp dport 22 accept`, `iifname "wg0" accept`, `udp dport 52840-52903 accept`; no accept-all input; the drill never writes the file |
+| (c) enrolment persisted across reboot | `state-preserved`, `peer-state-preserved`, `enrollment-persist`, boot-2 `daemon-persist`, `dataplane`, `ssh`, `git-*` | boot 2 (same qcow2 overlay): invitation absent, agent.json keys present, `/var/lib/xnet/map.bin` and `daemon.status.json` preserved, xinit-supervised daemon running and synced without any enrollment this boot, UDP/TCP echo, SSH beta->alpha and Git clone/push/clone round trip all pass; `enrollment-persist` PASS only when all four hold |
+| (d) SSH + Git over xnet on the installed profile | `ssh` (both boots), `peer-git-server` (both boots), `git-clone-over-xnet`, `git-push-over-xnet`, `git-clone-roundtrip` (both boots) | SSH into alpha's mesh address with the pinned oxish host-key fingerprint; Git over `ssh://git@100.64.0.2:2222/app.git` via `/usr/bin/ssh` with beta's host key pinned via fingerprint over the LAN; marker file round-trip sha256 matches. On stage 2a this is the installed `qemu-maintained` disk; `qemu-workstation` desktop session remains the stage-2b residual recorded in the receipt |
+
+Also recorded on alpha boot 1: `boot` (kernel + built-in WireGuard),
+`net` (eth0 slirp DHCP, eth1 static lab address), `direct-path`,
+`dataplane` (UDP 9821 / TCP 9822 echo over the mesh), `roam-fallback`,
+`relay-recovery`, `roam-recover`, `suspend-resume` (host `stop`/`cont` 6 s),
+`dns` (mesh answer + split forward with `upstream_hits=1 mesh_leaks=0`),
+`idle-memory` (daemon PSS/RSS against the 5,120 kB target, recorded honestly),
+plus host `zero-plaintext-host` on the alpha LAN NIC capture for each boot
+(marker absent from the underlay pcap). Beta records `peer-echo-servers`,
+`peer-path`, `peer-git-server`, `ssh`, and `diag` lines (WG state, logs).
+
+## Host driver (`dev/n6/vm/run.sh lab2-*`)
+
+New functions only in `dev/n6/vm/run.sh`; stage-1 `lab-*` functions and their
+behaviour are unchanged.
+
+```sh
+sh dev/n6/vm/run.sh lab2-stage   # stage lab certs/configs/invites/ssh key + proof disks
+sh dev/n6/vm/run.sh lab2-run     # boot over qcow2 overlays, drive events, reboot, receipt
+sh dev/n6/vm/run.sh lab2-all     # stage then run
+sh dev/n6/vm/run.sh lab2-status | lab2-stop
+```
+
+Inputs (env): `XNET_VM_DISK` (default
+`$LAPUTA/target/laputa-installer-aarch64-qemu/laputa-target.img`),
+`XNET_VM_KERNEL` (default `$LAPUTA/target/laputa/$XNET_VM_PROFILE/current/vmlinuz`),
+`XNET_VM_PROFILE` (`qemu-maintained` stage 2a default; `qemu-workstation`
+stage 2b), `XNET_LAPUTA_DIR`, `XNET_VM_WORK` (default
+`<repo>/.work/tmp/n6-vm`; lab under `lab2/`, run under `run2/`),
+`XNET_VM_RECEIPT`, `XNET_VM_TIMEOUT` (default 1200 s), `XNET_VM_ADAPTER` /
+`XNET_VM_XSH_AARCH64` (provisional-lab payload only), `XNET_VM_LAB_INSTALL`
+(`auto` default: stage provisional payload if both binaries exist; `packaged`
+to forbid it; `provisional` to require it), `XNET_VM_LAN_PORT`, `XNET_VM_MEMORY`,
+`XNET_VM_SMP`, `XNET_VM_DISK_FORMAT` (`raw`).
+
+`lab2-stage` writes host lab configs under `lab2/`: dev-only openssl CA and
+leaf certs, controller config (10.0.2.2:8443, registry SQLite), relay config
+(10.0.2.2:1443, endpoints 10.99.1.11/12:52840), allow-all policy, alpha/beta
+invitations, host lab SSH keypair. Per role it builds an ext4 proof disk
+(`lab2/proof-<role>.img`) with: `setup.xsh` (the stage-2 setup), `payload/`
+(`lab.env`, `config/agent.json` with `/usr/lib/xnet/bin/xnet-adapter` and
+`/var/lib/xnet`, `invite.bin`, `certs/ca.pem`, `ssh/id_ed25519`,
+`guest/*.xsh`, `tools/{probe,dns_client,dns_stub}`, and optionally
+`package/{xsh,xnet-adapter,src}` for the provisional fallback). Boot cmdline:
+`console=ttyAMA0 root=PARTLABEL=LAPUTA_ROOT rootfstype=ext4 rootwait
+rootdelay=2 rw init=/init LAPUTA_PROOF_DISK=/dev/vda
+LAPUTA_PROOF_PROGRAM=stage2-drill.xsh` (the proof disk enumerates as `/dev/vda`
+and the installed disk as `/dev/vdb` on this aarch64 machine, as in stage 1).
+
+`lab2-run` creates fresh overlays
+(`qemu-img create -q -f qcow2 -F raw -b $DISK run2/overlay-<role>.qcow2`),
+starts the host controller and relay, boots alpha (`-netdev socket,...,listen`
+on the LAN port; `-object filter-dump` on `net1` -> `alpha-underlay.pcap`) and
+beta (`connect`), both with `-drive if=none,id=root,format=qcow2,file=<overlay>`
+and the proof disk read-only on `/dev/vda`. It drives the stage-1 event protocol
+from the serial logs (`flap-ready` -> `set_link nic1 off`,
+`relay-restart-request` -> stop/start relay, `link-restore-request` ->
+`set_link nic1 on`, `suspend-request` -> `stop`, 6 s, `cont`) and handles
+`reboot-request`: waits for both roles, quits both QEMU processes, waits for
+exit, relaunches both on the **same overlays** with new console logs
+(`console-<role>-boot2.log`, `alpha-underlay-boot2.pcap`) and waits for
+`XNET_EVENT boot-start boot=2`. It finishes when alpha prints
+`XNET_GUEST_CHECKS_DONE` (or a boot-1 failure/`FAILED`/timeout), waits for
+beta's summary, quits, stops the lab services and writes the receipt with both
+boots' `XNET_`/`LAPUTA_`/`wireguard:`/`xinit-` lines, the setup lines
+(`XNET_SETUP_OK ... install=...`), the host zero-plaintext checks for both pcaps
+and a summary (`alpha_pass/fail/unsupported`, `beta_pass/fail/unsupported`,
+per-boot counts, install mode).
+
+## Open questions for laputa (`b1cd17bf`)
+
+Surveyed while preparing this lane (read-only, branch `feat/xnet-stage2`):
+`packages/xnet/{PKGBUILD,service,proof}.xsh`, `packages/crabtables/nftables.conf`
+diff (`iifname "wg0" accept` + `udp dport 52840-52903 accept`), profiles
+(`qemu-maintained` adds `oxish-client`, `git`, `xnet`; `qemu-workstation` adds
+`xnet`, `crabtables`) and `docs/XNET.md`. Already satisfied by that recipe: the
+argv, `env: {XSH_MODULE_PATH: "/usr/lib/xnet/src"}`, `need: ["firewall","net"]`,
+restart policy, the two nftables rules, and `/etc/xnet` + `/var/lib/xnet`
+(root 0700) dirs.
+
+1. The unit's `confine.read` is `["/usr", "/etc", "/proc", "/var/lib/xnet"]`
+   and `confine.write` is `["/etc/xnet", "/var/lib/xnet", "/run/xnet"]`.
+   Confirm the confined daemon can read the `reload` file (`/run/xnet/reload`,
+   e.g. `rotate`) and stat the `stop` file under `/run/xnet` (is `/run/xnet`
+   readable as well as writable under `with_confinement`?). The stage-2 drill
+   does not rely on the reload file (it uses `xinit restart xnet` after
+   enrolment), so this does not block the run.
+2. `packages/xnet/PKGBUILD.xsh` pins the adapter from
+   `xnet/releases/download/release-d910aac/xnet-adapter-ARCH-linux-musl` with
+   the **same** sha256 `edcf9abf5e46766ea87b0f08a6e282ab190f6c55f8a3e6166537f49fc76fd1a4`
+   for `aarch64` and `x86_64`, and that object was not yet in the sentry
+   source cache at 04:25Z (the xnet source archive `a1519085…` was). Confirm the
+   release asset exists per arch with its own digest; otherwise the image
+   build / package fetch fails at `xnet`.
+3. Share the built image and kernel paths and the laputa commit/digest to pin
+   in the receipt (`XNET_VM_LAPUTA_COMMIT`, `XNET_VM_DISK`, `XNET_VM_KERNEL`).
+   Also confirm the image's `/etc/nftables.conf` is the updated crabtables
+   ruleset (rule text matches the `firewall-narrow` check) and that the proof
+   hook `04-workstation-proof.boot` is present on the CI-installed disk (as in
+   stage 1).
+4. `qemu-workstation` still composes no `oxish` package (no SSH server) and the
+   desktop session is blocked on aarch64; confirm the stage-2b workstation SSH
+   server gap is recorded rather than blocking stage 2a.
+
+## Residuals and unverified items
+
+- Stage 2b (`qemu-workstation` aarch64 desktop session) is not run while that
+  image is blocked; the receipt records `profile=qemu-maintained stage=2a
+  desktop_session=not-exercised`.
+- No `nft` binary in the image: the narrow ruleset is verified by read-only
+  file inspection, not by kernel table readback (same limitation as the
+  firewall module's `status` readback).
+- Idle daemon memory stays over the 5 MiB target (interpreted XSH runtime
+  floor; routed to `N6-B-UNIT-002`), recorded as `status=over`.
+- Beta is a second VM from the same disk image; the controller and relay are
+  host-loopback labs behind slirp; all mutual traffic stays on the socket
+  netdev LAN or the mesh.
+- The provisional-lab fallback is a lab simulation of the package layout
+  (lab-written unit, staged payload); a receipt with `install=provisional-lab`
+  is not the packaged closure and must not be reported as such.
+- If the image's `git`/`oxish-client`/package files are missing, the drill
+  records `UNSUPPORTED`/`FAIL` with the exact reason instead of a pass.

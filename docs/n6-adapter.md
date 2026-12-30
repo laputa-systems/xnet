@@ -315,8 +315,9 @@ so the outer receipt stays contended-caveated.
   offered (net_bench 1 ms per 20 packets; tsudp batch 20 per 1 ms), so this is
   a matched-offered-rate comparison at the probe ceiling. The compiled-
   generator saturation relay numbers are C 146.5 Mbps and XSH 135.2 Mbps
-  (92.3% of C); DERP saturation was not measured
-  ([n6-goodput.md](n6-goodput.md)). Queue probe: `queue_limit_bytes=1048576`, `unpaced-2000`
+  (92.3% of C); unpaced matched-MTU DERP saturation is 1892.83 Mbps median at
+  1.15% loss with the compiled Go `tsudp` (separate session, not the Rust
+  generator; [n6-goodput.md](n6-goodput.md)). Queue probe: `queue_limit_bytes=1048576`, `unpaced-2000`
   2000/2000 forwarded and received, `rejections=0 backpressure=0`.
 - The matched-MTU run also re-ran `tests/netns/n3.sh n3-bench` in the same
   session for the xnet side (169.23 Mbps sink, RTT p50 438.4 µs, host load

@@ -17,7 +17,8 @@
 #                        0 keeps the Tailscale default 1280)
 #   XNET_ECHO_SAMPLES    echo samples (default 500);  XNET_ECHO_WARMUP (default 5)
 #   XNET_BLAST_PAYLOAD   blast payload bytes (default 1200); XNET_BLAST_COUNT (default 2000)
-#   XNET_TS_BLAST_BATCH  blast pacing batch (default 20); XNET_TS_BLAST_SPACING_US (default 1000)
+#   XNET_TS_BLAST_BATCH  blast pacing batch (default 20); XNET_TS_BLAST_SPACING_US (default 1000);
+#                        batch 0 or spacing 0 disables pacing (unpaced saturation run)
 #   XNET_EXPLORATORY     1 to run the exploratory narrow/paced tsnet blasts (default 0)
 set -eu
 umask 077
@@ -531,7 +532,9 @@ run_blast_pair() {
   bp_target=$(sed -n 's/^ready //p' "$bp_sink_log" | tail -1)
   log "tsnet-$bp_label-sink: ready target=$bp_target requested=$bp_count payload=$BLAST_PAYLOAD batch=$bp_batch spacing_us=$bp_spacing"
   bp_blast_log="$WORK/tsnet-blast-$bp_tag.log"
-  ip netns exec a env SSL_CERT_FILE="$CA" "$BIN/tsudp" \
+  # A tsnet UDP Write blocks indefinitely once the DERP/tsnet path stalls, so
+  # an unpaced count that overruns the receiver's buffers would hang the bench.
+  ip netns exec a env SSL_CERT_FILE="$CA" timeout 180 "$BIN/tsudp" \
     --mode blast \
     --dir "$WORK/tsnet-alpha" \
     --hostname alpha-bench \
@@ -645,6 +648,11 @@ write_receipt() {
   SINK_BYTES_V=$(printf '%s\n' "$SINK_LINE" | sed -n 's/.*bytes=\([0-9][0-9]*\).*/\1/p')
   SINK_ELAPSED_V=$(printf '%s\n' "$SINK_LINE" | sed -n 's/.*elapsed_ms=\([0-9][0-9]*\).*/\1/p')
   SINK_MBPS_V=$(printf '%s\n' "$SINK_LINE" | sed -n 's/.*mbps=\([0-9.][0-9.]*\).*/\1/p')
+  if [ "$TS_BLAST_BATCH" -gt 0 ] && [ "$TS_BLAST_SPACING_US" -gt 0 ]; then
+    BLAST_PACING_V="paced ${TS_BLAST_SPACING_US}us per ${TS_BLAST_BATCH} packets"
+  else
+    BLAST_PACING_V="unpaced (batch=$TS_BLAST_BATCH spacing_us=$TS_BLAST_SPACING_US)"
+  fi
 
   XNET_SRC="${XNET_COMPARISON_SOURCE:-$XNET_COMPARISON_MD}"
   XNET_RTT_LINE="unavailable"
@@ -846,7 +854,7 @@ tailscale-cli-clients: alpha-cli (ns a) and beta-cli (ns b), tailscaled --tun=us
 tailscale-cli-ping: $CLI_PING_LINE
 tailscale-cli-status: $CLI_STATUS_SUMMARY
 measurement-clients: alpha-bench (ns a) and beta-bench (ns b), pinned tsnet embedded userspace nodes from the same tailscale commit (tsnet userspace netstack ListenPacket/Dial UDP), because plain userspace-networking tailscaled exposes no inbound UDP listener.
-workload: inner UDP echo 64B $ECHO_SAMPLES samples 1ms spacing with sequence-tagged payload matched per sample; UDP blast ${BLAST_PAYLOAD}B x$BLAST_COUNT one-way paced ${TS_BLAST_SPACING_US}us per $TS_BLAST_BATCH packets.
+workload: inner UDP echo 64B $ECHO_SAMPLES samples 1ms spacing with sequence-tagged payload matched per sample; UDP blast ${BLAST_PAYLOAD}B x$BLAST_COUNT one-way $BLAST_PACING_V.
 tsnet-mtu: requested=$TS_MTU effective_client=${TSNET_MTU_CLIENT:-unknown} effective_server=${TSNET_MTU_SERVER:-unknown} knob=TS_DEBUG_MTU read via tstun.DefaultTUNMTU()
 tailscale-derp-rtt: $RTT_LINE
 tailscale-derp-echo-server: $ECHO_SRV_LINE

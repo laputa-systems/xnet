@@ -128,7 +128,7 @@ packets), not the datapath.
 | direct XSH 100.14% / 99.44% of kernel WG | paced net_bench, ~170 Mbps offered | XSH 637.38 vs kernel WG 5330.95 Mbps = **12.0%** — gate not met |
 | direct C 100.78% / 99.88% of kernel WG | paced net_bench, ~170 Mbps offered | C 3875.95 vs kernel WG 4784.74 Mbps = **81.0%** — gate not met |
 | relay XSH 169.40 vs C 172.20 = 98.4% of C | paced net_bench, ~170 Mbps offered | XSH 135.23 vs C 146.49 Mbps = **92.3% of C** — gate not met |
-| relay 98.6% of DERP / matched-MTU 98.5% / 96.99% of DERP | paced net_bench + paced tsudp (~168 Mbps) | DERP saturation not measured; xnet relay saturation is 135–146 Mbps, bounded by the interpreted relay server process (~54–58 s CPU/GiB ≈ 15–17k frames/s at 1276 B/frame) |
+| relay 98.6% of DERP / matched-MTU 98.5% / 96.99% of DERP | paced net_bench + paced tsudp (~168 Mbps) | xnet relay saturation is 135–146 Mbps, bounded by the interpreted relay server process (~54–58 s CPU/GiB ≈ 15–17k frames/s at 1276 B/frame); unpaced matched-MTU DERP saturation is 1892.83 Mbps median (1.15% loss, Go tsudp, cross-session; see [`docs/n6-goodput.md`](../../../../docs/n6-goodput.md)) |
 
 Relative order at saturation: kernel WireGuard (4.8–5.3 Gbps) > C adapter
 direct (3.9 Gbps, 81%) ≫ XSH adapter direct (0.64 Gbps, 12%); relay: C
@@ -139,6 +139,38 @@ adapter's CPU cost per GiB of delivered payload at saturation is ~10× the C
 adapter's on the direct path and ~37× on the relay path.
 
 Unmeasured remains: cross-host/WAN, kernel WireGuard crypto/softirq CPU per
-GiB (not separable from the container cgroup), DERP saturation with a compiled
-generator, multi-flow scaling beyond 4 flows, and a tuned socket-buffer XSH
-adapter variant.
+GiB (not separable from the container cgroup), DERP saturation beyond one
+unpaced tsnet UDP flow (measured: 1892.83 Mbps median delivered at 1.15% loss
+with the compiled Go `tsudp`, matched MTU 1420, receipts
+`dev/bench/receipts/n6-derp-saturation-unpaced*.{json,md}`; cross-session, not
+the Rust generator), multi-flow scaling beyond 4 flows, and a tuned
+socket-buffer XSH adapter variant.
+
+## DERP/Tailscale saturation (unpaced tsudp, matched MTU 1420)
+
+Receipts `dev/bench/receipts/n6-derp-saturation-unpaced{,-r2,-r3}.{json,md}`,
+3 repeats, 1200 B × 50000 unpaced (`XNET_TS_BLAST_BATCH=0
+XNET_TS_BLAST_SPACING_US=0`), tsnet MTU 1420, pinned image `sha256:63eaa956…`,
+pinned Tailscale/derper `b3c6c817` (1.107.0), Headscale `69349bdc`, Go 1.27.5:
+offered 1978.32 Mbps median (1826.30–1981.07), sink received 49424/50000
+(1.15% loss) at **1892.83 Mbps** (1787.74–1971.69) over its arrival window,
+RTT p50/p95 183.2/246.6 µs. Host load1 before → after 7.46 → 7.97, 7.97 → 8.59,
+8.59 → 9.08 (`contended=false`; not a quiet-window run). The DERP leg is
+Tailscale's Go `tsnet` userspace netstack + WireGuard-go + DERP TLS framing
+(compiled Go `tsudp`), not the Rust `goodput` generator and not xnet. A single
+1200 B × 10000 probe under a higher load (load1 9.14 → 12.46) delivered
+8544/10000 at 1225.15 Mbps (14.56% loss) and does not show a lower-count
+knee. A 1200 B × 100000 probe (load1 11.36 → 12.52; `n6-derp-saturation-count100000`)
+completed: offered 1690.08 Mbps, sink 98103/100000 (1.90% loss) at 1604.94
+Mbps over 586 ms, RTT p50/p95 231.8/306.3 µs. An unpaced 200000-packet
+attempt (240 MB) stalled the tsnet sender (`conn.Write` blocked after ~27k
+packets; sink received 26937/200000 over a 271 ms window at 952.74 Mbps and
+idled out); the harness now bounds the blast with `timeout 180` (commit
+`ebbce38`).
+
+Cross-session comparison with the Rust-generator xnet relay saturation
+(separate sessions, different generators/stacks, not a parity claim): DERP
+1892.83 Mbps vs xnet relay C 146.49 Mbps (quiet 158.26) and XSH 135.23 Mbps
+(quiet 143.96) — unpaced DERP delivered ~12–13× the xnet relay saturation.
+The paced matched-MTU DERP leg (batch 20 per 1 ms) delivered 171.65 Mbps in
+its own receipt. Full detail and caveats: [`docs/n6-goodput.md`](../../../../docs/n6-goodput.md).

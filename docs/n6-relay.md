@@ -174,7 +174,9 @@ adapter 146.49 Mbps and XSH adapter 135.23 Mbps = 92.3% of C, both bounded by
 the interpreted `src/relay/relay.xsh` server process (~54–58 s CPU/GiB
 delivered, ≈15–17k frames/s at 1276 B/frame, rejections=0 backpressure=0);
 the macOS 222–224 Mbps local figure above is a direct TLS server benchmark,
-not a threadripper end-to-end number, and DERP saturation was not measured.
+not a threadripper end-to-end number. Unpaced matched-MTU DERP saturation is
+1892.83 Mbps median at 1.15% loss (compiled Go `tsudp`, separate session)
+([n6-goodput.md](n6-goodput.md)).
 
 ## Re-measure for this fix
 

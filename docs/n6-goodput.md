@@ -6,6 +6,8 @@ Receipts: `dev/n6/goodput/receipts/` (summary:
 [`goodput-summary.md`](../dev/n6/goodput/receipts/goodput-summary.md));
 quiet-host confirmation run in `dev/n6/goodput/receipts/quiet/` (summary:
 [`quiet/summary.md`](../dev/n6/goodput/receipts/quiet/summary.md));
+DERP/Tailscale unpaced saturation receipts in `dev/bench/receipts/`
+(`n6-derp-saturation-unpaced`, `-r2`, `-r3`, `count10000`, `count100000`);
 generator and drivers: `dev/n6/goodput/`.
 
 ## Why this exists (owner review `82dd243e`, 2026-12-29)
@@ -253,6 +255,76 @@ is the quiet confirmation run above.
   149.42 vs 143.96 Mbps): bounded by the single-threaded interpreted relay
   server, not by flow count.
 
+## DERP/Tailscale saturation (unpaced tsudp, matched MTU 1420)
+
+Receipts `dev/bench/receipts/n6-derp-saturation-unpaced{,-r2,-r3}.{json,md}`
+(3 repeats, 2026-12-30T05:58:39–06:01:13Z) plus the smaller-count probe
+`n6-derp-saturation-count10000.{json,md}` (06:01:22–06:02:08Z) and the larger
+`n6-derp-saturation-count100000.{json,md}` (06:04:08–06:04:59Z). Same pinned container image
+`sha256:63eaa956…`, kernel 7.3.9, Alpine 3.25.1, pinned Tailscale/derper
+`b3c6c817` (1.107.0) and Headscale `69349bdc`, Go 1.27.5, tsnet userspace
+netstack MTU 1420 (matched to the xnet kernel WireGuard MTU 1420 and observed
+as `tstun.DefaultTUNMTU()`=1420 on both ends), DERP-only enforcement over the
+same a/b/svc veth bridge. Workload: unpaced one-way blast
+(`XNET_BLAST_COUNT=50000`, `XNET_BLAST_PAYLOAD=1200`, `XNET_TS_BLAST_BATCH=0`,
+`XNET_TS_BLAST_SPACING_US=0`), `XNET_REMEASURE_XNET=0`; ECHO RTT 64 B × 500 at
+1 ms spacing in the same receipt. Command: `sh tests/netns/tailscale_bench_host.sh`
+with `XNET_RECEIPT_PREFIX=n6-derp-saturation-unpaced XNET_TSNET_MTU=1420
+XNET_BLAST_COUNT=50000 XNET_TS_BLAST_BATCH=0 XNET_TS_BLAST_SPACING_US=0
+XNET_REMEASURE_XNET=0`.
+
+The DERP measurement leg is Tailscale's Go `tsnet` userspace netstack +
+WireGuard-go + DERP TLS framing driven by the compiled Go `tsudp` binary
+(sha256 `1c0f3c0b…`, built from pinned tailscale `b3c6c817`); it is **not** the
+Rust `goodput` generator and not xnet.
+
+| Repeat | Container | Host load1 before → after (receipt load1) | Offered Mbps | Sink received/requested | Loss % | Sink Mbps | Sink window ms | RTT p50/p95 µs |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | `900776467701` | 7.46 → 7.97 (7.88) | 1978.32 | 49424/50000 | 1.15 | 1892.83 | 250 | 208.9/292.1 |
+| 2 | `cd1c9c378931` | 7.97 → 8.59 (8.64) | 1826.30 | 48819/50000 | 2.36 | 1787.74 | 262 | 183.2/239.4 |
+| 3 | `c62a0c653cb5` | 8.59 → 9.08 (8.39) | 1981.07 | 49571/50000 | 0.86 | 1971.69 | 241 | 137.4/246.6 |
+| median | – | – | 1978.32 | 49424/50000 | 1.15 | 1892.83 | – | 183.2/246.6 |
+
+A single smaller-count run (`n6-derp-saturation-count10000`, 1200 B × 10000) ran
+under a higher host load (load1 9.14 → 12.46, receipt 12.46): offered 1409.71
+Mbps, sink 8544/10000 = 1225.15 Mbps over 66 ms, loss 14.56%, RTT p50/p95
+294.9/670.6 µs. Its loss is higher than the three 50000 repeats (0.86–2.36%)
+and coincides with the higher load, so it does not show the expected
+lower-count knee and is not used for the saturation number. A larger
+1200 B × 100000 probe (`n6-derp-saturation-count100000`, 120 MB, load1
+11.36 → 12.52) completed: offered 1690.08 Mbps, sink 98103/100000 (1.90% loss)
+at 1604.94 Mbps over a 586 ms window, RTT p50/p95 231.8/306.3 µs. An unpaced
+200000-packet attempt (240 MB) stalled: the tsnet blast's
+`conn.Write` blocked after ~27k packets (sink window 271 ms, 26937/200000 at
+952.74 Mbps), the sink exited on its 5 s idle timeout and the run had to be
+abandoned; `tests/netns/tailscale_bench.sh` now runs the blast under
+`timeout 180` so that a stalled path fails the harness instead of hanging it
+(commit `ebbce38`), and the saturated count chosen is 50000 (60 MB).
+
+Comparison (cross-session; different generators, stacks and offered rates, no
+same-session claim):
+
+| Leg | Generator | Session | Sink Mbps median (range) | Offered Mbps |
+| --- | --- | --- | --- | --- |
+| Tailscale DERP, tsnet userspace, MTU 1420, unpaced | Go `tsudp` (compiled, 3 repeats) | 2026-12-30T05:58–06:01Z | 1892.83 (1787.74–1971.69) | 1978.32 (1826.30–1981.07) |
+| Tailscale DERP, tsnet userspace, MTU 1420, paced batch 20/1 ms | Go `tsudp` | committed `n3-derp-tailscale-mtu-matched` | 171.65 (2000/2000) | 168.08 |
+| xnet relay, C adapter | Rust `goodput`, 4 flows | standard-gate receipts | 146.49 (107.85–148.76) | 27794 |
+| xnet relay, XSH adapter | Rust `goodput`, 4 flows | standard-gate receipts | 135.23 (130.11–135.59) | 25442 |
+| xnet relay, C adapter | Rust `goodput`, 4 flows | quiet-window receipts | 158.26 (157.73–162.25) | 27553 |
+| xnet relay, XSH adapter | Rust `goodput`, 4 flows | quiet-window receipts | 143.96 (77.26–145.93) | 24154 |
+
+Unpaced DERP delivered 1892.83 Mbps median at 1.15% loss, ~12–13× the xnet
+relay saturation (146.49 / 135.23 Mbps; quiet 158.26 / 143.96). This is a
+cross-session comparison: the DERP leg is Tailscale's Go userspace stack
+offering ~1.8–2.0 Gbps from one tsnet UDP socket (the Go sender's own write
+rate over tsnet), while the xnet relay rows come from the Rust `goodput`
+generator offering 24–28 Gbps in 4 flows (separate sessions, different
+generators and stacks); it is not a same-session parity claim. The receipt's
+`xnet_comparison` block compares against the pinned paced `n3-bench.md` and is
+not used for the saturation comparison. Host load was 7.46–9.08 (load1 straddled
+the 8.00 = 32/4 gate; these are not quiet-window runs) and the receipts record
+`contended=false` by their own load1 ≤ cpu_count rule.
+
 ## What the old `net_bench` numbers actually measured
 
 In the direct-c phase, `tests/netns/net_bench` 1200 B × 20000 on the kernel
@@ -265,7 +337,9 @@ pacing, which is why kernel WireGuard, the C adapter and the XSH adapter all
 landed within a few percent of each other: they were all below the probe's
 own ceiling. The matched-MTU DERP leg used `tsudp.go` (compiled Go) but was
 also paced (batch 20 per 1 ms, ~168 Mbps offered), so its 96.99–98.5% rows are
-also paced-load comparisons, not saturation.
+also paced-load comparisons, not saturation; the unpaced tsudp saturation
+measurement is in [DERP/Tailscale saturation](#derptailscale-saturation-unpaced-tsudp-matched-mtu-1420)
+above.
 
 ## Re-qualified claims and case notes
 
@@ -276,8 +350,11 @@ also paced-load comparisons, not saturation.
 - **Relay ≥95% gates**: the old 98.4% of C / 98.6% of DERP / 98.5% matched-MTU
   and 96.99% of DERP were generator-limited. At saturation XSH relay is 92.3%
   of C (below the ≥95% gate); both are bounded by the interpreted relay
-  server at ~135–146 Mbps. DERP saturation was not measured (the DERP leg is
-  also paced), so no saturation DERP parity claim is made.
+  server at ~135–146 Mbps. Unpaced matched-MTU DERP saturation is now measured
+  at 1892.83 Mbps median (1.15% loss) with the compiled Go `tsudp` sender in
+  a separate session (not the Rust generator; cross-session), ~12–13× the
+  xnet relay saturation; baseline parity was measured against the paced
+  171.65 Mbps DERP leg, so no saturation DERP parity claim is made.
 - **Statuses**: case statuses are not flipped silently. `N5-E-BENCH-002`
   stays `planned` (size and idle-memory unmet; direct gate now not met at
   saturation); `N6-B-UNIT-003` stays `implemented` with its notes annotated
@@ -299,9 +376,11 @@ also paced-load comparisons, not saturation.
   container cgroup and is not attributed. Kernel CPU per GiB for kernel
   WireGuard and for the kernel WG halves of the xnet paths is therefore not
   reported separately.
-- DERP/Tailscale saturation: the matched-MTU DERP leg (`tsudp.go`, compiled Go)
-  was paced at ~168 Mbps offered (batch 20 per 1 ms); no
-  compiled-generator-driven DERP saturation comparison exists.
+- DERP/Tailscale saturation beyond one unpaced tsnet UDP flow: the matched-MTU
+  DERP leg was measured unpaced at 50000 × 1200 B (1892.83 Mbps sink median,
+  1.15% loss) with the compiled Go `tsudp` sender; a 200000-packet unpaced
+  blast stalled the tsnet sender (see the DERP saturation section) and no
+  multi-flow or Rust-generator DERP saturation exists.
 - Adapter socket-buffer limits for the XSH loop (`net.udp_bind` cannot set
   SO_RCVBUF/SO_SNDBUF) still apply; the saturation numbers show the resulting
   capacity, not a tuned buffered variant.

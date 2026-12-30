@@ -413,6 +413,33 @@ test established_session_resets_on_revocation_and_policy_change {
   let _ = fx.target.close()
 }
 
+test duplicate_data_record_counts_application_bytes_once {
+  let now_ms = 1000
+  let fx = fixture(now_ms, 50000)?
+  let ctx = hello_and_reply(fx.beta, fx.service, now_ms)?
+  let payload = bytes.from_text("hello-dedup")?
+  let frame = wire.Frame(kind: .Data, seq: 0, ack: 0, window: wire.RECV_WINDOW_BYTES, data: payload)
+  let first_sealed = sess.seal_frame(ctx.client, frame)?
+  let second_sealed = sess.seal_frame(first_sealed.session, frame)?
+  let first = standard_ingest(
+    fx.beta, fx.service, ctx.sessions, ctx.replays, ctx.rate, now_ms,
+    first_sealed.record, "127.0.0.1", 4444,
+  )
+  assert first.events.frames_received == 1
+  assert first.events.application_bytes_in == payload.len()
+  let second = standard_ingest(
+    fx.beta, fx.service, first.sessions, first.replays, first.rate, now_ms,
+    second_sealed.record, "127.0.0.1", 4444,
+  )
+  assert second.events.frames_received == 1
+  assert second.events.application_bytes_in == 0
+  let entry = second.sessions.get(ctx.hello.sid.hex())?
+  assert entry.flow.duplicates == 1
+  assert entry.flow.received_bytes == payload.len()
+  assert entry.flow.received_chunks == 1
+  let _ = fx.target.close()
+}
+
 test bad_record_bound_resets_on_the_64th_invalid_record {
   let now_ms = 1000
   let fx = fixture(now_ms, 50000)?

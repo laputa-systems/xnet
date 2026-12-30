@@ -31,7 +31,9 @@
 #   XNET_TS_BLAST_BATCH, XNET_TS_BLAST_SPACING_US, XNET_EXPLORATORY,
 #   XNET_EXPL_NARROW_COUNT, XNET_EXPL_PACED_COUNT, XNET_EXPL_PACED_BATCH,
 #   XNET_EXPL_PACED_SPACING_US
-#                         forwarded to tests/netns/tailscale_bench.sh (see its header)
+#                         forwarded to tests/netns/tailscale_bench.sh (see its header);
+#                         XNET_TS_BLAST_BATCH=0 XNET_TS_BLAST_SPACING_US=0 is an
+#                         unpaced saturation run
 #   XNET_RELAY_PROBE      1 to run dev/n5/bench/relay_queue_probe.xsh inside the
 #                         bench container before the bench (exploratory queue
 #                         evidence; default 0)

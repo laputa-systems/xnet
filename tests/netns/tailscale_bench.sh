@@ -532,7 +532,9 @@ run_blast_pair() {
   bp_target=$(sed -n 's/^ready //p' "$bp_sink_log" | tail -1)
   log "tsnet-$bp_label-sink: ready target=$bp_target requested=$bp_count payload=$BLAST_PAYLOAD batch=$bp_batch spacing_us=$bp_spacing"
   bp_blast_log="$WORK/tsnet-blast-$bp_tag.log"
-  ip netns exec a env SSL_CERT_FILE="$CA" "$BIN/tsudp" \
+  # A tsnet UDP Write blocks indefinitely once the DERP/tsnet path stalls, so
+  # an unpaced count that overruns the receiver's buffers would hang the bench.
+  ip netns exec a env SSL_CERT_FILE="$CA" timeout 180 "$BIN/tsudp" \
     --mode blast \
     --dir "$WORK/tsnet-alpha" \
     --hostname alpha-bench \

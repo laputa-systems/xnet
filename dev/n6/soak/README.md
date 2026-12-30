@@ -152,6 +152,13 @@ summary, event-log counters, enrollment state, verdicts and the final line:
 N6_SOAK PASS|FAIL duration_s=... events=... failures=... pss_final_kb=... rss_max_kb=... fd_max=... cpu_ms_per_s_mean=...
 ```
 
+Receipts kept for the daemon lifecycle fix (#37): `receipts/nat-lifecycle-smoke/`
+(smoke PASS 3,609 s, 104 events, 0 failures, 26 fresh NAT identities) and
+`receipts/qualification-r2-partial/` — a qualification attempt lifted by the
+owner at 3 h 36 m (106 events, 2 failed: idx 95 NAT fallback timeout k24,
+idx 101 relay failure caused by staging cleanup mid-run); see its `NOTES.md`.
+A clean 4 h qualification re-run is pending.
+
 ## Commands
 
 Pinned tools: `.work/tools/release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2/{xsh,xsht}`

@@ -78,29 +78,36 @@ Owner PRs merged along the way: #29 (`7df181e`, framing symlink), #31
      `xsht test` under the new darwin pair; commit, PR, merge.
    - Playbook: `git show a6d821e` and `git show 05694a3` (previous pin bumps,
      PR #20 and PR #35).
-2. **4-hour qualification soak re-run — to re-run cleanly.** The overnight
-   4h soak on the fixed candidate (`4c9c390`, threadripper container
-   `xnet-soak-qualification-r2-1798660226`, started 19:50:33Z, ends
-   23:50:33Z) recorded **one failed event**: idx 101 `relay_failure`
-   (started 23:13:59Z) recovered in 90,020 ms against the 90,000 ms bound.
-   Cause was operator error during wind-down cleanup: at 23:14Z the
-   threadripper staging dir `.work/tmp/n6-soak/repo` was deleted while the
-   container ran (the `/xnet` bind became an empty unlinked dir; the relay
-   restart could not find `/xnet/src/relay/relay.xsh`). `/xnet` was
-   restored by bind-mounting a freshly recreated `4c9c390` tree over
-   `/xnet` inside the container; the deleted run log was recovered from the
-   open fd; events 1–100 were all ok. The rendered receipt for this run is
-   under `dev/n6/soak/receipts/qualification-r2/` and records `failures=1`
-   (do not cite it as a qualification pass). Re-run:
-   `xsh dev/n6/soak/run-host.xsh --detach --label qualification-r3
-   --local-tools .work/tools/release-72cf45b24…` from a clean worktree at
-   main → collect with `--collect --name <container>` after 4h (the receipt
-   lands under `dev/n6/soak/receipts/qualification-r3/`), then update
-   `docs/acceptance.md` / `docs/n6-daemon.md` / `conformance/cases.json`
-   (`N6-E-UNIT-001`). The good 4h receipt on the pre-#37 candidate is
-   `dev/n6/soak/receipts/n6-daemon-soak.txt` (14,403 s, 115 events, 0
-   failures); the fixed-candidate smoke (26 fresh NAT identities, 104
-   events, 0 failures) is `dev/n6/soak/receipts/nat-lifecycle-smoke/`.
+2. **4-hour qualification soak — partial, lifted by the owner; clean re-run
+   pending.** The qualification attempt on the fixed candidate (threadripper
+   container `xnet-soak-qualification-r2-1798660226`, xnet `4c9c390`, image
+   `sha256:a3314604…`, XSH pin `release-72cf45b24…`, started
+   2026-12-30T19:50:44Z) was **lifted by the owner at 23:26:33Z** ("lift the
+   4h soak") after 3 h 36 m of the 4 h profile; it is not a qualification
+   PASS. Receipt kept at `dev/n6/soak/receipts/qualification-r2-partial/`
+   (`NOTES.md` has the full account): `--partial` render `N6_SOAK FAIL
+   duration_s=0 events=106 failures=2 pss_final_kb=9024 rss_max_kb=40424
+   fd_max=9 cpu_ms_per_s_mean=22`; 106 events (27 suspend_resume, 27
+   nat_rebind, 26 controller_outage, 26 relay_failure; 104 ok, 2 failed):
+   idx 95 `nat_rebind` at 23:02:04Z `stage=fallback mapping=k24
+   reason=timeout-nat-fallback` (46,330 ms; 45 s fallback wait timed out,
+   cause not isolated, host load high — investigate) and idx 101
+   `relay_failure` at 23:13:59Z recovery 90,020 ms vs 90,000 bound caused by
+   operator cleanup deleting the threadripper staging repo mid-run (`/xnet`
+   restored; idx 102–106 ok). The passing 4 h receipt on the pre-#37
+   candidate is `dev/n6/soak/receipts/n6-daemon-soak.txt` (14,403 s, 115
+   events, 0 failures); the fixed-candidate smoke is
+   `dev/n6/soak/receipts/nat-lifecycle-smoke/` (3,609 s, 104 events, 0
+   failures, 26 fresh NAT identities). **No soak is running.**
+   - Resume: clean 4 h run when a host window allows:
+     `xsh dev/n6/soak/run-host.xsh --detach --label qualification-r3
+     --local-tools .work/tools/release-72cf45b24…` from a clean worktree at
+     main; collect with `--collect --name <container>` after 4 h (receipt
+     under `dev/n6/soak/receipts/qualification-r3/`), then update
+     `docs/acceptance.md` / `docs/n6-daemon.md` / `conformance/cases.json`
+     (`N6-E-UNIT-001`). Do not delete `.work/tmp/n6-soak/repo` on
+     threadripper while a soak container is running. Investigate the idx 95
+     NAT fallback timeout (k24, 45 s) under load.
 3. **XSH-733 steps 4–5 — upstream, pending.** Steps 1–3d are in XSH master
    (`82c0f8037`). Remaining: closure specialization / runtime trimming and
    the first compiled xnet executables (client **and relay server**).
@@ -132,7 +139,7 @@ Owner PRs merged along the way: #29 (`7df181e`, framing symlink), #31
   `ctrs` image `xnet-netns:alpine3.25-n3-arm64` (456 MB) removed — it is the
   current local arm64 qualification image and rebuildable from
   `tests/netns/Dockerfile`; worktrees retired except `coordinator` (working
-  copy) and `soak4h` (removed after the soak receipt is collected).
+  copy) and `soak4h` (removed after the partial soak receipt was collected).
   Earlier in the day: ctrs duplicate tag `xnet-netns:alpine3.25-n3-local`
   untagged; host `.work` trimmed from 2.2 GB to ~0.24 GB.
 - **Threadripper**: removed all stale stage dirs under

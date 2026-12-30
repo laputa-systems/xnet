@@ -1,0 +1,34 @@
+interpreted: read_private_file: the captured variable euid, ExprModuleCall
+interpreted: read_grant_file: a call to read_private_file, which is not covered: it uses the captured variable euid
+interpreted: mono_ms: the captured variable started_ns, ExprModuleCall
+interpreted: atomic_write_private: ExprModuleCall
+interpreted: dump_state: the captured variable counters
+interpreted: mark_dirty: the captured variable dirty
+interpreted: count_drop: the captured variable counters
+interpreted: count_oversized: the captured variable counters
+interpreted: read_path_file: the captured variable path_file_arg
+interpreted: relay_fail: the captured variable session, ExprModuleCall
+interpreted: relay_flush_tx: the captured variable session, ExprModuleCall
+interpreted: relay_begin: the captured variable relay_config, ExprModuleCall
+interpreted: relay_process_rx: the captured variable session, ExprModuleCall
+interpreted: relay_io_nonblocking: the captured variable session, ExprModuleCall
+interpreted: relay_queue_send: the captured variable relay_config
+interpreted: handle_wg_datagram: the captured variable live_path, ExprModuleCall
+interpreted: handle_underlay_datagram: the captured variable live_path, ExprModuleCall
+interpreted: drain_wg_nonblocking: the captured variable live_path, ExprModuleCall
+interpreted: drain_underlay_nonblocking: the captured variable underlay_sock, ExprModuleCall
+interpreted: relay_active: the captured variable session
+interpreted: idle_slice_ms: the captured variable idle_rounds
+interpreted: wait_event: the captured variable session, ExprModuleCall
+interpreted: wait_dispatch: the captured variable stopping
+interpreted: src/contracts/identity.xsh.key_from_text: method base64_decode with 0 arguments on Str
+interpreted: src/contracts/identity.xsh.key_text: method base64 with 0 arguments on Bytes
+interpreted: src/contracts/identity.xsh.bytes_text: a pipeline stage Map
+interpreted: src/contracts/identity.xsh.mesh_address_ok: an error that leaves a function without a Result
+interpreted: src/contracts/identity.xsh.host_address_ok: an error that leaves a function without a Result
+interpreted: src/contracts/wire.xsh.decode_control: ExprModuleCall
+interpreted: src/contracts/wire.xsh.decode_relay: ExprModuleCall
+interpreted: src/adapter/looplib.xsh.backoff_failed: assignment Mul to Int
+interpreted: src/adapter/looplib.xsh.decode_stream: ExprModuleCall
+compiled: 45 of 77 functions
+boundaries: 2 sites in 2 functions

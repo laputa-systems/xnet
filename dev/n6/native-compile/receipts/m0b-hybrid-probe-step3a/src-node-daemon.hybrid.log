@@ -1,0 +1,124 @@
+interpreted: emit: ExprModuleCall
+interpreted: reload_config_now: the captured variable agent_path
+interpreted: bind_probe_socket: the captured variable probe_sock, ExprModuleCall
+interpreted: ensure_probe_socket: the captured variable config, ExprModuleCall
+interpreted: refresh_map_status: the captured variable status_generation
+interpreted: prepare_path_runtimes: the captured variable config
+interpreted: stun_query_once: the captured variable started_ns, ExprModuleCall
+interpreted: stun_tick: the captured variable config
+interpreted: perform_rotation: the captured variable agent_path
+interpreted: run_sync: the captured variable sync_last_attempt_ms
+interpreted: handle_probe_packet: the captured variable path_runtimes, ExprModuleCall
+interpreted: path_probe_tick: the captured variable config, ExprModuleCall
+interpreted: wait_probe_socket: the captured variable started_ns, ExprModuleCall
+interpreted: sleep_tick: the captured variable probe_sock, ExprModuleCall
+interpreted: adapter_tick: the captured variable config, ExprModuleCall
+interpreted: build_peer_status: the captured variable path_runtimes
+interpreted: write_status_document: the captured variable sync_outcome, ExprModuleCall
+interpreted: stop_all_adapters: the captured variable config
+interpreted: src/contracts/identity.xsh.key_from_text: method base64_decode with 0 arguments on Str
+interpreted: src/contracts/identity.xsh.key_text: method base64 with 0 arguments on Bytes
+interpreted: src/contracts/identity.xsh.bytes_text: a pipeline stage Map
+interpreted: src/contracts/identity.xsh.mesh_address_ok: an error that leaves a function without a Result
+interpreted: src/contracts/identity.xsh.host_address_ok: an error that leaves a function without a Result
+interpreted: src/contracts/control.xsh.verify_binding: ExprModuleCall
+interpreted: src/contracts/control.xsh.verify_enroll_proof: ExprModuleCall
+interpreted: src/contracts/control.xsh.verify_rotation: ExprModuleCall
+interpreted: src/contracts/control.xsh.check_unique: ExprMapLiteral
+interpreted: src/contracts/control.xsh.distinct: a pipeline stage UniqueBy
+interpreted: src/contracts/control.xsh.in_list: a pipeline stage Any
+interpreted: src/contracts/control.xsh.apply: method remove with 1 arguments on Map(Str, Record([("binding", Bytes), ("control_key", Bytes), ("device", Str), ("endpoints", List(Record([("address", Str), ("family", Tag("src/contracts/identity.xsh.IpFamily")), ("port", Int)]))), ("expires_ms", Int), ("v4", Str), ("v6", Str), ("wg_key", Bytes)]))
+interpreted: src/contracts/control.xsh.active_peers: a comprehension over a record pattern
+interpreted: src/contracts/routes.xsh.parse_prefix: BoolNot
+interpreted: src/contracts/node.xsh.validate_peer: method base64 with 0 arguments on Bytes
+interpreted: src/contracts/node.xsh.candidate_endpoint: an error that leaves a function without a Result
+interpreted: src/contracts/node.xsh.bind_endpoint_ok: an error that leaves a function without a Result
+interpreted: src/discovery/probe.xsh.verify_auth: ExprModuleCall
+interpreted: src/discovery/probe.xsh.loopback_exchange: ExprModuleCall, ExprDuration
+interpreted: src/discovery/probe.xsh.decode_endpoint: ExprModuleCall
+interpreted: src/discovery/stun.xsh.magic: an error that leaves a function without a Result
+interpreted: src/discovery/stun.xsh.decode_reply: ExprModuleCall
+interpreted: src/discovery/stun.xsh.serve_socket: a parameter of UdpSocket, ExprModuleCall, ExprDuration
+interpreted: src/discovery/stun.xsh.serve: ExprModuleCall
+interpreted: src/discovery/stun.xsh.observe: a parameter of Duration, ExprModuleCall, ExprDuration
+interpreted: src/contracts/wire.xsh.decode_control: ExprModuleCall
+interpreted: src/contracts/wire.xsh.decode_relay: ExprModuleCall
+interpreted: src/contracts/codec.xsh.u16: ExprModuleCall
+interpreted: src/contracts/codec.xsh.u64: ExprModuleCall
+interpreted: src/contracts/dns.xsh.name_ok: a pipeline stage All
+interpreted: src/contracts/policy.xsh.validate_rule: a loop over Str
+interpreted: src/contracts/policy.xsh.bound: a pipeline stage Any
+interpreted: src/contracts/policy.xsh.port_match: a pipeline stage Any
+interpreted: src/control/keys.xsh.verify_ed25519: ExprModuleCall
+interpreted: src/control/keys.xsh.wg_keygen: ExprModuleCall
+interpreted: src/control/keys.xsh.wg_public: ExprModuleCall
+interpreted: src/control/keys.xsh.ed_keygen: ExprModuleCall
+interpreted: src/control/keys.xsh.ed_public: ExprModuleCall
+interpreted: src/control/keys.xsh.sign: ExprModuleCall
+interpreted: src/contracts/payloads.xsh.encode_policy: ExprModuleCall
+interpreted: src/contracts/payloads.xsh.encode_zone: ExprModuleCall
+interpreted: src/contracts/payloads.xsh.encode_split: ExprModuleCall
+interpreted: src/contracts/payloads.xsh.encode_routes: ExprModuleCall
+interpreted: src/control/protocol.xsh.recv_exact: a parameter of TcpConnection, ExprModuleCall
+interpreted: src/control/protocol.xsh.read_frame: a parameter of TcpConnection, ExprModuleCall
+interpreted: src/control/protocol.xsh.send_frame: a parameter of TcpConnection, ExprModuleCall
+interpreted: src/control/protocol.xsh.u16: ExprModuleCall
+interpreted: src/control/protocol.xsh.u32: ExprModuleCall
+interpreted: src/control/protocol.xsh.u64: ExprModuleCall
+interpreted: src/control/client.xsh.connect: ExprModuleCall, constant Duration
+interpreted: src/control/client.xsh.request_session: constant Duration
+interpreted: src/control/client.xsh.enroll_on: ExprModuleCall
+interpreted: src/control/client.xsh.fetch_on: ExprModuleCall
+interpreted: src/control/client.xsh.rotate_on: ExprModuleCall
+interpreted: src/control/client.xsh.enroll: method base64 with 0 arguments on Bytes, ExprModuleCall
+interpreted: src/control/client.xsh.fetch: ExprModuleCall
+interpreted: src/control/client.xsh.rotate: ExprModuleCall
+interpreted: src/node/apply.xsh.relay_record_ok: method base64_decode with 0 arguments on Str
+interpreted: src/node/lib.xsh.ensure_state_dir: ExprModuleCall, ExprPathMkdir, ExprPathMetadata
+interpreted: src/node/lib.xsh.check_state_dir: ExprModuleCall, ExprPathMetadata
+interpreted: src/node/lib.xsh.state_dir_usable: ExprModuleCall, ExprPathMetadata
+interpreted: src/node/lib.xsh.remove_state_file: ExprModuleCall, ExprPathMetadata, ExprPathRemove
+interpreted: src/node/lib.xsh.validate_binary_file: ExprPathMetadata, ExprModuleCall
+interpreted: src/node/lib.xsh.read_regular_bytes: ExprModuleCall
+interpreted: src/node/lib.xsh.read_optional_regular_bytes: ExprModuleCall
+interpreted: src/node/lib.xsh.write_atomic_private: ExprModuleCall
+interpreted: src/node/lib.xsh.file_digest: ExprModuleCall
+interpreted: src/node/lib.xsh.pid_alive: ExprModuleCall
+interpreted: src/node/lib.xsh.stop_pid: ExprModuleCall
+interpreted: src/node/lib.xsh.current_runtime_path: ExprModuleCall
+interpreted: src/node/lib.xsh.adapter_loop_path: ExprModuleCall
+interpreted: src/node/lib.xsh.adapter_processes: ExprModuleCall
+interpreted: src/node/lib.xsh.wait_adapter_ready: ExprPathReadText, ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.dump_state: ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.link_create: ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.link_up: ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.link_down: ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.link_delete: ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.address_add: ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.address_delete: ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.route_add: ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.route_delete: ExprModuleCall
+interpreted: src/platform/linux/wg.xsh.genl_set_device: ExprModuleCall
+interpreted: src/platform/linux/wg.xsh.ensure_interface: ExprModuleCall
+interpreted: src/platform/linux/wg.xsh.get_device: ExprModuleCall
+interpreted: src/policy/firewall.xsh.nest: method bit_or with 1 arguments on Int
+interpreted: src/policy/firewall.xsh.parse_replies: ExprModuleCall
+interpreted: src/policy/firewall.xsh.exchange_batch: ExprModuleCall
+interpreted: src/policy/firewall.xsh.apply_mode: Unit as Unit
+interpreted: src/policy/firewall.xsh.clear: Unit as Unit
+interpreted: src/node/agentlib.xsh.write_agent_config: ExprModuleCall
+interpreted: src/node/agentlib.xsh.write_json_bounded: ExprModuleCall
+interpreted: src/node/agentlib.xsh.record_sync_failure: a call to src/node/lib.xsh.write_atomic_private, which is not covered: its effects [fs, error] are not within the caller's [fs]
+interpreted: src/node/agentlib.xsh.clear_sync_failure: a call to src/node/lib.xsh.remove_state_file, which is not covered: its effects [fs, process, error] are not within the caller's [fs, process]
+interpreted: src/node/agentlib.xsh.prepare_relay: method base64 with 0 arguments on Bytes
+interpreted: src/node/agentlib.xsh.adapter_command: ExprProcessCommandArgv
+interpreted: src/node/agentlib.xsh.reconcile_adapters: ExprModuleCall
+interpreted: src/node/agentlib.xsh.enroll_device: ExprModuleCall
+interpreted: src/node/agentlib.xsh.rotate_config: ExprModuleCall
+interpreted: src/path/agentlib.xsh.read_config_text: ExprModuleCall
+interpreted: src/path/agentlib.xsh.write_path_file: ExprPathMetadata, ExprModuleCall, ExprPathRemove
+interpreted: src/path/agentlib.xsh.pid_alive: ExprModuleCall
+interpreted: src/path/agentlib.xsh.sync_path_file: ExprModuleCall
+interpreted: src/path/agentlib.xsh.run_agent: a parameter of UdpSocket, ExprModuleCall
+compiled: 431 of 553 functions
+boundaries: 184 sites in 95 functions

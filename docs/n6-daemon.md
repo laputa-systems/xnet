@@ -95,7 +95,7 @@ The controller issues a fresh single-use grant on every sync response, including
 ### Path discovery and upgrade
 
 - A peer's path file is managed when `path_probe_bind` is set and the peer has configured candidates, advertised map `peer.endpoints`, or a `path_direct_peers` entry. The managed set is recomputed each tick.
-- Candidate endpoints are merged and deduplicated (max 16) from `path_candidates` and the peer's map `endpoints`. Answered probe sources are added as learned targets. The path agent's `candidates` list is thus replaceable by daemon config or map advertisement; no separate path agent process is spawned.
+- Per-peer probe targets are typed `CandidateTarget` entries: endpoint, source kind (`Configured` from `path_candidates`, `Advertised` from map `peer.endpoints`, `Learned` from answered probes) and `last_answered_ms`. Each tick `daemonlib.reconcile_candidates` reconciles them in priority order configured → advertised → learned, deduplicated and capped at 16, preserving answer recency across source changes; configured and advertised candidates always win slots and are never evicted for learned ones. Learned targets that have not answered within `daemonlib.candidate_stale_horizon_ms` (`CANDIDATE_STALE_MS` 60 s, or `PENDING_AGE_INTERVALS` probe rounds when that is longer) are dropped even before capacity pressure; at capacity a new learned target evicts the stalest learned one (oldest `last_answered_ms`, never-answered first, insertion-order tiebreak). Every authenticated answer refreshes the target's recency and re-learns an evicted endpoint with fresh recency (`daemonlib.learn_target`); `daemonlib.prune_candidates` applies the staleness horizon each probe tick. The path agent's `candidates` list is thus replaceable by daemon config or map advertisement; no separate path agent process is spawned.
 - The daemon binds one UDP probe socket (`path_probe_bind`) per device and runs `contracts.path` through `path.machine` per peer: relay starts first when a relay record exists, two answered probes with RTT <= 300 ms upgrade to direct, an answered probe can update the endpoint, three consecutive failed rounds or 15 s of silence fall back to relay (or none), and only authenticated probe-v2 messages are used (`path.agentlib.signed_challenge`/`signed_answer` and `discovery.probe.verify_auth`). Challenges are answered with the observed UDP source; answers are accepted only with the peer's control key, matching nonce/payload and observed endpoint. Probe RTT is the monotonic send-to-receipt time: the send timestamp is taken when the challenge is sent and the receive timestamp when the answer datagram arrives during the tick's probe-socket wait (`daemonlib.probe_rtt_ms`), so it does not include the event-loop tick length.
 - `path.agentlib.path_file_text_for` + `write_path_file` produce the atomic 0600 file: `mode=direct peer=<direct_peer>` when direct is authorized (using `path_direct_peers[peer]` or `underlay_peers[peer]`), `mode=relay` while relay is ready/fallback relay, otherwise `mode=none`. The file is written before the first adapter spawn for a peer and updated in place; adapters poll it every 200 ms.
 - Daemon status derives each peer's path mode directly from the in-process machine, so there is no separate adapter-state refresh race for path status.
@@ -374,7 +374,7 @@ written to `dev/n6/soak/receipts/n6-daemon-soak.txt`. Longer multi-day runs
 reuse the same harness (`--duration 86400` or more) and record their own
 receipt; PASS is tied to the recorded duration.
 
-Harness findings recorded, not fixed in this lane:
+Harness findings recorded:
 
 - **Fresh NAT identities are required for an honest rebind event.** Two-identity
   cycling (A/B) was tried first: once the daemon has learned both probe
@@ -382,10 +382,20 @@ Harness findings recorded, not fixed in this lane:
   adapter still uses the stale configured `path_direct_peers` endpoint, so
   path stays `direct` and never falls back. The harness now assigns a fresh
   identity per event.
-- **Probe target accumulation without eviction** (see gaps): after 15 learned
-  targets the 16-entry `MAX_CANDIDATES` list is full, so the harness schedules
-  at most 12 `nat_rebind` identities and substitutes `relay_failure` past the
-  cap.
+- **Probe target accumulation without eviction (fixed 2026-12-30)**: after 15
+  learned targets the 16-entry `MAX_CANDIDATES` list was full, so the harness
+  scheduled at most 12 `nat_rebind` identities and substituted
+  `relay_failure` past the cap. Fixed with typed candidate sources and answer
+  recency, staleness pruning and stalest-learned eviction (see "Path discovery
+  and upgrade"); the harness now schedules a fresh identity for every
+  `nat_rebind` (`nat_identities=fresh-per-rebind`). Smoke receipt
+  `dev/n6/soak/receipts/nat-lifecycle-smoke/n6-daemon-soak.txt` (xnet `728ee37`,
+  3609 s, loadavg 25.21 → 9.55) ran 26 `nat_rebind` events with fresh identities
+  `mapping=k1..k26` past the 16-candidate cap, all recovering within bounds
+  (`N6_SOAK PASS duration_s=3609 events=104 failures=0 pss_final_kb=11160
+  rss_max_kb=38444 fd_max=9 cpu_ms_per_s_mean=18`; NAT recovery p50/p95/max
+  9020/14120/14820 ms vs 120 s); a full 4 h qualification re-run on the fixed
+  lifecycle is the follow-up.
 - **Relay restart churn (fixed 2026-12-29)**: the 195 adapter restarts in the
   15-minute smoke came from relay-unhealthy restarts that reset `failures`
   after each successful adapter start, so the daemon respawned the adapter
@@ -419,7 +429,7 @@ Harness findings recorded, not fixed in this lane:
 - No controller endpoint advertisement yet (`control.enroll` sets `peer.endpoints = []`), so peer probe candidates must come from `AgentConfig.path_candidates` (as `n3-daemon` does) or a future map advertisement; STUN observes only the local mapped endpoint and is not published. Candidate learned from answered probes are local to the receiving peer.
 - One relay offer per sync response; no multi-relay failover. Relay recovery depends on the controller being reachable to refresh the grant, though the adapter can reuse a still-valid grant file while the controller is down.
 - Path machine state is not persisted across daemon restarts: a restarted daemon starts the peer machine in relay (or none) and rewrites the path file until probes re-answer (two rounds); traffic can briefly use relay. `--keep-adapters` keeps adapter processes but not their path decisions.
-- Probe targets accumulate without eviction: `prepare_path_runtimes` merges `runtime.targets` with configured candidates and map-advertised endpoints through `daemonlib.merge_endpoints`, which keeps existing entries and caps the list at `MAX_CANDIDATES = 16`; `learn_target` appends answered probe sources up to the same cap. A peer that keeps changing external endpoints (repeated NAT rebinds) therefore stops learning new endpoints once 16 targets are held (15 learned + the initial configured candidate), after which direct re-learning requires a daemon restart or a change that evicts stale entries. Found during the N6-E-UNIT-001 soak harness work (the soak schedules at most 12 fresh NAT identities per run and records the cap).
+- Probe target lifecycle (fixed 2026-12-30, see "Path discovery and upgrade"): `PathRuntime.targets` holds typed `CandidateTarget` entries (endpoint, `CandidateSource`, `last_answered_ms`). `daemonlib.reconcile_candidates` orders and deduplicates configured → advertised → learned within `MAX_CANDIDATES = 16`, keeps configured and advertised entries in priority slots, drops learned entries that have not answered within `CANDIDATE_STALE_MS` (60 s, or `PENDING_AGE_INTERVALS` probe rounds if longer), and evicts the stalest learned entry at capacity. `daemonlib.learn_target` refreshes recency on every authenticated answer and re-learns an evicted endpoint with fresh recency, evicting the stalest learned entry and never configured/advertised ones. Model tests live in `tests/node/daemon.xsh`; the soak schedules a fresh NAT identity for every `nat_rebind` with no identity cap (`nat_identities=fresh-per-rebind`).
 - Relay health restarts do not escalate backoff: a relay-unhealthy adapter is stopped and respawned after 3 degraded ticks with `backoff_delay(failures, 200, 10000)`, but a successful adapter start resets `failures` to 0, so each new adapter hits the same failed relay and is respawned again roughly every 3 ticks for as long as the relay is down (N6-E-UNIT-001 smoke and soak runs recorded tens of `adapter-restart ... reason=relay backoff_ms=200` events and `restarts` counts climbing during a 10-30 s relay outage). Recovery still completes after the relay returns; the churn is the behaviour to revisit.
 - Adapter health is polled from state files refreshed by SIGHUP each tick; there is no direct adapter socket control or version handshake. The relay backoff cap for respawns is 10 s, so recovery from a long relay outage can take up to that long after the relay returns.
 - `--once` with a live map performs one full tick including adapter spawn and then stops adapters on clean exit; it is a diagnostic, not a convergence guarantee.

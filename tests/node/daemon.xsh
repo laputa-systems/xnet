@@ -294,30 +294,35 @@ test path_candidates_runtime_and_path_files {
 
   let e1 = pathex.parse_endpoint_text("10.99.1.12:32541")?
   let e2 = pathex.parse_endpoint_text("10.99.1.12:32542")?
-  let merged = daemonlib.merge_endpoints([[e1, e2], [e1], [e2]])
-  assert merged.len() == 2
+  let horizon = daemonlib.CANDIDATE_STALE_MS
+  let initial = daemonlib.reconcile_candidates([e1, e2], [], [], 100, horizon)
+  assert initial.len() == 2
+  assert initial[0].endpoint == e1 and initial[0].source == .Configured
+  assert initial[1].endpoint == e2 and initial[1].source == .Configured
   let many: List[ctl.Endpoint] = [
     pathex.parse_endpoint_text(f"192.0.2.{i + 1}:51820")? for i in range(18)
   ]
-  assert daemonlib.merge_endpoints([many]).len() == pathex.MAX_CANDIDATES
+  assert daemonlib.reconcile_candidates(many, [], [], 100, horizon).len() == pathex.MAX_CANDIDATES
   let runtime = daemonlib.path_runtime_init(
-    "beta", "/run/xnet/path-beta.conf", direct, .FallbackRelay, merged, 100,
+    "beta", "/run/xnet/path-beta.conf", direct, .FallbackRelay, initial, 100,
   )
   assert runtime.peer == "beta" and runtime.targets.len() == 2
   assert runtime.probe_machine.path.kind == .None
-  let learned_same = daemonlib.learn_target(runtime, e1)
-  assert learned_same.targets.len() == 2
+  let learned_same = daemonlib.learn_target(runtime, e1, 150)
+  assert learned_same.targets.len() == 2 and learned_same.targets[0].last_answered_ms == 150
   let e3 = pathex.parse_endpoint_text("10.99.1.12:32543")?
-  let learned = daemonlib.learn_target(runtime, e3)
-  assert learned.targets.len() == 3
+  let learned = daemonlib.learn_target(runtime, e3, 150)
+  assert learned.targets.len() == 3 and learned.targets[2].source == .Learned
   var capped = runtime
   var i = 0
   while i < 20 {
     let extra = pathex.parse_endpoint_text(f"198.51.100.{i + 1}:51820")?
-    capped = daemonlib.learn_target(capped, extra)
+    capped = daemonlib.learn_target(capped, extra, 200 + i)
     i += 1
   }
   assert capped.targets.len() == pathex.MAX_CANDIDATES
+  assert capped.targets[0].endpoint == e1 and capped.targets[0].source == .Configured
+  assert capped.targets[1].endpoint == e2 and capped.targets[1].source == .Configured
   var pending: Map[daemonlib.PendingProbe] = {}
   pending["a"] = daemonlib.PendingProbe(endpoint: e1, nonce_hex: "a", sent_ms: 10, payload: bytes.from_text("p1"))
   pending["b"] = daemonlib.PendingProbe(endpoint: e2, nonce_hex: "b", sent_ms: 100, payload: bytes.from_text("p2"))
@@ -330,6 +335,202 @@ test path_candidates_runtime_and_path_files {
   answered = machine.probe_answered(answered, e1, 400, 5)
   assert answered.path.kind == .Direct
   assert pathex.path_file_text_for(answered.path, direct, "relay")? == "mode=direct peer=10.99.1.12:31541\n"
+}
+
+test candidate_target_merge_priority_and_cap {
+  let e1 = pathex.parse_endpoint_text("10.99.1.12:32541")?
+  let e2 = pathex.parse_endpoint_text("10.99.1.12:32542")?
+  let e3 = pathex.parse_endpoint_text("10.99.1.12:32543")?
+  let existing = [
+    daemonlib.CandidateTarget(endpoint: e3, source: .Learned, last_answered_ms: 900),
+    daemonlib.CandidateTarget(endpoint: e1, source: .Learned, last_answered_ms: 950),
+  ]
+  let merged = daemonlib.reconcile_candidates([e1], [e2, e1], existing, 1000, daemonlib.CANDIDATE_STALE_MS)
+  assert merged.len() == 3
+  assert merged[0].endpoint == e1 and merged[0].source == .Configured and merged[0].last_answered_ms == 950
+  assert merged[1].endpoint == e2 and merged[1].source == .Advertised and merged[1].last_answered_ms == null
+  assert merged[2].endpoint == e3 and merged[2].source == .Learned and merged[2].last_answered_ms == 900
+  let many: List[ctl.Endpoint] = [
+    pathex.parse_endpoint_text(f"192.0.2.{i + 1}:51820")? for i in range(18)
+  ]
+  let configured_only = daemonlib.reconcile_candidates(many, [], [], 0, daemonlib.CANDIDATE_STALE_MS)
+  assert configured_only.len() == pathex.MAX_CANDIDATES
+  for target in configured_only { assert target.source == .Configured }
+  let configured_two: List[ctl.Endpoint] = [many[0], many[1]]
+  let mixed = daemonlib.reconcile_candidates(configured_two, many, [], 0, daemonlib.CANDIDATE_STALE_MS)
+  assert mixed.len() == pathex.MAX_CANDIDATES
+  assert mixed[0].endpoint == many[0] and mixed[0].source == .Configured
+  assert mixed[1].endpoint == many[1] and mixed[1].source == .Configured
+  assert mixed[2].endpoint == many[2] and mixed[2].source == .Advertised
+  assert mixed[15].source == .Advertised
+}
+
+pure has_target(targets: List[daemonlib.CandidateTarget], endpoint: ctl.Endpoint) -> Bool {
+  for target in targets {
+    if target.endpoint == endpoint { return true }
+  }
+  false
+}
+
+test candidate_eviction_and_rediscovery {
+  let horizon = daemonlib.CANDIDATE_STALE_MS
+  assert horizon == 60000
+  assert daemonlib.candidate_stale_horizon_ms(1000) == horizon
+  assert daemonlib.candidate_stale_horizon_ms(20000) == 80000
+  assert daemonlib.candidate_stale_horizon_ms(60000) == 240000
+  let conf = pathex.parse_endpoint_text("10.99.1.12:32541")?
+  let adv = pathex.parse_endpoint_text("10.99.1.13:32542")?
+  var runtime = daemonlib.path_runtime_init(
+    "beta", "/run/xnet/path-beta.conf", null, .FallbackNone,
+    daemonlib.reconcile_candidates([conf], [adv], [], 0, horizon), 0,
+  )
+  var i = 0
+  while i < 14 {
+    let ep = pathex.parse_endpoint_text(f"192.0.2.{i + 1}:51820")?
+    runtime = daemonlib.learn_target(runtime, ep, 1000 + i * 1000)
+    i += 1
+  }
+  assert runtime.targets.len() == pathex.MAX_CANDIDATES
+  assert runtime.targets[0].endpoint == conf and runtime.targets[0].source == .Configured
+  assert runtime.targets[1].endpoint == adv and runtime.targets[1].source == .Advertised
+  ## 17th learned endpoint at capacity evicts the stalest learned target, not
+  ## the configured or advertised ones.
+  let oldest = pathex.parse_endpoint_text("192.0.2.1:51820")?
+  let fresh = pathex.parse_endpoint_text("192.0.2.15:51820")?
+  runtime = daemonlib.learn_target(runtime, fresh, 20000)
+  assert runtime.targets.len() == pathex.MAX_CANDIDATES
+  assert !has_target(runtime.targets, oldest) and has_target(runtime.targets, fresh)
+  assert runtime.targets[0].endpoint == conf and runtime.targets[0].source == .Configured
+  assert runtime.targets[1].endpoint == adv and runtime.targets[1].source == .Advertised
+  ## Fresh recency protects an answered target from eviction.
+  let refreshed = pathex.parse_endpoint_text("192.0.2.2:51820")?
+  runtime = daemonlib.learn_target(runtime, refreshed, 21000)
+  let next_fresh = pathex.parse_endpoint_text("192.0.2.16:51820")?
+  runtime = daemonlib.learn_target(runtime, next_fresh, 22000)
+  assert runtime.targets.len() == pathex.MAX_CANDIDATES
+  assert has_target(runtime.targets, refreshed) and has_target(runtime.targets, next_fresh)
+  assert !has_target(runtime.targets, pathex.parse_endpoint_text("192.0.2.3:51820")?)
+  ## An evicted endpoint that answers again is re-learned with fresh recency
+  ## and displaces the current stalest learned target.
+  runtime = daemonlib.learn_target(runtime, oldest, 23000)
+  assert runtime.targets.len() == pathex.MAX_CANDIDATES
+  var recovered = false
+  for target in runtime.targets {
+    if target.endpoint == oldest and target.source == .Learned and target.last_answered_ms == 23000 {
+      recovered = true
+    }
+  }
+  assert recovered
+  assert !has_target(runtime.targets, pathex.parse_endpoint_text("192.0.2.4:51820")?)
+  assert runtime.targets[0].endpoint == conf and runtime.targets[0].source == .Configured
+  ## Configured and advertised re-additions displace the stalest learned entries.
+  var full = daemonlib.path_runtime_init("beta", "/run/xnet/path-beta.conf", null, .FallbackNone, [], 0)
+  var k = 0
+  while k < 16 {
+    let ep = pathex.parse_endpoint_text(f"198.51.100.{k + 1}:51820")?
+    full = daemonlib.learn_target(full, ep, 1000 + k)
+    k += 1
+  }
+  assert full.targets.len() == pathex.MAX_CANDIDATES
+  let c1 = pathex.parse_endpoint_text("10.99.1.20:51820")?
+  let a1 = pathex.parse_endpoint_text("10.99.1.21:51820")?
+  let readded = daemonlib.reconcile_candidates([c1], [a1], full.targets, 5000, horizon)
+  assert readded.len() == pathex.MAX_CANDIDATES
+  assert readded[0].endpoint == c1 and readded[0].source == .Configured
+  assert readded[1].endpoint == a1 and readded[1].source == .Advertised
+  assert readded[2].endpoint == pathex.parse_endpoint_text("198.51.100.3:51820")?
+  assert readded[15].endpoint == pathex.parse_endpoint_text("198.51.100.16:51820")?
+  ## A list filled with configured targets cannot be displaced by a learned one.
+  let many: List[ctl.Endpoint] = [
+    pathex.parse_endpoint_text(f"192.0.2.{i + 1}:51820")? for i in range(16)
+  ]
+  let fixed_full = daemonlib.path_runtime_init(
+    "beta", "/run/xnet/path-beta.conf", null, .FallbackNone,
+    daemonlib.reconcile_candidates(many, [], [], 0, horizon), 0,
+  )
+  let stranger = pathex.parse_endpoint_text("203.0.113.200:51820")?
+  let unchanged = daemonlib.learn_target(fixed_full, stranger, 5000)
+  assert unchanged.targets.len() == pathex.MAX_CANDIDATES and !has_target(unchanged.targets, stranger)
+  assert has_target(unchanged.targets, many[0])
+}
+
+test candidate_staleness_pruning {
+  let horizon = daemonlib.CANDIDATE_STALE_MS
+  let c1 = pathex.parse_endpoint_text("10.99.1.12:32541")?
+  let a1 = pathex.parse_endpoint_text("10.99.1.13:32542")?
+  let old = pathex.parse_endpoint_text("192.0.2.1:51820")?
+  let never = pathex.parse_endpoint_text("192.0.2.2:51820")?
+  let targets = [
+    daemonlib.CandidateTarget(endpoint: c1, source: .Configured, last_answered_ms: null),
+    daemonlib.CandidateTarget(endpoint: a1, source: .Advertised, last_answered_ms: 1),
+    daemonlib.CandidateTarget(endpoint: old, source: .Learned, last_answered_ms: 1000),
+    daemonlib.CandidateTarget(endpoint: never, source: .Learned, last_answered_ms: null),
+  ]
+  let runtime = daemonlib.path_runtime_init("beta", "/run/xnet/path-beta.conf", null, .FallbackNone, targets, 0)
+  let at_edge = daemonlib.prune_candidates(runtime, 1000 + horizon, horizon)
+  assert at_edge.targets.len() == 3
+  assert has_target(at_edge.targets, c1) and has_target(at_edge.targets, a1)
+  assert has_target(at_edge.targets, old) and !has_target(at_edge.targets, never)
+  let past = daemonlib.prune_candidates(runtime, 1000 + horizon + 1, horizon)
+  assert past.targets.len() == 2
+  assert has_target(past.targets, c1) and has_target(past.targets, a1)
+  assert !has_target(past.targets, old) and !has_target(past.targets, never)
+  let reconciled = daemonlib.reconcile_candidates([c1], [], runtime.targets, 1000 + horizon + 1, horizon)
+  assert reconciled.len() == 1 and reconciled[0].endpoint == c1 and reconciled[0].source == .Configured
+}
+
+test nat_identity_cycle_stays_bounded_and_relearns {
+  let horizon = daemonlib.CANDIDATE_STALE_MS
+  var runtime = daemonlib.path_runtime_init("beta", "/run/xnet/path-beta.conf", null, .FallbackNone, [], 0)
+  var seen: List[ctl.Endpoint] = []
+  var i = 0
+  while i < 20 {
+    let now = i * 2000
+    let fresh = pathex.parse_endpoint_text(f"198.51.100.{i + 1}:32540")?
+    seen = [@seen, fresh]
+    runtime = {
+      ...runtime,
+      targets: daemonlib.reconcile_candidates([fresh], [], runtime.targets, now, horizon),
+    }
+    assert runtime.targets.len() <= pathex.MAX_CANDIDATES
+    assert runtime.targets[0].endpoint == fresh and runtime.targets[0].source == .Configured
+    runtime = daemonlib.learn_target(runtime, fresh, now + 500)
+    runtime = daemonlib.learn_target(runtime, fresh, now + 1500)
+    runtime = daemonlib.prune_candidates(runtime, now + 2000, horizon)
+    assert runtime.targets.len() <= pathex.MAX_CANDIDATES
+    assert runtime.targets[0].endpoint == fresh and runtime.targets[0].source == .Configured
+    assert runtime.targets[0].last_answered_ms == now + 1500
+    i += 1
+  }
+  assert runtime.targets.len() == pathex.MAX_CANDIDATES
+  assert runtime.targets[0].endpoint == seen[19] and runtime.targets[0].source == .Configured
+  for index in range(4) {
+    assert !has_target(runtime.targets, seen[index])
+  }
+  for index in range(4, 20) {
+    assert has_target(runtime.targets, seen[index])
+  }
+  ## A previously evicted identity that answers again is re-learned.
+  runtime = daemonlib.learn_target(runtime, seen[1], 41000)
+  assert runtime.targets.len() == pathex.MAX_CANDIDATES
+  assert has_target(runtime.targets, seen[1])
+  var relearned = false
+  for target in runtime.targets {
+    if target.endpoint == seen[1] and target.source == .Learned and target.last_answered_ms == 41000 {
+      relearned = true
+    }
+  }
+  assert relearned
+  assert !has_target(runtime.targets, seen[4])
+  assert has_target(runtime.targets, seen[19])
+  ## The horizon drops silent learned targets, never the configured one.
+  let pruned = daemonlib.prune_candidates(runtime, 41000 + horizon, horizon)
+  assert pruned.targets.len() == 2
+  assert has_target(pruned.targets, seen[19]) and has_target(pruned.targets, seen[1])
+  let kept = daemonlib.reconcile_candidates([seen[19]], [], pruned.targets, 41000 + horizon, horizon)
+  assert kept.len() == 2
+  assert kept[0].endpoint == seen[19] and kept[0].source == .Configured
+  assert kept[1].endpoint == seen[1] and kept[1].last_answered_ms == 41000
 }
 
 test probe_rtt_uses_receive_timestamp_across_ticks {

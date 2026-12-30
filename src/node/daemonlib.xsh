@@ -63,6 +63,13 @@ export const RELAY_RESTART_TICKS = 3
 ## Longest age of a pending probe nonce, in probe intervals.
 export const PENDING_AGE_INTERVALS = 4
 
+## Longest time a learned probe target may go without answering before it is
+## dropped from the target list, in milliseconds. A live target answers every
+## probe round (1 s by default), so 60 s is ~60 missed rounds: far beyond the
+## 3-round failure and 15 s silence fallbacks and the <=30 s injected soak
+## faults, while a dead NAT identity frees its slot within a minute.
+export const CANDIDATE_STALE_MS = 60000
+
 ## One timer's next deadline, consecutive failures and current backoff.
 export type TimerPlan = {
   next_due_ms: Int,
@@ -78,6 +85,19 @@ export type PendingProbe = {
   payload: Bytes,
 }
 
+## Where a probe target came from in the current configuration or peer map:
+## `Configured` from `path_candidates`, `Advertised` from map `peer.endpoints`,
+## `Learned` from an answered probe.
+export enum CandidateSource: Str { Configured = "configured", Advertised = "advertised", Learned = "learned" }
+
+## One per-peer probe target with its current source kind and the monotonic
+## millisecond timestamp of the last authenticated answer from it.
+export type CandidateTarget = {
+  endpoint: ctl.Endpoint,
+  source: CandidateSource,
+  last_answered_ms: Int?,
+}
+
 ## Round-trip of one answered probe from its send timestamp to the monotonic
 ## timestamp captured when the answer datagram was received.
 export pure probe_rtt_ms(sent_ms: Int, received_ms: Int) -> Int {
@@ -88,7 +108,7 @@ export pure probe_rtt_ms(sent_ms: Int, received_ms: Int) -> Int {
 export type PathRuntime = {
   peer: Str,
   probe_machine: machine.Machine,
-  targets: List[ctl.Endpoint],
+  targets: List[CandidateTarget],
   pending: Map[PendingProbe],
   round_active: Bool,
   round_started_ms: Int,
@@ -355,20 +375,143 @@ export pure relay_state_text(state: RelayState) -> Str {
   }
 }
 
-## Deduplicates and caps candidate endpoints in input order.
-export pure merge_endpoints(lists: List[List[ctl.Endpoint]]) -> List[ctl.Endpoint] {
-  var out: List[ctl.Endpoint] = []
-  var seen: Map[Bool] = {}
-  for entries in lists {
-    for endpoint in entries {
-      if out.len() >= pathex.MAX_CANDIDATES { break }
-      let key = f"{endpoint.address}:{endpoint.port}"
-      if key in seen { continue }
-      seen[key] = true
-      out = [@out, endpoint]
+## Staleness horizon for learned probe targets at one probe interval: at least
+## `CANDIDATE_STALE_MS` and at least `PENDING_AGE_INTERVALS` probe rounds, so a
+## slower probe cadence never drops a live target between rounds.
+export pure candidate_stale_horizon_ms(interval_ms: Int) -> Int {
+  let rounds = if interval_ms < 0 { 0 } else { interval_ms * PENDING_AGE_INTERVALS }
+  if rounds > CANDIDATE_STALE_MS { rounds } else { CANDIDATE_STALE_MS }
+}
+
+# Whether a learned target has not answered within `stale_ms` of `now_ms`. A
+# target with no recorded answer is stale.
+pure learned_target_stale(last_answered_ms: Int?, now_ms: Int, stale_ms: Int) -> Bool {
+  guard let answered = last_answered_ms else { return true }
+  if now_ms < answered { return false }
+  now_ms - answered > stale_ms
+}
+
+# Index of the stalest learned target, or -1 when none is learned. A target
+# that never answered is staler than any answered one; ties keep list order.
+pure stalest_learned_index(targets: List[CandidateTarget]) -> Int {
+  var best = -1
+  var best_ms: Int? = null
+  for index in range(targets.len()) {
+    let target = targets[index]
+    if target.source != .Learned { continue }
+    if best < 0 {
+      best = index
+      best_ms = target.last_answered_ms
+      continue
+    }
+    let candidate_ms = target.last_answered_ms
+    if let prior_ms = best_ms {
+      if let answered = candidate_ms {
+        if answered < prior_ms { best = index; best_ms = answered }
+      } else {
+        best = index
+        best_ms = null
+      }
     }
   }
-  out
+  best
+}
+
+# Answer recency already recorded for one endpoint key, if any.
+pure prior_answered_ms(previous: Map[CandidateTarget], key: Str) -> Int? {
+  var answered: Int? = null
+  if key in previous {
+    match previous.get(key) {
+      Ok(found) => { answered = found.last_answered_ms }
+      Err(_) => ()
+    }
+  }
+  answered
+}
+
+## Reconciles one peer's probe targets with its current configured and
+## map-advertised candidates at `now_ms`: deduplicated and bounded to
+## `MAX_CANDIDATES`, ordered configured -> advertised -> learned. Configured
+## and advertised candidates always win slots and keep the answer recency of an
+## endpoint already present. Existing targets outside those sets become
+## learned; learned targets that have not answered within `stale_ms` are
+## dropped, and learned targets beyond the remaining slots lose the stalest
+## first.
+export pure reconcile_candidates(
+  configured: List[ctl.Endpoint],
+  advertised: List[ctl.Endpoint],
+  existing: List[CandidateTarget],
+  now_ms: Int,
+  stale_ms: Int,
+) -> List[CandidateTarget] {
+  var previous: Map[CandidateTarget] = {}
+  for target in existing {
+    let key = f"{target.endpoint.address}:{target.endpoint.port}"
+    if !(key in previous) { previous[key] = target }
+  }
+  var fixed: List[CandidateTarget] = []
+  var used: Map[Bool] = {}
+  for endpoint in configured {
+    if fixed.len() >= pathex.MAX_CANDIDATES { break }
+    let key = f"{endpoint.address}:{endpoint.port}"
+    if key in used { continue }
+    used[key] = true
+    let answered = prior_answered_ms(previous, key)
+    fixed = [
+      @fixed,
+      CandidateTarget(endpoint: endpoint, source: .Configured, last_answered_ms: answered),
+    ]
+  }
+  for endpoint in advertised {
+    if fixed.len() >= pathex.MAX_CANDIDATES { break }
+    let key = f"{endpoint.address}:{endpoint.port}"
+    if key in used { continue }
+    used[key] = true
+    let answered = prior_answered_ms(previous, key)
+    fixed = [
+      @fixed,
+      CandidateTarget(endpoint: endpoint, source: .Advertised, last_answered_ms: answered),
+    ]
+  }
+  var learned: List[CandidateTarget] = []
+  for target in existing {
+    let key = f"{target.endpoint.address}:{target.endpoint.port}"
+    if key in used { continue }
+    if learned_target_stale(target.last_answered_ms, now_ms, stale_ms) { continue }
+    used[key] = true
+    learned = [
+      @learned,
+      CandidateTarget(endpoint: target.endpoint, source: .Learned, last_answered_ms: target.last_answered_ms),
+    ]
+  }
+  let slots = pathex.MAX_CANDIDATES - fixed.len()
+  while learned.len() > slots {
+    let stalest = stalest_learned_index(learned)
+    if stalest < 0 { break }
+    var kept: List[CandidateTarget] = []
+    for index in range(learned.len()) {
+      if index != stalest { kept = [@kept, learned[index]] }
+    }
+    learned = kept
+  }
+  [@fixed, @learned]
+}
+
+## Drops learned targets that have not answered within `stale_ms` of `now_ms`;
+## configured and advertised targets are always kept.
+export pure prune_candidates(runtime: PathRuntime, now_ms: Int, stale_ms: Int) -> PathRuntime {
+  var kept: List[CandidateTarget] = []
+  var dropped = false
+  for target in runtime.targets {
+    if target.source == .Learned and learned_target_stale(target.last_answered_ms, now_ms, stale_ms) {
+      dropped = true
+      continue
+    }
+    kept = [@kept, target]
+  }
+  if !dropped { return runtime }
+  let updated: PathRuntime = {...runtime, targets: kept}
+  updated
 }
 
 ## Parses configured path candidates for one peer, skipping invalid entries.
@@ -448,19 +591,19 @@ export pure fallback_mode_for(config: node.AgentConfig, relay_available: Bool) -
   .FallbackNone
 }
 
-## Initial per-peer path runtime with the candidate list and probe cadence.
+## Initial per-peer path runtime with the candidate target list and probe cadence.
 export pure path_runtime_init(
   peer: Str,
   path_file: Str,
   direct_peer: ctl.Endpoint?,
   fallback_mode: FallbackMode,
-  candidates: List[ctl.Endpoint],
+  candidates: List[CandidateTarget],
   now_ms: Int,
 ) -> PathRuntime {
   let _ = path_file
   var state = machine.start(now_ms)
   if candidates.len() > 0 {
-    state = machine.observe_endpoint(state, candidates[0])
+    state = machine.observe_endpoint(state, candidates[0].endpoint)
   }
   PathRuntime(
     peer:, probe_machine: state, targets: candidates, pending: {}, round_active: false,
@@ -471,26 +614,42 @@ export pure path_runtime_init(
   )
 }
 
-## Adds an observed or learned endpoint to a runtime's target list, bounded and
-## deduplicated. Returns the updated runtime and whether the target was added.
-export pure learn_target(runtime: PathRuntime, endpoint: ctl.Endpoint) -> PathRuntime {
+## Records an authenticated answer from `endpoint` at `now_ms`: refreshes the
+## target's recency when it is already present, otherwise learns the endpoint as
+## a target with fresh recency. A new learned target at capacity displaces the
+## stalest learned target; configured and advertised targets are never evicted,
+## so an answer cannot displace them. Non-IPv4 endpoints are ignored.
+export pure learn_target(runtime: PathRuntime, endpoint: ctl.Endpoint, now_ms: Int) -> PathRuntime {
   if endpoint.family != .V4 { return runtime }
-  for existing in runtime.targets {
-    if existing.address == endpoint.address and existing.port == endpoint.port { return runtime }
+  var found = false
+  var targets: List[CandidateTarget] = []
+  for target in runtime.targets {
+    if target.endpoint.address == endpoint.address and target.endpoint.port == endpoint.port {
+      found = true
+      targets = [
+        @targets,
+        CandidateTarget(endpoint: target.endpoint, source: target.source, last_answered_ms: now_ms),
+      ]
+    } else {
+      targets = [@targets, target]
+    }
   }
-  if runtime.targets.len() >= pathex.MAX_CANDIDATES { return runtime }
-  PathRuntime(
-    peer: runtime.peer, probe_machine: runtime.probe_machine,
-    targets: [@runtime.targets, endpoint], pending: runtime.pending,
-    round_active: runtime.round_active, round_started_ms: runtime.round_started_ms,
-    round_deadline_ms: runtime.round_deadline_ms, round_answered: runtime.round_answered,
-    round_attempted: runtime.round_attempted, next_round_ms: runtime.next_round_ms,
-    relay_known: runtime.relay_known, direct_peer: runtime.direct_peer,
-    fallback_mode: runtime.fallback_mode, last_text: runtime.last_text,
-    probes_sent: runtime.probes_sent, answers_received: runtime.answers_received,
-    answers_sent: runtime.answers_sent, path_writes: runtime.path_writes,
-    probe_failures: runtime.probe_failures, last_answered_ms: runtime.last_answered_ms,
-  )
+  if !found {
+    let fresh = CandidateTarget(endpoint: endpoint, source: .Learned, last_answered_ms: now_ms)
+    if targets.len() < pathex.MAX_CANDIDATES {
+      targets = [@targets, fresh]
+    } else {
+      let stalest = stalest_learned_index(targets)
+      if stalest < 0 { return runtime }
+      var kept: List[CandidateTarget] = []
+      for index in range(targets.len()) {
+        if index != stalest { kept = [@kept, targets[index]] }
+      }
+      targets = [@kept, fresh]
+    }
+  }
+  let updated: PathRuntime = {...runtime, targets: targets}
+  updated
 }
 
 ## Drops pending probe entries older than `max_age_ms`.

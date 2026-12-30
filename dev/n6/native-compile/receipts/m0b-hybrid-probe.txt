@@ -1,0 +1,185 @@
+== xnet N6-B-UNIT-002 M0b step-2 measurement-only probe: native-lex package --hybrid over the xnet closure ==
+case=N6-B-UNIT-002
+qualification_claim=false
+measurement_only=true
+m0_artifact_exists=false
+native_program_linked=false
+date=2026-12-30T05:18:00Z
+source_commit=078771439256dbdf4dfd44cd11c03eea888b15bd
+source_branch=lane-m0-probe from origin/main 0787714
+manifest=dev/n6/native-compile/closure.json
+manifest_sha256=2d1ae3e0b42d95350fb9cb6e999b0b06974e564d36d98f2ecec74e4626516458
+manifest_reachable=44 modules, 18,137 lines, 701,383 B; unreachable_modules=18; xsh_modules=14; method_calls=18; pending=0
+manifest_check=closure-check ok reachable_modules=44 reachable_lines=18137 reachable_bytes=701383 unreachable_modules=18 xsh_modules=14 method_calls=18 pending=0 manifest_sha256=2d1ae3e0b42d95350fb9cb6e999b0b06974e564d36d98f2ecec74e4626516458
+recorded_m0b_ask_manifest_sha256=a77b859a299c34117e6c156b70e2c276ce1dc0e9e20b297d23bc4573d25bab1c (42 modules, 653,502 B; pinned in docs/n6-native-compilation.md section 8 and receipts/m0-probe.txt; unchanged)
+manifest_note=current closure.json at 0787714 carries 44 reachable modules (src/adapter/loop.xsh joined for N6-B-UNIT-003); after commit 6995ab0 the committed totals are 18,137 lines / 701,383 B and closure-check.xsh --check prints 2d1ae3e0...; earlier docs quoted 18,095 lines / 699,551 B / SHA 2519001b... (pre-6995ab0); closure-check.xsh --check is the build-time authority and was run before the probe
+host=sentry sysname=Darwin machine=arm64 kernel=27.3.0 (uname: Darwin sentry 27.3.0 ... RELEASE_ARM64_T6050 arm64)
+native_lex_source=/Users/josh/repos/laputa-systems/xsh/.work/wt/memory-741/target/debug/native-lex (read-only reference checkout owned by another lane, rebuilding at relay time; not modified)
+native_lex_copy=<worktree>/.work/tmp/m0-probe/native-lex (disposable; sha256 equal to source; sha256 also equal to caller copy /Users/josh/repos/laputa-systems/xnet/.work/tmp/m0-probe-bin/native-lex-ab9d4b64f)
+native_lex_bytes=190322944
+native_lex_sha256=9b45048d14c9520880b612d3e1ec63405fe3244e31c6cd18b51466a240aaa540
+native_lex_kind=debug build 2026-12-29T19:03Z local mtime; XSH commit ab9d4b64f on branch perf/memory-741; interface `native-lex package [--hybrid] SCRIPT DIRECTORY`
+native_lex_provenance_note=XSH captain relayed 2026-12-30T05:10:53Z: memory-741 was rebuilding, so the ab9d4b64f binary was copied before use (sha256 9b45048d...); XSH's own M0 steps 1-2 lane (thread a1215d47, worktree xsh/.work/wt/xnet-closure-m0, branch feat/xnet-closure-m0 from master c557deb03 after #1828) runs the same probe with its own build; XSH captain states native-lex codegen is unchanged between ab9d4b64f and c557deb03; compare numbers when relayed; if a newer binary is provided re-run `xsh dev/n6/native-compile/hybrid-probe.xsh --native-lex PATH`
+xnet_tool_pin=release-7455894643bc47e87b0b9a108772652d0dbc5203 (pinned xsh/xsht used to run closure-check.xsh and hybrid-probe.xsh)
+
+--- commands (run from the xnet repository root) ---
+closure_check=xsh dev/n6/native-compile/closure-check.xsh --check
+driver=xsh dev/n6/native-compile/hybrid-probe.xsh --native-lex "$PWD/.work/tmp/m0-probe/native-lex" --out .work/tmp/m0-probe/driver-final
+per_entrypoint_hybrid=XSH_MODULE_PATH="$PWD/src:$PWD" <native-lex> package --hybrid <entry> <out>/out/<slug>-hybrid
+per_entrypoint_strict=XSH_MODULE_PATH="$PWD/src:$PWD" <native-lex> package <entry> <out>/out/<slug>-strict
+per_entrypoint_timeout_ms=300000
+driver_exit=0
+native_lex_children_exit=0 for all 7 hybrid and all 7 strict runs (no entrypoint failed with "no function can be compiled")
+
+--- observed driver output (verbatim; <out>=.work/tmp/m0-probe/driver-final) ---
+== N6-B-UNIT-002 M0b hybrid probe (measurement only) ==
+manifest=dev/n6/native-compile/closure.json
+native_lex=/Users/josh/repos/laputa-systems/xnet/.work/wt/m0-probe/.work/tmp/m0-probe/native-lex bytes=190322944 sha256=9b45048d14c9520880b612d3e1ec63405fe3244e31c6cd18b51466a240aaa540
+entrypoints=7 reachable_modules=44
+entry src/adapter/loop.xsh hybrid_rc=0 hybrid_compiled=38 hybrid_total=77 hybrid_interpreted=39 hybrid_boundary_sites=7 hybrid_boundary_functions=6 hybrid_error=none strict_rc=0 strict_compiled=29 strict_total=77 strict_interpreted=48 strict_error=none
+entry src/control/controller.xsh hybrid_rc=0 hybrid_compiled=184 hybrid_total=326 hybrid_interpreted=142 hybrid_boundary_sites=95 hybrid_boundary_functions=50 hybrid_error=none strict_rc=0 strict_compiled=112 strict_total=326 strict_interpreted=214 strict_error=none
+entry src/node/agent.xsh hybrid_rc=0 hybrid_compiled=288 hybrid_total=437 hybrid_interpreted=149 hybrid_boundary_sites=157 hybrid_boundary_functions=93 hybrid_error=none strict_rc=0 strict_compiled=156 strict_total=437 strict_interpreted=281 strict_error=none
+entry src/node/daemon.xsh hybrid_rc=0 hybrid_compiled=366 hybrid_total=553 hybrid_interpreted=187 hybrid_boundary_sites=168 hybrid_boundary_functions=103 hybrid_error=none strict_rc=0 strict_compiled=213 strict_total=553 strict_interpreted=340 strict_error=none
+entry src/node/node.xsh hybrid_rc=0 hybrid_compiled=122 hybrid_total=181 hybrid_interpreted=59 hybrid_boundary_sites=68 hybrid_boundary_functions=40 hybrid_error=none strict_rc=0 strict_compiled=71 strict_total=181 strict_interpreted=110 strict_error=none
+entry src/path/agent.xsh hybrid_rc=0 hybrid_compiled=79 hybrid_total=115 hybrid_interpreted=36 hybrid_boundary_sites=28 hybrid_boundary_functions=17 hybrid_error=none strict_rc=0 strict_compiled=47 strict_total=115 strict_interpreted=68 strict_error=none
+entry src/relay/relay.xsh hybrid_rc=0 hybrid_compiled=95 hybrid_total=130 hybrid_interpreted=35 hybrid_boundary_sites=29 hybrid_boundary_functions=18 hybrid_error=none strict_rc=0 strict_compiled=65 strict_total=130 strict_interpreted=65 strict_error=none
+--- union ---
+union_seen=817 compiled=482 interpreted=335 mixed_status=0 boundary_conflicts=0
+union_closure seen=812 compiled=482 interpreted=330 stdlib_seen=5 stdlib_interpreted=5
+union_shared functions_in_2plus_entrypoints=494 in_all_entrypoints=23
+union_boundaries sites=194 functions=121
+entrypoint_membership functions_in_entrypoints=1 count=323
+entrypoint_membership functions_in_entrypoints=2 count=225
+entrypoint_membership functions_in_entrypoints=3 count=182
+entrypoint_membership functions_in_entrypoints=4 count=16
+entrypoint_membership functions_in_entrypoints=5 count=13
+entrypoint_membership functions_in_entrypoints=6 count=35
+entrypoint_membership functions_in_entrypoints=7 count=23
+--- modules ---
+module src/adapter/loop.xsh seen=28 compiled=2 interpreted=26 shared=0 boundary_sites=0 boundary_functions=0
+module src/adapter/looplib.xsh seen=13 compiled=11 interpreted=2 shared=0 boundary_sites=0 boundary_functions=0
+module src/contracts/codec.xsh seen=29 compiled=18 interpreted=11 shared=29 boundary_sites=22 boundary_functions=8
+module src/contracts/control.xsh seen=35 compiled=26 interpreted=9 shared=35 boundary_sites=15 boundary_functions=5
+module src/contracts/dns.xsh seen=10 compiled=8 interpreted=2 shared=10 boundary_sites=9 boundary_functions=4
+module src/contracts/error.xsh seen=0 compiled=0 interpreted=0 shared=0 boundary_sites=0 boundary_functions=0
+module src/contracts/identity.xsh seen=23 compiled=14 interpreted=9 shared=23 boundary_sites=7 boundary_functions=6
+module src/contracts/node.xsh seen=14 compiled=11 interpreted=3 shared=14 boundary_sites=16 boundary_functions=7
+module src/contracts/path.xsh seen=7 compiled=7 interpreted=0 shared=7 boundary_sites=0 boundary_functions=0
+module src/contracts/payloads.xsh seen=10 compiled=6 interpreted=4 shared=10 boundary_sites=2 boundary_functions=2
+module src/contracts/policy.xsh seen=13 compiled=9 interpreted=4 shared=13 boundary_sites=4 boundary_functions=3
+module src/contracts/relay.xsh seen=10 compiled=7 interpreted=3 shared=10 boundary_sites=1 boundary_functions=1
+module src/contracts/routes.xsh seen=10 compiled=8 interpreted=2 shared=10 boundary_sites=4 boundary_functions=3
+module src/contracts/wire.xsh seen=13 compiled=11 interpreted=2 shared=13 boundary_sites=0 boundary_functions=0
+module src/control/client.xsh seen=11 compiled=2 interpreted=9 shared=11 boundary_sites=1 boundary_functions=1
+module src/control/config.xsh seen=11 compiled=6 interpreted=5 shared=0 boundary_sites=2 boundary_functions=2
+module src/control/controller.xsh seen=14 compiled=2 interpreted=12 shared=0 boundary_sites=1 boundary_functions=1
+module src/control/enroll.xsh seen=20 compiled=7 interpreted=13 shared=0 boundary_sites=2 boundary_functions=1
+module src/control/keys.xsh seen=6 compiled=0 interpreted=6 shared=6 boundary_sites=0 boundary_functions=0
+module src/control/protocol.xsh seen=41 compiled=33 interpreted=8 shared=41 boundary_sites=19 boundary_functions=10
+module src/control/server.xsh seen=22 compiled=10 interpreted=12 shared=0 boundary_sites=3 boundary_functions=2
+module src/discovery/probe.xsh seen=15 compiled=11 interpreted=4 shared=15 boundary_sites=3 boundary_functions=3
+module src/discovery/stun.xsh seen=10 compiled=5 interpreted=5 shared=0 boundary_sites=4 boundary_functions=3
+module src/node/agent.xsh seen=2 compiled=0 interpreted=2 shared=0 boundary_sites=0 boundary_functions=0
+module src/node/agentlib.xsh seen=36 compiled=14 interpreted=22 shared=36 boundary_sites=16 boundary_functions=11
+module src/node/apply.xsh seen=37 compiled=27 interpreted=10 shared=37 boundary_sites=4 boundary_functions=3
+module src/node/daemon.xsh seen=22 compiled=2 interpreted=20 shared=0 boundary_sites=1 boundary_functions=1
+module src/node/daemonlib.xsh seen=37 compiled=33 interpreted=4 shared=0 boundary_sites=0 boundary_functions=0
+module src/node/lib.xsh seen=24 compiled=8 interpreted=16 shared=24 boundary_sites=3 boundary_functions=3
+module src/node/node.xsh seen=34 compiled=14 interpreted=20 shared=0 boundary_sites=7 boundary_functions=3
+module src/path/agent.xsh seen=2 compiled=1 interpreted=1 shared=0 boundary_sites=0 boundary_functions=0
+module src/path/agentlib.xsh seen=19 compiled=12 interpreted=7 shared=19 boundary_sites=3 boundary_functions=3
+module src/path/machine.xsh seen=8 compiled=8 interpreted=0 shared=8 boundary_sites=0 boundary_functions=0
+module src/platform/linux/rtnetlink.xsh seen=35 compiled=25 interpreted=10 shared=35 boundary_sites=6 boundary_functions=6
+module src/platform/linux/wg.xsh seen=30 compiled=24 interpreted=6 shared=30 boundary_sites=13 boundary_functions=10
+module src/policy/firewall.xsh seen=58 compiled=44 interpreted=14 shared=58 boundary_sites=16 boundary_functions=11
+module src/relay/config.xsh seen=7 compiled=3 interpreted=4 shared=0 boundary_sites=1 boundary_functions=1
+module src/relay/engine.xsh seen=4 compiled=4 interpreted=0 shared=0 boundary_sites=0 boundary_functions=0
+module src/relay/frames.xsh seen=8 compiled=8 interpreted=0 shared=0 boundary_sites=0 boundary_functions=0
+module src/relay/queue.xsh seen=5 compiled=4 interpreted=1 shared=0 boundary_sites=0 boundary_functions=0
+module src/relay/relay.xsh seen=1 compiled=0 interpreted=1 shared=0 boundary_sites=0 boundary_functions=0
+module src/relay/server.xsh seen=19 compiled=13 interpreted=6 shared=0 boundary_sites=3 boundary_functions=3
+module src/relay/session.xsh seen=5 compiled=5 interpreted=0 shared=0 boundary_sites=2 boundary_functions=2
+module src/store/registry.xsh seen=54 compiled=19 interpreted=35 shared=0 boundary_sites=4 boundary_functions=2
+module <xsh-stdlib:sqlite> seen=5 compiled=0 interpreted=5 shared=0 boundary_sites=0 boundary_functions=0
+--- refusal constructs ---
+refusal_count=153 construct=ExprModuleCall
+refusal_count=96 construct=ExprListBuild
+refusal_count=59 construct=a parameter of SqliteDb
+refusal_count=37 construct=ExprPathFmtString
+refusal_count=28 construct=StmtDefer
+refusal_count=27 construct=StmtPrint
+refusal_count=18 construct=ExprCapture
+refusal_count=15 construct=ExprPathMetadata
+refusal_count=15 construct=a parameter of Path
+refusal_count=7 construct=ExprAbort
+refusal_count=7 construct=a parameter of Error
+refusal_count=6 construct=the captured variable config
+refusal_count=6 construct=the captured variable session
+refusal_count=5 construct=a parameter of TcpConnection
+refusal_count=5 construct=an error that leaves a function without a Result
+refusal_count=4 construct=ExprDuration
+refusal_count=4 construct=constant Duration
+refusal_count=3 construct=a parameter of TcpListener
+refusal_count=3 construct=a pipeline stage Any
+refusal_count=3 construct=method base64 with 0 arguments on Bytes
+refusal_count=3 construct=the captured variable counters
+refusal_count=3 construct=the captured variable live_path
+refusal_count=3 construct=the captured variable started_ns
+refusal_count=2 construct=ExprPathMkdir
+refusal_count=2 construct=ExprPathRemove
+refusal_count=2 construct=ExprPathWrite
+refusal_count=2 construct=Unit as Unit
+refusal_count=2 construct=a parameter of UdpSocket
+refusal_count=2 construct=error facets
+refusal_count=2 construct=method base64_decode with 0 arguments on Str
+refusal_count=2 construct=the captured variable agent_path
+refusal_count=2 construct=the captured variable path_runtimes
+refusal_count=2 construct=the captured variable probe_sock
+refusal_count=2 construct=the captured variable relay_config
+refusal_count=1 construct=BoolNot
+refusal_count=1 construct=Error("XnetError") as Other("Error")
+refusal_count=1 construct=ExprFsList
+refusal_count=1 construct=ExprMapComp
+refusal_count=1 construct=ExprMapLiteral
+refusal_count=1 construct=ExprProcessCommandArgv
+refusal_count=1 construct=a comprehension over a record pattern
+refusal_count=1 construct=a parameter of Duration
+refusal_count=1 construct=a pipeline stage All
+refusal_count=1 construct=a pipeline stage Map
+refusal_count=1 construct=a pipeline stage UniqueBy
+refusal_count=1 construct=assignment Mul to Int
+refusal_count=1 construct=method bit_or with 1 arguments on Int
+refusal_count=1 construct=method remove with 1 arguments on Map(Str, Record([("bound_ms", Int), ("device", Str), ("endpoint", Record([("address", Str), ("family", Tag("src/contracts/identity.xsh.IpFamily")), ("port", Int)])), ("expires_ms", Int), ("last_rx_ms", Int)]))
+refusal_count=1 construct=pattern Type
+refusal_count=1 construct=the captured variable dirty
+refusal_count=1 construct=the captured variable euid
+refusal_count=1 construct=the captured variable idle_rounds
+refusal_count=1 construct=the captured variable path_file_arg
+refusal_count=1 construct=the captured variable status_generation
+refusal_count=1 construct=the captured variable stopping
+refusal_count=1 construct=the captured variable sync_last_attempt_ms
+refusal_count=1 construct=the captured variable sync_outcome
+refusal_count=1 construct=the captured variable underlay_sock
+
+--- summary (derived from the observed driver output) ---
+entrypoint_totals=per-entrypoint hybrid sum 1,172/1,819 function instances compiled (64.4%); strict sum 693/1,819 (38.1%); compiled+interpreted=total for every entrypoint; hybrid compiled exceeds strict in every entrypoint (hybrid boundary sites let callers of interpreted functions compile)
+union_totals=817 functions seen = 482 compiled + 335 interpreted (0 mixed); 812 closure functions (482 compiled / 330 interpreted) + 5 embedded <xsh-stdlib:sqlite> functions (0 compiled / 5 interpreted, controller package only; controller total 326 = 321 closure + 5 sqlite)
+dedupe=per-entrypoint instances 1,819 collapse to 817 unique functions (1,002 duplicate instances collapsed); 494 functions appear in >=2 entrypoints (23 in all 7; membership distribution: 1:323, 2:225, 3:182, 4:16, 5:13, 6:35, 7:23); per-module `shared` column is functions present in >=2 entrypoints
+boundaries=per-entrypoint printed totals sum 552 sites in 327 function occurrences; deduplicated across entrypoints 194 sites in 121 functions across 30 modules (max 9 sites in one function); all 7 printed `boundaries:` lines match values parsed from each generated compiled.rs BOUNDARIES_N constants (driver-verified); shared compiled functions have identical boundary counts in every entrypoint (boundary_conflicts=0); top boundary-site modules: contracts/codec 22 sites/8 functions, control/protocol 19/10, contracts/node 16/7, policy/firewall 16/11, node/agentlib 16/11, contracts/control 15/5, platform/linux/wg 13/10, contracts/dns 9/4, contracts/identity 7/6, node/node 7/3
+module_split=44 reachable closure modules: 43 have functions in the probed packages, 1 has none (src/contracts/error.xsh: 0 functions; only `export error XnetError` type declaration, never appears in any function list). Of the 43: 5 fully compiled (interpreted=0: contracts/path 7/7, path/machine 8/8, relay/engine 4/4, relay/frames 8/8, relay/session 5/5); 3 fully interpreted (compiled=0: control/keys 0/6, node/agent 0/2, relay/relay 0/1); 35 partly compiled. Non-closure package module <xsh-stdlib:sqlite>: 5 functions, 0 compiled, 5 interpreted.
+consistency=compiled+interpreted=total for every entrypoint; parsed compiled.rs Native count == emitted compiled count; boundary constants == emitted boundary counts (7/7); no duplicate function per package; no function compiled in one entrypoint and interpreted in another (mixed_status=0); shared compiled functions have equal boundary counts across entrypoints (boundary_conflicts=0); child rc=0 for all 14 runs
+refusal_histogram=58 unique constructs, 556 construct mentions across 335 interpreted union functions (each construct counted once per function); top: ExprModuleCall 153, ExprListBuild 96, a parameter of SqliteDb 59, ExprPathFmtString 37, StmtDefer 28, StmtPrint 27, ExprCapture 18, ExprPathMetadata 15, a parameter of Path 15, ExprAbort 7, a parameter of Error 7, captured variable config 6, captured variable session 6, TcpConnection parameter 5, error without Result 5, ExprDuration 4, constant Duration 4; full list in the driver output above
+
+--- effectful vs pure interpretation of the 335 interpreted union functions ---
+method=source-body scan of each interpreted closure function for effectful XSH capability modules (crypto, fs, io, linux, net, path, process, random, sqlite, time, unix), receiver methods from closure.json's xsh_method_calls (18 names), or `defer`, plus the direct refusal construct list for capability-bearing markers (SqliteDb/TcpListener/TcpConnection/UdpSocket/Path parameter, ExprPath*, Duration, StmtDefer); heuristic over direct body references and direct refusal constructs, not transitive call analysis; functions calling another refused function through a boundary are classified by their own direct refusal
+effectful_capability=185 of 330 closure interpreted functions (56.1%): 142 with a body reference to an effectful module/method/defer + 43 blocked only by a capability-bearing refusal construct (e.g. a parameter of SqliteDb/Path, ExprPathFmtString/Metadata/Mkdir/Remove/Write, Duration, StmtDefer)
+effectful_breakdown_body_mentions=time 28, unix 25, path 23, sqlite 21, process 13, linux 13, crypto 12, random 12, net 9, fs 5, io 3; methods metadata 15, send_to 10, recv_from 9, chmod 4, read_text 3, write_atomic 3, send 3, recv 3, connect 2, tls_connect 2, tls_accept 2, accept 2, mkdir 2, rename 2, listen 1, write 1, shutdown 1; defer 26 (functions can mention several)
+pure_untranslatable_only=115 of 330 (34.8%): 78 pure language constructs only (ExprListBuild, pipeline stages, base64/base64_decode methods, arithmetic checks, pattern/comprehension gaps) + 37 calling only pure XSH stdlib modules (bytes/hash/json) via ExprModuleCall
+other_non_capability=30 of 330 (9.1%): 16 captured module variable only (mutable module state such as adapter session/counters/config) + 14 print/exit only (StmtPrint/ExprAbort in CLI usage/status/helpers)
+stdlib_sqlite=5 embedded <xsh-stdlib:sqlite> functions (stdlib_interpreted=5): all refused (SqliteDb parameter, ExprModuleCall, StmtDefer; counted inside controller's 326 total)
+split_check=185 + 115 + 30 = 330; + 5 sqlite stdlib = 335 interpreted union functions
+
+--- what this is and is not ---
+is=measurement-only data for XSH-733 M0b step 2: strict and `--hybrid` `native-lex package` coverage over the 7 closure.json entrypoints on xnet main 0787714 (manifest_sha256 2d1ae3e0...), using the ab9d4b64f debug native-lex binary; per-entrypoint compiled/interpreted/boundary counts, deduplicated union totals, per-module counts over the 44 reachable modules, shared-function note, boundary site counts, refusal construct histogram and effectful-vs-pure split
+is_not=no M0a/M0b compiled binary exists or was built/linked/run; entrypoints and module bodies stay interpreted; no native main loop; no compile, link, runtime, binary size or memory measurement; no performance claim (no timing), no gate claimed; compiled.rs/image/sources are disposable under .work and not committed; the probe says nothing about runtime trimming or closure specialization (whole-entry image, generic runtime embedded); xnet does not edit XSH; N6-B-UNIT-002 stays `planned`; gates unchanged: interpreted baseline size 31,960,612 B = 15.24x 2 MiB target (2,097,152 B), idle Pss 23,375,872 B = 4.46x 5 MiB target (5,242,880 B), direct throughput UNRUN / corrected by compiled-generator saturation in docs/n6-goodput.md; XSH-733 is P1 upstream (elevated 2026-12-29, owner review 82dd243e), M0a/M0b asks remain intact in docs/n6-native-compilation.md section 8 and receipts/m0-probe.txt
+raw_hybrid_logs=dev/n6/native-compile/receipts/m0b-hybrid-probe/<slug>.hybrid.log: raw `native-lex package --hybrid` stdout per entrypoint (interpreted lines + compiled/boundaries lines) with the repository root path prefix stripped; sizes 2,809-14,022 B (49,436 B total); strict raw stdout/stderr not committed (108,642 B stdout this run; driver writes them under <out>/logs/<slug>.strict.log); compiled.rs/image/sources not committed

@@ -388,7 +388,14 @@ Harness findings recorded:
   `relay_failure` past the cap. Fixed with typed candidate sources and answer
   recency, staleness pruning and stalest-learned eviction (see "Path discovery
   and upgrade"); the harness now schedules a fresh identity for every
-  `nat_rebind` (`nat_identities=fresh-per-rebind`).
+  `nat_rebind` (`nat_identities=fresh-per-rebind`). Smoke receipt
+  `dev/n6/soak/receipts/nat-lifecycle-smoke/n6-daemon-soak.txt` (xnet `728ee37`,
+  3609 s, loadavg 25.21 → 9.55) ran 26 `nat_rebind` events with fresh identities
+  `mapping=k1..k26` past the 16-candidate cap, all recovering within bounds
+  (`N6_SOAK PASS duration_s=3609 events=104 failures=0 pss_final_kb=11160
+  rss_max_kb=38444 fd_max=9 cpu_ms_per_s_mean=18`; NAT recovery p50/p95/max
+  9020/14120/14820 ms vs 120 s); a full 4 h qualification re-run on the fixed
+  lifecycle is the follow-up.
 - **Relay restart churn (fixed 2026-12-29)**: the 195 adapter restarts in the
   15-minute smoke came from relay-unhealthy restarts that reset `failures`
   after each successful adapter start, so the daemon respawned the adapter

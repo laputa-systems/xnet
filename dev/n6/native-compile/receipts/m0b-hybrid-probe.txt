@@ -193,3 +193,6 @@ cross_check_xsh_commit=c557deb03 (branch feat/xnet-closure-m0; native-lex source
 cross_check_driver=xsh dev/n6/native-compile/hybrid-probe.xsh --native-lex <copy> --out .work/tmp/m0-probe-canonical (exit 0)
 cross_check_result=identical: per-entrypoint hybrid/strict compiled totals and boundary sites/functions equal; union_seen=817 compiled=482 interpreted=335 mixed_status=0 boundary_conflicts=0; union_closure seen=812 compiled=482 interpreted=330 stdlib_seen=5 stdlib_interpreted=5; union_shared functions_in_2plus_entrypoints=494 in_all_entrypoints=23; union_boundaries sites=194 functions=121
 xsh_reference=laputa-systems/xsh#1831 `feat(native): xnet closure manifest check and native compile report (XSH-733 M0 steps 1-2)` (cites xnet PR #30 and this receipt)
+
+--- step-3a follow-up (2026-12-30T06:20Z) ---
+step3a_receipt=dev/n6/native-compile/receipts/m0b-hybrid-probe-step3a.txt: same driver/probe re-run with XSH's step-3a native-lex (xsh#1833 head 5824e7ece; sha256 8bc81c37..., 190,792,496 B) on xnet 8aef9f0 (manifest 370ea606...; reachable unchanged 44 / 18,137 / 701,383 B): hybrid 1,172/1,819 -> 1,358/1,819 (74.7%), strict 693 -> 829/1,819 (45.6%), union 482/335 -> 566/251, boundaries 194 sites/121 fns -> 220/113 dedup (per-entry sum 552 -> 527). Measurement-only; N6-B-UNIT-002 stays planned.

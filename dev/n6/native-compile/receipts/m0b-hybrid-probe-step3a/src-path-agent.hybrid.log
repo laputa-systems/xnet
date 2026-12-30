@@ -1,0 +1,29 @@
+interpreted: src/contracts/identity.xsh.key_from_text: method base64_decode with 0 arguments on Str
+interpreted: src/contracts/identity.xsh.key_text: method base64 with 0 arguments on Bytes
+interpreted: src/contracts/identity.xsh.bytes_text: a pipeline stage Map
+interpreted: src/contracts/identity.xsh.mesh_address_ok: an error that leaves a function without a Result
+interpreted: src/contracts/identity.xsh.host_address_ok: an error that leaves a function without a Result
+interpreted: src/contracts/control.xsh.verify_binding: ExprModuleCall
+interpreted: src/contracts/control.xsh.verify_enroll_proof: ExprModuleCall
+interpreted: src/contracts/control.xsh.verify_rotation: ExprModuleCall
+interpreted: src/contracts/control.xsh.check_unique: ExprMapLiteral
+interpreted: src/contracts/control.xsh.distinct: a pipeline stage UniqueBy
+interpreted: src/contracts/control.xsh.in_list: a pipeline stage Any
+interpreted: src/contracts/control.xsh.apply: method remove with 1 arguments on Map(Str, Record([("binding", Bytes), ("control_key", Bytes), ("device", Str), ("endpoints", List(Record([("address", Str), ("family", Tag("src/contracts/identity.xsh.IpFamily")), ("port", Int)]))), ("expires_ms", Int), ("v4", Str), ("v6", Str), ("wg_key", Bytes)]))
+interpreted: src/contracts/control.xsh.active_peers: a comprehension over a record pattern
+interpreted: src/control/keys.xsh.verify_ed25519: ExprModuleCall
+interpreted: src/control/keys.xsh.wg_keygen: ExprModuleCall
+interpreted: src/control/keys.xsh.wg_public: ExprModuleCall
+interpreted: src/control/keys.xsh.ed_keygen: ExprModuleCall
+interpreted: src/control/keys.xsh.ed_public: ExprModuleCall
+interpreted: src/control/keys.xsh.sign: ExprModuleCall
+interpreted: src/discovery/probe.xsh.verify_auth: ExprModuleCall
+interpreted: src/discovery/probe.xsh.loopback_exchange: ExprModuleCall, ExprDuration
+interpreted: src/discovery/probe.xsh.decode_endpoint: ExprModuleCall
+interpreted: src/path/agentlib.xsh.read_config_text: ExprModuleCall
+interpreted: src/path/agentlib.xsh.write_path_file: ExprPathMetadata, ExprModuleCall, ExprPathRemove
+interpreted: src/path/agentlib.xsh.pid_alive: ExprModuleCall
+interpreted: src/path/agentlib.xsh.sync_path_file: ExprModuleCall
+interpreted: src/path/agentlib.xsh.run_agent: a parameter of UdpSocket, ExprModuleCall
+compiled: 88 of 115 functions
+boundaries: 18 sites in 12 functions

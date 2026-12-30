@@ -1,0 +1,48 @@
+interpreted: load_config: ExprPathMetadata, ExprModuleCall
+interpreted: validate_adapter_binary: ExprPathMetadata, ExprModuleCall
+interpreted: ensure_state_dir: ExprModuleCall, ExprPathMkdir, ExprPathMetadata
+interpreted: check_state_dir: ExprModuleCall, ExprPathMetadata
+interpreted: state_dir_usable: ExprModuleCall, ExprPathMetadata
+interpreted: remove_state_file: ExprModuleCall, ExprPathMetadata, ExprPathRemove
+interpreted: read_node_state: ExprModuleCall, ExprPathMetadata
+interpreted: write_node_state: ExprModuleCall, ExprPathWrite
+interpreted: pid_alive: ExprModuleCall
+interpreted: adapter_processes: ExprModuleCall
+interpreted: stop_pid: ExprModuleCall
+interpreted: cleanup_spawned: a call to stop_pid, which is not covered: its effects [process, time, error] are not within the caller's [fs, process, time]
+interpreted: remove_stale_state_files: ExprFsList
+interpreted: wait_adapter_ready: ExprPathReadText, ExprModuleCall
+interpreted: spawn_missing_adapters: ExprProcessCommandArgv, ExprModuleCall
+interpreted: down_node: a call to adapter_processes, which is not covered: its effects [process, error] are not within the caller's [fs, process, time]
+interpreted: status_node: ExprModuleCall, ExprPathReadText
+interpreted: src/contracts/identity.xsh.key_from_text: method base64_decode with 0 arguments on Str
+interpreted: src/contracts/identity.xsh.key_text: method base64 with 0 arguments on Bytes
+interpreted: src/contracts/identity.xsh.bytes_text: a pipeline stage Map
+interpreted: src/contracts/identity.xsh.mesh_address_ok: an error that leaves a function without a Result
+interpreted: src/contracts/identity.xsh.host_address_ok: an error that leaves a function without a Result
+interpreted: src/contracts/control.xsh.verify_binding: ExprModuleCall
+interpreted: src/contracts/control.xsh.verify_enroll_proof: ExprModuleCall
+interpreted: src/contracts/control.xsh.verify_rotation: ExprModuleCall
+interpreted: src/contracts/control.xsh.check_unique: ExprMapLiteral
+interpreted: src/contracts/control.xsh.distinct: a pipeline stage UniqueBy
+interpreted: src/contracts/control.xsh.in_list: a pipeline stage Any
+interpreted: src/contracts/control.xsh.apply: method remove with 1 arguments on Map(Str, Record([("binding", Bytes), ("control_key", Bytes), ("device", Str), ("endpoints", List(Record([("address", Str), ("family", Tag("src/contracts/identity.xsh.IpFamily")), ("port", Int)]))), ("expires_ms", Int), ("v4", Str), ("v6", Str), ("wg_key", Bytes)]))
+interpreted: src/contracts/control.xsh.active_peers: a comprehension over a record pattern
+interpreted: src/contracts/routes.xsh.parse_prefix: BoolNot
+interpreted: src/contracts/node.xsh.validate_peer: method base64 with 0 arguments on Bytes
+interpreted: src/contracts/node.xsh.candidate_endpoint: an error that leaves a function without a Result
+interpreted: src/contracts/node.xsh.bind_endpoint_ok: an error that leaves a function without a Result
+interpreted: src/platform/linux/rtnetlink.xsh.dump_state: ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.link_create: ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.link_up: ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.link_down: ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.link_delete: ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.address_add: ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.address_delete: ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.route_add: ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.route_delete: ExprModuleCall
+interpreted: src/platform/linux/wg.xsh.genl_set_device: ExprModuleCall
+interpreted: src/platform/linux/wg.xsh.ensure_interface: ExprModuleCall
+interpreted: src/platform/linux/wg.xsh.get_device: ExprModuleCall
+compiled: 135 of 181 functions
+boundaries: 62 sites in 30 functions

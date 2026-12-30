@@ -9,9 +9,10 @@ binaries require, the specialization contract xnet asks of XSH, the gates (the
 `N5-E-BENCH-002` numbers, not relaxed) and the verification/measurement plan.
 
 Status: **spec + closure manifest + measurement harness + M0 readiness probe
-(2026-12-29) + M0b step-2 hybrid probe over the xnet closure (2026-12-30,
-measurement-only); M0 asks refreshed for the elevated XSH-733 lane (owner
-review `82dd243e`, 2026-12-29 ~20:09Z)**. No compiled xnet binary exists yet;
+(2026-12-29) + M0b step-2 hybrid probe over the xnet closure (2026-12-30) and
+its step-3a follow-up with XSH-733 step 3a (2026-12-30, measurement-only); M0
+asks refreshed for the elevated XSH-733 lane (owner review `82dd243e`,
+2026-12-29 ~20:09Z)**. No compiled xnet binary exists yet;
 `N6-B-UNIT-002` remains `planned` until the XSH compiler side delivers an
 artifact that passes the gates. xnet does not edit XSH; asks are recorded in
 [XSH asks to relay](#xsh-asks-to-relay) and the lane report.
@@ -259,6 +260,42 @@ Surveyed the local XSH checkout at `34d13701b43f9850420efc98e68b0f87bec74565`
   P1 in progress upstream (XSH's own M0 lane is running the same probe; rerun
   `xsh dev/n6/native-compile/hybrid-probe.xsh --native-lex PATH` for a future
   binary). M0a/M0b asks in section 8 remain intact.
+
+#### 2.4.1 Step-3a follow-up (XSH-733 step 3a `xsh#1833`, 2026-12-30; `receipts/m0b-hybrid-probe-step3a.txt`)
+
+- Same driver and probe, re-run with XSH's rebuilt `native-lex` from the
+  committed step-3a head `5824e7ece` (master `3ca7c711d` + `xsh#1833`
+  `feat(native-lex): admit generic M0b refusals`; debug, sha256
+  `8bc81c37…`, 190,792,496 B, copied to xnet scratch before rebuild), on
+  xnet source `8aef9f0` (closure manifest SHA-256 `370ea606…` after the #32
+  SDK rx-counter fix; reachable set unchanged 44 modules / 18,137 lines /
+  701,383 B); raw hybrid logs under `receipts/m0b-hybrid-probe-step3a/`.
+- Per-entrypoint `--hybrid` compiled/total (boundary sites in functions):
+  `src/adapter/loop.xsh` 45/77 (2 in 2), `src/control/controller.xsh` 207/326
+  (71 in 36), `src/node/agent.xsh` 346/437 (172 in 84), `src/node/daemon.xsh`
+  431/553 (184 in 95), `src/node/node.xsh` 135/181 (62 in 30),
+  `src/path/agent.xsh` 88/115 (18 in 12), `src/relay/relay.xsh` 106/130 (18 in
+  12) — **1,358/1,819 (74.7%)**, up from 1,172/1,819 (64.4%). Strict 38, 127,
+  183, 251, 87, 64, 79 — **829/1,819 (45.6%)**, up from 693 (38.1%). All 14
+  runs exited 0.
+- Union by qualified function: 817 seen (812 closure + 5 sqlite) = **566
+  compiled / 251 interpreted** (was 482/335; 0 mixed); 494 shared (23 in all
+  seven) unchanged; deduplicated boundary sites 220 in 113 functions (was 194
+  in 121; per-entrypoint sum 552 → 527 sites — some compiled functions now
+  call into the remaining interpreted helpers; every printed boundaries line
+  is cross-checked against `compiled.rs` `BOUNDARIES_N`).
+- Step 3a admitted to zero: `ExprListBuild`, `ExprPathFmtString`, `StmtDefer`,
+  `StmtPrint`, `ExprCapture`/try, `Path` parameter, `ExprAbort`, `Error`
+  parameter (plus pure `Path` methods/literals, `Error` fields). Still
+  refused: `ExprModuleCall` 155, `SqliteDb` parameter 59, `ExprPathMetadata`
+  15, captured variables (module-level mutable + module-binding class → step
+  3b; top `config` 6, `session` 6), `TcpConnection` parameter 5, error leaving
+  a function without a `Result` 5, `Duration` constructs, `Path` read/remove,
+  `Bytes.base64`/`Str.base64_decode`, `TcpListener`, `UdpSocket`, etc.
+- Still measurement-only: no M0a/M0b binary exists; entrypoints and module
+  bodies stay interpreted; no size/link/runtime/performance claim;
+  `N6-B-UNIT-002` remains `planned`; XSH's own step-3a numbers (relayed
+  06:17:55Z) match this independent re-run.
 
 ## 3. Reachable-closure manifest (xnet deliverable)
 

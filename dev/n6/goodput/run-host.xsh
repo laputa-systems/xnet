@@ -2,7 +2,8 @@
 ##!
 ##! Stages this repository worktree to the Linux host, verifies the pinned
 ##! xsh digest and the prebuilt `goodput` binary, waits for the quiet window
-##! (load1 <= cpus/4, polling up to 10 minutes), runs
+##! (load1 <= cpus/4 by default, or <= --load-gate N when given; polling up to
+##! 10 minutes), runs
 ##! dev/n6/goodput/measure.xsh inside the pinned Alpine image
 ##! (`xnet-netns:alpine3.25-n3`) with --privileged --network none, and writes
 ##! one wrapper .txt and one raw .json receipt per stage to
@@ -14,7 +15,13 @@
 ##! Usage: xsh dev/n6/goodput/run-host.xsh [--host H] [--image NAME]
 ##!   [--tools DIR] [--stage DIR] [--bin HOST_PATH] [--receipt-dest DIR]
 ##!   [--only STAGE[,STAGE...]] [--repeats N] [--duration-ms N]
-##!   [--rtt-repeats N] [--max-wait-secs N] [--allow-dirty]
+##!   [--rtt-repeats N] [--max-wait-secs N] [--load-gate N] [--allow-dirty]
+##!
+##! --load-gate N (env XNET_GOODPUT_LOAD_GATE) replaces the default load1
+##! threshold cpus/4 with N for that run; the wrapper records the gate used,
+##! load1 before/after, quiet=<load1 before <= gate> (the host was quiet when
+##! the stage started; the after load1 includes the stage's own CPU) and
+##! uncontended=<load1 before and after <= gate>.
 
 use env
 use process
@@ -37,6 +44,7 @@ type Options = {
   flows: Int,
   rtt_repeats: Int,
   max_wait_secs: Int,
+  load_gate: Float,
   allow_dirty: Bool,
 }
 
@@ -120,9 +128,8 @@ proc host_state(host: Str) -> HostState {
   HostState(uname: uname, loadavg: loadavg, uptime: uptime, cpus: cpus, load1: load1, load5: load5, load15: load15)
 }
 
-proc wait_quiet(host: Str, max_wait_secs: Int) -> HostState {
+proc wait_quiet(host: Str, threshold: Float, max_wait_secs: Int) -> HostState {
   let state = host_state(host)
-  let threshold = state.cpus.float() / 4.0
   var elapsed = 0
   var current = state
   while current.load1 > threshold and elapsed < max_wait_secs {
@@ -144,9 +151,11 @@ proc stage_selected(only: Str, stage: Str) -> Bool {
 }
 
 proc run_stage(options: Options, stage: Str, phase: Str, adapter_mode: Str, net_bench_flag: Bool, image_id: Str, binary_sha: Str, binary_rustc: Str, lock_sha: Str, source_commit: Str, root: Str, xsh_sha: Str, docker_meta: Str) -> Result[Unit, Str] {
-  let before = wait_quiet(options.host, options.max_wait_secs)
-  let threshold = before.cpus.float() / 4.0
-  print f"stage={stage} host={options.host} load_before={before.load1}/{before.load5}/{before.load15} threshold={threshold}"
+  let override = options.load_gate > 0.0
+  let state = host_state(options.host)
+  let threshold = if override { options.load_gate } else { state.cpus.float() / 4.0 }
+  let before = wait_quiet(options.host, threshold, options.max_wait_secs)
+  print f"stage={stage} host={options.host} load_before={before.load1}/{before.load5}/{before.load15} threshold={threshold} override={override}"
   let _ = io.flush_stdout()
   let container = f"xnet-goodput-{stage}-{time.now()}"
   let receipt_name = f"{stage}.json"
@@ -169,6 +178,7 @@ proc run_stage(options: Options, stage: Str, phase: Str, adapter_mode: Str, net_
     " -e XNET_RTT_REPEATS='" + f"{options.rtt_repeats}" + "'" +
     " -e XNET_DURATION_MS='" + f"{options.duration_ms}" + "'" +
     " -e XNET_FLOWS='" + f"{options.flows}" + "'" +
+    " -e XNET_LOAD_GATE='" + f"{threshold}" + "'" +
     " -e XNET_NET_BENCH='" + net_bench_value + "'" +
     " -v '" + options.stage + "/repo:/xnet:ro'" +
     " -v '" + options.stage + "/out:/out'" +
@@ -181,6 +191,7 @@ proc run_stage(options: Options, stage: Str, phase: Str, adapter_mode: Str, net_
   let before_ok = before.load1 <= threshold
   let after_ok = after.load1 <= threshold
   let uncontended = before_ok and after_ok
+  let gate_source = if override { "load_gate override" } else { "cpus/4" }
   let dest = f"{root}/{options.receipt_dest}"
   let _ = sh(f"mkdir -p {dest}", 5000)
   let date_text = sh("date -u +%Y-%m-%dT%H:%M:%SZ", 5000).stdout.trim()
@@ -208,12 +219,16 @@ proc run_stage(options: Options, stage: Str, phase: Str, adapter_mode: Str, net_
   header += f"remote_host={options.host}\n"
   header += f"remote_uname={before.uname}\n"
   header += f"remote_cpus={before.cpus}\n"
-  header += f"load_threshold={threshold} (cpus/4)\n"
+  header += f"load_threshold={threshold} ({gate_source})\n"
+  header += f"load_gate={threshold} gate_source={gate_source}\n"
   header += f"remote_loadavg_before={before.loadavg}\n"
   header += f"remote_uptime_before={before.uptime}\n"
   header += f"remote_loadavg_after={after.loadavg}\n"
   header += f"remote_uptime_after={after.uptime}\n"
+  header += f"load1_before={before.load1} load1_after={after.load1}\n"
   header += f"uncontended={uncontended}\n"
+  header += f"quiet={before_ok}\n"
+  header += "quiet_legend=quiet is load1_before <= load_gate (host quiet when the stage started); load1_after includes the stage's own CPU; uncontended is load1 <= load_gate before and after\n"
   header += f"repeats={options.repeats} duration_ms={options.duration_ms} rtt_repeats={options.rtt_repeats} flows={options.flows}\n"
   header += f"docker_command=ssh {options.host} {docker_line}\n"
   header += "receipt_legend=measure lines are per-repeat results; raw-blast/raw-sink/raw-client/raw-server lines are the generator output; the JSON receipt carries the full row set (sink goodput, offered, loss, per-process CPU per GiB, container cgroup CPU per GiB)\n\n"
@@ -253,6 +268,7 @@ proc run_host() -> Result[Unit, Str] {
     flows: (env.get("XNET_GOODPUT_FLOWS") ?? "4").parse_int() ?? 4,
     rtt_repeats: (env.get("XNET_GOODPUT_RTT_REPEATS") ?? "3").parse_int() ?? 3,
     max_wait_secs: (env.get("XNET_GOODPUT_MAX_WAIT_SECS") ?? "600").parse_int() ?? 600,
+    load_gate: (env.get("XNET_GOODPUT_LOAD_GATE") ?? "0").parse_float() ?? 0.0,
     allow_dirty: (env.get("XNET_ALLOW_DIRTY") ?? "") == "1",
   )
   var opts = options
@@ -295,11 +311,14 @@ proc run_host() -> Result[Unit, Str] {
     } else if argument == "--max-wait-secs" and index + 1 < args.len() {
       opts.max_wait_secs = args[index + 1].parse_int() ?? opts.max_wait_secs
       index += 2
+    } else if argument == "--load-gate" and index + 1 < args.len() {
+      opts.load_gate = args[index + 1].parse_float() ?? opts.load_gate
+      index += 2
     } else if argument == "--allow-dirty" {
       opts.allow_dirty = true
       index += 1
     } else if argument == "--help" {
-      print "usage: xsh dev/n6/goodput/run-host.xsh [--host H] [--image NAME] [--tools DIR] [--stage DIR] [--bin HOST_PATH] [--receipt-dest DIR] [--only STAGE[,STAGE...]] [--repeats N] [--duration-ms N] [--flows N] [--rtt-repeats N] [--max-wait-secs N] [--allow-dirty]"
+      print "usage: xsh dev/n6/goodput/run-host.xsh [--host H] [--image NAME] [--tools DIR] [--stage DIR] [--bin HOST_PATH] [--receipt-dest DIR] [--only STAGE[,STAGE...]] [--repeats N] [--duration-ms N] [--flows N] [--rtt-repeats N] [--max-wait-secs N] [--load-gate N] [--allow-dirty]"
       return Ok(())
     } else {
       return Err(f"bad option {argument}")

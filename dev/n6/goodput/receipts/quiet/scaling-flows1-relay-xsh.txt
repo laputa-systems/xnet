@@ -1,0 +1,85 @@
+== xnet N6 compiled-generator goodput receipt ==
+case=N5-E-BENCH-002/N6-B-UNIT-003
+stage=relay-xsh
+phase=relay
+adapter_mode=xsh
+qualification_claim=false
+measurement_only=true
+date=2026-12-30T01:01:52Z
+source_commit=13c445c6f978dca65cbc86d4ac554403a03064fa
+worktree=/Users/josh/repos/laputa-systems/xnet/.work/wt/gp-quiet
+driver_host=sentry
+x86_64_tools=/home/josh/repos/laputa-systems/xnet/.work/tools/release-7455894643bc47e87b0b9a108772652d0dbc5203 (mounted read-only at /tools)
+xsh_sha256=59f9f3455f6f5867a345bd06073fb6c884b74e09ce875e8336069499ccd65b36
+image_name=xnet-netns:alpine3.25-n3
+image_inspect=sha256:63eaa9562112946147646bb5c8993aa029c623b726e4d0b86666870c514f964e amd64 linux
+goodput_bin=/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-goodput-target/release/goodput
+goodput_sha256=d8b35f0bd3854865e7334498c596bfec0849bdfe4bf8551ba0bfd8f22bbc137d
+goodput_rustc=rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)
+cargo_lock_sha256=d7969f1854ae8f0db451c09ff573ff389949d00e6c7f31f8eb9ff9ae9f950392
+remote_host=threadripper
+remote_uname=Linux threadripper 7.3.9-0-stable #1-Alpine SMP PREEMPT_DYNAMIC 2026-12-17 08:40:30 x86_64 Linux
+remote_cpus=32
+load_threshold=1.5 (load_gate override)
+load_gate=1.5 gate_source=load_gate override
+remote_loadavg_before=2.86 5.07 9.17 1/1541 3867614
+remote_uptime_before= 01:01:35 up 10 days, 4:46, 0 users, load average: 2.86, 5.07, 9.17
+remote_loadavg_after=3.12 4.98 9.06 1/1540 3871335
+remote_uptime_after= 01:01:52 up 10 days, 4:46, 0 users, load average: 3.12, 4.98, 9.06
+load1_before=2.86 load1_after=3.12
+uncontended=false
+quiet=false
+quiet_legend=quiet is load1_before <= load_gate (host quiet when the stage started); load1_after includes the stage's own CPU; uncontended is load1 <= load_gate before and after
+repeats=3 duration_ms=2000 rtt_repeats=0 flows=1
+docker_command=ssh threadripper set -eu; sudo -n timeout -k 10 900 docker run --rm --privileged --network none --name 'xnet-goodput-relay-xsh-1798592495184' -e XNET_PHASE='relay' -e XNET_ADAPTER_MODE='xsh' -e XNET_RECEIPT_DIR=/out -e XNET_RECEIPT_NAME='relay-xsh.json' -e XNET_GOODPUT_BIN=/bin/goodput -e XNET_XSH_BIN=/xsh -e XSH_MODULE_PATH=/xnet/src -e XNET_IMAGE_ID='sha256:63eaa9562112946147646bb5c8993aa029c623b726e4d0b86666870c514f964e' -e XNET_SOURCE_COMMIT='13c445c6f978dca65cbc86d4ac554403a03064fa' -e XNET_GOODPUT_SHA256='d8b35f0bd3854865e7334498c596bfec0849bdfe4bf8551ba0bfd8f22bbc137d' -e XNET_GOODPUT_RUSTC='rustc 1.99.1 (58cf8f9c3 2026-10-13); cargo 1.99.1 (5f94df478 2026-08-27)' -e XNET_CARGO_LOCK_SHA256='d7969f1854ae8f0db451c09ff573ff389949d00e6c7f31f8eb9ff9ae9f950392' -e XNET_REPEATS='3' -e XNET_RTT_REPEATS='0' -e XNET_DURATION_MS='2000' -e XNET_FLOWS='1' -e XNET_LOAD_GATE='1.5' -e XNET_NET_BENCH='0' -v '/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-goodput/repo:/xnet:ro' -v '/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-goodput/out:/out' -v '/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-goodput-target/release/goodput:/bin/goodput:ro' -v '/home/josh/repos/laputa-systems/xnet/.work/tools/release-7455894643bc47e87b0b9a108772652d0dbc5203/xsh:/xsh:ro' 'xnet-netns:alpine3.25-n3' /xsh /xnet/dev/n6/goodput/measure.xsh;
+receipt_legend=measure lines are per-repeat results; raw-blast/raw-sink/raw-client/raw-server lines are the generator output; the JSON receipt carries the full row set (sink goodput, offered, loss, per-process CPU per GiB, container cgroup CPU per GiB)
+
+----- inside container -----
+== environment ==
+qualification_claim=false
+measurement_only=true
+phase=relay adapter_mode=xsh repeats=3 rtt_repeats=0 duration_ms=2000 payload_bytes=1200 flows=1 net_bench=false
+source_commit=13c445c6f978dca65cbc86d4ac554403a03064fa
+image_id=sha256:63eaa9562112946147646bb5c8993aa029c623b726e4d0b86666870c514f964e
+kernel=Linux 7.3.9-0-stable x86_64
+goodput=/bin/goodput sha256=d8b35f0bd3854865e7334498c596bfec0849bdfe4bf8551ba0bfd8f22bbc137d
+rmem_max=7500000 cgroup_cpu_stat=true
+loadavg_start=2.86 5.07 9.17 1/1551 15
+load_gate=1.5
+selftest: result mode=selftest status=PASS blast_sent=19999 sink_unique=19999 sink_seq_gaps=1 sink_duplicates=0 sink_out_of_order=0 echo_received=100
+topology: hub bridge; a=10.99.1.1/24 b=10.99.1.2/24 svc=10.99.1.3/24; MTU 1420 on veth/bridge
+adapter-binary: /tmp/xnet-goodput/build-repo/native/adapter/xnet-adapter
+ca: /tmp/xnet-goodput/certs/ca.pem ca-sha256=uS8eJRpeHRqvMmFWFWmX7alHktbBZOTrSgzzQWI6maU=
+certificate: name=ctrl san=DNS:ctrl chain=/tmp/xnet-goodput/certs/ctrl.pem
+certificate: name=relay-a san=DNS:relay-a chain=/tmp/xnet-goodput/certs/relay-a.pem
+relay-config: /tmp/xnet-goodput/relay/relay.json relay=relay-a quota=100000000
+relay-started: pid=104
+controller-config: /tmp/xnet-goodput/ctrl/controller.json lease_ms=600000 relay=true
+controller-started: pid=113 ready=/tmp/xnet-goodput/ctrl/ready
+agent-config: device=alpha netns=a path=/tmp/xnet-goodput/config/alpha.json relay_ca="/tmp/xnet-goodput/certs/ca.pem" adapter_mode=xsh
+agent-config: device=beta netns=b path=/tmp/xnet-goodput/config/beta.json relay_ca="/tmp/xnet-goodput/certs/ca.pem" adapter_mode=xsh
+enrolled: alpha=100.64.0.1 beta=100.64.0.2
+policy: allow-all stored
+xnet-adapter-mode=relay adapter_mode=xsh
+xnet-adapter-state-alpha-pre=from_wg_pkts=0;from_wg_bytes=0;from_underlay_pkts=0;from_underlay_bytes=0;drops=0;oversized=0;relay_connects=1;relay_errors=0;relay_frames_tx=1;relay_frames_rx=1;mode=relay;peer=;
+xnet-adapter-state-beta-pre=from_wg_pkts=0;from_wg_bytes=0;from_underlay_pkts=0;from_underlay_bytes=0;drops=0;oversized=0;relay_connects=1;relay_errors=0;relay_frames_tx=1;relay_frames_rx=1;mode=relay;peer=;
+xnet-path-verified: mode=relay alpha_relay_frames_tx=4 beta_relay_frames_tx=4
+measure path=xnet-relay repeat=1 flows=1 offered_mbps=5727.577900240893 sink_goodput_mbps=149.29 loss_percent=96.96936175918476 blast_sent=1193280 sink_unique=36164 seq_gaps=1153955 adapter_alpha_cpu_ms_per_gib=48371.42982708402 adapter_beta_cpu_ms_per_gib=48297.20256903735 generator_cpu_ms_per_gib=49202.52769301331 relay_cpu_ms_per_gib=51860.11095527781 container_cpu_ms_per_gib=198231.76070300187
+  raw-blast=flow0: result mode=blast sent=1193280 bytes=1431936000 elapsed_ms=2000.058 offered_mbps=5727.58 pps=596622.6 send_errors=0 duration_ms=2000 cpu_user_ms=47.938 cpu_sys_ms=1909.116 cpu_ms=1957.054 cpu_ms_per_gib=1467.50
+  raw-sink=flow0: result mode=sink received=36164 unique=36164 requested=0 malformed=0 bytes=43396800 elapsed_ms=2325.535 goodput_mbps=149.29 pps=15550.8 first_seq=0 max_seq=1190118 seq_gaps=1153955 out_of_order=0 duplicates=0 cpu_user_ms=6.958 cpu_sys_ms=24.578 cpu_ms=31.536 cpu_ms_per_gib=780.28
+measure path=xnet-relay repeat=2 flows=1 offered_mbps=5636.449249023438 sink_goodput_mbps=150.96 loss_percent=96.86733609461005 blast_sent=1174336 sink_unique=36788 seq_gaps=1135536 adapter_alpha_cpu_ms_per_gib=47502.3056040013 adapter_beta_cpu_ms_per_gib=48037.40582073865 generator_cpu_ms_per_gib=48349.563828993516 relay_cpu_ms_per_gib=51345.2980696604 container_cpu_ms_per_gib=195748.5614043072
+  raw-blast=flow0: result mode=blast sent=1174336 bytes=1409203200 elapsed_ms=2000.129 offered_mbps=5636.45 pps=587130.2 send_errors=0 duration_ms=2000 cpu_user_ms=44.976 cpu_sys_ms=1910.713 cpu_ms=1955.689 cpu_ms_per_gib=1490.14
+  raw-sink=flow0: result mode=sink received=36788 unique=36788 requested=0 malformed=0 bytes=44145600 elapsed_ms=2339.444 goodput_mbps=150.96 pps=15725.1 first_seq=0 max_seq=1172323 seq_gaps=1135536 out_of_order=0 duplicates=0 cpu_user_ms=0.000 cpu_sys_ms=32.145 cpu_ms=32.145 cpu_ms_per_gib=781.85
+measure path=xnet-relay repeat=3 flows=1 offered_mbps=5658.85925642982 sink_goodput_mbps=149.42 loss_percent=96.89238749864293 blast_sent=1179008 sink_unique=36639 seq_gaps=1138887 adapter_alpha_cpu_ms_per_gib=47866.435015511706 adapter_beta_cpu_ms_per_gib=48501.39792898278 generator_cpu_ms_per_gib=48584.773443851635 relay_cpu_ms_per_gib=51896.00735100121 container_cpu_ms_per_gib=197438.98271897231
+  raw-blast=flow0: result mode=blast sent=1179008 bytes=1414809600 elapsed_ms=2000.134 offered_mbps=5658.86 pps=589464.5 send_errors=0 duration_ms=2000 cpu_user_ms=47.303 cpu_sys_ms=1909.343 cpu_ms=1956.646 cpu_ms_per_gib=1484.96
+  raw-sink=flow0: result mode=sink received=36639 unique=36639 requested=0 malformed=0 bytes=43966800 elapsed_ms=2353.920 goodput_mbps=149.42 pps=15565.1 first_seq=0 max_seq=1175525 seq_gaps=1138887 out_of_order=0 duplicates=0 cpu_user_ms=2.502 cpu_sys_ms=30.266 cpu_ms=32.768 cpu_ms_per_gib=800.25
+xnet-adapter-state-alpha-post=from_wg_pkts=109594;from_wg_bytes=138523428;from_underlay_pkts=4;from_underlay_bytes=380;drops=0;oversized=0;relay_connects=1;relay_errors=0;relay_frames_tx=109595;relay_frames_rx=5;mode=relay;peer=;
+xnet-adapter-state-beta-post=from_wg_pkts=4;from_wg_bytes=380;from_underlay_pkts=109594;from_underlay_bytes=138523428;drops=0;oversized=0;relay_connects=1;relay_errors=0;relay_frames_tx=5;relay_frames_rx=109595;mode=relay;peer=;
+relay-summary: relay summary accepted=2 binds=2 rejections=0 forwarded_frames=109598 forwarded_bytes=140277376 backpressure=0
+controller-stopped
+loadavg_end=3.12 4.98 9.06 1/1560 2421
+qualification_claim=false
+RECEIPT: /out/relay-xsh.json status=ok saturation_rows=3 rtt_rows=0 legacy_rows=0
+
+----- overall -----
+exit=0

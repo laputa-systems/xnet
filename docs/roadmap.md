@@ -70,4 +70,13 @@ Initial ambitions (not claims): stripped standalone Linux client <=2 MiB includi
 
 ## Resume work
 
+**Resume point (2026-12-30 wind-down): [docs/handoff.md](handoff.md).** Main is
+`d314fc1`; the matrix is 88 cases = 77 passing / 4 implemented / 7 planned
+(`docs/acceptance.md`, `conformance/README.md`). In flight: the XSH pin bump
+to the release from XSH master `82c0f8037` (all four XSH-733 steps 3a–3d)
+waiting on the release's Darwin assets, a clean 4h qualification soak re-run
+on threadripper, and XSH-733 steps 4–5 (closure specialization → first
+compiled client and relay executables). The original roadmap text below is
+kept for history.
+
 Next: N0 only as the integration milestone, with parallel B/C/D/E spikes on synthetic contracts. Set up actual native tools and freeze reference revisions, prove stock-WireGuard packet exchange, select the packet backend with measured relay feasibility, build the simulator/namespace harness and review the threat model before N1. No implementation, CI, native qualification, production migration or performance measurements have been performed by this roadmap commit.

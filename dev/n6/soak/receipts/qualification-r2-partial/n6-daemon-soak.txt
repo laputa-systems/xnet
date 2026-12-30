@@ -1,0 +1,171 @@
+# N6-E-UNIT-001 long-running daemon reliability soak receipt
+
+case: N6-E-UNIT-001
+gate-profile: qualification
+finished-utc: unknown
+started-utc: 2026-12-30T19:50:44Z
+host: 66f3c0c543af
+kernel: Linux 7.3.9-0-stable x86_64
+host-loadavg: start=6.30 7.99 9.58 6/1813 544 end=not-recorded
+image-id: sha256:a33146048e1dc4f21e67a7988ecbbc0f2812c7303adbf598595f7d24145c67d6
+xnet-commit: 4c9c390b96c2bc1621e6e27b947d18e66d17fb85
+source-commit: 4c9c390b96c2bc1621e6e27b947d18e66d17fb85
+xsh: xsh 0.0.1 (72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2) sha256=a0a332d49c2f89129bb878865d9ae92c9e448893d992ff4a3bb37f01cc5a5ca1
+seed: 20261229
+duration-s: 0 (requested 14400, minimum gate 14400)
+duration-note: PASS is tied to this recorded continuous real-time duration; longer multi-day runs reuse this harness and update the receipt
+chaos-events: planned=217 executed=106 failures=2 gate-min-events=30 gate-min-per-kind=2
+runtime-config: tick_ms=500 adapter_mode=c probe_interval_ms=1000 sync_interval_ms=5000 lease_ms=600000 topology=router-fixed-nat nat-identities=fresh-per-rebind sample_interval_s=15
+
+## Chaos events by kind
+kind=suspend_resume count=27 failures=0
+kind=nat_rebind count=27 failures=1
+kind=controller_outage count=26 failures=0
+kind=relay_failure count=26 failures=1
+
+## Recovery by kind (ms)
+kind=controller_outage count=26 failures=0 p50_ms=12850 p95_ms=28630 max_ms=30680 bound_ms=90000
+kind=nat_rebind count=27 failures=1 p50_ms=9270 p95_ms=46330 max_ms=47700 bound_ms=120000
+kind=relay_failure count=26 failures=1 p50_ms=7270 p95_ms=55740 max_ms=90020 bound_ms=90000
+kind=suspend_resume count=27 failures=0 p50_ms=3810 p95_ms=11970 max_ms=14300 bound_ms=90000
+event-detail:
+  idx=1 kind=suspend_resume at=2026-12-30T19:52:34Z fault_ms=21020 recovery_ms=4880 bound_ms=90000 outcome=ok detail=ticks_before=220 hold_ok=1 adapter_pid=255 reason=none
+  idx=2 kind=nat_rebind at=2026-12-30T19:54:26Z fault_ms=0 recovery_ms=6770 bound_ms=120000 outcome=ok detail=fallback_ms=4640 relearn_ms=2090 mapping=k1
+  idx=3 kind=controller_outage at=2026-12-30T19:56:20Z fault_ms=20430 recovery_ms=15370 bound_ms=90000 outcome=ok detail=generation_before=4 generation_after=4 generation_delta=0 hold_ok=1 outage_echo_checks=7 reason=ok
+  idx=4 kind=relay_failure at=2026-12-30T19:58:40Z fault_ms=24980 recovery_ms=3520 bound_ms=90000 outcome=ok detail=relay_recovery_ms=3520 direct_recovery_ms=3750 hold_ok=1 outage_echo_failed=1 connects_before=3 connects_after=0 reason=ok
+  idx=5 kind=nat_rebind at=2026-12-30T20:00:51Z fault_ms=0 recovery_ms=9760 bound_ms=120000 outcome=ok detail=fallback_ms=6140 relearn_ms=3600 mapping=k2
+  idx=6 kind=relay_failure at=2026-12-30T20:02:30Z fault_ms=19370 recovery_ms=5240 bound_ms=90000 outcome=ok detail=relay_recovery_ms=5240 direct_recovery_ms=2590 hold_ok=1 outage_echo_failed=1 connects_before=1 connects_after=0 reason=ok
+  idx=7 kind=controller_outage at=2026-12-30T20:04:05Z fault_ms=36720 recovery_ms=27030 bound_ms=90000 outcome=ok detail=generation_before=6 generation_after=6 generation_delta=0 hold_ok=1 outage_echo_checks=12 reason=ok
+  idx=8 kind=suspend_resume at=2026-12-30T20:06:50Z fault_ms=29020 recovery_ms=5660 bound_ms=90000 outcome=ok detail=ticks_before=1767 hold_ok=1 adapter_pid=21958 reason=none
+  idx=9 kind=suspend_resume at=2026-12-30T20:09:14Z fault_ms=30030 recovery_ms=4640 bound_ms=90000 outcome=ok detail=ticks_before=1982 hold_ok=1 adapter_pid=21958 reason=none
+  idx=10 kind=nat_rebind at=2026-12-30T20:10:58Z fault_ms=0 recovery_ms=7240 bound_ms=120000 outcome=ok detail=fallback_ms=5140 relearn_ms=2080 mapping=k3
+  idx=11 kind=relay_failure at=2026-12-30T20:12:55Z fault_ms=20380 recovery_ms=4250 bound_ms=90000 outcome=ok detail=relay_recovery_ms=4250 direct_recovery_ms=4120 hold_ok=1 outage_echo_failed=1 connects_before=3 connects_after=0 reason=ok
+  idx=12 kind=controller_outage at=2026-12-30T20:15:08Z fault_ms=42580 recovery_ms=24960 bound_ms=90000 outcome=ok detail=generation_before=10 generation_after=12 generation_delta=2 hold_ok=1 outage_echo_checks=14 reason=ok
+  idx=13 kind=controller_outage at=2026-12-30T20:17:42Z fault_ms=26050 recovery_ms=9290 bound_ms=90000 outcome=ok detail=generation_before=12 generation_after=12 generation_delta=0 hold_ok=1 outage_echo_checks=9 reason=ok
+  idx=14 kind=nat_rebind at=2026-12-30T20:19:27Z fault_ms=0 recovery_ms=9250 bound_ms=120000 outcome=ok detail=fallback_ms=5640 relearn_ms=3600 mapping=k4
+  idx=15 kind=suspend_resume at=2026-12-30T20:21:08Z fault_ms=27020 recovery_ms=6740 bound_ms=90000 outcome=ok detail=ticks_before=3202 hold_ok=1 adapter_pid=40679 reason=none
+  idx=16 kind=relay_failure at=2026-12-30T20:23:06Z fault_ms=26880 recovery_ms=10330 bound_ms=90000 outcome=ok detail=relay_recovery_ms=10330 direct_recovery_ms=2600 hold_ok=1 outage_echo_failed=1 connects_before=3 connects_after=1 reason=ok
+  idx=17 kind=nat_rebind at=2026-12-30T20:25:42Z fault_ms=0 recovery_ms=8230 bound_ms=120000 outcome=ok detail=fallback_ms=5630 relearn_ms=2590 mapping=k5
+  idx=18 kind=suspend_resume at=2026-12-30T20:27:32Z fault_ms=18020 recovery_ms=3120 bound_ms=90000 outcome=ok detail=ticks_before=3815 hold_ok=1 adapter_pid=60536 reason=none
+  idx=19 kind=controller_outage at=2026-12-30T20:29:12Z fault_ms=33730 recovery_ms=30680 bound_ms=90000 outcome=ok detail=generation_before=16 generation_after=16 generation_delta=0 hold_ok=1 outage_echo_checks=11 reason=ok
+  idx=20 kind=relay_failure at=2026-12-30T20:31:37Z fault_ms=27390 recovery_ms=9320 bound_ms=90000 outcome=ok detail=relay_recovery_ms=9320 direct_recovery_ms=4850 hold_ok=1 outage_echo_failed=1 connects_before=2 connects_after=0 reason=ok
+  idx=21 kind=controller_outage at=2026-12-30T20:34:08Z fault_ms=26550 recovery_ms=7770 bound_ms=90000 outcome=ok detail=generation_before=18 generation_after=18 generation_delta=0 hold_ok=1 outage_echo_checks=9 reason=ok
+  idx=22 kind=relay_failure at=2026-12-30T20:36:23Z fault_ms=22380 recovery_ms=2710 bound_ms=90000 outcome=ok detail=relay_recovery_ms=2710 direct_recovery_ms=3100 hold_ok=1 outage_echo_failed=1 connects_before=1 connects_after=1 reason=ok
+  idx=23 kind=nat_rebind at=2026-12-30T20:38:27Z fault_ms=0 recovery_ms=8230 bound_ms=120000 outcome=ok detail=fallback_ms=5120 relearn_ms=3100 mapping=k6
+  idx=24 kind=suspend_resume at=2026-12-30T20:40:03Z fault_ms=25520 recovery_ms=2100 bound_ms=90000 outcome=ok detail=ticks_before=5190 hold_ok=1 adapter_pid=84680 reason=none
+  idx=25 kind=relay_failure at=2026-12-30T20:42:19Z fault_ms=25370 recovery_ms=11840 bound_ms=90000 outcome=ok detail=relay_recovery_ms=11840 direct_recovery_ms=9150 hold_ok=1 outage_echo_failed=1 connects_before=1 connects_after=0 reason=ok
+  idx=26 kind=nat_rebind at=2026-12-30T20:44:23Z fault_ms=0 recovery_ms=13760 bound_ms=120000 outcome=ok detail=fallback_ms=8650 relearn_ms=5100 mapping=k7
+  idx=27 kind=suspend_resume at=2026-12-30T20:45:41Z fault_ms=11580 recovery_ms=5140 bound_ms=90000 outcome=ok detail=ticks_before=5752 hold_ok=1 adapter_pid=95396 reason=none
+  idx=28 kind=controller_outage at=2026-12-30T20:47:25Z fault_ms=44400 recovery_ms=18440 bound_ms=90000 outcome=ok detail=generation_before=24 generation_after=24 generation_delta=0 hold_ok=1 outage_echo_checks=15 reason=ok
+  idx=29 kind=suspend_resume at=2026-12-30T20:49:50Z fault_ms=26020 recovery_ms=3620 bound_ms=90000 outcome=ok detail=ticks_before=6186 hold_ok=1 adapter_pid=95396 reason=none
+  idx=30 kind=nat_rebind at=2026-12-30T20:52:01Z fault_ms=0 recovery_ms=8740 bound_ms=120000 outcome=ok detail=fallback_ms=5640 relearn_ms=3100 mapping=k8
+  idx=31 kind=controller_outage at=2026-12-30T20:53:26Z fault_ms=18490 recovery_ms=16770 bound_ms=90000 outcome=ok detail=generation_before=26 generation_after=26 generation_delta=0 hold_ok=1 outage_echo_checks=6 reason=ok
+  idx=32 kind=relay_failure at=2026-12-30T20:55:38Z fault_ms=19880 recovery_ms=5260 bound_ms=90000 outcome=ok detail=relay_recovery_ms=5260 direct_recovery_ms=3100 hold_ok=1 outage_echo_failed=1 connects_before=2 connects_after=0 reason=ok
+  idx=33 kind=controller_outage at=2026-12-30T20:57:24Z fault_ms=40340 recovery_ms=24590 bound_ms=90000 outcome=ok detail=generation_before=28 generation_after=28 generation_delta=0 hold_ok=1 outage_echo_checks=14 reason=ok
+  idx=34 kind=nat_rebind at=2026-12-30T21:00:29Z fault_ms=0 recovery_ms=8240 bound_ms=120000 outcome=ok detail=fallback_ms=5640 relearn_ms=2590 mapping=k9
+  idx=35 kind=suspend_resume at=2026-12-30T21:01:50Z fault_ms=17010 recovery_ms=2110 bound_ms=90000 outcome=ok detail=ticks_before=7467 hold_ok=1 adapter_pid=120064 reason=none
+  idx=36 kind=relay_failure at=2026-12-30T21:04:07Z fault_ms=29890 recovery_ms=7270 bound_ms=90000 outcome=ok detail=relay_recovery_ms=7270 direct_recovery_ms=4140 hold_ok=1 outage_echo_failed=1 connects_before=2 connects_after=0 reason=ok
+  idx=37 kind=relay_failure at=2026-12-30T21:06:27Z fault_ms=15380 recovery_ms=9300 bound_ms=90000 outcome=ok detail=relay_recovery_ms=9300 direct_recovery_ms=3110 hold_ok=1 outage_echo_failed=1 connects_before=1 connects_after=0 reason=ok
+  idx=38 kind=controller_outage at=2026-12-30T21:08:59Z fault_ms=23480 recovery_ms=12850 bound_ms=90000 outcome=ok detail=generation_before=32 generation_after=32 generation_delta=0 hold_ok=1 outage_echo_checks=8 reason=ok
+  idx=39 kind=suspend_resume at=2026-12-30T21:11:12Z fault_ms=14010 recovery_ms=3110 bound_ms=90000 outcome=ok detail=ticks_before=8485 hold_ok=1 adapter_pid=140174 reason=none
+  idx=40 kind=nat_rebind at=2026-12-30T21:13:20Z fault_ms=0 recovery_ms=8740 bound_ms=120000 outcome=ok detail=fallback_ms=5630 relearn_ms=3090 mapping=k10
+  idx=41 kind=nat_rebind at=2026-12-30T21:15:07Z fault_ms=0 recovery_ms=9780 bound_ms=120000 outcome=ok detail=fallback_ms=6160 relearn_ms=3610 mapping=k11
+  idx=42 kind=relay_failure at=2026-12-30T21:17:06Z fault_ms=22380 recovery_ms=2190 bound_ms=90000 outcome=ok detail=relay_recovery_ms=2190 direct_recovery_ms=3100 hold_ok=1 outage_echo_failed=1 connects_before=2 connects_after=0 reason=ok
+  idx=43 kind=suspend_resume at=2026-12-30T21:19:40Z fault_ms=24540 recovery_ms=2650 bound_ms=90000 outcome=ok detail=ticks_before=9372 hold_ok=1 adapter_pid=158225 reason=none
+  idx=44 kind=controller_outage at=2026-12-30T21:21:16Z fault_ms=25560 recovery_ms=11350 bound_ms=90000 outcome=ok detail=generation_before=36 generation_after=36 generation_delta=0 hold_ok=1 outage_echo_checks=9 reason=ok
+  idx=45 kind=suspend_resume at=2026-12-30T21:23:52Z fault_ms=14520 recovery_ms=14300 bound_ms=90000 outcome=ok detail=ticks_before=9806 hold_ok=1 adapter_pid=158225 reason=none
+  idx=46 kind=relay_failure at=2026-12-30T21:25:36Z fault_ms=20870 recovery_ms=4240 bound_ms=90000 outcome=ok detail=relay_recovery_ms=4240 direct_recovery_ms=6680 hold_ok=1 outage_echo_failed=1 connects_before=3 connects_after=0 reason=ok
+  idx=47 kind=controller_outage at=2026-12-30T21:27:36Z fault_ms=16370 recovery_ms=3710 bound_ms=90000 outcome=ok detail=generation_before=40 generation_after=40 generation_delta=0 hold_ok=1 outage_echo_checks=6 reason=ok
+  idx=48 kind=nat_rebind at=2026-12-30T21:29:41Z fault_ms=0 recovery_ms=8750 bound_ms=120000 outcome=ok detail=fallback_ms=5640 relearn_ms=3090 mapping=k12
+  idx=49 kind=suspend_resume at=2026-12-30T21:30:55Z fault_ms=24520 recovery_ms=3110 bound_ms=90000 outcome=ok detail=ticks_before=10524 hold_ok=1 adapter_pid=173269 reason=none
+  idx=50 kind=relay_failure at=2026-12-30T21:32:24Z fault_ms=28390 recovery_ms=17710 bound_ms=90000 outcome=ok detail=relay_recovery_ms=17710 direct_recovery_ms=2600 hold_ok=1 outage_echo_failed=1 connects_before=3 connects_after=0 reason=ok
+  idx=51 kind=controller_outage at=2026-12-30T21:35:19Z fault_ms=33660 recovery_ms=28630 bound_ms=90000 outcome=ok detail=generation_before=42 generation_after=42 generation_delta=0 hold_ok=1 outage_echo_checks=11 reason=ok
+  idx=52 kind=nat_rebind at=2026-12-30T21:37:57Z fault_ms=0 recovery_ms=9740 bound_ms=120000 outcome=ok detail=fallback_ms=6130 relearn_ms=3600 mapping=k13
+  idx=53 kind=controller_outage at=2026-12-30T21:39:28Z fault_ms=28590 recovery_ms=8270 bound_ms=90000 outcome=ok detail=generation_before=44 generation_after=44 generation_delta=0 hold_ok=1 outage_echo_checks=10 reason=ok
+  idx=54 kind=relay_failure at=2026-12-30T21:41:19Z fault_ms=30390 recovery_ms=7870 bound_ms=90000 outcome=ok detail=relay_recovery_ms=7870 direct_recovery_ms=3130 hold_ok=1 outage_echo_failed=1 connects_before=2 connects_after=0 reason=ok
+  idx=55 kind=nat_rebind at=2026-12-30T21:43:13Z fault_ms=0 recovery_ms=8770 bound_ms=120000 outcome=ok detail=fallback_ms=5660 relearn_ms=3100 mapping=k14
+  idx=56 kind=suspend_resume at=2026-12-30T21:44:34Z fault_ms=28520 recovery_ms=3130 bound_ms=90000 outcome=ok detail=ticks_before=12017 hold_ok=1 adapter_pid=203239 reason=none
+  idx=57 kind=nat_rebind at=2026-12-30T21:46:59Z fault_ms=0 recovery_ms=13360 bound_ms=120000 outcome=ok detail=fallback_ms=5650 relearn_ms=7700 mapping=k15
+  idx=58 kind=suspend_resume at=2026-12-30T21:48:57Z fault_ms=30030 recovery_ms=5680 bound_ms=90000 outcome=ok detail=ticks_before=12405 hold_ok=1 adapter_pid=203239 reason=none
+  idx=59 kind=relay_failure at=2026-12-30T21:50:33Z fault_ms=12380 recovery_ms=13160 bound_ms=90000 outcome=ok detail=relay_recovery_ms=13160 direct_recovery_ms=3610 hold_ok=1 outage_echo_failed=1 connects_before=3 connects_after=1 reason=ok
+  idx=60 kind=controller_outage at=2026-12-30T21:52:14Z fault_ms=34790 recovery_ms=28080 bound_ms=90000 outcome=ok detail=generation_before=49 generation_after=50 generation_delta=1 hold_ok=1 outage_echo_checks=12 reason=ok
+  idx=61 kind=suspend_resume at=2026-12-30T21:54:52Z fault_ms=11510 recovery_ms=3130 bound_ms=90000 outcome=ok detail=ticks_before=12975 hold_ok=1 adapter_pid=219111 reason=none
+  idx=62 kind=nat_rebind at=2026-12-30T21:56:12Z fault_ms=0 recovery_ms=8750 bound_ms=120000 outcome=ok detail=fallback_ms=5140 relearn_ms=3600 mapping=k16
+  idx=63 kind=relay_failure at=2026-12-30T21:57:32Z fault_ms=27380 recovery_ms=9290 bound_ms=90000 outcome=ok detail=relay_recovery_ms=9290 direct_recovery_ms=3100 hold_ok=1 outage_echo_failed=1 connects_before=2 connects_after=0 reason=ok
+  idx=64 kind=controller_outage at=2026-12-30T22:00:17Z fault_ms=35720 recovery_ms=28070 bound_ms=90000 outcome=ok detail=generation_before=52 generation_after=52 generation_delta=0 hold_ok=1 outage_echo_checks=12 reason=ok
+  idx=65 kind=nat_rebind at=2026-12-30T22:03:08Z fault_ms=0 recovery_ms=7750 bound_ms=120000 outcome=ok detail=fallback_ms=5150 relearn_ms=2590 mapping=k17
+  idx=66 kind=relay_failure at=2026-12-30T22:04:20Z fault_ms=13380 recovery_ms=2700 bound_ms=90000 outcome=ok detail=relay_recovery_ms=2700 direct_recovery_ms=3110 hold_ok=1 outage_echo_failed=1 connects_before=2 connects_after=0 reason=ok
+  idx=67 kind=controller_outage at=2026-12-30T22:05:55Z fault_ms=39270 recovery_ms=22940 bound_ms=90000 outcome=ok detail=generation_before=54 generation_after=54 generation_delta=0 hold_ok=1 outage_echo_checks=13 reason=ok
+  idx=68 kind=suspend_resume at=2026-12-30T22:08:32Z fault_ms=26020 recovery_ms=4130 bound_ms=90000 outcome=ok detail=ticks_before=14509 hold_ok=1 adapter_pid=245659 reason=none
+  idx=69 kind=relay_failure at=2026-12-30T22:10:12Z fault_ms=14890 recovery_ms=2240 bound_ms=90000 outcome=ok detail=relay_recovery_ms=2240 direct_recovery_ms=6210 hold_ok=1 outage_echo_failed=1 connects_before=2 connects_after=0 reason=ok
+  idx=70 kind=suspend_resume at=2026-12-30T22:11:48Z fault_ms=19020 recovery_ms=3620 bound_ms=90000 outcome=ok detail=ticks_before=14807 hold_ok=1 adapter_pid=256951 reason=none
+  idx=71 kind=controller_outage at=2026-12-30T22:14:11Z fault_ms=29800 recovery_ms=3750 bound_ms=90000 outcome=ok detail=generation_before=58 generation_after=58 generation_delta=0 hold_ok=1 outage_echo_checks=10 reason=ok
+  idx=72 kind=nat_rebind at=2026-12-30T22:16:21Z fault_ms=0 recovery_ms=14600 bound_ms=120000 outcome=ok detail=fallback_ms=9210 relearn_ms=5160 mapping=k18
+  idx=73 kind=controller_outage at=2026-12-30T22:17:54Z fault_ms=33170 recovery_ms=3310 bound_ms=90000 outcome=ok detail=generation_before=59 generation_after=60 generation_delta=1 hold_ok=1 outage_echo_checks=11 reason=ok
+  idx=74 kind=suspend_resume at=2026-12-30T22:19:31Z fault_ms=15680 recovery_ms=11970 bound_ms=90000 outcome=ok detail=ticks_before=15544 hold_ok=1 adapter_pid=267078 reason=none
+  idx=75 kind=relay_failure at=2026-12-30T22:21:21Z fault_ms=13930 recovery_ms=3350 bound_ms=90000 outcome=ok detail=relay_recovery_ms=3350 direct_recovery_ms=3120 hold_ok=1 outage_echo_failed=1 connects_before=2 connects_after=1 reason=ok
+  idx=76 kind=nat_rebind at=2026-12-30T22:22:57Z fault_ms=0 recovery_ms=11890 bound_ms=120000 outcome=ok detail=fallback_ms=7740 relearn_ms=4130 mapping=k19
+  idx=77 kind=nat_rebind at=2026-12-30T22:24:23Z fault_ms=0 recovery_ms=9260 bound_ms=120000 outcome=ok detail=fallback_ms=6150 relearn_ms=3100 mapping=k20
+  idx=78 kind=relay_failure at=2026-12-30T22:26:12Z fault_ms=27080 recovery_ms=55740 bound_ms=90000 outcome=ok detail=relay_recovery_ms=55740 direct_recovery_ms=4330 hold_ok=1 outage_echo_failed=1 connects_before=1 connects_after=2 reason=ok
+  idx=79 kind=suspend_resume at=2026-12-30T22:29:33Z fault_ms=16620 recovery_ms=4490 bound_ms=90000 outcome=ok detail=ticks_before=16375 hold_ok=1 adapter_pid=289490 reason=none
+  idx=80 kind=controller_outage at=2026-12-30T22:31:34Z fault_ms=28170 recovery_ms=9020 bound_ms=90000 outcome=ok detail=generation_before=64 generation_after=64 generation_delta=0 hold_ok=1 outage_echo_checks=10 reason=ok
+  idx=81 kind=suspend_resume at=2026-12-30T22:34:04Z fault_ms=21020 recovery_ms=4700 bound_ms=90000 outcome=ok detail=ticks_before=16741 hold_ok=1 adapter_pid=289490 reason=none
+  idx=82 kind=nat_rebind at=2026-12-30T22:35:38Z fault_ms=0 recovery_ms=12450 bound_ms=120000 outcome=ok detail=fallback_ms=7040 relearn_ms=5240 mapping=k21
+  idx=83 kind=controller_outage at=2026-12-30T22:37:23Z fault_ms=17870 recovery_ms=14480 bound_ms=90000 outcome=ok detail=generation_before=66 generation_after=66 generation_delta=0 hold_ok=1 outage_echo_checks=6 reason=ok
+  idx=84 kind=relay_failure at=2026-12-30T22:39:32Z fault_ms=16870 recovery_ms=1690 bound_ms=90000 outcome=ok detail=relay_recovery_ms=1690 direct_recovery_ms=3120 hold_ok=1 outage_echo_failed=1 connects_before=4 connects_after=1 reason=ok
+  idx=85 kind=relay_failure at=2026-12-30T22:41:36Z fault_ms=20880 recovery_ms=4250 bound_ms=90000 outcome=ok detail=relay_recovery_ms=4250 direct_recovery_ms=3610 hold_ok=1 outage_echo_failed=1 connects_before=1 connects_after=0 reason=ok
+  idx=86 kind=nat_rebind at=2026-12-30T22:44:10Z fault_ms=0 recovery_ms=47700 bound_ms=120000 outcome=ok detail=fallback_ms=43580 relearn_ms=4110 mapping=k22
+  idx=87 kind=suspend_resume at=2026-12-30T22:46:41Z fault_ms=25010 recovery_ms=5150 bound_ms=90000 outcome=ok detail=ticks_before=17982 hold_ok=1 adapter_pid=321678 reason=none
+  idx=88 kind=controller_outage at=2026-12-30T22:48:35Z fault_ms=32660 recovery_ms=3200 bound_ms=90000 outcome=ok detail=generation_before=71 generation_after=72 generation_delta=1 hold_ok=1 outage_echo_checks=11 reason=ok
+  idx=89 kind=relay_failure at=2026-12-30T22:50:14Z fault_ms=24880 recovery_ms=11320 bound_ms=90000 outcome=ok detail=relay_recovery_ms=11320 direct_recovery_ms=3100 hold_ok=1 outage_echo_failed=1 connects_before=2 connects_after=0 reason=ok
+  idx=90 kind=nat_rebind at=2026-12-30T22:52:47Z fault_ms=0 recovery_ms=12850 bound_ms=120000 outcome=ok detail=fallback_ms=9210 relearn_ms=3600 mapping=k23
+  idx=91 kind=suspend_resume at=2026-12-30T22:54:06Z fault_ms=12010 recovery_ms=3620 bound_ms=90000 outcome=ok detail=ticks_before=18730 hold_ok=1 adapter_pid=332399 reason=none
+  idx=92 kind=controller_outage at=2026-12-30T22:56:00Z fault_ms=20950 recovery_ms=15980 bound_ms=90000 outcome=ok detail=generation_before=74 generation_after=74 generation_delta=0 hold_ok=1 outage_echo_checks=7 reason=ok
+  idx=93 kind=relay_failure at=2026-12-30T22:58:32Z fault_ms=29900 recovery_ms=7370 bound_ms=90000 outcome=ok detail=relay_recovery_ms=7370 direct_recovery_ms=6740 hold_ok=1 outage_echo_failed=1 connects_before=1 connects_after=0 reason=ok
+  idx=94 kind=controller_outage at=2026-12-30T23:00:30Z fault_ms=17370 recovery_ms=2700 bound_ms=90000 outcome=ok detail=generation_before=76 generation_after=76 generation_delta=0 hold_ok=1 outage_echo_checks=6 reason=ok
+  idx=95 kind=nat_rebind at=2026-12-30T23:02:04Z fault_ms=0 recovery_ms=46330 bound_ms=120000 outcome=failed detail=stage=fallback mapping=k24 reason=timeout-nat-fallback
+  idx=96 kind=suspend_resume at=2026-12-30T23:04:01Z fault_ms=23020 recovery_ms=3130 bound_ms=90000 outcome=ok detail=ticks_before=19779 hold_ok=1 adapter_pid=356185 reason=none
+  idx=97 kind=nat_rebind at=2026-12-30T23:05:58Z fault_ms=0 recovery_ms=9270 bound_ms=120000 outcome=ok detail=fallback_ms=5650 relearn_ms=3610 mapping=k25
+  idx=98 kind=controller_outage at=2026-12-30T23:07:34Z fault_ms=22490 recovery_ms=10310 bound_ms=90000 outcome=ok detail=generation_before=78 generation_after=78 generation_delta=0 hold_ok=1 outage_echo_checks=8 reason=ok
+  idx=99 kind=suspend_resume at=2026-12-30T23:09:26Z fault_ms=24030 recovery_ms=2610 bound_ms=90000 outcome=ok detail=ticks_before=20324 hold_ok=1 adapter_pid=356185 reason=none
+  idx=100 kind=relay_failure at=2026-12-30T23:11:44Z fault_ms=20410 recovery_ms=11120 bound_ms=90000 outcome=ok detail=relay_recovery_ms=11120 direct_recovery_ms=4290 hold_ok=1 outage_echo_failed=1 connects_before=2 connects_after=0 reason=ok
+  idx=101 kind=relay_failure at=2026-12-30T23:13:59Z fault_ms=20910 recovery_ms=90020 bound_ms=90000 outcome=failed detail=relay_recovery_ms=90020 direct_recovery_ms=60380 hold_ok=1 outage_echo_failed=1 connects_before=1 connects_after=1 reason=recovery-60380ms-exceeds-60000ms
+  idx=102 kind=nat_rebind at=2026-12-30T23:18:16Z fault_ms=0 recovery_ms=20310 bound_ms=120000 outcome=ok detail=fallback_ms=12920 relearn_ms=7200 mapping=k26
+  idx=103 kind=suspend_resume at=2026-12-30T23:20:13Z fault_ms=28050 recovery_ms=3810 bound_ms=90000 outcome=ok detail=ticks_before=21311 hold_ok=1 adapter_pid=391267 reason=none
+  idx=104 kind=controller_outage at=2026-12-30T23:21:55Z fault_ms=32090 recovery_ms=5730 bound_ms=90000 outcome=ok detail=generation_before=84 generation_after=84 generation_delta=0 hold_ok=1 outage_echo_checks=11 reason=ok
+  idx=105 kind=suspend_resume at=2026-12-30T23:24:04Z fault_ms=11510 recovery_ms=4160 bound_ms=90000 outcome=ok detail=ticks_before=21656 hold_ok=1 adapter_pid=391267 reason=none
+  idx=106 kind=nat_rebind at=2026-12-30T23:26:06Z fault_ms=0 recovery_ms=13660 bound_ms=120000 outcome=ok detail=fallback_ms=10060 relearn_ms=3600 mapping=k27
+
+## Recovery failures
+idx=95 kind=nat_rebind outcome=failed recovery_ms=46330 bound_ms=120000 bounds_ok=0 detail=stage=fallback mapping=k24 reason=timeout-nat-fallback
+idx=101 kind=relay_failure outcome=failed recovery_ms=90020 bound_ms=90000 bounds_ok=0 detail=relay_recovery_ms=90020 direct_recovery_ms=60380 hold_ok=1 outage_echo_failed=1 connects_before=1 connects_after=1 reason=recovery-60380ms-exceeds-60000ms
+
+## Health samples and bounded resources
+samples: count=838 last_t_s=12941 echo_failures=132 daemons-alive-all=1
+memory: pss_final_kb=9024 (alpha=8920 beta=9024) pss_peak_kb=25452 bound_kb=65536 adapter_pss_peak_kb=5352 bound_kb=32768 rss_max_kb=40424 bound_kb=131072
+memory-creep: warmup_s=0 window_s=1 alpha_first_mean_kb=20108 alpha_last_mean_kb=13239 alpha_delta_kb=-6869 alpha_allowed_kb=2048 beta_first_mean_kb=19932 beta_last_mean_kb=11714 beta_delta_kb=-8218 beta_allowed_kb=2048 rule=+10%-or-2048kB
+cpu: mean_ms_per_s=22 peak_ms_per_s=49 bound_mean_ms_per_s=100
+fd: max=9 bound=128
+threads: max=4 bound=128
+event-log: total=19694 errors=273 probe_answered=13204 adapter_exit=0 adapter_restart=369 relay_degraded=388 relay_recovered=122 rotate=0 path_events=320
+enrollment-state: key_sha_alpha_start= key_sha_alpha_end= key_sha_beta_start= key_sha_beta_end= key_changed_sample=0 modes_ok=1 state_perms_ok=0 rotate_events=0
+final-health: echo=1 alpha_state=running alpha_path=direct alpha_sync=ok alpha_relay=ready alpha_gen=86 alpha_ticks=21874 alpha_adapter_running=1 beta_state=running beta_path=direct beta_sync=ok beta_relay=ready beta_gen=86 beta_ticks=22853 beta_adapter_running=1 clean_stop_ok=0
+
+## Verdicts
+verdict: duration=FAIL duration_s=0 gate_duration_s=14400
+verdict: events=PASS events=106 gate_min_events=30
+verdict: kinds=PASS gate_min_per_kind=2 counts=27,26,26,27
+verdict: recovery=FAIL failures=2
+verdict: baseline=PASS aborted=0 baseline_failures=0
+verdict: daemon-alive=FAIL alive_all=1 clean_stop_ok=0
+verdict: final-health=PASS echo=1 paths=direct/direct sync=ok/ok relay=ready/ready
+verdict: memory-pss=PASS pss_peak_kb=25452 adapter_pss_peak_kb=5352 rss_max_kb=40424
+verdict: memory-creep=PASS alpha_delta_kb=-6869 beta_delta_kb=-8218
+verdict: fd=PASS fd_max=9 bound=128
+verdict: threads=PASS threads_max=4 bound=128
+verdict: cpu=PASS mean_ms_per_s=22 bound=100
+verdict: enrollment=FAIL key_changed=0 key_meta_ok=false modes_ok=1 state_perms_ok=0 rotate=0
+verdict: complete=FAIL finished=0 partial=true
+
+verdict: FAIL
+N6_SOAK FAIL duration_s=0 events=106 failures=2 pss_final_kb=9024 rss_max_kb=40424 fd_max=9 cpu_ms_per_s_mean=22

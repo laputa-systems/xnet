@@ -395,7 +395,7 @@ Harness findings recorded:
   (`N6_SOAK PASS duration_s=3609 events=104 failures=0 pss_final_kb=11160
   rss_max_kb=38444 fd_max=9 cpu_ms_per_s_mean=18`; NAT recovery p50/p95/max
   9020/14120/14820 ms vs 120 s); a full 4 h qualification re-run on the fixed
-  lifecycle is the follow-up.
+  lifecycle is the follow-up. Partial qualification attempt on the fixed candidate (`dev/n6/soak/receipts/qualification-r2-partial/`, xnet `4c9c390`, container `xnet-soak-qualification-r2-1798660226`, started 19:50:44Z, lifted by the owner at 23:26:33Z after 3 h 36 m; `--partial` render: `N6_SOAK FAIL duration_s=0 events=106 failures=2 pss_final_kb=9024 rss_max_kb=40424 fd_max=9 cpu_ms_per_s_mean=22`): 106 events (27 suspend_resume, 27 nat_rebind, 26 controller_outage, 26 relay_failure; nat identities `k1..k27`), 104 ok, 2 failed — idx 95 `nat_rebind` at 23:02:04Z `stage=fallback mapping=k24 reason=timeout-nat-fallback` (recovery 46,330 ms, fallback wait 45 s timed out; cause not isolated, host load high) and idx 101 `relay_failure` at 23:13:59Z `relay_recovery_ms=90020 direct_recovery_ms=60380` against 90,000/60,000 ms bounds caused by operator wind-down cleanup deleting the threadripper staging repo while the container ran (`/xnet` restored mid-run; events 102–106 ok). Not a qualification PASS; a clean 4 h re-run and the idx 95 timeout are the follow-up. The passing 4 h receipt above stays historical for the pre-#37 candidate.
 - **Relay restart churn (fixed 2026-12-29)**: the 195 adapter restarts in the
   15-minute smoke came from relay-unhealthy restarts that reset `failures`
   after each successful adapter start, so the daemon respawned the adapter

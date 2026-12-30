@@ -186,3 +186,6 @@ manifest_check=xnet-closure ok exit 0 (xsh dev/xnet_closure.xsh from 4c2e1a856, 
 combined_3a_3b=numbers identical to step 3a: hybrid 1,358/1,819 (74.7%), strict 829/1,819 (45.6%), union 566/817 (220 boundary sites in 113 functions); no regression because the remaining captured variables are xnet module-level mutable state, refused by design (#1836 fail-closed)
 cross_check_receipt=dev/n6/native-compile/receipts/m0b-hybrid-probe-step3a-release.txt (local debug native-lex built from the release commit 72cf45b24, sha256 36823633..., 190,971,760 B, and earlier from 4c2e1a856, sha256 f1414807..., 190,947,536 B; both driver output and raw hybrid logs identical to this receipt)
 xsh_733_remaining=still needs the M0 artifact: closure specialization/runtime trimming + the first compiled xnet binary
+
+--- follow-up: combined 3a–3d on XSH master 82c0f8037 (2026-12-30T21:25Z) ---
+followup_receipt=dev/n6/native-compile/receipts/m0b-hybrid-probe-step3c.txt (XSH master 82c0f8037, steps 3a+3b+3c+3d; xnet 2f511d1, manifest 22e1d882…, closure +5 daemonlib functions: hybrid 1,560/1,824 (85.5%), strict 902/1,824 (49.5%), union 684/822 compiled / 138 interpreted, boundaries 206 sites in 116 functions; relay 113/130)

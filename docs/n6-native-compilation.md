@@ -10,10 +10,11 @@ binaries require, the specialization contract xnet asks of XSH, the gates (the
 
 Status: **spec + closure manifest + measurement harness + M0 readiness probe
 (2026-12-29) + M0b step-2 hybrid probe over the xnet closure (2026-12-30), its
-step-3a follow-up (XSH-733 step 3a, `xsh#1833`, 2026-12-30) and the combined
+step-3a follow-up (XSH-733 step 3a, `xsh#1833`, 2026-12-30), the combined
 step 3a+3b probe on XSH master `4c2e1a856` (`xsh#1836` merged 2026-12-30
-13:20:18Z; published as `release-72cf45b24…`, 56 commits after `4c2e1a856`;
-measurement-only); M0 asks
+13:20:18Z; published as `release-72cf45b24…`, 56 commits after `4c2e1a856`)
+and the combined 3a–3d probe on XSH master `82c0f8037` (3c `xsh#1842` and 3d
+`xsh#1841` merged 2026-12-30; measurement-only); M0 asks
 refreshed for the elevated XSH-733 lane (owner review `82dd243e`,
 2026-12-29 ~20:09Z); compiled relay server scoped as a first-class
 qualification workload (`N6-B-UNIT-004`) and sustainable low-loss throughput
@@ -25,8 +26,11 @@ XSH-733 M0 steps 1-2 landed (`xsh#1831` merged 2026-12-30 09:13:43Z:
 time `370ea606…`; current committed manifest `22e1d882…`, 44 modules /
 18,307 lines / 707,509 B); steps 3a+3b+3c+3d all merged into XSH master
 (`82c0f8037` at 2026-12-30 21:17:38Z; 3a `xsh#1833` 12:54Z, 3b `xsh#1836`
-13:20Z, 3d `xsh#1841` 18:31Z, 3c `xsh#1842` 21:17Z; combined closure
-remeasure in progress upstream), but XSH-733 still needs the M0
+13:20Z, 3d `xsh#1841` 18:31Z, 3c `xsh#1842` 21:17Z); combined 3a–3d probe
+recorded in `receipts/m0b-hybrid-probe-step3c.txt` on the current closure:
+hybrid 1,560/1,824 (85.5%), strict 902/1,824 (49.5%), union 684/822 compiled
+/ 138 interpreted, boundaries 206 sites in 116 functions, relay 113/130, but
+XSH-733 still needs the M0
 artifact: closure specialization/runtime trimming and the first compiled xnet
 executable (steps 4–5). No compiled xnet binary exists yet;
 `N6-B-UNIT-002` remains `planned` until the XSH compiler side delivers an
@@ -349,6 +353,97 @@ Surveyed the local XSH checkout at `34d13701b43f9850420efc98e68b0f87bec74565`
 - Still measurement-only: no M0a/M0b binary exists; XSH-733 still needs the M0
   artifact — closure specialization/runtime trimming and the first compiled
   xnet binary; `N6-B-UNIT-002` remains `planned`.
+
+#### 2.4.3 Combined 3a–3d probe on XSH master `82c0f8037` (2026-12-30; `receipts/m0b-hybrid-probe-step3c.txt`)
+
+- XSH-733 step 3c (`xsh#1842`, `feat(native-lex): admit pure and gated module
+  calls`) merged 2026-12-30T21:17:38Z and step 3d (`xsh#1841`,
+  `feat(native-lex): admit SqliteDb handles and sqlite operations`) merged
+  18:31:58Z; with steps 3a (`xsh#1833`) and 3b (`xsh#1836`) XSH master is
+  `82c0f8037fe2991fd9175463bff5958a47241e33` (26 commits after the
+  `release-72cf45b24` release commit).
+- Probe run on xnet `2f511d1` (manifest SHA-256 `22e1d882…`, 44 reachable
+  modules / 18,307 lines / 707,509 B; the closure grew by xnet #37 `b8c1f26`:
+  `src/node/daemonlib.xsh` +5 functions, daemon entrypoint 553→558, union
+  817→822) with a local debug `native-lex` built from `82c0f8037` (sha256
+  `c2e36022…`, 191,811,440 B; the XSH captain's Linux build of the same
+  commit is `5c42cfe7…` at the same size); raw hybrid logs under
+  `receipts/m0b-hybrid-probe-step3c/`. All 14 runs exited 0.
+- Per-entrypoint `--hybrid` compiled/total (boundary sites in functions):
+  `src/adapter/loop.xsh` 48/77 (2 in 2), `src/control/controller.xsh` 292/326
+  (79 in 51), `src/node/agent.xsh` 382/437 (119 in 62), `src/node/daemon.xsh`
+  478/558 (129 in 71), `src/node/node.xsh` 150/181 (43 in 23),
+  `src/path/agent.xsh` 97/115 (12 in 9), `src/relay/relay.xsh` 113/130 (10 in
+  8) — **1,560/1,824 (85.5%)**, up from 1,358/1,819 (74.7%). Strict 41, 143,
+  197, 274, 90, 72, 85 — **902/1,824 (49.5%)**, up from 829 (45.6%).
+- Union by qualified function: 822 seen (817 closure + 5 embedded
+  `<xsh-stdlib:sqlite>`, the 5 outside the manifest's `reachable_modules`; the
+  sqlite functions went from 5 interpreted to 2 compiled / 3 interpreted) =
+  **684 compiled / 138 interpreted** (was 566/251; 0 mixed, 0 boundary
+  conflicts); closure-only 682 compiled / 135 interpreted of 817; 494
+  functions shared in ≥2 entrypoints (23 in all seven) unchanged;
+  deduplicated boundary sites 206 in 116 functions (was 220 in 113;
+  per-entrypoint sum 527→394 sites; each run's printed boundaries
+  cross-checked against `compiled.rs` `BOUNDARIES_N`).
+- Modules: 16 of 44 reachable modules fully compiled
+  (`contracts/{codec,path,payloads,wire}`, `control/enroll`,
+  `node/{agent,daemonlib}`, `path/{agent,machine}`,
+  `platform/linux/{rtnetlink,wg}`, `relay/{engine,frames,queue,relay,session}`),
+  0 fully interpreted, 27 partly compiled, `contracts/error.xsh` has no
+  functions; `<xsh-stdlib:sqlite>` 2 compiled / 3 interpreted. Notables:
+  `store/registry` 19/54→53/54 compiled, `control/keys` 0/6→2/6,
+  `discovery/stun` 5/10→6/10, `node/daemon` 4/22→5/22; `control/client`
+  3/11, `node/node` 17/34 and `adapter/loop` 5/28 unchanged.
+- Admitted by the steps since the step-3a receipt:
+  - 3b (`xsh#1836`, merge `4c2e1a856`): module-binding captures — unbinds
+    modules whose every binding read is a qualified call or record
+    constructor; on xnet's closure 3a+3b equals 3a (remaining captured
+    variables are xnet module-level mutable state refused by design; see
+    2.4.2).
+  - 3c (`xsh#1842`, merge `82c0f8037`): `ExprModuleCall` — pure module calls
+    in both modes, effectful calls only in hybrid mode when the caller's
+    finite effect contract covers the operation's effects; refuses Stream,
+    Set, capability handles, Float and Union results. Per XSH at 3c-alone
+    (earlier closure revision, 817 functions): hybrid instances
+    1,358→1,685/1,819, union 566→615/817 compiled, strict union 354→375/817,
+    `ExprModuleCall` refusals 155→64 hybrid / 114 strict.
+  - 3d (`xsh#1841`, merge `7090295ae`): `SqliteDb` — opaque capability handle
+    through compiled functions, native-to-interpreted boundaries and returns;
+    sqlite connection operations (execute, query, begin, commit, rollback,
+    in_transaction, close) run from compiled code through a typed facade;
+    union value types for sqlite cells. Connections are still opened and
+    released by interpreted code (`sqlite.open`, `sqlite.memory`, with-cleanup
+    releases refused, as are unions in parameter/result positions). Per XSH at
+    3d-alone: hybrid →1,416/1,819, union →624/817.
+- Relay entrypoint (`N6-B-UNIT-004` admission data): `src/relay/relay.xsh`
+  **113/130** hybrid (was 106/130; 10 boundary sites in 8 functions, was 18 in
+  12), strict **85/130**; relay stack union: `contracts/relay` 8/10,
+  `relay/config` 6/7, `relay/engine` 4/4, `relay/frames` 8/8, `relay/queue`
+  5/5, `relay/relay` 1/1, `relay/server` 15/19 (strict 14/19),
+  `relay/session` 5/5 — 52/59 compiled, 7 interpreted. Admission counts only;
+  no compiled relay artifact exists.
+- What remains for steps 4–5 (refusal shape on the current closure): 88
+  unique constructs / 224 mentions (was 65 / 345). Top: `ExprPathMetadata`
+  15, `ExprModuleCall[TcpListener.close]` 13, `ExprModuleCall[UdpSocket.send_to]`
+  10, `method base64 … on Bytes` 10, `ExprModuleCall[UdpSocket.recv_from]`
+  9, `ExprDuration` 8, `ExprModuleCall[process.list]: a result of Stream` 6,
+  captured variables `config` 6 / `session` 6, `a parameter of TcpConnection`
+  5, `an error that leaves a function without a Result` 5, `method base64 …
+  on Other("Digest")` 5, `ExprModuleCall[net.udp_bind]: a result of
+  UdpSocket` 4, `ExprPathRemove` 4, `constant Duration` 4. The remaining
+  refusals are the effectful runtime handles (`TcpListener`/`TcpConnection`/
+  `UdpSocket`/`FsRoot`/`FsFile`/`Command`/Stream), `Path` metadata and
+  mutators, `Bytes.base64`/`Digest`, `Duration`, module-level mutable captured
+  variables and errors leaving functions without a `Result` — the
+  whole-program effectful surface plus closure specialization/runtime
+  trimming (steps 4–5), not pure-code translation. Every per-entrypoint row
+  and the union 822 = 684/138 / 206-in-116 agree with the XSH captain's
+  combined table; the driver reports the 5 embedded sqlite functions as
+  `stdlib_seen=5` and counts `union_shared=494` (functions in ≥2
+  entrypoints; XSH's internal "545 shared" is not a driver metric).
+- Still measurement-only: no M0a/M0b binary exists; entrypoints and module
+  bodies stay interpreted; no size/link/runtime/performance claim;
+  `N6-B-UNIT-002` remains `planned`.
 
 ## 3. Reachable-closure manifest (xnet deliverable)
 
@@ -949,11 +1044,12 @@ therefore a first-class qualification workload alongside the client
 afterthought.
 
 - **Entrypoint**: `src/relay/relay.xsh` is already one of the seven
-  `closure.json` entrypoints; step-3a hybrid probe 106/130 compiled (18
-  boundary sites in 12 functions), strict 79/130; relay stack modules
+  `closure.json` entrypoints; combined 3a–3d probe 113/130 compiled (10
+  boundary sites in 8 functions), strict 85/130 (step 3a was 106/130, 18 sites
+  in 12, strict 79/130); relay stack modules
   `relay/{config,engine,frames,queue,relay,server,session}` +
   `contracts/relay` are mostly compiled already (engine/frames/queue/relay/
-  session fully; server 15/19, config 5/7, contracts/relay 7/10).
+  session fully; server 15/19, config 6/7, contracts/relay 8/10; 52/59).
 - **Build**: standalone static `x86_64-linux-musl` and `aarch64-linux-musl`
   binary `xnet-relay` from the reachable closure (same closure specialization
   ask as the client, M0b-style), no interpreter or OpenSSL at runtime.
@@ -985,10 +1081,13 @@ afterthought.
   (`xnet-closure ok` on `370ea606…`; current committed manifest `22e1d882…`
   after PR #37); 3a+3b+3c+3d all merged into XSH master `82c0f8037` (3c
   `xsh#1842` 21:17:38Z); pinned release `release-72cf45b24…` carries 3a+3b;
-  steps 4–5 closure
-  specialization → first compiled xnet executable pending. Ready to run
-  `measure.xsh --mode compiled-candidate --binary PATH` and the relay compiled
-  path as soon as the first compiled binary exists.
+  combined 3a–3d probe on the current closure: hybrid 1,560/1,824 (85.5%),
+  strict 902/1,824 (49.5%), union 684/822 compiled / 138 interpreted,
+  boundaries 206 sites in 116 functions, relay 113/130 (receipt
+  `dev/n6/native-compile/receipts/m0b-hybrid-probe-step3c.txt`); steps 4–5
+  closure specialization → first compiled xnet executable pending. Ready to
+  run `measure.xsh --mode compiled-candidate --binary PATH` and the relay
+  compiled path as soon as the first compiled binary exists.
 
 ## XSH asks to relay
 

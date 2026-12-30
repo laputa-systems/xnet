@@ -1,0 +1,219 @@
+== xnet N6-B-UNIT-002 M0b combined step 3a–3d probe: native-lex package --hybrid over the xnet closure with XSH master 82c0f8037 (measurement-only) ==
+case=N6-B-UNIT-002
+qualification_claim=false
+measurement_only=true
+m0_artifact_exists=false
+native_program_linked=false
+date=2026-12-30T21:24:50Z
+source_commit=2f511d1 (xnet main: Merge pull request #38 from laputa-systems/lane-paced-goodput; closure.json last changed by #37 b8c1f26)
+manifest=dev/n6/native-compile/closure.json
+manifest_sha256=22e1d8821bf82f6658335496cfcf42d40537d9db394ae9347cf17da2cdb345d1
+manifest_reachable=44 modules, 18,307 lines, 707,509 B; unreachable_modules=18 (5,742 lines, 216,597 B); totals.all=62 modules, 24,049 lines, 924,106 B; xsh_modules=14; method_calls=18; pending=0
+manifest_delta=closure grew since step 3a (44 modules / 18,137 lines / 701,383 B, sha256 370ea606…) by xnet #37 b8c1f26 fix(daemon): evict stale probe targets and re-learn endpoints: src/node/daemonlib.xsh +5 functions, +170 lines, +6,126 B; daemon entrypoint total 553 -> 558 function instances, union 817 -> 822
+manifest_check=closure-check ok reachable_modules=44 reachable_lines=18307 reachable_bytes=707509 unreachable_modules=18 xsh_modules=14 method_calls=18 pending=0 manifest_sha256=22e1d8821bf82f6658335496cfcf42d40537d9db394ae9347cf17da2cdb345d1 (exit 0)
+native_lex_build=git clone --filter=blob:none https://github.com/laputa-systems/xsh .work/tmp/xsh-82c0f8037 && git -C .work/tmp/xsh-82c0f8037 checkout 82c0f8037fe2991fd9175463bff5958a47241e33 (fresh xnet worktree scratch clone; the shared xsh checkout was not touched); CARGO_TARGET_DIR=<worktree>/.work/tmp/target-82c0f8037 cargo build --locked --features native-lex --bin native-lex; cargo 1.102.0-nightly (c07ac2c4d 2026-11-06), rustc 1.102.0-nightly (5b7b37aef 2026-11-08) (rust-toolchain.toml channel nightly-2026-11-09); host sentry (Apple M5 Max, arm64, 18 cores, Darwin 27.3.0); dev profile finished in 1m17s, xsh repo clean at 82c0f8037
+native_lex_copy=/Users/josh/repos/laputa-systems/xnet/.work/wt/xsh-pin-3c/.work/tmp/m0-probe-bin/native-lex-c2e36022 (worktree scratch copy only)
+native_lex_bytes=191811440
+native_lex_sha256=c2e36022428c28878b3fb6adab4adc2426d1cd30cee00c7f9b6bd41d5aa8d2ef
+native_lex_kind=debug build from XSH master 82c0f8037 (Merge pull request #1842, XSH-733 step 3c; contains steps 3a #1833, 3b #1836, 3d #1841); the XSH captain's Linux build of the same commit at the same size 191,811,440 B has sha256 5c42cfe7… (different host/toolchain hash; not used here)
+xsh_master_commit=82c0f8037fe2991fd9175463bff5958a47241e33 (2026-12-30T21:17:37Z; Merge pull request #1842 from laputa-systems/feat/native-lex-module-calls, XSH-733 3c)
+xsh_master_merges=#1833 step 3a 2026-12-30T12:54:01Z (103a34f55); #1836 step 3b 13:20:18Z (4c2e1a856); #1837 fix/release-build-failures 14:55:31Z (a8516f74b); #1839 docs/ticket-753 15:49:32Z (c266938a0); #1840 docs/ticket-756 17:08:15Z (b6ee2f88f); #1841 step 3d 18:31:58Z (7090295ae); #1844 docs/qualify-runtime-failures 18:52:47Z (3a32bd48a); #1842 step 3c 21:17:37Z (82c0f8037; GitHub merge 21:17:38Z)
+xsh_release_delta=82c0f8037 is 26 commits after the previously pinned release commit 72cf45b24 (release-72cf45b24…, which carried steps 3a+3b only); the delta adds 3d (#1841), 3c (#1842) and the release-build/docs fixes above
+xnet_tool_pin=release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2 (pinned xsh/xsht pair used to run closure-check.xsh and hybrid-probe.xsh)
+
+--- commands (run from the repository root) ---
+closure_check=xsh dev/n6/native-compile/closure-check.xsh --check
+driver=xsh dev/n6/native-compile/hybrid-probe.xsh --native-lex /Users/josh/repos/laputa-systems/xnet/.work/wt/xsh-pin-3c/.work/tmp/m0-probe-bin/native-lex-c2e36022 --out .work/tmp/m0-probe-step3c
+driver_exit=0 (26.2s wall)
+native_lex_children_exit=0 for all 7 hybrid and all 7 strict runs (no entrypoint failed with "no function can be compiled")
+raw_hybrid_logs=dev/n6/native-compile/receipts/m0b-hybrid-probe-step3c/<slug>.hybrid.log: raw `native-lex package --hybrid` stdout per entrypoint (interpreted lines + compiled/boundaries lines) with the repo-root prefix stripped
+
+--- summary (step 3a -> combined 3a–3d (step 3c release), same probe; closure grew 817 -> 822 functions) ---
+hybrid_per_entrypoint: adapter/loop 45/77 -> 48/77 (boundaries 2 in 2 -> 2 in 2); control/controller 207/326 -> 292/326 (71 in 36 -> 79 in 51); node/agent 346/437 -> 382/437 (172 in 84 -> 119 in 62); node/daemon 431/553 -> 478/558 (184 in 95 -> 129 in 71); node/node 135/181 -> 150/181 (62 in 30 -> 43 in 23); path/agent 88/115 -> 97/115 (18 in 12 -> 12 in 9); relay/relay 106/130 -> 113/130 (18 in 12 -> 10 in 8)
+hybrid_totals: 1,358/1,819 (74.7%) -> 1,560/1,824 (85.5%)
+strict_totals: 829/1,819 (45.6%) -> 902/1,824 (49.5%) (strict per entrypoint 38, 127, 183, 251, 87, 64, 79 -> 41, 143, 197, 274, 90, 72, 85)
+union: seen 817 (812 closure + 5 embedded <xsh-stdlib:sqlite>) = 566 compiled / 251 interpreted -> seen 822 (817 closure + 5 embedded sqlite; the 5 sqlite functions sit outside the manifest's reachable_modules) = 684 compiled / 138 interpreted (0 mixed, 0 boundary conflicts); closure-only 682 compiled / 135 interpreted of 817; embedded sqlite 5 interpreted -> 2 compiled / 3 interpreted
+shared: 494 functions in >=2 entrypoints, 23 in all seven (unchanged; membership 1:328, 2:225, 3:182, 4:16, 5:13, 6:35, 7:23)
+boundaries: per-entrypoint sum 527 sites -> 394 sites; deduplicated 220 sites in 113 functions -> 206 sites in 116 functions (each hybrid run's printed boundaries cross-checked against its compiled.rs BOUNDARIES_N; 7/7)
+refusals: 65 unique constructs / 345 mentions -> 88 unique constructs / 224 mentions; top-20: ExprPathMetadata 15; ExprModuleCall[TcpListener.close]: a parameter of TcpListener 13; ExprModuleCall[UdpSocket.send_to]: a parameter of UdpSocket 10; method base64 with 0 arguments on Bytes 10; ExprModuleCall[UdpSocket.recv_from]: a parameter of UdpSocket 9; ExprDuration 8; ExprModuleCall[process.list]: a result of Stream 6; the captured variable config 6; the captured variable session 6; a parameter of TcpConnection 5
+refusals_top_20_rest: an error that leaves a function without a Result 5; method base64 with 0 arguments on Other("Digest") 5; ExprModuleCall[net.udp_bind]: a result of UdpSocket 4; ExprPathRemove 4; constant Duration 4; ExprModuleCall[TcpConnection.recv]: a parameter of TcpConnection 3; ExprModuleCall[process.spawn]: a parameter of Command 3; ExprPathReadText 3; a parameter of TcpListener 3; a pipeline stage Any 3
+modules: 44 reachable: 16 fully compiled (contracts/{codec,path,payloads,wire}, control/enroll, node/{agent,daemonlib}, path/{agent,machine}, platform/linux/{rtnetlink,wg}, relay/{engine,frames,queue,relay,session}), 0 fully interpreted, 27 partly compiled, src/contracts/error.xsh no functions; <xsh-stdlib:sqlite> 2 compiled / 3 interpreted. Notables: store/registry 19/54 -> 53/54 compiled; control/keys 0/6 -> 2/6 compiled; discovery/stun 5/10 -> 6/10; control/client 3/11 unchanged; node/daemon 4/22 -> 5/22; node/node 17/34 unchanged; adapter/loop 5/28 unchanged
+
+--- admitted by steps 3b/3c/3d ---
+step_3b=xsh#1836 (merge 4c2e1a856, 13:20:18Z): module-binding captures — unbinds modules whose every binding read is a qualified call or record constructor; on the xnet closure 3a+3b equals 3a (hybrid 1,358/1,819, union 566/817) because the remaining captured variables are xnet module-level mutable state refused by design (measured in m0b-hybrid-probe-step3a-release.txt)
+step_3c=xsh#1842 (merge 82c0f8037, 21:17:38Z): ExprModuleCall — lower pure and gated module calls through the evaluator's own module-call entry on already-evaluated arguments; pure calls admitted in both modes, effectful calls only in hybrid mode when the caller's finite effect contract covers the operation's effects; refuses Stream/Set/capability-handle/Float/Union results; per XSH at 3c-alone (earlier closure revision, 817 functions): hybrid instances 1,358 -> 1,685/1,819, union 566 -> 615/817 compiled, strict union 354 -> 375/817; ExprModuleCall refusals 155 -> 64 hybrid / 114 strict
+step_3d=xsh#1841 (merge 7090295ae, 18:31:58Z): SqliteDb — opaque SqliteDb capability handle through compiled functions/boundaries/returns; sqlite connection operations (execute/query/begin/commit/rollback/in_transaction/close) run from compiled code through a typed facade; union value types for sqlite cells; connections are still opened and released by interpreted code (sqlite.open, sqlite.memory, with-cleanup releases refused, as are unions in parameter/result positions); per XSH at 3d-alone: hybrid -> 1,416/1,819, union -> 624/817
+combined=measured here on the current closure (822 functions / 1,824 instances): hybrid 1,560/1,824 (85.5%), strict 902/1,824 (49.5%), union 684/822 compiled / 138 interpreted, boundaries 206 sites in 116 functions — the remaining top refusals are the effectful runtime handles (TcpListener/TcpConnection/UdpSocket/FsRoot/FsFile/process Stream/Command), ExprPathMetadata/Path mutators, Bytes.base64/Digest, Duration literals, module-level mutable captured variables, and errors leaving functions without a Result
+
+--- relay entrypoint and relay stack (N6-B-UNIT-004 admission data, measurement-only) ---
+relay_entrypoint=src/relay/relay.xsh hybrid 113/130 (was 106/130; 10 boundary sites in 8 functions, was 18 in 12), strict 85/130 (was 79/130)
+relay_stack_union=contracts/relay 8/10 (2 interpreted), relay/config 6/7 (1), relay/engine 4/4, relay/frames 8/8, relay/queue 5/5, relay/relay 1/1, relay/server 15/19 (4; strict 14/19), relay/session 5/5 — 52/59 compiled, 7 interpreted
+relay_note=admission counts only: no compiled relay artifact exists; N6-B-UNIT-004 stays planned, blocked on XSH-733 steps 4–5 (closure specialization -> first compiled executable)
+
+--- what this is and is not ---
+is=measurement-only data for XSH-733 M0b after XSH-733 steps 3a+3b+3c+3d merged on XSH master 82c0f8037: strict and `--hybrid` `native-lex package` coverage over the 7 closure.json entrypoints on xnet source 2f511d1, manifest SHA-256 22e1d882…, using a local debug native-lex built from 82c0f8037 (sha256 c2e36022…, 191,811,440 B)
+is_not=no M0a/M0b compiled binary exists or was built/linked/run; entrypoints and module bodies stay interpreted; no native main loop; no compile, link, runtime, binary size or memory measurement; no performance claim; qualification_claim=false
+xsh_reference=laputa-systems/xsh#1833 step 3a (103a34f55), #1836 step 3b (4c2e1a856), #1841 step 3d (7090295ae), #1842 step 3c (82c0f8037); XSH captain's combined table relayed 2026-12-30 21:18–21:22Z: union 822 (strict 381 compiled / 441 interpreted; hybrid 684 compiled / 138 interpreted, 206 boundary sites in 116 functions, 545 shared), per-entrypoint totals 77, 326, 437, 558, 181, 115, 130 with hybrid 48, 292, 382, 478, 150, 97, 113 and strict 41, 143, 197, 274, 90, 72, 85, boundaries 2/2, 79/51, 119/62, 129/71, 43/23, 12/9, 10/8; this receipt is xnet's independent re-run and matches every per-entrypoint row, the union 822 = 684/138, and 206 sites in 116 functions
+comparison_notes=driver union_seen 822 = union_closure 817 (non-stdlib) + 5 <xsh-stdlib:sqlite> ("+5 outside reachable_modules" in XSH's report; the driver reports them as stdlib_seen=5, stdlib_interpreted=3); driver union_shared=494 functions in >=2 entrypoints (unchanged; XSH's "545 shared" is an XSH-internal count not reproduced by the driver); the driver aggregates the hybrid union only, so XSH's strict union 381/441 is not independently aggregated here (all 7 strict per-entrypoint rows match)
+step3a_receipt=dev/n6/native-compile/receipts/m0b-hybrid-probe-step3a.txt
+step3a_release_receipt=dev/n6/native-compile/receipts/m0b-hybrid-probe-step3a-release.txt
+
+--- observed driver output (verbatim) ---
+== N6-B-UNIT-002 M0b hybrid probe (measurement only) ==
+manifest=dev/n6/native-compile/closure.json
+native_lex=/Users/josh/repos/laputa-systems/xnet/.work/wt/xsh-pin-3c/.work/tmp/m0-probe-bin/native-lex-c2e36022 bytes=191811440 sha256=c2e36022428c28878b3fb6adab4adc2426d1cd30cee00c7f9b6bd41d5aa8d2ef
+entrypoints=7 reachable_modules=44
+entry src/adapter/loop.xsh hybrid_rc=0 hybrid_compiled=48 hybrid_total=77 hybrid_interpreted=29 hybrid_boundary_sites=2 hybrid_boundary_functions=2 hybrid_error=none strict_rc=0 strict_compiled=41 strict_total=77 strict_interpreted=36 strict_error=none
+entry src/control/controller.xsh hybrid_rc=0 hybrid_compiled=292 hybrid_total=326 hybrid_interpreted=34 hybrid_boundary_sites=79 hybrid_boundary_functions=51 hybrid_error=none strict_rc=0 strict_compiled=143 strict_total=326 strict_interpreted=183 strict_error=none
+entry src/node/agent.xsh hybrid_rc=0 hybrid_compiled=382 hybrid_total=437 hybrid_interpreted=55 hybrid_boundary_sites=119 hybrid_boundary_functions=62 hybrid_error=none strict_rc=0 strict_compiled=197 strict_total=437 strict_interpreted=240 strict_error=none
+entry src/node/daemon.xsh hybrid_rc=0 hybrid_compiled=478 hybrid_total=558 hybrid_interpreted=80 hybrid_boundary_sites=129 hybrid_boundary_functions=71 hybrid_error=none strict_rc=0 strict_compiled=274 strict_total=558 strict_interpreted=284 strict_error=none
+entry src/node/node.xsh hybrid_rc=0 hybrid_compiled=150 hybrid_total=181 hybrid_interpreted=31 hybrid_boundary_sites=43 hybrid_boundary_functions=23 hybrid_error=none strict_rc=0 strict_compiled=90 strict_total=181 strict_interpreted=91 strict_error=none
+entry src/path/agent.xsh hybrid_rc=0 hybrid_compiled=97 hybrid_total=115 hybrid_interpreted=18 hybrid_boundary_sites=12 hybrid_boundary_functions=9 hybrid_error=none strict_rc=0 strict_compiled=72 strict_total=115 strict_interpreted=43 strict_error=none
+entry src/relay/relay.xsh hybrid_rc=0 hybrid_compiled=113 hybrid_total=130 hybrid_interpreted=17 hybrid_boundary_sites=10 hybrid_boundary_functions=8 hybrid_error=none strict_rc=0 strict_compiled=85 strict_total=130 strict_interpreted=45 strict_error=none
+--- union ---
+union_seen=822 compiled=684 interpreted=138 mixed_status=0 boundary_conflicts=0
+union_closure seen=817 compiled=682 interpreted=135 stdlib_seen=5 stdlib_interpreted=3
+union_shared functions_in_2plus_entrypoints=494 in_all_entrypoints=23
+union_boundaries sites=206 functions=116
+entrypoint_membership functions_in_entrypoints=1 count=328
+entrypoint_membership functions_in_entrypoints=2 count=225
+entrypoint_membership functions_in_entrypoints=3 count=182
+entrypoint_membership functions_in_entrypoints=4 count=16
+entrypoint_membership functions_in_entrypoints=5 count=13
+entrypoint_membership functions_in_entrypoints=6 count=35
+entrypoint_membership functions_in_entrypoints=7 count=23
+--- modules ---
+module src/adapter/loop.xsh seen=28 compiled=5 interpreted=23 shared=0 boundary_sites=0 boundary_functions=0
+module src/adapter/looplib.xsh seen=13 compiled=12 interpreted=1 shared=0 boundary_sites=0 boundary_functions=0
+module src/contracts/codec.xsh seen=29 compiled=29 interpreted=0 shared=29 boundary_sites=0 boundary_functions=0
+module src/contracts/control.xsh seen=35 compiled=30 interpreted=5 shared=35 boundary_sites=5 boundary_functions=3
+module src/contracts/dns.xsh seen=10 compiled=9 interpreted=1 shared=10 boundary_sites=6 boundary_functions=3
+module src/contracts/error.xsh seen=0 compiled=0 interpreted=0 shared=0 boundary_sites=0 boundary_functions=0
+module src/contracts/identity.xsh seen=23 compiled=18 interpreted=5 shared=23 boundary_sites=2 boundary_functions=2
+module src/contracts/node.xsh seen=14 compiled=11 interpreted=3 shared=14 boundary_sites=16 boundary_functions=7
+module src/contracts/path.xsh seen=7 compiled=7 interpreted=0 shared=7 boundary_sites=0 boundary_functions=0
+module src/contracts/payloads.xsh seen=10 compiled=10 interpreted=0 shared=10 boundary_sites=0 boundary_functions=0
+module src/contracts/policy.xsh seen=13 compiled=10 interpreted=3 shared=13 boundary_sites=3 boundary_functions=3
+module src/contracts/relay.xsh seen=10 compiled=8 interpreted=2 shared=10 boundary_sites=0 boundary_functions=0
+module src/contracts/routes.xsh seen=10 compiled=9 interpreted=1 shared=10 boundary_sites=1 boundary_functions=1
+module src/contracts/wire.xsh seen=13 compiled=13 interpreted=0 shared=13 boundary_sites=0 boundary_functions=0
+module src/control/client.xsh seen=11 compiled=3 interpreted=8 shared=11 boundary_sites=0 boundary_functions=0
+module src/control/config.xsh seen=11 compiled=9 interpreted=2 shared=0 boundary_sites=2 boundary_functions=2
+module src/control/controller.xsh seen=14 compiled=12 interpreted=2 shared=0 boundary_sites=8 boundary_functions=6
+module src/control/enroll.xsh seen=20 compiled=20 interpreted=0 shared=0 boundary_sites=9 boundary_functions=4
+module src/control/keys.xsh seen=6 compiled=2 interpreted=4 shared=6 boundary_sites=1 boundary_functions=1
+module src/control/protocol.xsh seen=41 compiled=38 interpreted=3 shared=41 boundary_sites=0 boundary_functions=0
+module src/control/server.xsh seen=22 compiled=20 interpreted=2 shared=0 boundary_sites=5 boundary_functions=3
+module src/discovery/probe.xsh seen=15 compiled=14 interpreted=1 shared=15 boundary_sites=0 boundary_functions=0
+module src/discovery/stun.xsh seen=10 compiled=6 interpreted=4 shared=0 boundary_sites=4 boundary_functions=4
+module src/node/agent.xsh seen=2 compiled=2 interpreted=0 shared=0 boundary_sites=0 boundary_functions=0
+module src/node/agentlib.xsh seen=36 compiled=31 interpreted=5 shared=36 boundary_sites=54 boundary_functions=17
+module src/node/apply.xsh seen=37 compiled=36 interpreted=1 shared=37 boundary_sites=10 boundary_functions=7
+module src/node/daemon.xsh seen=22 compiled=5 interpreted=17 shared=0 boundary_sites=1 boundary_functions=1
+module src/node/daemonlib.xsh seen=42 compiled=42 interpreted=0 shared=0 boundary_sites=1 boundary_functions=1
+module src/node/lib.xsh seen=24 compiled=12 interpreted=12 shared=24 boundary_sites=3 boundary_functions=3
+module src/node/node.xsh seen=34 compiled=17 interpreted=17 shared=0 boundary_sites=13 boundary_functions=4
+module src/path/agent.xsh seen=2 compiled=2 interpreted=0 shared=0 boundary_sites=0 boundary_functions=0
+module src/path/agentlib.xsh seen=19 compiled=16 interpreted=3 shared=19 boundary_sites=4 boundary_functions=3
+module src/path/machine.xsh seen=8 compiled=8 interpreted=0 shared=8 boundary_sites=0 boundary_functions=0
+module src/platform/linux/rtnetlink.xsh seen=35 compiled=35 interpreted=0 shared=35 boundary_sites=2 boundary_functions=2
+module src/platform/linux/wg.xsh seen=30 compiled=30 interpreted=0 shared=30 boundary_sites=4 boundary_functions=4
+module src/policy/firewall.xsh seen=58 compiled=54 interpreted=4 shared=58 boundary_sites=12 boundary_functions=9
+module src/relay/config.xsh seen=7 compiled=6 interpreted=1 shared=0 boundary_sites=2 boundary_functions=2
+module src/relay/engine.xsh seen=4 compiled=4 interpreted=0 shared=0 boundary_sites=0 boundary_functions=0
+module src/relay/frames.xsh seen=8 compiled=8 interpreted=0 shared=0 boundary_sites=0 boundary_functions=0
+module src/relay/queue.xsh seen=5 compiled=5 interpreted=0 shared=0 boundary_sites=0 boundary_functions=0
+module src/relay/relay.xsh seen=1 compiled=1 interpreted=0 shared=0 boundary_sites=0 boundary_functions=0
+module src/relay/server.xsh seen=19 compiled=15 interpreted=4 shared=0 boundary_sites=0 boundary_functions=0
+module src/relay/session.xsh seen=5 compiled=5 interpreted=0 shared=0 boundary_sites=1 boundary_functions=1
+module src/store/registry.xsh seen=54 compiled=53 interpreted=1 shared=0 boundary_sites=35 boundary_functions=21
+module <xsh-stdlib:sqlite> seen=5 compiled=2 interpreted=3 shared=0 boundary_sites=2 boundary_functions=2
+--- refusal constructs ---
+refusal_count=15 construct=ExprPathMetadata
+refusal_count=13 construct=ExprModuleCall[TcpListener.close]: a parameter of TcpListener
+refusal_count=10 construct=ExprModuleCall[UdpSocket.send_to]: a parameter of UdpSocket
+refusal_count=10 construct=method base64 with 0 arguments on Bytes
+refusal_count=9 construct=ExprModuleCall[UdpSocket.recv_from]: a parameter of UdpSocket
+refusal_count=8 construct=ExprDuration
+refusal_count=6 construct=ExprModuleCall[process.list]: a result of Stream
+refusal_count=6 construct=the captured variable config
+refusal_count=6 construct=the captured variable session
+refusal_count=5 construct=a parameter of TcpConnection
+refusal_count=5 construct=an error that leaves a function without a Result
+refusal_count=5 construct=method base64 with 0 arguments on Other("Digest")
+refusal_count=4 construct=ExprModuleCall[net.udp_bind]: a result of UdpSocket
+refusal_count=4 construct=ExprPathRemove
+refusal_count=4 construct=constant Duration
+refusal_count=3 construct=ExprModuleCall[TcpConnection.recv]: a parameter of TcpConnection
+refusal_count=3 construct=ExprModuleCall[process.spawn]: a parameter of Command
+refusal_count=3 construct=ExprPathReadText
+refusal_count=3 construct=a parameter of TcpListener
+refusal_count=3 construct=a pipeline stage Any
+refusal_count=3 construct=the captured variable counters
+refusal_count=3 construct=the captured variable live_path
+refusal_count=3 construct=the captured variable started_ns
+refusal_count=2 construct=ExprModuleCall[FsFile.close]: a parameter of FsFile
+refusal_count=2 construct=ExprModuleCall[FsFile.sync]: a parameter of FsFile
+refusal_count=2 construct=ExprModuleCall[FsFile.write_at]: a parameter of FsFile
+refusal_count=2 construct=ExprModuleCall[FsRoot.close]: a parameter of FsRoot
+refusal_count=2 construct=ExprModuleCall[FsRoot.write_atomic]: a parameter of FsRoot
+refusal_count=2 construct=ExprModuleCall[TcpConnection.send]: a parameter of TcpConnection
+refusal_count=2 construct=ExprModuleCall[TcpConnection.send_some]: a parameter of TcpConnection
+refusal_count=2 construct=ExprModuleCall[TcpConnection.tls_accept]: a parameter of TcpConnection
+refusal_count=2 construct=ExprModuleCall[TcpConnection.tls_connect]: a parameter of TcpConnection
+refusal_count=2 construct=ExprModuleCall[TcpListener.accept]: a parameter of TcpListener
+refusal_count=2 construct=ExprModuleCall[fs.open_file]: a result of FsFile
+refusal_count=2 construct=ExprModuleCall[fs.open_root]: a result of FsRoot
+refusal_count=2 construct=ExprModuleCall[net.connect]: a result of TcpConnection
+refusal_count=2 construct=ExprPathMkdir
+refusal_count=2 construct=ExprPathWrite
+refusal_count=2 construct=ExprProcessCommandArgv
+refusal_count=2 construct=Unit as Unit
+refusal_count=2 construct=a parameter of UdpSocket
+refusal_count=2 construct=a sqlite connection opened in compiled code
+refusal_count=2 construct=error facets
+refusal_count=2 construct=method base64_decode with 0 arguments on Str
+refusal_count=2 construct=the captured variable agent_path
+refusal_count=2 construct=the captured variable path_runtimes
+refusal_count=2 construct=the captured variable probe_sock
+refusal_count=2 construct=the captured variable relay_config
+refusal_count=1 construct=BoolNot
+refusal_count=1 construct=ExprFsList
+refusal_count=1 construct=ExprMapComp
+refusal_count=1 construct=ExprMapLiteral
+refusal_count=1 construct=ExprModuleCall[TcpConnection.shutdown]: a parameter of TcpConnection
+refusal_count=1 construct=ExprModuleCall[linux.sendto]: a parameter of Union
+refusal_count=1 construct=ExprModuleCall[net.listen]: a result of TcpListener
+refusal_count=1 construct=ExprModuleCall[net.wait_any]: a parameter of UdpSocket
+refusal_count=1 construct=ExprModuleCall[net.wait_ready]: a parameter of TcpConnection
+refusal_count=1 construct=a call to adapter_processes
+refusal_count=1 construct=a call to read_private_file
+refusal_count=1 construct=a call to src/node/lib.xsh.remove_state_file
+refusal_count=1 construct=a call to src/node/lib.xsh.write_atomic_private
+refusal_count=1 construct=a call to stop_pid
+refusal_count=1 construct=a comprehension over a record pattern
+refusal_count=1 construct=a loop over Str
+refusal_count=1 construct=a parameter of Duration
+refusal_count=1 construct=a pipeline stage All
+refusal_count=1 construct=a pipeline stage Map
+refusal_count=1 construct=a pipeline stage UniqueBy
+refusal_count=1 construct=assignment Mul to Int
+refusal_count=1 construct=method bit_and with 1 arguments on Int
+refusal_count=1 construct=method bit_or with 1 arguments on Int
+refusal_count=1 construct=method remove with 1 arguments on Map(Str, Record([("binding", Bytes), ("control_key", Bytes), ("device", Str), ("endpoints", List(Record([("address", Str), ("family", Tag("src/contracts/identity.xsh.IpFamily")), ("port", Int)]))), ("expires_ms", Int), ("v4", Str), ("v6", Str), ("wg_key", Bytes)]))
+refusal_count=1 construct=method remove with 1 arguments on Map(Str, Record([("bound_ms", Int), ("device", Str), ("endpoint", Record([("address", Str), ("family", Tag("src/contracts/identity.xsh.IpFamily")), ("port", Int)])), ("expires_ms", Int), ("last_rx_ms", Int)]))
+refusal_count=1 construct=pattern Type
+refusal_count=1 construct=the captured variable dirty
+refusal_count=1 construct=the captured variable euid
+refusal_count=1 construct=the captured variable idle_rounds
+refusal_count=1 construct=the captured variable path_file_arg
+refusal_count=1 construct=the captured variable status_generation
+refusal_count=1 construct=the captured variable stopping
+refusal_count=1 construct=the captured variable sync_last_attempt_ms
+refusal_count=1 construct=the captured variable sync_outcome
+refusal_count=1 construct=the captured variable underlay_sock
+refusal_count=1 construct=which is not covered: it uses the captured variable euid
+refusal_count=1 construct=which is not covered: its effects [fs, error] are not within the caller's [fs]
+refusal_count=1 construct=which is not covered: its effects [fs, process, error] are not within the caller's [fs, process]
+refusal_count=1 construct=which is not covered: its effects [process, error] are not within the caller's [fs, process, time]
+refusal_count=1 construct=which is not covered: its effects [process, time, error] are not within the caller's [fs, process, time]

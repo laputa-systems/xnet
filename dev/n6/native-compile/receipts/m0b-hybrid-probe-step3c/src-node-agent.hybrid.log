@@ -1,0 +1,57 @@
+interpreted: src/contracts/identity.xsh.key_from_text: method base64_decode with 0 arguments on Str
+interpreted: src/contracts/identity.xsh.key_text: method base64 with 0 arguments on Bytes
+interpreted: src/contracts/identity.xsh.bytes_text: a pipeline stage Map
+interpreted: src/contracts/identity.xsh.mesh_address_ok: an error that leaves a function without a Result
+interpreted: src/contracts/identity.xsh.host_address_ok: an error that leaves a function without a Result
+interpreted: src/contracts/control.xsh.check_unique: ExprMapLiteral
+interpreted: src/contracts/control.xsh.distinct: a pipeline stage UniqueBy
+interpreted: src/contracts/control.xsh.in_list: a pipeline stage Any
+interpreted: src/contracts/control.xsh.apply: method remove with 1 arguments on Map(Str, Record([("binding", Bytes), ("control_key", Bytes), ("device", Str), ("endpoints", List(Record([("address", Str), ("family", Tag("src/contracts/identity.xsh.IpFamily")), ("port", Int)]))), ("expires_ms", Int), ("v4", Str), ("v6", Str), ("wg_key", Bytes)]))
+interpreted: src/contracts/control.xsh.active_peers: a comprehension over a record pattern
+interpreted: src/contracts/routes.xsh.parse_prefix: BoolNot
+interpreted: src/contracts/node.xsh.validate_peer: method base64 with 0 arguments on Bytes
+interpreted: src/contracts/node.xsh.candidate_endpoint: an error that leaves a function without a Result
+interpreted: src/contracts/node.xsh.bind_endpoint_ok: an error that leaves a function without a Result
+interpreted: src/contracts/dns.xsh.name_ok: a pipeline stage All
+interpreted: src/contracts/policy.xsh.validate_rule: a loop over Str
+interpreted: src/contracts/policy.xsh.bound: a pipeline stage Any
+interpreted: src/contracts/policy.xsh.port_match: a pipeline stage Any
+interpreted: src/control/keys.xsh.wg_keygen: method bit_and with 1 arguments on Int
+interpreted: src/control/keys.xsh.wg_public: method base64 with 0 arguments on Bytes
+interpreted: src/control/keys.xsh.ed_keygen: method base64 with 0 arguments on Bytes
+interpreted: src/control/keys.xsh.ed_public: method base64 with 0 arguments on Bytes
+interpreted: src/control/protocol.xsh.recv_exact: a parameter of TcpConnection, ExprModuleCall[TcpConnection.recv]: a parameter of TcpConnection
+interpreted: src/control/protocol.xsh.read_frame: a parameter of TcpConnection
+interpreted: src/control/protocol.xsh.send_frame: a parameter of TcpConnection, ExprModuleCall[TcpConnection.send]: a parameter of TcpConnection
+interpreted: src/control/client.xsh.connect: method base64 with 0 arguments on Other("Digest"), ExprModuleCall[net.connect]: a result of TcpConnection, constant Duration, ExprModuleCall[TcpConnection.tls_connect]: a parameter of TcpConnection, ExprModuleCall[TcpListener.close]: a parameter of TcpListener
+interpreted: src/control/client.xsh.request_session: constant Duration
+interpreted: src/control/client.xsh.enroll_on: method base64 with 0 arguments on Bytes
+interpreted: src/control/client.xsh.fetch_on: method base64 with 0 arguments on Bytes
+interpreted: src/control/client.xsh.rotate_on: method base64 with 0 arguments on Bytes
+interpreted: src/control/client.xsh.enroll: method base64 with 0 arguments on Bytes, ExprModuleCall[TcpListener.close]: a parameter of TcpListener
+interpreted: src/control/client.xsh.fetch: ExprModuleCall[TcpListener.close]: a parameter of TcpListener
+interpreted: src/control/client.xsh.rotate: ExprModuleCall[TcpListener.close]: a parameter of TcpListener
+interpreted: src/node/apply.xsh.relay_record_ok: method base64_decode with 0 arguments on Str
+interpreted: src/node/lib.xsh.ensure_state_dir: ExprPathMetadata, ExprPathMkdir
+interpreted: src/node/lib.xsh.check_state_dir: ExprPathMetadata
+interpreted: src/node/lib.xsh.state_dir_usable: ExprPathMetadata
+interpreted: src/node/lib.xsh.remove_state_file: ExprPathMetadata, ExprPathRemove
+interpreted: src/node/lib.xsh.validate_binary_file: ExprPathMetadata
+interpreted: src/node/lib.xsh.write_atomic_private: ExprModuleCall[fs.open_root]: a result of FsRoot, ExprModuleCall[FsRoot.write_atomic]: a parameter of FsRoot, ExprModuleCall[FsRoot.close]: a parameter of FsRoot
+interpreted: src/node/lib.xsh.file_digest: method base64 with 0 arguments on Other("Digest")
+interpreted: src/node/lib.xsh.pid_alive: ExprModuleCall[process.list]: a result of Stream
+interpreted: src/node/lib.xsh.stop_pid: ExprDuration
+interpreted: src/node/lib.xsh.current_runtime_path: ExprModuleCall[process.list]: a result of Stream
+interpreted: src/node/lib.xsh.adapter_processes: ExprModuleCall[process.list]: a result of Stream
+interpreted: src/node/lib.xsh.wait_adapter_ready: ExprPathReadText, ExprDuration
+interpreted: src/policy/firewall.xsh.nest: method bit_or with 1 arguments on Int
+interpreted: src/policy/firewall.xsh.exchange_batch: ExprModuleCall[linux.sendto]: a parameter of Union
+interpreted: src/policy/firewall.xsh.apply_mode: Unit as Unit
+interpreted: src/policy/firewall.xsh.clear: Unit as Unit
+interpreted: src/node/agentlib.xsh.record_sync_failure: a call to src/node/lib.xsh.write_atomic_private, which is not covered: its effects [fs, error] are not within the caller's [fs]
+interpreted: src/node/agentlib.xsh.clear_sync_failure: a call to src/node/lib.xsh.remove_state_file, which is not covered: its effects [fs, process, error] are not within the caller's [fs, process]
+interpreted: src/node/agentlib.xsh.prepare_relay: method base64 with 0 arguments on Bytes
+interpreted: src/node/agentlib.xsh.adapter_command: ExprProcessCommandArgv
+interpreted: src/node/agentlib.xsh.reconcile_adapters: ExprModuleCall[process.spawn]: a parameter of Command
+compiled: 382 of 437 functions
+boundaries: 119 sites in 62 functions

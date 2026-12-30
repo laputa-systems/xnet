@@ -108,3 +108,12 @@ Remaining critical path recorded: native compilation (blocked on XSH-733), Crabc
 
 Otherwise: keep the C adapter until its XSH replacement is efficient; continue daemon soak qualification independently of compiler progress. No feature expansion.
 
+## Owner steering (2026-12-30T18:32Z, relayed through the Chief of Staff; binding direction)
+
+Owner review: "very happy with engineering discipline; dissatisfied with absolute performance; no pivot to Go/Iroh/other stack; production migration stays gated." Two priorities directed:
+
+1. **NAT candidate lifecycle** — handled in a separate lane/PR (not this lane).
+2. **Make the compiled relay server a first-class XSH qualification workload alongside the adapter, and measure sustainable low-loss throughput curves in addition to overload saturation.** Rationale quoted: compiling only the client leaves the relay server interpreted — relay C 158.3 / XSH 144.0 Mbps saturation vs DERP 1892.8 Mbps unpaced, and direct kernel WG 5.71 Gbps vs C 4.10 = 72% / XSH 0.65 = 12%. Scoped as planned cases `N6-B-UNIT-004` and `N6-E-BENCH-002` in [docs/n6-qualification-workloads.md](n6-qualification-workloads.md), the sustainable low-loss curve plan in [docs/n6-goodput.md](n6-goodput.md), and [docs/n5-n6-plan.md](n5-n6-plan.md) section 7.2.
+
+XSH-733 state at recording (2026-12-30): steps 1–2 manifest check ok (`xsh#1831` merged; `dev/xnet_closure.xsh` prints `xnet-closure ok`, exit 0, on manifest `370ea606…`); steps 3a+3b merged (`xsh#1833` 12:54:01Z, `xsh#1836` 13:20:18Z → XSH master `4c2e1a856`, published as `release-72cf45b24…`, the current xnet pin); step 3c (`xsh#1842`) in flight; step 3d (`xsh#1841`) merged; steps 4–5 (closure specialization → first actual compiled xnet executable) pending. No M0a/M0b compiled binary exists yet; the first compiled executable admission remains the missing milestone and the XSH captain is working steps 4–5.
+

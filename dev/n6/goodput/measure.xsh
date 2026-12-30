@@ -1084,10 +1084,11 @@ proc run_transfer(blast_ns: Str, sink_ns: Str, src_ip: Str, dst_ip: Str, base_po
   var sink_logs: List[Str] = []
   var blast_pids: List[Int] = []
   var blast_logs: List[Str] = []
+  let sink_wait = if rate_mbps > 0.0 { " --wait-for-one" } else { "" }
   for flow in range(flow_count) {
     let port = base_port + flow
     let sink_log = f"{work}/sink-{tag}-{flow}.log"
-    let sink_cmd = f"exec {sink_prefix}{bin_path} sink --bind {dst_ip}:{port} --count 0 --idle-ms 600 --max-ms {run_ms + 20000}"
+    let sink_cmd = f"exec {sink_prefix}{bin_path} sink --bind {dst_ip}:{port} --count 0 --idle-ms 600 --max-ms {run_ms + 20000}{sink_wait}"
     sink_pids = [@sink_pids, spawn_shell(sink_cmd, sink_log)]
     sink_logs = [@sink_logs, sink_log]
   }

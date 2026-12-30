@@ -10,10 +10,18 @@ was measured at the old generator's own ceiling, not at datapath saturation.
 `goodput` is a std-only Rust crate (no dependencies, committed `Cargo.lock`)
 with a tight `sendmmsg`/`recvmmsg` batched loop (up to 64 datagrams per syscall on Linux IPv4; single-packet `sendto`/`recvfrom` capped at ~0.5–0.7 Mpps ≈ 5–6 Gbps, too close to the measured kernel WireGuard capacity):
 
-- `sink --bind HOST:PORT [--count N] [--idle-ms N] [--max-ms N]` — receives
-  datagrams whose first 8 bytes are a little-endian sequence number; reports
-  sink-received payload goodput over the first-to-last packet window,
-  sequence-gap loss, reordering, duplicates and its own CPU from `getrusage`.
+- `sink --bind HOST:PORT [--count N] [--idle-ms N] [--max-ms N]
+  [--wait-for-one]` — receives datagrams whose first 8 bytes are a
+  little-endian sequence number; reports sink-received payload goodput over
+  the first-to-last packet window, sequence-gap loss, reordering, duplicates
+  and its own CPU from `getrusage`. By default `recvmmsg` runs without
+  `MSG_WAITFORONE`, so a call blocks until a full 64-datagram batch or the
+  200 ms read timeout; a partial tail (a low-rate or short paced run) then
+  adds up to 200 ms to the first-to-last read window and understates
+  delivered goodput. `--wait-for-one` passes `MSG_WAITFORONE` (return as soon
+  as one datagram is available) so the window tracks arrivals; the paced
+  sweep driver passes it for paced points, while unpaced saturation receipts
+  keep the default sink behavior unchanged.
 - `blast --dst HOST:PORT [--local HOST] [--payload 1200] [--count N |
   --duration-ms N] [--rate-mbps F]` — sends as fast as possible (saturation)
   or for a bounded duration; reports offered goodput, send errors and its own

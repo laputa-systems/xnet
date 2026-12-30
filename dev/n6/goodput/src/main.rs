@@ -8,6 +8,9 @@
 //! - `sink`: receive datagrams, decode the 8-byte little-endian sequence
 //!   number at offset 0, report sink-received goodput over the first-to-last
 //!   packet window, sequence-gap loss, reordering and duplicates.
+//!   `--wait-for-one` passes `MSG_WAITFORONE` to `recvmmsg` so a partial tail
+//!   does not wait out the 200 ms socket read timeout (used by the paced
+//!   sweep; default sink behavior is unchanged).
 //! - `blast`: send datagrams as fast as possible (or for a bounded duration)
 //!   and report offered goodput and send errors; `--rate-mbps F` paces the
 //!   offered payload rate with a token bucket over the batched sends.
@@ -36,7 +39,7 @@ const GIB: f64 = 1073741824.0;
 
 fn usage() -> ! {
     eprintln!("usage:");
-    eprintln!("  goodput sink --bind HOST:PORT [--count N] [--idle-ms N] [--max-ms N] [--rcvbuf BYTES]");
+    eprintln!("  goodput sink --bind HOST:PORT [--count N] [--idle-ms N] [--max-ms N] [--rcvbuf BYTES] [--wait-for-one]");
     eprintln!("  goodput blast --dst HOST:PORT [--local HOST[:PORT]] [--payload BYTES]");
     eprintln!("      [--count N] [--duration-ms N] [--sndbuf BYTES] [--rate-mbps F]");
     eprintln!("  goodput echo-server --bind HOST:PORT [--count N]");
@@ -256,6 +259,9 @@ fn get_sndbuf(_sock: &UdpSocket) -> i32 {
 // 0.5-0.7 Mpps on threadripper, ~5-6 Gbps at 1200 B).
 const BATCH: usize = 64;
 const RECV_SLOT: usize = 2048;
+// Linux MSG_WAITFORONE: recvmmsg returns as soon as one datagram is available
+// instead of waiting for the full vlen batch (or the socket read timeout).
+const MSG_WAITFORONE: i32 = 0x10000;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -457,7 +463,7 @@ impl RecvBatch {
     }
 
     #[cfg(target_os = "linux")]
-    fn recv(&mut self, sock: &UdpSocket) -> i32 {
+    fn recv(&mut self, sock: &UdpSocket, flags: i32) -> i32 {
         use std::os::unix::io::AsRawFd;
         extern "C" {
             fn recvmmsg(
@@ -481,14 +487,14 @@ impl RecvBatch {
                 sock.as_raw_fd(),
                 self.msgs.as_mut_ptr(),
                 BATCH as u32,
-                0,
+                flags,
                 std::ptr::null(),
             )
         }
     }
 
     #[cfg(not(target_os = "linux"))]
-    fn recv(&mut self, _sock: &UdpSocket) -> i32 {
+    fn recv(&mut self, _sock: &UdpSocket, _flags: i32) -> i32 {
         -1
     }
 }
@@ -550,6 +556,7 @@ fn run_sink(
     requested: u64,
     idle_ms: u64,
     max_ms: u64,
+    wait_for_one: bool,
     progress: Option<&AtomicU64>,
 ) -> Result<SinkResult, String> {
     let mut buf = [0u8; 2048];
@@ -615,7 +622,8 @@ fn run_sink(
             }
         };
         if let Some(ref mut rb) = batch {
-            let got = rb.recv(sock);
+            let recv_flags = if wait_for_one { MSG_WAITFORONE } else { 0 };
+            let got = rb.recv(sock, recv_flags);
             if got > 0 {
                 for index in 0..got as usize {
                     let offset = index * RECV_SLOT;
@@ -1037,6 +1045,7 @@ fn cmd_sink(args: &[String]) {
     let mut idle_ms: u64 = 500;
     let mut max_ms: u64 = 60000;
     let mut rcvbuf: i32 = 16 * 1024 * 1024;
+    let mut wait_for_one = false;
     let mut index = 0;
     while index < args.len() {
         match args[index].as_str() {
@@ -1054,6 +1063,10 @@ fn cmd_sink(args: &[String]) {
             }
             "--rcvbuf" => {
                 rcvbuf = parse_i32(&next_value(args, &mut index, "--rcvbuf"), "--rcvbuf");
+            }
+            "--wait-for-one" => {
+                wait_for_one = true;
+                index += 1;
             }
             other => {
                 eprintln!("sink: unknown option {other}");
@@ -1086,7 +1099,7 @@ fn cmd_sink(args: &[String]) {
     };
     println!("ready addr={}", format_addr(local));
     let _ = std::io::stdout().flush();
-    match run_sink(&sock, count, idle_ms, max_ms, None) {
+    match run_sink(&sock, count, idle_ms, max_ms, wait_for_one, None) {
         Ok(result) => {
             let cpu_ms = result.cpu_user_ms + result.cpu_sys_ms;
             let cpu_ms_per_gib = if result.bytes > 0 {
@@ -1492,7 +1505,7 @@ fn cmd_selftest(args: &[String]) {
     let _ = sink_clone.set_read_timeout(Some(Duration::from_millis(200)));
     let progress = Arc::new(AtomicU64::new(0));
     let sink_progress = Arc::clone(&progress);
-    let handle = thread::spawn(move || run_sink(&sink_clone, 0, 500, 15000, Some(&sink_progress)));
+    let handle = thread::spawn(move || run_sink(&sink_clone, 0, 500, 15000, false, Some(&sink_progress)));
     let blast_sock = match UdpSocket::bind("127.0.0.1:0") {
         Ok(sock) => sock,
         Err(problem) => {

@@ -1,10 +1,14 @@
 # N6 qualification workloads: compiled relay server and sustainable low-loss curves (plan)
 
-Status: **plan only** (2026-12-30, owner steering 18:32Z in
-[docs/owner-decisions.md](owner-decisions.md); no code or harness changes in
-this lane). Planned cases: `N6-B-UNIT-004` (compiled relay server, method
-`xsht contract/unit` per matrix conventions) and `N6-E-BENCH-002`
-(sustainable low-loss throughput curves, `benchmark`). Both stay `planned`.
+Status: 2026-12-30 (owner steering 18:32Z in
+[docs/owner-decisions.md](owner-decisions.md)). `N6-B-UNIT-004` (compiled
+relay server, method `xsht contract/unit` per matrix conventions) stays
+`planned`, blocked on XSH-733 steps 4–5. `N6-E-BENCH-002` (sustainable
+low-loss throughput curves, `benchmark`) is `implemented` (not passing): the
+tooling landed in `dev/n6/goodput` and a reduced five-path sweep is recorded
+in `dev/n6/goodput/receipts/sweep/` (summary `summary.md`, see
+[docs/n6-goodput.md](n6-goodput.md)); the full-repeat/full-point sweep and
+the compiled-relay row remain.
 
 The owner directed two priorities: the NAT candidate lifecycle (separate lane)
 and making the compiled relay server a first-class XSH qualification workload
@@ -82,7 +86,7 @@ and show the same PASS lines as the interpreted run.
 goodput, compiled relay vs interpreted relay server, both with the C adapter
 and the XSH adapter, same session and workload shape (4 flows × 1200 B ×
 2000 ms, 5 repeats; see [docs/n6-goodput.md](n6-goodput.md) "Sustainable
-low-loss throughput (offered-rate sweep) — plan"). Reported: offered rate,
+low-loss throughput (offered-rate sweep) — measured"). Reported: offered rate,
 sink goodput, loss %, knee shape, RTT p50/p95.
 
 (c) **CPU per GiB**: relay process CPU ms/GiB (`/proc/<pid>/task/*/schedstat`),
@@ -186,17 +190,27 @@ yet.
 
 ## 2. Sustainable low-loss throughput curves (`N6-E-BENCH-002`)
 
-Planned in [docs/n6-goodput.md](n6-goodput.md), section "Sustainable
-low-loss throughput (offered-rate sweep) — plan": a paced `--rate-mbps` knob
-in `dev/n6/goodput` `blast`, 5–8 offered-rate points bracketing the knee per
-path, 5 repeats, 2–5 s per point, reporting the highest offered rate with
-loss ≤ 1% and ≤ 0.1% plus RTT and CPU per GiB, for kernel WG direct, xnet
-direct C/XSH, relay C/XSH, compiled relay (once it exists) and a paced DERP
-reference.
+Tooling landed and first reduced sweep measured in
+[docs/n6-goodput.md](n6-goodput.md), section "Sustainable low-loss throughput
+(offered-rate sweep) — measured": `dev/n6/goodput` `blast --rate-mbps F`
+token-bucket pacing (3 ms burst window), `sink --wait-for-one` for paced
+runs, sweep phases in `measure.xsh` (`sweep-baseline`, `sweep-direct`,
+`sweep-relay`, `XNET_SWEEP_RATES_MBPS`), `run-host.xsh --only sweep`
+(five stages, receipts under `dev/n6/goodput/receipts/sweep/`, wrapper per
+path with the existing load gate) and `sweep-summary.xsh` (medians per
+offered rate, knee shape, `sustainable_mbps_loss1` / `sustainable_mbps_loss01`).
+The reduced sweep (3 repeats, 5 offered-rate points per path, 2 s per point;
+`reduced=true`) covers kernel WG direct, xnet direct C/XSH and relay C/XSH;
+`summary.md` in `dev/n6/goodput/receipts/sweep/` carries the numbers and
+caveats. Remaining: full 5-repeat/full-point sweep (5–8 points per path)
+and the compiled relay row (once `N6-B-UNIT-004` exists); DERP paced
+reference optional.
 
 ## Boundaries
 
 Lab-only; no production defaults; no live host enrollment/routes/DNS;
-docs-only lane (no code or harness changes here); `N6-B-UNIT-004` and
-`N6-E-BENCH-002` stay `planned`; no throughput or size numbers are claimed
-before receipts exist.
+`qualification_claim=false` in every sweep receipt and in
+`receipts/sweep/summary.md`; `N6-B-UNIT-004` stays `planned`;
+`N6-E-BENCH-002` is `implemented` on the reduced sweep receipts with the
+full sweep and compiled-relay row open; no compiled-relay throughput or size
+numbers are claimed before receipts exist.

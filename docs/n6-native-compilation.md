@@ -17,8 +17,9 @@ measurement-only); M0 asks
 refreshed for the elevated XSH-733 lane (owner review `82dd243e`,
 2026-12-29 ~20:09Z); compiled relay server scoped as a first-class
 qualification workload (`N6-B-UNIT-004`) and sustainable low-loss throughput
-curves planned (`N6-E-BENCH-002`) under owner steering 2026-12-30T18:32Z
-(section 9, [docs/n6-qualification-workloads.md](n6-qualification-workloads.md))**.
+curves tooled with a reduced sweep measured (`N6-E-BENCH-002`) under owner
+steering 2026-12-30T18:32Z (section 9,
+[docs/n6-qualification-workloads.md](n6-qualification-workloads.md))**.
 XSH-733 M0 steps 1-2 landed (`xsh#1831` merged 2026-12-30 09:13:43Z:
 `dev/xnet_closure.xsh` exits 0, `xnet-closure ok`, on the committed manifest
 `370ea606…`); steps 3a+3b merged, 3c (`xsh#1842`) in flight and 3d
@@ -969,10 +970,12 @@ afterthought.
 - Full plan, gate detail, harness steps and case notes:
   [docs/n6-qualification-workloads.md](n6-qualification-workloads.md) section 1.
 - **Sustainable low-loss throughput curves**: saturation overload measures
-  capacity, not the usable operating point; the offered-rate sweep plan and
-  planned case `N6-E-BENCH-002` are in [docs/n6-goodput.md](n6-goodput.md)
-  ("Sustainable low-loss throughput (offered-rate sweep) — plan"). Requires a
-  paced `--rate-mbps` knob in `dev/n6/goodput` (planned code change).
+  capacity, not the usable operating point; the offered-rate sweep tooling,
+  reduced receipts and case `N6-E-BENCH-002` (`implemented`) are in
+  [docs/n6-goodput.md](n6-goodput.md) ("Sustainable low-loss throughput
+  (offered-rate sweep) — measured"), receipts under
+  `dev/n6/goodput/receipts/sweep/`; paced `blast --rate-mbps` landed in
+  `dev/n6/goodput`.
 - **Admission status (2026-12-30)**: XSH-733 steps 1–2 manifest check ok
   (`xnet-closure ok` on `370ea606…`); 3a+3b merged (`release-72cf45b24…`);
   3c (`xsh#1842`) in flight; 3d (`xsh#1841`) merged; steps 4–5 closure

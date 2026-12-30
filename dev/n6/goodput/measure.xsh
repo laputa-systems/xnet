@@ -14,15 +14,25 @@
 ##!            comparison
 ##!   relay    xnet relay path (kernel WireGuard + adapter relay mode + TLS
 ##!            relay server in svc; `XNET_ADAPTER_MODE=c|xsh`)
+##!   sweep-baseline  kernel WireGuard baseline offered-rate sweep (paced
+##!            `blast --rate-mbps`, `XNET_SWEEP_RATES_MBPS` points, repeats)
+##!   sweep-direct    xnet direct path offered-rate sweep (`XNET_ADAPTER_MODE=c|xsh`)
+##!   sweep-relay     xnet relay path offered-rate sweep (`XNET_ADAPTER_MODE=c|xsh`)
 ##!
 ##! Each saturation run blasts 1200-byte UDP datagrams uncapped for
 ##! XNET_DURATION_MS in namespace a and counts sink-received payload bytes
 ##! over the sink's first-to-last packet window, sequence-gap loss, generator
 ##! CPU (getrusage in the generator), adapter process CPU (schedstat over all
 ##! tasks per namespace), relay process CPU and the container cgroup CPU
-##! delta (`/sys/fs/cgroup/cpu.stat` usage_usec). Writes a JSON receipt to
-##! $XNET_RECEIPT_DIR/$XNET_RECEIPT_NAME. Lab measurement only;
-##! qualification_claim=false.
+##! delta (`/sys/fs/cgroup/cpu.stat` usage_usec). A sweep run instead paces
+##! `XNET_FLOWS` parallel flows at offered_rate/flows for each
+##! `XNET_SWEEP_RATES_MBPS` point (defaults: relay 50,100,125,150,200 Mbps;
+##! baseline/direct 1000,2500,3500,4500,5500 Mbps), repeats each point
+##! XNET_REPEATS times and records the same CPU/loss metrics plus each flow's
+##! paced actual-vs-target rate; one 64-byte echo RTT run per path. Saturation
+##! receipts go to $XNET_RECEIPT_DIR/$XNET_RECEIPT_NAME; sweep receipts to
+##! $XNET_RECEIPT_DIR/$XNET_RECEIPT_NAME with schema xnet-goodput-sweep-v1.
+##! Lab measurement only; qualification_claim=false.
 
 use env
 use io
@@ -126,6 +136,59 @@ type Transfer = {
   out_of_order: Int,
   duplicates: Int,
   sink_cpu_ms: Float,
+  rate_target_mbps: Float,
+  rate_actual_mbps: Float,
+  per_flow_rate_mbps: Float,
+}
+
+type CpuSample = {
+  alpha_ms: Float,
+  beta_ms: Float,
+  relay_ms: Float,
+  container_ms: Float,
+  drops_a: Int,
+  drops_b: Int,
+}
+
+type SweepPoint = {
+  path: Str,
+  rate_target_mbps: Float,
+  per_flow_rate_mbps: Float,
+  repeat: Int,
+  flows: Int,
+  payload_bytes: Int,
+  duration_ms: Int,
+  rate_actual_mbps: Float,
+  rate_error_percent: Float,
+  offered_mbps: Float,
+  sink_goodput_mbps: Float,
+  sink_pps: Float,
+  blast_sent: Int,
+  sink_unique: Int,
+  loss_percent: Float,
+  blast_elapsed_ms: Float,
+  sink_elapsed_ms: Float,
+  blast_cpu_ms: Float,
+  sink_cpu_ms: Float,
+  generator_cpu_ms_per_gib: Float,
+  adapter_alpha_cpu_ms: Float,
+  adapter_beta_cpu_ms: Float,
+  adapter_alpha_cpu_ms_per_gib: Float,
+  adapter_beta_cpu_ms_per_gib: Float,
+  adapter_total_cpu_ms_per_gib: Float,
+  relay_cpu_ms: Float,
+  relay_cpu_ms_per_gib: Float,
+  container_cpu_ms: Float,
+  container_cpu_ms_per_gib: Float,
+  total_userspace_cpu_ms_per_gib: Float,
+  adapter_alpha_drops: Int,
+  adapter_beta_drops: Int,
+  seq_gaps: Int,
+  out_of_order: Int,
+  duplicates: Int,
+  send_errors: Int,
+  raw_blast: Str,
+  raw_sink: Str,
 }
 
 type SaturationRow = {
@@ -254,6 +317,36 @@ type Receipt = {
   notes: Str,
 }
 
+type SweepReceipt = {
+  schema: Str,
+  kind: Str,
+  case: Str,
+  qualification_claim: Bool,
+  status: Str,
+  generated_at_ms: Int,
+  phase: Str,
+  adapter_mode: Str,
+  path: Str,
+  reduced: Bool,
+  reduced_reason: Str,
+  plan_repeats: Int,
+  plan_min_points: Int,
+  flows: Int,
+  payload_bytes: Int,
+  duration_ms: Int,
+  repeats: Int,
+  rates_mbps: List[Float],
+  environment: Environment,
+  tool: Tool,
+  selftest: Str,
+  paced_selftest: Str,
+  points: List[SweepPoint],
+  rtt: List[RttRow],
+  relay_summary: Str,
+  xnet_path_verified: Str,
+  notes: Str,
+}
+
 var bin_path = "/bin/goodput"
 var xsh_bin = "/xsh"
 var work = "/tmp/xnet-goodput"
@@ -286,6 +379,10 @@ var relay_pid = 0
 var relay_summary = ""
 var xnet_path_verified = "not-run"
 var xnet_phase_mode = ""
+var sweep_points: List[SweepPoint] = []
+var sweep_path = ""
+var sweep_rates: List[Float] = []
+var paced_selftest_line = ""
 
 proc die(message: Str) {
   eprint f"FAIL: {message}"
@@ -980,17 +1077,18 @@ proc all_dead(pids: List[Int]) -> Bool {
   !alive
 }
 
-proc run_transfer(blast_ns: Str, sink_ns: Str, src_ip: Str, dst_ip: Str, base_port: Int, flow_count: Int, size: Int, run_ms: Int, tag: Str) -> Transfer {
+proc run_transfer(blast_ns: Str, sink_ns: Str, src_ip: Str, dst_ip: Str, base_port: Int, flow_count: Int, size: Int, run_ms: Int, tag: Str, rate_mbps: Float) -> Transfer {
   let sink_prefix = if sink_ns.is_empty() { "" } else { f"ip netns exec {sink_ns} " }
   let blast_prefix = if blast_ns.is_empty() { "" } else { f"ip netns exec {blast_ns} " }
   var sink_pids: List[Int] = []
   var sink_logs: List[Str] = []
   var blast_pids: List[Int] = []
   var blast_logs: List[Str] = []
+  let sink_wait = if rate_mbps > 0.0 { " --wait-for-one" } else { "" }
   for flow in range(flow_count) {
     let port = base_port + flow
     let sink_log = f"{work}/sink-{tag}-{flow}.log"
-    let sink_cmd = f"exec {sink_prefix}{bin_path} sink --bind {dst_ip}:{port} --count 0 --idle-ms 600 --max-ms {run_ms + 20000}"
+    let sink_cmd = f"exec {sink_prefix}{bin_path} sink --bind {dst_ip}:{port} --count 0 --idle-ms 600 --max-ms {run_ms + 20000}{sink_wait}"
     sink_pids = [@sink_pids, spawn_shell(sink_cmd, sink_log)]
     sink_logs = [@sink_logs, sink_log]
   }
@@ -1014,13 +1112,20 @@ proc run_transfer(blast_ns: Str, sink_ns: Str, src_ip: Str, dst_ip: Str, base_po
   if ready_count < flow_count {
     die(f"sinks did not become ready tag={tag} ready={ready_count}/{flow_count}")
   }
+  let per_flow_rate = if rate_mbps > 0.0 { rate_mbps / flow_count.float() } else { 0.0 }
+  var per_flow_text = ""
+  if per_flow_rate > 0.0 {
+    per_flow_text = per_flow_rate.format_number("f", precision: 4) ?? ""
+    if per_flow_text.is_empty() { per_flow_text = f"{per_flow_rate}" }
+  }
+  let pace_flag = if per_flow_rate > 0.0 { f" --rate-mbps {per_flow_text}" } else { "" }
   for flow in range(flow_count) {
     let port = base_port + flow
     let blast_log = f"{work}/blast-{tag}-{flow}.log"
     let blast_cmd = if blast_ns.is_empty() {
-      f"exec {bin_path} blast --local {src_ip} --dst {dst_ip}:{port} --payload {size} --duration-ms {run_ms} --count 100000000"
+      f"exec {bin_path} blast --local {src_ip} --dst {dst_ip}:{port} --payload {size} --duration-ms {run_ms} --count 100000000{pace_flag}"
     } else {
-      f"exec ip netns exec {blast_ns} {bin_path} blast --local {src_ip} --dst {dst_ip}:{port} --payload {size} --duration-ms {run_ms} --count 100000000"
+      f"exec ip netns exec {blast_ns} {bin_path} blast --local {src_ip} --dst {dst_ip}:{port} --payload {size} --duration-ms {run_ms} --count 100000000{pace_flag}"
     }
     blast_pids = [@blast_pids, spawn_shell(blast_cmd, blast_log)]
     blast_logs = [@blast_logs, blast_log]
@@ -1057,6 +1162,7 @@ proc run_transfer(blast_ns: Str, sink_ns: Str, src_ip: Str, dst_ip: Str, base_po
   var out_of_order: Int = 0
   var duplicates: Int = 0
   var sink_cpu_ms: Float = 0.0
+  var rate_actual_sum: Float = 0.0
   var raw_blast = ""
   var raw_sink = ""
   for flow in range(flow_count) {
@@ -1080,6 +1186,7 @@ proc run_transfer(blast_ns: Str, sink_ns: Str, src_ip: Str, dst_ip: Str, base_po
     blast_bytes += field_int(blast_line, "bytes", 0)
     send_errors += field_int(blast_line, "send_errors", 0)
     blast_cpu_ms += field_float(blast_line, "cpu_ms", 0.0)
+    rate_actual_sum += field_float(blast_line, "rate_actual_mbps", 0.0)
     let be = field_float(blast_line, "elapsed_ms", 0.0)
     if be > max_blast_elapsed_ms { max_blast_elapsed_ms = be }
     received += field_int(sink_line, "received", 0)
@@ -1119,43 +1226,99 @@ proc run_transfer(blast_ns: Str, sink_ns: Str, src_ip: Str, dst_ip: Str, base_po
     out_of_order: out_of_order,
     duplicates: duplicates,
     sink_cpu_ms: sink_cpu_ms,
+    rate_target_mbps: rate_mbps,
+    rate_actual_mbps: rate_actual_sum,
+    per_flow_rate_mbps: per_flow_rate,
+  )
+}
+
+proc default_sweep_rates(phase_name: Str) -> Str {
+  if phase_name == "sweep-relay" {
+    "50,100,125,150,200"
+  } else {
+    "1000,2500,3500,4500,5500"
+  }
+}
+
+proc parse_sweep_rates(phase_name: Str) -> List[Float] {
+  let raw_text = env.get("XNET_SWEEP_RATES_MBPS") ?? ""
+  let text = if raw_text.trim().is_empty() { default_sweep_rates(phase_name) } else { raw_text }
+  var rates: List[Float] = []
+  for part in text.split(",") {
+    let trimmed = part.trim()
+    if trimmed.is_empty() { continue }
+    let parsed = trimmed.parse_float() ?? null
+    if parsed == null {
+      die(f"invalid XNET_SWEEP_RATES_MBPS entry '{trimmed}' in '{text}'")
+    }
+    let value = parsed ?? 0.0
+    if value <= 0.0 {
+      die(f"XNET_SWEEP_RATES_MBPS entry must be positive: '{trimmed}' in '{text}'")
+    }
+    rates = [@rates, value]
+  }
+  if rates.is_empty() {
+    die(f"no sweep rates parsed from '{text}'")
+  }
+  rates
+}
+
+proc rates_text(rates: List[Float]) -> Str {
+  var text = ""
+  for rate in rates {
+    if !text.is_empty() { text = text + "," }
+    text = text + (rate.format_number("g", precision: 6) ?? f"{rate}")
+  }
+  text
+}
+
+proc cpu_mark(with_adapters: Bool) -> CpuSample {
+  let alpha_ms = if with_adapters { adapter_cpu_ms("a") } else { 0.0 }
+  let beta_ms = if with_adapters { adapter_cpu_ms("b") } else { 0.0 }
+  let relay_ms = if relay_pid > 0 { pid_cpu_ms(relay_pid) } else { 0.0 }
+  let container_ms = container_cpu_ms()
+  var drops_a = 0
+  var drops_b = 0
+  if with_adapters {
+    refresh_adapters("a")
+    refresh_adapters("b")
+    drops_a = state_value(adapter_state("a"), "drops").parse_int() ?? 0
+    drops_b = state_value(adapter_state("b"), "drops").parse_int() ?? 0
+  }
+  CpuSample(
+    alpha_ms: alpha_ms,
+    beta_ms: beta_ms,
+    relay_ms: relay_ms,
+    container_ms: container_ms,
+    drops_a: drops_a,
+    drops_b: drops_b,
+  )
+}
+
+proc cpu_delta(before: CpuSample, after: CpuSample) -> CpuSample {
+  let alpha_ms = if after.alpha_ms >= before.alpha_ms { after.alpha_ms - before.alpha_ms } else { after.alpha_ms }
+  let beta_ms = if after.beta_ms >= before.beta_ms { after.beta_ms - before.beta_ms } else { after.beta_ms }
+  let relay_ms = if after.relay_ms >= before.relay_ms { after.relay_ms - before.relay_ms } else { after.relay_ms }
+  let container_ms = if after.container_ms >= before.container_ms { after.container_ms - before.container_ms } else { after.container_ms }
+  let drops_a = if after.drops_a >= before.drops_a { after.drops_a - before.drops_a } else { after.drops_a }
+  let drops_b = if after.drops_b >= before.drops_b { after.drops_b - before.drops_b } else { after.drops_b }
+  CpuSample(
+    alpha_ms: alpha_ms,
+    beta_ms: beta_ms,
+    relay_ms: relay_ms,
+    container_ms: container_ms,
+    drops_a: drops_a,
+    drops_b: drops_b,
   )
 }
 
 proc measure_saturation(path: Str, repeat: Int, flow_count: Int, blast_ns: Str, sink_ns: Str, src_ip: Str, dst_ip: Str, with_adapters: Bool) -> SaturationRow {
   let base_port = next_port_block(flow_count)
   let tag = f"{path}-{repeat}-{base_port}"
-  let alpha_before = if with_adapters { adapter_cpu_ms("a") } else { 0.0 }
-  let beta_before = if with_adapters { adapter_cpu_ms("b") } else { 0.0 }
-  let relay_before = if relay_pid > 0 { pid_cpu_ms(relay_pid) } else { 0.0 }
-  var drops_a_before = 0
-  var drops_b_before = 0
-  if with_adapters {
-    refresh_adapters("a")
-    refresh_adapters("b")
-    drops_a_before = state_value(adapter_state("a"), "drops").parse_int() ?? 0
-    drops_b_before = state_value(adapter_state("b"), "drops").parse_int() ?? 0
-  }
-  let container_before = container_cpu_ms()
-  let xfer = run_transfer(blast_ns, sink_ns, src_ip, dst_ip, base_port, flow_count, payload_bytes, duration_ms, tag)
-  let alpha_after = if with_adapters { adapter_cpu_ms("a") } else { 0.0 }
-  let beta_after = if with_adapters { adapter_cpu_ms("b") } else { 0.0 }
-  let relay_after = if relay_pid > 0 { pid_cpu_ms(relay_pid) } else { 0.0 }
-  let container_after = container_cpu_ms()
-  var drops_a_delta = 0
-  var drops_b_delta = 0
-  if with_adapters {
-    refresh_adapters("a")
-    refresh_adapters("b")
-    let drops_a_after = state_value(adapter_state("a"), "drops").parse_int() ?? 0
-    let drops_b_after = state_value(adapter_state("b"), "drops").parse_int() ?? 0
-    drops_a_delta = if drops_a_after >= drops_a_before { drops_a_after - drops_a_before } else { drops_a_after }
-    drops_b_delta = if drops_b_after >= drops_b_before { drops_b_after - drops_b_before } else { drops_b_after }
-  }
-  let alpha_ms = if alpha_after >= alpha_before { alpha_after - alpha_before } else { alpha_after }
-  let beta_ms = if beta_after >= beta_before { beta_after - beta_before } else { beta_after }
-  let relay_ms = if relay_after >= relay_before { relay_after - relay_before } else { relay_after }
-  let container_ms = if container_after >= container_before { container_after - container_before } else { container_after }
+  let before = cpu_mark(with_adapters)
+  let xfer = run_transfer(blast_ns, sink_ns, src_ip, dst_ip, base_port, flow_count, payload_bytes, duration_ms, tag, 0.0)
+  let after = cpu_mark(with_adapters)
+  let delta = cpu_delta(before, after)
   let gib = xfer.sink_bytes.float() / GIB
   let loss_percent = if xfer.sent > 0 {
     100.0 * (1.0 - xfer.unique.float() / xfer.sent.float())
@@ -1164,13 +1327,13 @@ proc measure_saturation(path: Str, repeat: Int, flow_count: Int, blast_ns: Str, 
   }
   let generator_cpu_ms = xfer.blast_cpu_ms + xfer.sink_cpu_ms
   let generator_per_gib = if gib > 0.0 { generator_cpu_ms / gib } else { 0.0 }
-  let alpha_per_gib = if gib > 0.0 { alpha_ms / gib } else { 0.0 }
-  let beta_per_gib = if gib > 0.0 { beta_ms / gib } else { 0.0 }
-  let adapter_per_gib = if gib > 0.0 { (alpha_ms + beta_ms) / gib } else { 0.0 }
-  let relay_per_gib = if gib > 0.0 { relay_ms / gib } else { 0.0 }
-  let container_per_gib = if gib > 0.0 { container_ms / gib } else { 0.0 }
+  let alpha_per_gib = if gib > 0.0 { delta.alpha_ms / gib } else { 0.0 }
+  let beta_per_gib = if gib > 0.0 { delta.beta_ms / gib } else { 0.0 }
+  let adapter_per_gib = if gib > 0.0 { (delta.alpha_ms + delta.beta_ms) / gib } else { 0.0 }
+  let relay_per_gib = if gib > 0.0 { delta.relay_ms / gib } else { 0.0 }
+  let container_per_gib = if gib > 0.0 { delta.container_ms / gib } else { 0.0 }
   let total_per_gib = if gib > 0.0 {
-    (generator_cpu_ms + alpha_ms + beta_ms + relay_ms) / gib
+    (generator_cpu_ms + delta.alpha_ms + delta.beta_ms + delta.relay_ms) / gib
   } else {
     0.0
   }
@@ -1191,18 +1354,18 @@ proc measure_saturation(path: Str, repeat: Int, flow_count: Int, blast_ns: Str, 
     blast_cpu_ms: xfer.blast_cpu_ms,
     sink_cpu_ms: xfer.sink_cpu_ms,
     generator_cpu_ms_per_gib: generator_per_gib,
-    adapter_alpha_cpu_ms: alpha_ms,
-    adapter_beta_cpu_ms: beta_ms,
+    adapter_alpha_cpu_ms: delta.alpha_ms,
+    adapter_beta_cpu_ms: delta.beta_ms,
     adapter_alpha_cpu_ms_per_gib: alpha_per_gib,
     adapter_beta_cpu_ms_per_gib: beta_per_gib,
     adapter_total_cpu_ms_per_gib: adapter_per_gib,
-    relay_cpu_ms: relay_ms,
+    relay_cpu_ms: delta.relay_ms,
     relay_cpu_ms_per_gib: relay_per_gib,
-    container_cpu_ms: container_ms,
+    container_cpu_ms: delta.container_ms,
     container_cpu_ms_per_gib: container_per_gib,
     total_userspace_cpu_ms_per_gib: total_per_gib,
-    adapter_alpha_drops: drops_a_delta,
-    adapter_beta_drops: drops_b_delta,
+    adapter_alpha_drops: delta.drops_a,
+    adapter_beta_drops: delta.drops_b,
     seq_gaps: xfer.seq_gaps,
     out_of_order: xfer.out_of_order,
     duplicates: xfer.duplicates,
@@ -1211,6 +1374,82 @@ proc measure_saturation(path: Str, repeat: Int, flow_count: Int, blast_ns: Str, 
     raw_sink: xfer.sink_raw,
   )
   print f"measure path={path} repeat={repeat} flows={flow_count} offered_mbps={row.offered_mbps} sink_goodput_mbps={row.sink_goodput_mbps} loss_percent={row.loss_percent} blast_sent={row.blast_sent} sink_unique={row.sink_unique} seq_gaps={row.seq_gaps} adapter_alpha_cpu_ms_per_gib={row.adapter_alpha_cpu_ms_per_gib} adapter_beta_cpu_ms_per_gib={row.adapter_beta_cpu_ms_per_gib} generator_cpu_ms_per_gib={row.generator_cpu_ms_per_gib} relay_cpu_ms_per_gib={row.relay_cpu_ms_per_gib} container_cpu_ms_per_gib={row.container_cpu_ms_per_gib}"
+  print f"  raw-blast={row.raw_blast}"
+  print f"  raw-sink={row.raw_sink}"
+  row
+}
+
+proc measure_sweep_point(path: Str, rate_mbps: Float, repeat: Int, flow_count: Int, blast_ns: Str, sink_ns: Str, src_ip: Str, dst_ip: Str, with_adapters: Bool) -> SweepPoint {
+  let base_port = next_port_block(flow_count)
+  let tag = f"{path}-sweep-{rate_mbps}-{repeat}-{base_port}"
+  let before = cpu_mark(with_adapters)
+  let xfer = run_transfer(blast_ns, sink_ns, src_ip, dst_ip, base_port, flow_count, payload_bytes, duration_ms, tag, rate_mbps)
+  let after = cpu_mark(with_adapters)
+  let delta = cpu_delta(before, after)
+  let gib = xfer.sink_bytes.float() / GIB
+  let loss_percent = if xfer.sent > 0 {
+    100.0 * (1.0 - xfer.unique.float() / xfer.sent.float())
+  } else {
+    100.0
+  }
+  let generator_cpu_ms = xfer.blast_cpu_ms + xfer.sink_cpu_ms
+  let generator_per_gib = if gib > 0.0 { generator_cpu_ms / gib } else { 0.0 }
+  let alpha_per_gib = if gib > 0.0 { delta.alpha_ms / gib } else { 0.0 }
+  let beta_per_gib = if gib > 0.0 { delta.beta_ms / gib } else { 0.0 }
+  let adapter_per_gib = if gib > 0.0 { (delta.alpha_ms + delta.beta_ms) / gib } else { 0.0 }
+  let relay_per_gib = if gib > 0.0 { delta.relay_ms / gib } else { 0.0 }
+  let container_per_gib = if gib > 0.0 { delta.container_ms / gib } else { 0.0 }
+  let total_per_gib = if gib > 0.0 {
+    (generator_cpu_ms + delta.alpha_ms + delta.beta_ms + delta.relay_ms) / gib
+  } else {
+    0.0
+  }
+  let rate_error_percent = if xfer.rate_target_mbps > 0.0 {
+    (xfer.rate_actual_mbps - xfer.rate_target_mbps) / xfer.rate_target_mbps * 100.0
+  } else {
+    0.0
+  }
+  let row = SweepPoint(
+    path: path,
+    rate_target_mbps: xfer.rate_target_mbps,
+    per_flow_rate_mbps: xfer.per_flow_rate_mbps,
+    repeat: repeat,
+    flows: flow_count,
+    payload_bytes: payload_bytes,
+    duration_ms: duration_ms,
+    rate_actual_mbps: xfer.rate_actual_mbps,
+    rate_error_percent: rate_error_percent,
+    offered_mbps: xfer.offered_mbps,
+    sink_goodput_mbps: xfer.goodput_mbps,
+    sink_pps: xfer.sink_pps,
+    blast_sent: xfer.sent,
+    sink_unique: xfer.unique,
+    loss_percent: loss_percent,
+    blast_elapsed_ms: xfer.blast_elapsed_ms,
+    sink_elapsed_ms: xfer.sink_elapsed_ms,
+    blast_cpu_ms: xfer.blast_cpu_ms,
+    sink_cpu_ms: xfer.sink_cpu_ms,
+    generator_cpu_ms_per_gib: generator_per_gib,
+    adapter_alpha_cpu_ms: delta.alpha_ms,
+    adapter_beta_cpu_ms: delta.beta_ms,
+    adapter_alpha_cpu_ms_per_gib: alpha_per_gib,
+    adapter_beta_cpu_ms_per_gib: beta_per_gib,
+    adapter_total_cpu_ms_per_gib: adapter_per_gib,
+    relay_cpu_ms: delta.relay_ms,
+    relay_cpu_ms_per_gib: relay_per_gib,
+    container_cpu_ms: delta.container_ms,
+    container_cpu_ms_per_gib: container_per_gib,
+    total_userspace_cpu_ms_per_gib: total_per_gib,
+    adapter_alpha_drops: delta.drops_a,
+    adapter_beta_drops: delta.drops_b,
+    seq_gaps: xfer.seq_gaps,
+    out_of_order: xfer.out_of_order,
+    duplicates: xfer.duplicates,
+    send_errors: xfer.send_errors,
+    raw_blast: xfer.blast_raw,
+    raw_sink: xfer.sink_raw,
+  )
+  print f"measure path={path} rate_mbps={row.rate_target_mbps} repeat={repeat} flows={flow_count} per_flow_mbps={row.per_flow_rate_mbps} offered_mbps={row.offered_mbps} rate_actual_mbps={row.rate_actual_mbps} rate_error_percent={row.rate_error_percent} sink_goodput_mbps={row.sink_goodput_mbps} loss_percent={row.loss_percent} blast_sent={row.blast_sent} sink_unique={row.sink_unique} seq_gaps={row.seq_gaps} generator_cpu_ms_per_gib={row.generator_cpu_ms_per_gib} adapter_alpha_cpu_ms_per_gib={row.adapter_alpha_cpu_ms_per_gib} adapter_beta_cpu_ms_per_gib={row.adapter_beta_cpu_ms_per_gib} relay_cpu_ms_per_gib={row.relay_cpu_ms_per_gib} container_cpu_ms_per_gib={row.container_cpu_ms_per_gib}"
   print f"  raw-blast={row.raw_blast}"
   print f"  raw-sink={row.raw_sink}"
   row
@@ -1321,14 +1560,17 @@ proc measure_net_bench(path: Str, repeat: Int, nb_payload: Int, nb_count: Int) -
 proc run_selftest() -> Str {
   let result = run_capture(f"exec {bin_path} selftest --count 20000 --payload 1200", 120000)
   let line = line_prefix(result.stdout, "result mode=selftest")
-  if result.exit != 0 or line.find("status=PASS") == null {
+  let paced_line = line_prefix(result.stdout, "paced_selftest=")
+  if result.exit != 0 or line.find("status=PASS") == null or paced_line.find("paced_selftest=ok") == null {
     die(f"generator selftest failed exit={result.exit} stdout={result.stdout.trim()} stderr={result.stderr.trim()}")
   }
+  paced_selftest_line = paced_line
   print f"selftest: {line}"
+  print f"selftest-paced: {paced_line}"
   line
 }
 
-proc write_receipt(root: Str, selftest_line: Str, env_before: List[Float], env_after: List[Float], started_ms: Int) {
+proc environment_record(env_before: List[Float], env_after: List[Float]) -> Environment {
   let hostname = sh_capture("hostname 2>/dev/null || true", 3000).stdout.trim()
   let uname_fields = sh_capture("uname -s; uname -r; uname -v; uname -m", 3000).stdout.trim().split("\n")
   var sysname = "unknown"
@@ -1352,29 +1594,8 @@ proc write_receipt(root: Str, selftest_line: Str, env_before: List[Float], env_a
   }
   let xsh_version = sh_capture(f"{xsh_bin} -V 2>/dev/null || true", 3000).stdout.trim()
   let xsh_sha = sh_capture(f"sha256sum {xsh_bin} 2>/dev/null | cut -d' ' -f1", 5000).stdout.trim()
-  let bin_sha = sh_capture(f"sha256sum {bin_path} 2>/dev/null | cut -d' ' -f1", 5000).stdout.trim()
   let rmem = read_text_opt("/proc/sys/net/core/rmem_max").trim()
-  var failures = 0
-  for row in sat_rows {
-    if row.blast_sent <= 0 or row.sink_unique <= 0 {
-      failures += 1
-      print f"FAIL: saturation path={row.path} repeat={row.repeat} empty"
-    }
-  }
-  for row in rtt_rows {
-    if row.received != row.count or row.failed != 0 {
-      failures += 1
-      print f"FAIL: rtt path={row.path} repeat={row.repeat} received={row.received} failed={row.failed}"
-    }
-  }
-  for row in legacy_rows {
-    if row.sink_received <= 0 {
-      failures += 1
-      print f"FAIL: legacy path={row.path} repeat={row.repeat} sink_received={row.sink_received}"
-    }
-  }
-  let status = if failures == 0 { "ok" } else { "failed" }
-  let environment = Environment(
+  Environment(
     hostname: hostname,
     sysname: sysname,
     kernel_release: kernel_release,
@@ -1402,7 +1623,11 @@ proc write_receipt(root: Str, selftest_line: Str, env_before: List[Float], env_a
     container_rmem_max: rmem,
     cgroup_cpu_stat: cgroup_cpu_stat_readable(),
   )
-  let tool = Tool(
+}
+
+proc tool_record() -> Tool {
+  let bin_sha = sh_capture(f"sha256sum {bin_path} 2>/dev/null | cut -d' ' -f1", 5000).stdout.trim()
+  Tool(
     name: "goodput",
     version: "0.1.0",
     sha256: bin_sha,
@@ -1411,6 +1636,31 @@ proc write_receipt(root: Str, selftest_line: Str, env_before: List[Float], env_a
     payload_bytes: payload_bytes,
     protocol: "UDP datagram = payload_bytes; first 8 bytes little-endian sequence number; sendmmsg/recvmmsg batches of up to 64; sink goodput over first-to-last received packet window",
   )
+}
+
+proc write_receipt(root: Str, selftest_line: Str, env_before: List[Float], env_after: List[Float], started_ms: Int) {
+  let environment = environment_record(env_before, env_after)
+  let tool = tool_record()
+  var failures = 0
+  for row in sat_rows {
+    if row.blast_sent <= 0 or row.sink_unique <= 0 {
+      failures += 1
+      print f"FAIL: saturation path={row.path} repeat={row.repeat} empty"
+    }
+  }
+  for row in rtt_rows {
+    if row.received != row.count or row.failed != 0 {
+      failures += 1
+      print f"FAIL: rtt path={row.path} repeat={row.repeat} received={row.received} failed={row.failed}"
+    }
+  }
+  for row in legacy_rows {
+    if row.sink_received <= 0 {
+      failures += 1
+      print f"FAIL: legacy path={row.path} repeat={row.repeat} sink_received={row.sink_received}"
+    }
+  }
+  let status = if failures == 0 { "ok" } else { "failed" }
   let receipt = Receipt(
     schema: "xnet-goodput-v1",
     kind: "benchmark",
@@ -1445,6 +1695,86 @@ proc write_receipt(root: Str, selftest_line: Str, env_before: List[Float], env_a
   if failures > 0 { exit 1 }
 }
 
+proc write_sweep_receipt(root: Str, selftest_line: Str, env_before: List[Float], env_after: List[Float], started_ms: Int) {
+  let environment = environment_record(env_before, env_after)
+  let tool = tool_record()
+  let plan_repeats = 5
+  let plan_min_points = 5
+  let reduced = repeats < plan_repeats or sweep_rates.len() < plan_min_points
+  var reduced_reason = ""
+  if repeats < plan_repeats {
+    reduced_reason = f"repeats={repeats} below plan {plan_repeats}"
+  }
+  if sweep_rates.len() < plan_min_points {
+    if !reduced_reason.is_empty() { reduced_reason = reduced_reason + "; " }
+    reduced_reason = reduced_reason + f"points={sweep_rates.len()} below plan {plan_min_points}"
+  }
+  var failures = 0
+  for row in sweep_points {
+    if row.blast_sent <= 0 or row.sink_unique <= 0 {
+      failures += 1
+      print f"FAIL: sweep path={row.path} rate_mbps={row.rate_target_mbps} repeat={row.repeat} empty"
+    }
+    if row.rate_target_mbps <= 0.0 {
+      failures += 1
+      print f"FAIL: sweep path={row.path} rate_mbps={row.rate_target_mbps} repeat={row.repeat} unpaced"
+    }
+  }
+  for row in rtt_rows {
+    if row.received != row.count or row.failed != 0 {
+      failures += 1
+      print f"FAIL: rtt path={row.path} repeat={row.repeat} received={row.received} failed={row.failed}"
+    }
+  }
+  if sweep_points.is_empty() {
+    failures += 1
+    print "FAIL: sweep produced no points"
+  }
+  let status = if failures == 0 { "ok" } else { "failed" }
+  let receipt = SweepReceipt(
+    schema: "xnet-goodput-sweep-v1",
+    kind: "benchmark",
+    case: "N6-E-BENCH-002",
+    qualification_claim: false,
+    status: status,
+    generated_at_ms: started_ms,
+    phase: phase,
+    adapter_mode: adapter_mode,
+    path: sweep_path,
+    reduced: reduced,
+    reduced_reason: reduced_reason,
+    plan_repeats: plan_repeats,
+    plan_min_points: plan_min_points,
+    flows: flows,
+    payload_bytes: payload_bytes,
+    duration_ms: duration_ms,
+    repeats: repeats,
+    rates_mbps: sweep_rates,
+    environment: environment,
+    tool: tool,
+    selftest: selftest_line,
+    paced_selftest: paced_selftest_line,
+    points: sweep_points,
+    rtt: rtt_rows,
+    relay_summary: relay_summary,
+    xnet_path_verified: xnet_path_verified,
+    notes: "Offered-rate sweep with paced blast --rate-mbps (XNET_FLOWS parallel flows each paced at offered_rate/flows with a token-bucket pacer; sink-received goodput over its first-to-last packet window; loss_percent = 1 - sink_unique/blast_sent; rate_actual_mbps = sum over flows of payload bits / first-to-last sent window; RTT is one 64-byte echo run of 500 samples at 1 ms spacing per path; adapter/relay CPU from schedstat, container CPU from cgroup cpu.stat usage_usec delta). Lab-only single-host in-container veth/bridge; qualification_claim=false; kernel softirq work is not separable; CPU per GiB at low offered rates is dominated by process startup and is not a throughput-cost estimate.",
+  )
+  match json.encode(receipt, pretty: true) {
+    Ok(text) => {
+      let default_name = f"goodput-sweep-{phase}-{adapter_mode}.json"
+      let receipt_name = env.get("XNET_RECEIPT_NAME") ?? default_name
+      let out_path = f"{root}/{receipt_name}"
+      match fp"{out_path}".write(text + "\n", mode: 0o644) {
+        Ok(_) => print f"RECEIPT: {out_path} status={status} path={sweep_path} points={sweep_points.len()} rtt_rows={rtt_rows.len()} reduced={reduced}"
+        Err(problem) => die(f"receipt write failed: {problem.message}")
+      }
+    }
+    Err(problem) => die(f"json encode failed: {problem.message}")
+  }
+  if failures > 0 { exit 1 }
+}
+
 proc run_baseline_phase(include_net_bench: Bool) {
   setup_baseline_wg()
   for repeat in range(1, repeats + 1) {
@@ -1462,15 +1792,7 @@ proc run_baseline_phase(include_net_bench: Bool) {
   print "baseline-teardown: wg0 deleted from a and b"
 }
 
-proc run_xnet_phase(is_relay: Bool) {
-  xnet_setup(is_relay)
-  let path = if is_relay { "xnet-relay" } else { "xnet-direct" }
-  for repeat in range(1, repeats + 1) {
-    sat_rows = [@sat_rows, measure_saturation(path, repeat, flows, "a", "b", "100.64.0.1", "100.64.0.2", true)]
-  }
-  for repeat in range(1, rtt_repeats + 1) {
-    rtt_rows = [@rtt_rows, measure_rtt(path, repeat)]
-  }
+proc finish_xnet_phase(is_relay: Bool) {
   refresh_adapters("a")
   refresh_adapters("b")
   let post_text_a = adapter_state("a").replace("\n", with: ";")
@@ -1493,6 +1815,46 @@ proc run_xnet_phase(is_relay: Bool) {
     }
   }
   stop_controller()
+}
+
+proc run_xnet_phase(is_relay: Bool) {
+  xnet_setup(is_relay)
+  let path = if is_relay { "xnet-relay" } else { "xnet-direct" }
+  for repeat in range(1, repeats + 1) {
+    sat_rows = [@sat_rows, measure_saturation(path, repeat, flows, "a", "b", "100.64.0.1", "100.64.0.2", true)]
+  }
+  for repeat in range(1, rtt_repeats + 1) {
+    rtt_rows = [@rtt_rows, measure_rtt(path, repeat)]
+  }
+  finish_xnet_phase(is_relay)
+}
+
+proc run_sweep_baseline_phase() {
+  setup_baseline_wg()
+  sweep_path = "kernel-wg"
+  print f"sweep: path={sweep_path} rates_mbps={rates_text(sweep_rates)} flows={flows} repeats={repeats} duration_ms={duration_ms}"
+  for rate in sweep_rates {
+    for repeat in range(1, repeats + 1) {
+      sweep_points = [@sweep_points, measure_sweep_point("kernel-wg", rate, repeat, flows, "a", "b", "100.64.0.1", "100.64.0.2", false)]
+    }
+  }
+  rtt_rows = [@rtt_rows, measure_rtt("kernel-wg", 1)]
+  let _ = must_sh("ip -n a link del wg0 2>/dev/null || true; ip -n b link del wg0 2>/dev/null || true", 10000, "baseline-teardown")
+  print "baseline-teardown: wg0 deleted from a and b"
+}
+
+proc run_sweep_xnet_phase(is_relay: Bool) {
+  xnet_setup(is_relay)
+  let path = if is_relay { "xnet-relay" } else { "xnet-direct" }
+  sweep_path = path
+  print f"sweep: path={path} rates_mbps={rates_text(sweep_rates)} flows={flows} repeats={repeats} duration_ms={duration_ms}"
+  for rate in sweep_rates {
+    for repeat in range(1, repeats + 1) {
+      sweep_points = [@sweep_points, measure_sweep_point(path, rate, repeat, flows, "a", "b", "100.64.0.1", "100.64.0.2", true)]
+    }
+  }
+  rtt_rows = [@rtt_rows, measure_rtt(path, 1)]
+  finish_xnet_phase(is_relay)
 }
 
 proc run_ceiling_phase() {
@@ -1522,13 +1884,18 @@ proc main() {
   }
   net_bench = (env.get("XNET_NET_BENCH") ?? "0") == "1"
   let receipt_dir = env.get("XNET_RECEIPT_DIR") ?? "/out"
-  if phase != "ceiling" and phase != "direct" and phase != "relay" {
+  let is_sweep = phase == "sweep-baseline" or phase == "sweep-direct" or phase == "sweep-relay"
+  if phase != "ceiling" and phase != "direct" and phase != "relay" and !is_sweep {
     die(f"unknown XNET_PHASE {phase}")
   }
-  if adapter_mode != "c" and adapter_mode != "xsh" {
+  if phase == "ceiling" or phase == "sweep-baseline" {
+    adapter_mode = "none"
+  } else if adapter_mode != "c" and adapter_mode != "xsh" {
     die(f"unknown XNET_ADAPTER_MODE {adapter_mode}")
   }
-  if phase == "ceiling" { adapter_mode = "none" }
+  if is_sweep {
+    sweep_rates = parse_sweep_rates(phase)
+  }
   let started_ms = time.now()
   let load_before = read_load_average()
   let mk = sh_capture(f"rm -rf {work} && mkdir -p {work} && chmod 700 {work}", 10000)
@@ -1542,6 +1909,9 @@ proc main() {
   print "qualification_claim=false"
   print "measurement_only=true"
   print f"phase={phase} adapter_mode={adapter_mode} repeats={repeats} rtt_repeats={rtt_repeats} duration_ms={duration_ms} payload_bytes={payload_bytes} flows={flows} net_bench={net_bench}"
+  if is_sweep {
+    print f"sweep_rates_mbps={rates_text(sweep_rates)} sweep_points_per_rate={repeats} sweep_enabled=true"
+  }
   let source_commit_text = env.get("XNET_SOURCE_COMMIT") ?? "unknown"
   let image_id_text = env.get("XNET_IMAGE_ID") ?? "unknown"
   let kernel_text = sh_capture("uname -s; uname -r; uname -m", 3000).stdout.trim().replace("\n", with: " ")
@@ -1563,20 +1933,33 @@ proc main() {
     setup_topology()
     run_baseline_phase(net_bench)
     run_xnet_phase(false)
-  } else {
+  } else if phase == "relay" {
     setup_topology()
     run_xnet_phase(true)
+  } else if phase == "sweep-baseline" {
+    setup_topology()
+    run_sweep_baseline_phase()
+  } else if phase == "sweep-direct" {
+    setup_topology()
+    run_sweep_xnet_phase(false)
+  } else {
+    setup_topology()
+    run_sweep_xnet_phase(true)
   }
   let load_after = read_load_average()
   let load_end_text = read_text_opt("/proc/loadavg").trim()
   print f"loadavg_end={load_end_text}"
   print "qualification_claim=false"
-  write_receipt(receipt_dir, selftest_line, load_before, load_after, started_ms)
+  if is_sweep {
+    write_sweep_receipt(receipt_dir, selftest_line, load_before, load_after, started_ms)
+  } else {
+    write_receipt(receipt_dir, selftest_line, load_before, load_after, started_ms)
+  }
 }
 
 for argument in args {
   if argument == "--help" {
-    print "usage: /xsh /xnet/dev/n6/goodput/measure.xsh (env: XNET_PHASE, XNET_ADAPTER_MODE, XNET_REPEATS, XNET_DURATION_MS, XNET_GOODPUT_BIN, XNET_RECEIPT_DIR, XNET_RECEIPT_NAME)"
+    print "usage: /xsh /xnet/dev/n6/goodput/measure.xsh (env: XNET_PHASE=ceiling|direct|relay|sweep-baseline|sweep-direct|sweep-relay, XNET_ADAPTER_MODE=c|xsh, XNET_REPEATS, XNET_DURATION_MS, XNET_FLOWS, XNET_SWEEP_RATES_MBPS, XNET_GOODPUT_BIN, XNET_RECEIPT_DIR, XNET_RECEIPT_NAME)"
     exit 0
   }
 }

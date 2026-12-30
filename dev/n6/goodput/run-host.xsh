@@ -10,12 +10,28 @@
 ##! dev/n6/goodput/receipts/.
 ##!
 ##! Stages: ceiling, direct-c, direct-xsh, relay-c, relay-xsh (direct-c also
-##! runs the interpreted net_bench paced baseline comparison).
+##! runs the interpreted net_bench paced baseline comparison); offered-rate
+##! sweep stages sweep-kernel-wg, sweep-direct-c, sweep-direct-xsh,
+##! sweep-relay-c, sweep-relay-xsh (N6-E-BENCH-002; paced `blast --rate-mbps`
+##! at XNET_SWEEP_RATES_MBPS points; receipts land under
+##! dev/n6/goodput/receipts/sweep/ and the summary is written by
+##! dev/n6/goodput/sweep-summary.xsh).
 ##!
 ##! Usage: xsh dev/n6/goodput/run-host.xsh [--host H] [--image NAME]
 ##!   [--tools DIR] [--stage DIR] [--bin HOST_PATH] [--receipt-dest DIR]
 ##!   [--only STAGE[,STAGE...]] [--repeats N] [--duration-ms N]
 ##!   [--rtt-repeats N] [--max-wait-secs N] [--load-gate N] [--allow-dirty]
+##!   [--sweep-rates MBPS[,MBPS...]]
+##!
+##! --only accepts `all` (the saturation stages), `sweep` (all five sweep
+##! stages), or comma-separated stage names; `--only all,sweep` runs both.
+##! --sweep-rates (env XNET_SWEEP_RATES_MBPS) overrides the offered-rate
+##! points for the selected sweep stages; without it measure.xsh uses the
+##! phase defaults (relay 50,100,125,150,200 Mbps; baseline/direct
+##! 1000,2500,3500,4500,5500 Mbps). Each sweep stage runs its own container
+##! and wrapper .txt per path; the JSON receipt carries schema
+##! xnet-goodput-sweep-v1 with points[], rtt[] and reduced/reduced_reason
+##! (reduced=true when repeats < 5 or fewer than 5 rate points).
 ##!
 ##! --load-gate N (env XNET_GOODPUT_LOAD_GATE) replaces the default load1
 ##! threshold cpus/4 with N for that run; the wrapper records the gate used,
@@ -46,6 +62,7 @@ type Options = {
   max_wait_secs: Int,
   load_gate: Float,
   allow_dirty: Bool,
+  sweep_rates: Str,
 }
 
 type HostState = {
@@ -143,11 +160,50 @@ proc wait_quiet(host: Str, threshold: Float, max_wait_secs: Int) -> HostState {
 }
 
 proc stage_selected(only: Str, stage: Str) -> Bool {
-  if only == "all" { return true }
+  let sweep = stage.starts_with("sweep-")
   for part in only.split(",") {
-    if part.trim() == stage { return true }
+    let name = part.trim()
+    if name == stage { return true }
+    if sweep and name == "sweep" { return true }
+    if !sweep and name == "all" { return true }
   }
   false
+}
+
+proc valid_sweep_rates(text: Str) -> Bool {
+  let pattern = rx"^[0-9., ]*$"
+  pattern.matches(text)
+}
+
+proc find_xsh() -> Str {
+  let explicit = env.get("XNET_XSH_BIN_HOST") ?? ""
+  if !explicit.is_empty() { return explicit }
+  match process.current_pid() {
+    Ok(pid) => {
+      let comm_text = sh(f"ps -p {pid} -o comm= 2>/dev/null | tr -d ' '", 5000).stdout.trim()
+      if comm_text.starts_with("/") { return comm_text }
+      let exe_text = sh(f"readlink /proc/{pid}/exe 2>/dev/null || true", 5000).stdout.trim()
+      if !exe_text.is_empty() { return exe_text }
+    }
+    Err(_) => {}
+  }
+  sh("command -v xsh 2>/dev/null || true", 5000).stdout.trim()
+}
+
+proc run_sweep_summary(root: Str, options: Options) -> Result[Unit, Str] {
+  let dir_text = f"{root}/{options.receipt_dest}/sweep"
+  let xsh_path = find_xsh()
+  if xsh_path.is_empty() {
+    print f"sweep-summary: xsh not found; run: xsh dev/n6/goodput/sweep-summary.xsh --dir {dir_text}"
+    return Ok(())
+  }
+  let out = sh(f"cd '{root}' && '{xsh_path}' dev/n6/goodput/sweep-summary.xsh --dir '{dir_text}'", 120000)
+  let text = out.stdout.trim()
+  if !text.is_empty() { print $text }
+  if out.exit != 0 {
+    return Err(f"sweep summary failed exit={out.exit} stderr={out.stderr.trim()}")
+  }
+  Ok(())
 }
 
 proc run_stage(options: Options, stage: Str, phase: Str, adapter_mode: Str, net_bench_flag: Bool, image_id: Str, binary_sha: Str, binary_rustc: Str, lock_sha: Str, source_commit: Str, root: Str, xsh_sha: Str, docker_meta: Str) -> Result[Unit, Str] {
@@ -160,8 +216,15 @@ proc run_stage(options: Options, stage: Str, phase: Str, adapter_mode: Str, net_
   let container = f"xnet-goodput-{stage}-{time.now()}"
   let receipt_name = f"{stage}.json"
   let net_bench_value = if net_bench_flag { "1" } else { "0" }
+  let sweep = stage.starts_with("sweep-")
+  var sweep_path = ""
+  if stage == "sweep-kernel-wg" { sweep_path = "kernel-wg" }
+  if stage == "sweep-direct-c" or stage == "sweep-direct-xsh" { sweep_path = "xnet-direct" }
+  if stage == "sweep-relay-c" or stage == "sweep-relay-xsh" { sweep_path = "xnet-relay" }
+  let timeout_secs = if sweep { 1800 } else { 900 }
+  let ssh_timeout_ms = if sweep { 1900000 } else { 960000 }
   let docker_script = "set -eu\n" +
-    "sudo -n timeout -k 10 900 docker run --rm --privileged --network none --name '" + container + "'" +
+    "sudo -n timeout -k 10 " + f"{timeout_secs}" + " docker run --rm --privileged --network none --name '" + container + "'" +
     " -e XNET_PHASE='" + phase + "'" +
     " -e XNET_ADAPTER_MODE='" + adapter_mode + "'" +
     " -e XNET_RECEIPT_DIR=/out" +
@@ -180,25 +243,33 @@ proc run_stage(options: Options, stage: Str, phase: Str, adapter_mode: Str, net_
     " -e XNET_FLOWS='" + f"{options.flows}" + "'" +
     " -e XNET_LOAD_GATE='" + f"{threshold}" + "'" +
     " -e XNET_NET_BENCH='" + net_bench_value + "'" +
+    " -e XNET_SWEEP_RATES_MBPS='" + options.sweep_rates + "'" +
     " -v '" + options.stage + "/repo:/xnet:ro'" +
     " -v '" + options.stage + "/out:/out'" +
     " -v '" + options.bin + ":/bin/goodput:ro'" +
     " -v '" + options.tools + "/xsh:/xsh:ro'" +
     " '" + options.image + "' /xsh /xnet/dev/n6/goodput/measure.xsh\n"
   let docker_line = docker_script.replace("\n", with: "; ").trim()
-  let run_out = ssh_run(options.host, docker_script, 960000)
+  let run_out = ssh_run(options.host, docker_script, ssh_timeout_ms)
   let after = host_state(options.host)
   let before_ok = before.load1 <= threshold
   let after_ok = after.load1 <= threshold
   let uncontended = before_ok and after_ok
   let gate_source = if override { "load_gate override" } else { "cpus/4" }
-  let dest = f"{root}/{options.receipt_dest}"
+  let base_dest = f"{root}/{options.receipt_dest}"
+  let dest = if sweep { f"{base_dest}/sweep" } else { base_dest }
   let _ = sh(f"mkdir -p {dest}", 5000)
   let date_text = sh("date -u +%Y-%m-%dT%H:%M:%SZ", 5000).stdout.trim()
   let driver_host = sh("hostname", 5000).stdout.trim()
   var header = ""
   header += "== xnet N6 compiled-generator goodput receipt ==\n"
-  header += f"case=N5-E-BENCH-002/N6-B-UNIT-003\n"
+  if sweep {
+    header += "case=N6-E-BENCH-002\n"
+    header += "measurement=sweep\n"
+    header += f"sweep_path={sweep_path}\n"
+  } else {
+    header += "case=N5-E-BENCH-002/N6-B-UNIT-003\n"
+  }
   header += f"stage={stage}\n"
   header += f"phase={phase}\n"
   header += f"adapter_mode={adapter_mode}\n"
@@ -230,8 +301,17 @@ proc run_stage(options: Options, stage: Str, phase: Str, adapter_mode: Str, net_
   header += f"quiet={before_ok}\n"
   header += "quiet_legend=quiet is load1_before <= load_gate (host quiet when the stage started); load1_after includes the stage's own CPU; uncontended is load1 <= load_gate before and after\n"
   header += f"repeats={options.repeats} duration_ms={options.duration_ms} rtt_repeats={options.rtt_repeats} flows={options.flows}\n"
+  if sweep {
+    let rates_label = if options.sweep_rates.trim().is_empty() { "phase-default (relay 50,100,125,150,200; baseline/direct 1000,2500,3500,4500,5500)" } else { options.sweep_rates.trim() }
+    header += f"sweep_rates_mbps={rates_label}\n"
+    header += "sweep_plan=5-8 points per path, 5 repeats, 2-5 s per point; the JSON carries reduced=true when repeats<5 or points<5 (with reduced_reason); sustainable operating points are computed by dev/n6/goodput/sweep-summary.xsh into sweep/summary.md\n"
+  }
   header += f"docker_command=ssh {options.host} {docker_line}\n"
-  header += "receipt_legend=measure lines are per-repeat results; raw-blast/raw-sink/raw-client/raw-server lines are the generator output; the JSON receipt carries the full row set (sink goodput, offered, loss, per-process CPU per GiB, container cgroup CPU per GiB)\n\n"
+  header += "receipt_legend=measure lines are per-repeat results; raw-blast/raw-sink/raw-client/raw-server lines are the generator output; the JSON receipt carries the full row set (sink goodput, offered, loss, per-process CPU per GiB, container cgroup CPU per GiB)\n"
+  if sweep {
+    header += "sweep_receipt_legend=sweep measure lines carry path, rate_mbps (offered target), per_flow_mbps, offered_mbps, rate_actual_mbps, rate_error_percent, sink_goodput_mbps, loss_percent and CPU per GiB per point; the JSON receipt has schema xnet-goodput-sweep-v1 with points[] and rtt[]\n"
+  }
+  header += "\n"
   let body = "----- inside container -----\n" + run_out.stdout + "\n----- overall -----\nexit=" + f"{run_out.exit}" + "\n"
   match fp"{dest}/{stage}.txt".write(header + body, mode: 0o644) {
     Ok(_) => ()
@@ -270,6 +350,7 @@ proc run_host() -> Result[Unit, Str] {
     max_wait_secs: (env.get("XNET_GOODPUT_MAX_WAIT_SECS") ?? "600").parse_int() ?? 600,
     load_gate: (env.get("XNET_GOODPUT_LOAD_GATE") ?? "0").parse_float() ?? 0.0,
     allow_dirty: (env.get("XNET_ALLOW_DIRTY") ?? "") == "1",
+    sweep_rates: env.get("XNET_SWEEP_RATES_MBPS") ?? "",
   )
   var opts = options
   var index = 0
@@ -314,15 +395,21 @@ proc run_host() -> Result[Unit, Str] {
     } else if argument == "--load-gate" and index + 1 < args.len() {
       opts.load_gate = args[index + 1].parse_float() ?? opts.load_gate
       index += 2
+    } else if argument == "--sweep-rates" and index + 1 < args.len() {
+      opts.sweep_rates = args[index + 1]
+      index += 2
     } else if argument == "--allow-dirty" {
       opts.allow_dirty = true
       index += 1
     } else if argument == "--help" {
-      print "usage: xsh dev/n6/goodput/run-host.xsh [--host H] [--image NAME] [--tools DIR] [--stage DIR] [--bin HOST_PATH] [--receipt-dest DIR] [--only STAGE[,STAGE...]] [--repeats N] [--duration-ms N] [--flows N] [--rtt-repeats N] [--max-wait-secs N] [--load-gate N] [--allow-dirty]"
+      print "usage: xsh dev/n6/goodput/run-host.xsh [--host H] [--image NAME] [--tools DIR] [--stage DIR] [--bin HOST_PATH] [--receipt-dest DIR] [--only STAGE[,STAGE...]|all|sweep] [--repeats N] [--duration-ms N] [--flows N] [--rtt-repeats N] [--max-wait-secs N] [--load-gate N] [--sweep-rates MBPS[,MBPS...]] [--allow-dirty]"
       return Ok(())
     } else {
       return Err(f"bad option {argument}")
     }
+  }
+  if !valid_sweep_rates(opts.sweep_rates) {
+    return Err(f"bad --sweep-rates value: {opts.sweep_rates} (expected comma-separated Mbps numbers)")
   }
   let root = sh("pwd", 5000).stdout.trim()
   if root.is_empty() { return Err("cannot determine repository root") }
@@ -369,7 +456,8 @@ proc run_host() -> Result[Unit, Str] {
   if packing.exit != 0 {
     return Err(f"staging failed: {packing.stderr.trim()}")
   }
-  let stages: List[Str] = ["ceiling", "direct-c", "direct-xsh", "relay-c", "relay-xsh"]
+  let stages: List[Str] = ["ceiling", "direct-c", "direct-xsh", "relay-c", "relay-xsh", "sweep-kernel-wg", "sweep-direct-c", "sweep-direct-xsh", "sweep-relay-c", "sweep-relay-xsh"]
+  var sweep_stages_run = 0
   for stage in stages {
     if !stage_selected(opts.only, stage) { continue }
     var phase = "direct"
@@ -380,10 +468,21 @@ proc run_host() -> Result[Unit, Str] {
     if stage == "direct-xsh" { phase = "direct"; adapter_mode = "xsh" }
     if stage == "relay-c" { phase = "relay"; adapter_mode = "c" }
     if stage == "relay-xsh" { phase = "relay"; adapter_mode = "xsh" }
+    if stage == "sweep-kernel-wg" { phase = "sweep-baseline"; adapter_mode = "none"; sweep_stages_run += 1 }
+    if stage == "sweep-direct-c" { phase = "sweep-direct"; adapter_mode = "c"; sweep_stages_run += 1 }
+    if stage == "sweep-direct-xsh" { phase = "sweep-direct"; adapter_mode = "xsh"; sweep_stages_run += 1 }
+    if stage == "sweep-relay-c" { phase = "sweep-relay"; adapter_mode = "c"; sweep_stages_run += 1 }
+    if stage == "sweep-relay-xsh" { phase = "sweep-relay"; adapter_mode = "xsh"; sweep_stages_run += 1 }
     let result = run_stage(opts, stage, phase, adapter_mode, net_bench_flag, image_id, binary_sha, toolchain, lock_sha, commit, root, XSH_SHA_LINUX_X86_64, image_meta)
     match result {
       Ok(_) => ()
       Err(problem) => return Err(f"stage {stage}: {problem}")
+    }
+  }
+  if sweep_stages_run > 0 {
+    match run_sweep_summary(root, opts) {
+      Ok(_) => ()
+      Err(problem) => return Err(f"sweep summary: {problem}")
     }
   }
   Ok(())

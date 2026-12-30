@@ -1,0 +1,202 @@
+# N6 qualification workloads: compiled relay server and sustainable low-loss curves (plan)
+
+Status: **plan only** (2026-12-30, owner steering 18:32Z in
+[docs/owner-decisions.md](owner-decisions.md); no code or harness changes in
+this lane). Planned cases: `N6-B-UNIT-004` (compiled relay server, method
+`xsht contract/unit` per matrix conventions) and `N6-E-BENCH-002`
+(sustainable low-loss throughput curves, `benchmark`). Both stay `planned`.
+
+The owner directed two priorities: the NAT candidate lifecycle (separate lane)
+and making the compiled relay server a first-class XSH qualification workload
+alongside the adapter, plus measuring sustainable low-loss throughput curves
+in addition to overload saturation.
+
+## 1. Compiled relay server as a first-class XSH-733 workload (`N6-B-UNIT-004`)
+
+### Why
+
+Compiling only the client leaves the server side interpreted. Current
+measurements (receipts under `dev/n6/goodput/receipts/`, summarized in
+[docs/n6-goodput.md](n6-goodput.md); owner-quoted numbers in parentheses):
+
+- Relay saturation is **158.26 Mbps (C adapter) and 143.96 Mbps (XSH adapter)**
+  in the quiet confirmation run (owner: 158.3 / XSH 144.0), and 146.49 /
+  135.23 Mbps in the standard-gate run (XSH = 92.3% of C), while unpaced
+  matched-MTU DERP delivered **1892.83 Mbps** median at 1.15% loss in a
+  separate session.
+- Direct kernel WireGuard is **5714.22 Mbps** in the quiet run (owner: 5.71
+  Gbps) vs xnet direct C **4097.85 Mbps = 71.7%** (owner: 4.10 = 72%) and
+  xnet direct XSH **654.07 Mbps = 12.0%** (owner: 0.65 = 12%).
+- The relay process (`src/relay/relay.xsh`) is interpreted XSH and
+  single-core CPU-bound at ~54–58 s CPU/GiB delivered (≈15–17k frames/s at
+  1276 B/frame) with `rejections=0 backpressure=0`; both relay variants are
+  bounded by interpreted XSH CPU, not by the transport adapters' capacity.
+
+The compiled relay server must therefore be admitted as a peer workload of
+`N6-B-UNIT-002`, not an afterthought: same closure-specialization ask to XSH,
+its own gates, receipts and planned case.
+
+### Workload definition
+
+- **Entrypoint**: `src/relay/relay.xsh` — already one of the seven committed
+  `closure.json` entrypoints (`dev/n6/native-compile/closure.json`; relay
+  service role: 12 reachable modules, 2,896 lines, 128,989 B in the recorded
+  six-entry manifest; the current 44-module manifest adds
+  `src/adapter/loop.xsh` as the seventh entrypoint).
+- **Relay stack modules**: `src/relay/{config,engine,frames,queue,relay,server,session}.xsh`
+  plus `src/contracts/relay.xsh` and the shared
+  `contracts/{control,error,identity,wire}` modules.
+- **Step-3a hybrid probe** (`dev/n6/native-compile/receipts/m0b-hybrid-probe-step3a.txt`,
+  measurement-only, XSH debug `native-lex` at `xsh#1833` head `5824e7ece`,
+  xnet `8aef9f0`): relay entrypoint **106/130 compiled** (18 boundary sites
+  in 12 functions), strict **79/130**. Per-module union rows: `relay/engine`
+  4/4, `relay/frames` 8/8, `relay/queue` 5/5, `relay/relay` 1/1,
+  `relay/session` 5/5 (2 boundary sites in 2 functions), `relay/config` 5/7
+  (3 in 2), `relay/server` 15/19, `contracts/relay` 7/10 (1 in 1). Steps
+  3a+3b on the release commit `72cf45b24` reproduce the same numbers
+  (`m0b-hybrid-probe-step3a-release.txt`). These are admission counts from the
+  probe, not a compiled-artifact claim.
+- **Build**: a standalone native executable from the reachable closure (same
+  closure specialization ask to XSH as the client, M0b-style): static
+  `x86_64-linux-musl` and `aarch64-linux-musl`, single binary `xnet-relay`
+  (naming already used in [docs/n6-native-compilation.md](n6-native-compilation.md)
+  section 5.1), no interpreter, no prepared image/source reads and no OpenSSL
+  at runtime; TLS via embedded rustls-graviola, Crabc-linked when XSH-729 lands.
+
+### Gates (mirroring the client gates; no numbers claimed until measured)
+
+(a) **Functional parity**: the relay CLI contract
+(`xnet-relay --config relay.json [--stop-file PATH]`) and the existing relay
+behavior over the compiled binary: unit/model tests (`tests/relay`,
+`tests/contracts`) are only a proxy; the real-kernel netns relay sections
+must pass with the compiled relay binary substituted through a planned knob
+(`XNET_RELAY_BIN`, see harness plan). Coverage required: `n3-direct-relay`,
+`n3-relay-zero-plaintext`, `n3-outage-expiry`, `n3-impairment`,
+`n3-discovery-migration`, `n3-daemon`, `n3-soak`, and the `n3-bench` relay
+stages — forwarding, quotas/quota-before-routing, binding expiry, TLS
+termination, backpressure/queue bounds, relay restart churn and recovery,
+keepalive semantics, zero plaintext. Receipts name the compiled binary digest
+and show the same PASS lines as the interpreted run.
+
+(b) **Throughput**: the sustainable low-loss throughput curve and saturation
+goodput, compiled relay vs interpreted relay server, both with the C adapter
+and the XSH adapter, same session and workload shape (4 flows × 1200 B ×
+2000 ms, 5 repeats; see [docs/n6-goodput.md](n6-goodput.md) "Sustainable
+low-loss throughput (offered-rate sweep) — plan"). Reported: offered rate,
+sink goodput, loss %, knee shape, RTT p50/p95.
+
+(c) **CPU per GiB**: relay process CPU ms/GiB (`/proc/<pid>/task/*/schedstat`),
+adapter per side and total, generator CPU (offered- and delivered-normalized),
+total measured userspace CPU and container cgroup CPU — same method as
+`dev/n6/goodput/measure.xsh`. Gate proposal: compiled relay process CPU/GiB
+is below the interpreted relay reference in the same session (ratio recorded)
+with no regression in end-to-end total userspace CPU/GiB; a fixed numeric
+target is frozen with the owner after the first compiled receipt.
+
+(d) **Memory**: idle PSS ≤ **5,242,880 B (5 MiB)** on Linux, measured with the
+same method as `dev/n6/native-compile/measure.xsh` idle-memory (fresh
+config/state, `--network none`, settle ≥ 1 s, ≥ 3 samples of
+`/proc/<pid>/smaps_rollup` Pss/Private_Clean/Private_Dirty and
+`/proc/<pid>/status` VmRSS/VmHWM; macOS RSS reference). Under-load PSS and
+VmHWM are also sampled during the saturation and sustainable-knee runs; the
+under-load numeric bound is proposed from the first receipt and confirmed
+with the owner before it is frozen (recorded, not invented here).
+
+(e) **Size**: report `xnet-relay` static binary bytes per target, `file`/`ldd`
+static check, reproducible digest (build twice), compiler closure report vs
+manifest and interpreted/refused function list. **Proposal to confirm with the
+owner**: the frozen ≤ 2 MiB (2,097,152 B) target in
+[docs/n6-native-compilation.md](n6-native-compilation.md) section 6 and
+section 5.3 names the standalone Linux client; apply the same ≤ 2 MiB target
+per binary to `xnet-relay` if feasible (its reachable closure is a subset of
+the union: 12 modules / 128,989 B in the six-entry manifest, vs the node
+daemon's 26 modules / 442,393 B) and always report its size. Until confirmed,
+the relay size gate is reported against 2,097,152 B but marked proposed, not
+frozen.
+
+(f) **XSH asks**: closure specialization for the relay entrypoint
+(`src/relay/relay.xsh` is already in `closure.json`; the compiler emits the
+per-binary subset); native-lex hybrid admission for the relay modules (mostly
+compiled at step 3a: engine/frames/queue/relay/session fully compiled, config
+5/7, server 15/19, contracts/relay 7/10); effectful surface used by the relay:
+`net.listen`, `TcpListener.accept`, `TcpConnection.send`/`recv`/`shutdown`/
+`tls_accept`, `net.wait_ready`, `time.*`, `fs`/`json` config, `io`/`unix`,
+`crypto.ed25519_verify`/`hmac_sha256_verify`. **XSH-729** (Crabc-linked
+`no_std` closure TLS) remains the open dependency for a fully Crabc-linked
+compiled relay's TLS accept path: what already works interpreted is
+`tls_accept` via rustls-graviola in the pinned runtime; what a compiled relay
+retains depends on XSH's specialization — the gate receipt must record any
+functions left interpreted/refused and fails if a retained interpreter/runtime
+breaks the size or memory gates.
+
+### Harness plan (concrete steps; implementation is a later lane)
+
+`dev/n6/native-compile/measure.xsh` currently measures shipped size vs
+2,097,152 B and the recorded interpreted closure, samples idle private memory
+(Pss/Private/VmRSS/VmHWM on Linux, RSS on the macOS reference), and parses a
+`dev/n5/closure/direct-throughput.sh`-style throughput receipt
+(`GATE direct_throughput=...`); modes are `interpreted-baseline` and
+`compiled-candidate`, and it never claims a bench it did not run.
+
+1. **Add `--mode compiled-relay --binary PATH`** to `measure.xsh`
+   (`[--adapter PATH] [--asset PATH]... [--target LABEL] [--source-commit SHA]
+   [--pid N | --spawn --spawn-arg V] [--throughput-receipt PATH]
+   [--functional-receipt PATH] [--out PATH]`): same size and idle-memory gates
+   against the relay binary (relay mem label/spawn args for `relay.json`),
+   parse relay saturation + sustainable-curve receipts and a relay functional
+   parity receipt into `GATE size`, `GATE idle_memory`, `GATE relay_throughput`,
+   `GATE relay_functional`, `GATE native_compile` lines; unrun gates stay
+   `UNRUN`. Relay size gate reported as proposed unless the owner confirms
+   (e).
+2. **Substitution knob `XNET_RELAY_BIN`**: in `tests/netns/n3.sh`,
+   `relay_entry` returns the compiled binary when set and `start_relay` execs
+   it directly (no `$XSH`) with `--config "$RELAY_CONF" --stop-file "$RELAY_STOP"`;
+   in `dev/n6/goodput/measure.xsh` `start_relay` likewise accepts the compiled
+   relay binary. The knob is passed through the soak/bench host drivers so the
+   same netns sections run interpreted and compiled.
+3. **Receipts**: gate receipt
+   `dev/n6/native-compile/receipts/compiled-relay-<target>.txt` (format per
+   `dev/n6/native-compile/receipts/README.md`); raw throughput receipts under
+   `dev/n6/goodput/receipts/compiled-relay-<path>-<adapter>-<offered|sustain>.*`;
+   netns parity receipts under `tests/netns/receipts/` naming the relay binary
+   digest; CPU-per-GiB columns in the throughput receipts.
+4. **Admission order**: the first actual compiled xnet executable (XSH-733
+   steps 4–5: closure specialization → first compiled executable) is the
+   missing milestone; synchronize with the XSH captain, run
+   `measure.xsh --mode compiled-candidate --binary PATH` on the client, then
+   the same for `xnet-relay` and the relay compiled path. Steps 1–2 manifest
+   check is ok (`xnet-closure ok` on `370ea606…`); 3a+3b merged
+   (`release-72cf45b24…`), 3c (`xsh#1842`) in flight, 3d (`xsh#1841`) merged;
+   steps 4–5 pending as of 2026-12-30.
+
+### Case `N6-B-UNIT-004` (planned)
+
+"Compiled relay server from the reachable closure passes relay functional
+parity and the sustainable-throughput/idle-memory gates." Method
+`xsht contract/unit` (with netns real-kernel evidence on the receipt).
+Evidence pointers: this document, `docs/n6-native-compilation.md`,
+`docs/n6-goodput.md`, `dev/n6/native-compile/closure.json`,
+`dev/n6/native-compile/measure.xsh`,
+`dev/n6/native-compile/receipts/m0b-hybrid-probe-step3a.txt`,
+`tests/netns/n3.sh`. Notes: planned; blocked on XSH-733 steps 4–5 closure
+specialization and the first compiled xnet executable; `src/relay/relay.xsh`
+is already a closure entrypoint and 106/130 hybrid-compiled (18 boundary sites
+in 12 functions) at step 3a, strict 79/130; no compiled relay receipt exists
+yet.
+
+## 2. Sustainable low-loss throughput curves (`N6-E-BENCH-002`)
+
+Planned in [docs/n6-goodput.md](n6-goodput.md), section "Sustainable
+low-loss throughput (offered-rate sweep) — plan": a paced `--rate-mbps` knob
+in `dev/n6/goodput` `blast`, 5–8 offered-rate points bracketing the knee per
+path, 5 repeats, 2–5 s per point, reporting the highest offered rate with
+loss ≤ 1% and ≤ 0.1% plus RTT and CPU per GiB, for kernel WG direct, xnet
+direct C/XSH, relay C/XSH, compiled relay (once it exists) and a paced DERP
+reference.
+
+## Boundaries
+
+Lab-only; no production defaults; no live host enrollment/routes/DNS;
+docs-only lane (no code or harness changes here); `N6-B-UNIT-004` and
+`N6-E-BENCH-002` stay `planned`; no throughput or size numbers are claimed
+before receipts exist.

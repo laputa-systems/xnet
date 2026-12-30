@@ -367,6 +367,91 @@ above.
   and `dev/bench/receipts/` are retained unchanged as historical paced
   measurements.
 
+## Sustainable low-loss throughput (offered-rate sweep) — plan (`N6-E-BENCH-002`)
+
+Status: **plan only** (owner steering 2026-12-30T18:32Z,
+[docs/owner-decisions.md](owner-decisions.md)); no harness change in this
+lane. Case `N6-E-BENCH-002` stays `planned`. Companion workload plan:
+[docs/n6-qualification-workloads.md](n6-qualification-workloads.md).
+
+### Why
+
+The saturation rows above offer 24–36 Gbps into the datapaths and record
+81–99% drop-tail loss: they measure capacity under drop-tail overload, not
+the usable operating point. Owners need the loss-vs-offered curve and the
+highest offered rate that holds loss ≤ 1% (and a stricter ≤ 0.1%) with stable
+RTT, for the interpreted and compiled paths.
+
+### Method (planned change to `dev/n6/goodput`; not in this lane)
+
+- **Paced generator**: add `--rate-mbps N` to `dev/n6/goodput` `blast`
+  (token-bucket or inter-packet pacing; keep batched `sendmmsg` up to 64
+  datagrams and the existing `--payload`, `--duration-ms`, `--sndbuf`,
+  `--local` flags). `--count`/`--duration-ms` without `--rate-mbps` stay the
+  unpaced saturation mode used by the current receipts. Rate is the offered
+  UDP payload rate (1200 B payloads; the 8-byte little-endian sequence prefix
+  is part of the payload, matching blast/sink Mbps accounting); with
+  `XNET_FLOWS` parallel flows each flow is paced at `rate / flows` so
+  aggregate offered is the requested rate. Pacing must not busy-spin or add
+  generator CPU beyond the existing ~1.1–1.4 s/GiB offered-normalized; the
+  generator's own CPU per GiB is recorded as today.
+- **Offered-rate points**: 5–8 points per path bracketing the knee, e.g.
+  25/50/75/90/100/110/125/150% of the path's measured saturation delivered
+  rate. Current ranges to bracket: relay paths ≈ 100–250 Mbps (quiet relay C
+  158.26, XSH 143.96; standard-gate 146.49/135.23 Mbps), direct paths ≈
+  1–5.5 Gbps (kernel WG 4.78–5.71 Gbps medians; C direct 3.88–4.10; XSH
+  direct 0.64–0.65); a compiled relay path uses its own measured saturation
+  once it exists (initially bracket 100–250 Mbps or wider until measured).
+  5 repeats per point, 2–5 s per point (`--duration-ms`, default 3000), same
+  container, image, MTU 1420 topology and load gate (`load1 <= cpus/4`;
+  `--load-gate 1.5` for quiet runs, recording actual load1 before/after).
+- **Paths**: kernel WireGuard direct; xnet direct C; xnet direct XSH; relay C
+  + C adapter; relay XSH + XSH adapter; relay compiled + C/XSH adapter (once
+  `xnet-relay` exists, `N6-B-UNIT-004`); DERP reference optional and clearly
+  labelled — Go `tsudp` is already paced (batch/spacing knobs) and is a paced
+  reference point only, not the Rust `goodput` generator and cross-session.
+- **Recorded per repeat**: offered Mbps; delivered sink goodput Mbps
+  (sink-received over its window and over the run duration); loss %
+  (`1 - sink unique / blast sent`), sequence gaps/reordering/duplicates;
+  generator send errors; RTT p50/p95 (64 B echo, 500 samples at 1 ms spacing,
+  before/after the point on the same path); adapter CPU ms/GiB per side and
+  total, relay process CPU ms/GiB, generator CPU ms/GiB (delivered- and
+  offered-normalized), total userspace and container cgroup CPU ms/GiB;
+  adapter `drops`/`oversized`; relay `rejections`/`backpressure`/`forwarded`
+  counters. Host/image/kernel/digests/load recorded as in the existing
+  receipts; `qualification_claim=false`.
+
+### Report and gate proposal
+
+Per path, a table of offered rate vs delivered goodput, loss %, RTT p50/p95,
+CPU/GiB and knee shape (offered rate where loss leaves ≤ 0.1% / ≤ 1% / climbs
+toward saturation), with the **sustainable operating point** defined as the
+highest offered rate whose median loss over repeats is ≤ 1% (and the stricter
+≤ 0.1% point) with stable RTT (p95 not collapsing/tripling vs the previous
+point). Report `sustainable_mbps_loss1` and `sustainable_mbps_loss01` per
+path as median (range) across repeats.
+
+Gate proposals (**not frozen**; confirm with owner):
+
+- relay paths: sustainable Mbps at ≤ 1% loss ≥ 95% of the interpreted-relay
+  reference in the same session (proposed);
+- compiled relay vs interpreted relay: ratio at each offered point and at the
+  ≤ 1% operating point recorded; a threshold is frozen with the first
+  `xnet-relay` receipt (`N6-B-UNIT-004`);
+- direct paths: keep the ≥ 95% of kernel WireGuard direct gate at saturation
+  and add the ≤ 1% sustainable point alongside it.
+
+### Case `N6-E-BENCH-002` (planned)
+
+"Sustainable low-loss throughput curves (offered-rate sweep, ≤ 1% loss
+operating point) for kernel WG, direct C/XSH, relay C/XSH and compiled
+relay." Method `benchmark`. Evidence pointers: this document,
+`docs/n6-qualification-workloads.md`, `dev/n6/goodput/README.md`,
+`dev/n6/goodput/src/main.rs`, `dev/n6/goodput/measure.xsh`,
+`dev/n6/goodput/run-host.xsh`, `dev/n6/goodput/receipts/goodput-summary.md`.
+Notes: planned; needs the paced-goodput `--rate-mbps` knob (planned code
+change, not in this docs lane); compiled-relay row waits on `N6-B-UNIT-004`.
+
 ## What remains unmeasured
 
 - Cross-host / WAN paths: every measurement is single-host in-container
@@ -389,3 +474,6 @@ above.
   1, 2, 4 and 8 flows, C direct declines 4.37→3.63 Gbps from 1 to 8 flows, and
   relay C/XSH are unchanged at 1 vs 4 flows. What remains unmeasured is
   beyond 8 flows and a tuned multi-core generator fan-out.
+- Sustainable low-loss operating points (loss-vs-offered curves, ≤ 1% and
+  ≤ 0.1% loss): unmeasured; the saturation rows above are drop-tail overload.
+  Plan and planned case `N6-E-BENCH-002` above.

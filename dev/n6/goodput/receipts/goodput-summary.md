@@ -1,5 +1,12 @@
 # Compiled-generator goodput receipts (summary)
 
+Offered-rate sweep for `N6-E-BENCH-002` (sustainable low-loss throughput
+curves, paced `blast --rate-mbps`): receipts and the sustainable operating
+points per path are in [`sweep/summary.md`](sweep/summary.md) (raw
+`sweep/summary`-level `sweep-*.json` / `.txt` receipts beside it; tooling and
+caveats in [`../../../docs/n6-goodput.md`](../../../docs/n6-goodput.md)).
+This file covers the unpaced saturation measurement.
+
 Measurement requested by owner review `82dd243e` (2026-12-29): the interpreted
 `tests/netns/net_bench` generator saturates at ~170 Mbps, so earlier parity
 claims (99–101% kernel WireGuard direct, 98.4%/98.6% relay, 98.5%/96.99%

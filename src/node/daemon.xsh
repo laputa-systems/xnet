@@ -315,18 +315,26 @@ proc prepare_path_runtimes(
       if peer.device == name { advertised = daemonlib.peer_candidates(peer) }
     }
     if !daemonlib.path_managed_for(config, name, advertised.len(), configured.len()) { continue }
-    let candidates = daemonlib.merge_endpoints([configured, advertised])
     let direct_peer = daemonlib.direct_peer_for(config, name)
     let fallback = daemonlib.fallback_mode_for(config, relay_available)
     let path_file = apply.path_file_path(config.state_dir, name)
+    let horizon = daemonlib.candidate_stale_horizon_ms(config.path_probe_interval_ms ?? 1000)
     var existing_opt: daemonlib.PathRuntime? = null
     match path_runtimes.get(name) {
       Ok(found) => { existing_opt = found }
       Err(_) => ()
     }
-    var runtime = daemonlib.path_runtime_init(name, path_file, direct_peer, fallback, candidates, mono_ms)
-    if let existing = existing_opt { runtime = existing }
-    runtime = {...runtime, targets: daemonlib.merge_endpoints([runtime.targets, configured, advertised]), direct_peer: direct_peer, fallback_mode: fallback}
+    var runtime = if let prior = existing_opt {
+      let reconciled = daemonlib.reconcile_candidates(
+        configured, advertised, prior.targets, mono_ms, horizon,
+      )
+      let kept: daemonlib.PathRuntime = {...prior, targets: reconciled}
+      kept
+    } else {
+      let initial = daemonlib.reconcile_candidates(configured, advertised, [], mono_ms, horizon)
+      daemonlib.path_runtime_init(name, path_file, direct_peer, fallback, initial, mono_ms)
+    }
+    runtime = {...runtime, direct_peer: direct_peer, fallback_mode: fallback}
     if relay_available and !runtime.relay_known {
       runtime = {...runtime, probe_machine: machine.relay_ready(runtime.probe_machine, mono_ms), relay_known: true}
     }
@@ -523,7 +531,6 @@ proc handle_probe_packet(
                             last_answered_ms: received_ms,
                             answers_received: rt.answers_received + 1,
                           }
-                          rt = daemonlib.learn_target(rt, source)
                           answered_now = true
                           emit(f"daemon-event kind=probe tick={tick_count} peer={owner} outcome=answered rtt_ms={rtt} source={source.address}:{source.port}")
                         } else {
@@ -533,6 +540,7 @@ proc handle_probe_packet(
                             last_answered_ms: received_ms,
                           }
                         }
+                        rt = daemonlib.learn_target(rt, source, received_ms)
                         rt = {...rt, pending: rt.pending.remove(nonce_key)}
                         if answered_now {
                           let synced = sync_path_runtime(rt, path_file)?
@@ -572,6 +580,9 @@ proc path_probe_tick(
   for name in names {
     var rt = path_runtimes.get(name)?
     let path_file = apply.path_file_path(config.state_dir, name)
+    rt = daemonlib.prune_candidates(
+      rt, mono_ms, daemonlib.candidate_stale_horizon_ms(interval),
+    )
     if relay_available and !rt.relay_known {
       rt = {...rt, probe_machine: machine.relay_ready(rt.probe_machine, mono_ms), relay_known: true}
     }
@@ -610,12 +621,12 @@ proc path_probe_tick(
           for target in rt.targets {
             let nonce = random.secure_bytes(probe.NONCE_BYTES)?
             let message = pathex.signed_challenge(config.control_seed, nonce, payload)?
-            match sock.send_to(message, target.address, target.port) {
+            match sock.send_to(message, target.endpoint.address, target.endpoint.port) {
               Ok(sent) => {
                 if sent == message.len() {
                   let sent_ms = (time.monotonic()? - started_ns) / 1000000
                   pending[nonce.hex()] = daemonlib.PendingProbe(
-                    endpoint: target, nonce_hex: nonce.hex(), sent_ms:, payload:,
+                    endpoint: target.endpoint, nonce_hex: nonce.hex(), sent_ms:, payload:,
                   )
                   probes_sent += 1
                   attempted += 1
@@ -1079,7 +1090,7 @@ proc build_peer_status(desired: List[apply.DesiredPeer]) -> PeerStatusBundle {
       probe_answers = rt.answers_received
       probe_failures = rt.probe_failures
       for target in rt.targets {
-        candidates = [@candidates, f"{target.address}:{target.port}"]
+        candidates = [@candidates, f"{target.endpoint.address}:{target.endpoint.port}"]
       }
     }
     var adapter_pid: Int? = null

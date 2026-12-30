@@ -566,7 +566,6 @@ proc bridge_connection(
   var detail = ""
   var stopped = false
   var bytes_tx = 0
-  var bytes_rx = 0
   var frames_sealed = 0
   var frames_received = 0
   var bad_records = 0
@@ -717,9 +716,6 @@ proc bridge_connection(
           Ok(opened) => {
             link.crypto = opened.session
             frames_received += 1
-            if opened.frame.kind == .Data {
-              bytes_rx += opened.frame.data.len()
-            }
             match sess.receive_frame(flow, opened.frame) {
               Ok(updated) => { flow = updated }
               Err(_) => { flow = sess.reset_stream(flow, .Protocol, "protocol error") }
@@ -778,7 +774,7 @@ proc bridge_connection(
   }
   Ok(ConnectionResult(
     outcome: outcome, reason: reason, detail: detail, stopped: stopped,
-    bytes_tx: bytes_tx, bytes_rx: bytes_rx, frames_sealed: frames_sealed,
+    bytes_tx: bytes_tx, bytes_rx: flow.received_bytes, frames_sealed: frames_sealed,
     frames_received: frames_received, chunks_sent: flow.sent_chunks,
     received_chunks: flow.received_chunks, retransmits: flow.retransmits,
     duplicates: flow.duplicates, drops: flow.drops, acks_sent: flow.acks_sent,

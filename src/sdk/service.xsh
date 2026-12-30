@@ -556,11 +556,12 @@ export proc ingest_payload(
             entry.last_rx_ms = now_ms
             events.records_opened += 1
             if opened.frame.kind == .Reset { events.resets_received += 1 }
-            if opened.frame.kind == .Data { events.application_bytes_in += opened.frame.data.len() }
+            let received_before = entry.flow.received_bytes
             match sess.receive_frame(entry.flow, opened.frame) {
               Ok(updated) => {
                 entry.flow = updated
                 events.frames_received += 1
+                events.application_bytes_in += updated.received_bytes - received_before
               }
               Err(_) => {
                 entry.flow = sess.reset_stream(entry.flow, .Protocol, "protocol error")

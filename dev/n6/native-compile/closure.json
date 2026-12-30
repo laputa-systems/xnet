@@ -243,7 +243,7 @@
   "schema_version": 1,
   "totals": {
     "all": {
-      "bytes": 917927,
+      "bytes": 917980,
       "lines": 23879,
       "modules": 62
     },
@@ -253,7 +253,7 @@
       "modules": 44
     },
     "unreachable": {
-      "bytes": 216544,
+      "bytes": 216597,
       "lines": 5742,
       "modules": 18
     }
@@ -310,8 +310,8 @@
       "path": "src/sdk/authz.xsh"
     },
     {
-      "bytes": 33517,
-      "lines": 936,
+      "bytes": 33401,
+      "lines": 932,
       "path": "src/sdk/client.xsh"
     },
     {
@@ -325,13 +325,13 @@
       "path": "src/sdk/sdk.xsh"
     },
     {
-      "bytes": 47463,
-      "lines": 1224,
+      "bytes": 47510,
+      "lines": 1225,
       "path": "src/sdk/service.xsh"
     },
     {
-      "bytes": 21503,
-      "lines": 626,
+      "bytes": 21625,
+      "lines": 629,
       "path": "src/sdk/session.xsh"
     },
     {

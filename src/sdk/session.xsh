@@ -105,6 +105,7 @@ export type ByteStream = {
   sent_chunks: Int,
   retransmits: Int,
   received_chunks: Int,
+  received_bytes: Int,
   duplicates: Int,
   drops: Int,
   acks_sent: Int,
@@ -211,7 +212,7 @@ export pure new_stream() -> ByteStream {
     inbound: Inbound(expected: 0, ready: bytes.zero(0)?, ooo: {}, ooo_bytes: 0, fin_eof: false),
     reset_out: null, reset_in: null, reset_sent: false, reset_attempts: 0,
     reset_last_ms: 0, last_ack_ms: 0, ack_due: false, ack_repeats: 0,
-    sent_chunks: 0, retransmits: 0, received_chunks: 0, duplicates: 0, drops: 0,
+    sent_chunks: 0, retransmits: 0, received_chunks: 0, received_bytes: 0, duplicates: 0, drops: 0,
     acks_sent: 0, acks_received: 0, accepted_bytes: 0, delivered_bytes: 0,
     max_inbound: 0, max_outbound: 0,
   )
@@ -511,6 +512,7 @@ pure receive_chunk(flow: ByteStream, seq: Int, data: Bytes, fin: Bool) -> ByteSt
     next.inbound.ready = bytes.concat([next.inbound.ready, payload])
     next.inbound.expected = expected + 1
     next.received_chunks += 1
+    next.received_bytes += payload.len()
     next.ack_due = true
     return drain_inbound(next)
   }
@@ -527,6 +529,7 @@ pure receive_chunk(flow: ByteStream, seq: Int, data: Bytes, fin: Bool) -> ByteSt
   next.inbound.ooo[seq] = RecvChunk(data: payload, fin: is_fin)
   next.inbound.ooo_bytes += payload.len()
   next.received_chunks += 1
+  next.received_bytes += payload.len()
   next.ack_due = true
   next
 }

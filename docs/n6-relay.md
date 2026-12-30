@@ -3,12 +3,13 @@
 Status: relay queue/backpressure fix implemented and verified locally (macOS arm64, pinned XSH `34d13701b43f9850420efc98e68b0f87bec74565`). Threadripper matched-MTU bench and queue probe refresh are pending the coordinator's quiet window.
 
 Compiled relay server qualification and the sustainable low-loss throughput
-curve plan (owner steering 2026-12-30T18:32Z) are in
+curves (owner steering 2026-12-30T18:32Z) are in
 [docs/n6-qualification-workloads.md](n6-qualification-workloads.md) and
 [docs/n6-goodput.md](n6-goodput.md): `src/relay/relay.xsh` is already a
 closure entrypoint (step-3a hybrid 106/130 compiled, strict 79/130); planned
-case `N6-B-UNIT-004` covers the compiled `xnet-relay` gates and
-`N6-E-BENCH-002` the offered-rate sweep.
+case `N6-B-UNIT-004` covers the compiled `xnet-relay` gates, and
+`N6-E-BENCH-002` (implemented) has the offered-rate sweep tooling and a
+reduced sweep measured (`dev/n6/goodput/receipts/sweep/`).
 
 ## Diagnosis
 

@@ -133,6 +133,12 @@ shape and the sustainable operating points `sustainable_mbps_loss1` (highest
 offered rate whose median loss over repeats is ≤ 1%) and
 `sustainable_mbps_loss01` (≤ 0.1%).
 
+Reduced sweep receipts (2026-12-30, 3 repeats, 5 offered-rate points per path,
+`reduced=true`, host contended — see wrappers) are in
+`dev/n6/goodput/receipts/sweep/` with `summary.md`; numbers and caveats are
+in [`docs/n6-goodput.md`](../../docs/n6-goodput.md) section "Sustainable
+low-loss throughput (offered-rate sweep) — measured".
+
 Host driver (stages the worktree, verifies the pinned xsh digest, waits for
 the quiet window `load1 <= cpus/4` with up to 10 minutes of polling, runs the
 container, copies raw `.json` plus a wrapper `.txt` receipt per stage):
@@ -148,8 +154,8 @@ D=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-72cf45b24b4dbb02ef9f
 #   rate override: --sweep-rates 50,100,125,150,200 (env XNET_SWEEP_RATES_MBPS)
 #   single sweep stage: --only sweep-kernel-wg|sweep-direct-c|sweep-direct-xsh|
 #                            sweep-relay-c|sweep-relay-xsh
-"$D/xsh" dev/n6/goodput/run-host.xsh --only sweep --repeats 3 \
-  --receipt-dest dev/n6/goodput/receipts/sweep
+"$D/xsh" dev/n6/goodput/run-host.xsh --only sweep --repeats 3
+# sweep receipts go to <receipt-dest>/sweep (dev/n6/goodput/receipts/sweep by default)
 ```
 `--only all` (the default) runs the five saturation stages; `--only sweep` runs
 the five sweep stages (one container and one wrapper per path, receipts under

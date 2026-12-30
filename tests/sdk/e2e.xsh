@@ -170,7 +170,18 @@ proc echo_target(listener: TcpListener, delay_ms: Int, expected: Int) -> Result[
 proc app_exchange(socket_path: Str, payload: Bytes, deadline_ms: Int) -> Result[AppResult] {
   let present = wait_file(socket_path, 5000)?
   if !present { return Err(xerr.XnetError.Invalid("sdk socket did not appear")) }
-  let fd = unix.connect_stream(fp"{socket_path}", 2s)?
+  # A refused connect can race the listener coming up after the socket path appears.
+  let connect_started = time.monotonic()?
+  var fd = -1
+  while fd < 0 {
+    match unix.connect_stream(fp"{socket_path}", 2s) {
+      Ok(handle) => { fd = handle }
+      Err(problem) => {
+        if (time.monotonic()? - connect_started) / 1000000 >= deadline_ms { return Err(problem) }
+        let _ = time.sleep(5ms)
+      }
+    }
+  }
   var wrote = 0
   var blocked = 0
   let start = time.monotonic()?
@@ -957,6 +968,107 @@ test stalled_target_applies_bounded_end_to_end_backpressure {
   assert service_summary.max_target_pending > 0
 }
 
+proc retransmit_peer(sock: UdpSocket, payload: Bytes) -> Result[Unit, Error] {
+  let hello_packet = match sock.recv_from(timeout: 5000ms) {
+    Ok(packet) => packet
+    Err(_) => {
+      return Err(xerr.XnetError.Invalid("retransmit peer saw no hello"))
+    }
+  }
+  let decoded = wire.decode_hello(hello_packet.data)?
+  let reply = handshake.build_reply(BETA_SEED, "beta", decoded.body, decoded.hello.sid, .Accept, "")?
+  let keys = handshake.server_keys(
+    reply.secret, decoded.hello.ephemeral, decoded.hello.sid, decoded.body, reply.body,
+  )?
+  let _ = transport.udp_send(sock, hello_packet.host, hello_packet.port, reply.reply)?
+  var crypto = sess.new_session(decoded.hello.sid, false, keys)
+  let data_frame = wire.Frame(
+    kind: .Data, seq: 0, ack: 0, window: wire.RECV_WINDOW_BYTES, data: payload,
+  )
+  let first = sess.seal_frame(crypto, data_frame)?
+  crypto = first.session
+  let _ = transport.udp_send(sock, hello_packet.host, hello_packet.port, first.record)?
+  # The same chunk sequence under a fresh record counter, as a sender emits when
+  # its retransmit timer expires before the Ack arrives.
+  let retransmitted = sess.seal_frame(crypto, data_frame)?
+  crypto = retransmitted.session
+  let _ = transport.udp_send(sock, hello_packet.host, hello_packet.port, retransmitted.record)?
+  let fin_frame = wire.Frame(
+    kind: .Fin, seq: 1, ack: 0, window: wire.RECV_WINDOW_BYTES, data: bytes.zero(0)?,
+  )
+  let fin = sess.seal_frame(crypto, fin_frame)?
+  crypto = fin.session
+  let _ = transport.udp_send(sock, hello_packet.host, hello_packet.port, fin.record)?
+  var acked = false
+  let started = time.monotonic()?
+  while !acked and (time.monotonic()? - started) / 1000000 < 5000 {
+    match sock.recv_from(timeout: 100ms) {
+      Ok(packet) => {
+        match sess.open_record(crypto, packet.data) {
+          Ok(opened) => {
+            crypto = opened.session
+            if opened.frame.kind == .Fin {
+              let ack_frame = wire.Frame(
+                kind: .Ack, seq: 0, ack: opened.frame.seq + 1,
+                window: wire.RECV_WINDOW_BYTES, data: bytes.zero(0)?,
+              )
+              let sealed = sess.seal_frame(crypto, ack_frame)?
+              crypto = sealed.session
+              let _ = transport.udp_send(sock, hello_packet.host, hello_packet.port, sealed.record)?
+              acked = true
+            }
+          }
+          Err(_) => ()
+        }
+      }
+      Err(_) => ()
+    }
+  }
+  if !acked { return Err(xerr.XnetError.Invalid("client FIN was not acked")) }
+  Ok(())
+}
+
+test client_counts_retransmitted_data_chunk_once {
+  let root = fs.tempdir()?
+  let dir = root.host_path()?
+  defer { let _ = root.close() }
+  let now_ms = time.now()
+  let states = standard_states(now_ms, allow_policy(7000), ALPHA_SEED, BETA_SEED)?
+  let payload = pattern_payload(1000)?
+  let peer_port = reserve_udp_port()?
+  let socket_path = f"{dir}/retransmit-app.sock"
+  var cli_cfg = client.default_config("alpha", "beta", "echo")
+  cli_cfg.peer_host = "127.0.0.1"
+  cli_cfg.peer_port = peer_port
+  cli_cfg.transport = "direct"
+  cli_cfg.socket_path = socket_path
+  cli_cfg.once = true
+  cli_cfg.max_ms = 10000
+  cli_cfg.handshake_timeout_ms = 2000
+  let outcomes = [0, 1, 2] |> par-map(jobs: 3) { |slot|
+    if slot == 0 {
+      let peer_sock = net.udp_bind("127.0.0.1", peer_port)?
+      retransmit_peer(peer_sock, payload)?
+      let _ = peer_sock.close()
+      SlotOut(service: null, client: null, text: "peer")
+    } else if slot == 1 {
+      let summary = client.run_client(cli_cfg, states.alpha)?
+      SlotOut(service: null, client: summary, text: "client")
+    } else {
+      let app = app_exchange(socket_path, bytes.zero(0)?, 5000)?
+      SlotOut(
+        service: null, client: null,
+        text: f"app received={app.received.len()} eof={app.eof} match={app.received == payload}",
+      )
+    }
+  } |> collect()
+  assert outcomes[2].text == f"app received={payload.len()} eof=true match=true"
+  let client_summary = outcomes[1].client ?? client.empty_summary()
+  assert client_summary.outcome == "done"
+  assert client_summary.bytes_rx == payload.len()
+  assert client_summary.duplicates == 1
+  assert client_summary.received_chunks == 1
+}
 
 proc reset_reason_from_link(link: client.ClientLink) -> Result[Str] {
   var reason = "none"

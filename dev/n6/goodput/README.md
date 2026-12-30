@@ -15,12 +15,32 @@ with a tight `sendmmsg`/`recvmmsg` batched loop (up to 64 datagrams per syscall 
   sink-received payload goodput over the first-to-last packet window,
   sequence-gap loss, reordering, duplicates and its own CPU from `getrusage`.
 - `blast --dst HOST:PORT [--local HOST] [--payload 1200] [--count N |
-  --duration-ms N]` — sends as fast as possible (saturation) or for a bounded
-  duration; reports offered goodput, send errors and its own CPU.
+  --duration-ms N] [--rate-mbps F]` — sends as fast as possible (saturation)
+  or for a bounded duration; reports offered goodput, send errors and its own
+  CPU. `--rate-mbps F` paces the offered payload rate at `F` Mbps (payload
+  bits = payload bytes × 8, matching sink/blast Mbps accounting) with a
+  token-bucket pacer over the batched `sendmmsg` sends: wall time from a
+  monotonic `Instant` refills the bucket, whole datagrams are released in
+  small batches (about 0.5 ms of offered payload per wake-up, at least one
+  datagram and at most one 64-datagram batch, with two batches of burst
+  credit so timer overshoot is spent on the next batch instead of lowering
+  the rate), and the blast sleeps to the deadline instead of spinning. Paced
+  mode is intended with `--duration-ms` (both `--count` and `--duration-ms`
+  are still accepted). A paced blast line appends `rate_target_mbps=`,
+  `rate_actual_mbps=` (payload bits over the actual first-to-last sent
+  window), `rate_error_percent=` and `sent_window_ms=`; offered_mbps is over
+  the first-to-last sent window when paced. Without `--rate-mbps` the blast
+  is the unchanged unpaced saturation mode and its output line is unchanged.
+  With `XNET_FLOWS` parallel flows the sweep driver paces each flow at
+  `offered_rate / flows`.
 - `echo-server` / `echo-client` — 64-byte request/response RTT probe in the
   shape of `net_bench` `rtt64x500` (500 samples at 1 ms spacing).
 - `selftest` — in-process loopback accounting check (a deliberate skipped
-  sequence must show `seq_gaps=1`, plus an echo round-trip).
+  sequence must show `seq_gaps=1`, plus an echo round-trip), plus a paced
+  loopback blast at 50 Mbps for 500 ms that must offer 50 Mbps ±10% over its
+  sent window; it prints a `paced_selftest=ok` line (`paced_selftest=FAIL`
+  with the reason on failure). `cargo test --offline --locked` also runs
+  unit tests for the pacer and a 100 Mbps/300 ms loopback paced blast.
 
 The socket buffers request 16 MiB through `SO_RCVBUFFORCE`/`SO_SNDBUFFORCE`
 (CAP_NET_ADMIN in the privileged container; `/proc/sys` is read-only in the
@@ -55,6 +75,9 @@ receipt (`goodput_sha256`).
 | `ceiling` | generator `selftest`, two-process loopback ceiling and raw veth/bridge ceiling (no WireGuard) |
 | `direct` | kernel WireGuard baseline alone (a/b `wg0` MTU 1420, inner `100.64.0.1/.2`), then the xnet direct path (`XNET_ADAPTER_MODE=c|xsh`, controller enrollment + `agent.xsh sync`, relay disabled); with `XNET_NET_BENCH=1` also the interpreted `net_bench` paced blast on the kernel WireGuard baseline |
 | `relay` | xnet relay path (`XNET_ADAPTER_MODE=c|xsh`, TLS relay server in `svc`, adapters in `relay` mode) |
+| `sweep-baseline` | kernel WireGuard baseline offered-rate sweep (paced `blast --rate-mbps`) |
+| `sweep-direct` | xnet direct path offered-rate sweep (`XNET_ADAPTER_MODE=c|xsh`) |
+| `sweep-relay` | xnet relay path offered-rate sweep (`XNET_ADAPTER_MODE=c|xsh`) |
 
 Each saturation repeat runs `XNET_FLOWS` (default 4) parallel 1200-byte UDP
 flows, each blasting uncapped for `XNET_DURATION_MS` (default 2000 ms) in `a`
@@ -67,6 +90,36 @@ container cgroup `cpu.stat` `usage_usec` delta, and adapter `drops` /
 relay summary counters. `measure.xsh` runs the generator `selftest` at the
 start of every phase.
 
+### Offered-rate sweep (`N6-E-BENCH-002`)
+
+The sweep phases reuse the same topology, daemon, adapter, relay and load-gate
+setup as the saturation phases and pace `XNET_FLOWS` parallel flows per point:
+each flow runs `blast --rate-mbps offered_rate/flows --duration-ms
+XNET_DURATION_MS` into its own sink for `XNET_REPEATS` repeats. Offered-rate
+points come from `XNET_SWEEP_RATES_MBPS` (comma-separated Mbps, e.g.
+`50,100,125,150,200`); without it the phase defaults are relay
+`50,100,125,150,200` Mbps and baseline/direct `1000,2500,3500,4500,5500` Mbps.
+Each path runs one 64-byte echo RTT (`measure_rtt`) after its points. For each
+point the sweep records the same metrics as saturation plus the paced
+per-flow actual-vs-target rate: offered Mbps (aggregate blast bytes over the
+longest blast window), paced actual Mbps (sum over flows of payload bits over
+each flow's first-to-last sent window) and rate error %, sink-received
+goodput, loss % (`1 - sink unique / blast sent`), sequence gaps/reordering/
+duplicates, generator CPU, adapter CPU per side, relay CPU, container cgroup
+CPU per GiB and adapter drops. The JSON receipt (schema
+`xnet-goodput-sweep-v1`) carries `path`, `rates_mbps`, `points[]` (one row per
+path/rate/repeat), `rtt[]`, `reduced`/`reduced_reason` (`reduced=true` when
+repeats < 5 or fewer than 5 rate points, i.e. below the plan's 5 repeats and
+5–8 points), and `paced_selftest`.
+
+Summarize with `xsh dev/n6/goodput/sweep-summary.xsh [--dir DIR] [--out
+PATH]` (run automatically by `run-host.xsh --only sweep`): it groups points
+per path and offered rate across repeats and writes `summary.md` with median
+delivered goodput, loss %, RTT p50/p95 and CPU per GiB per rate, the knee
+shape and the sustainable operating points `sustainable_mbps_loss1` (highest
+offered rate whose median loss over repeats is ≤ 1%) and
+`sustainable_mbps_loss01` (≤ 0.1%).
+
 Host driver (stages the worktree, verifies the pinned xsh digest, waits for
 the quiet window `load1 <= cpus/4` with up to 10 minutes of polling, runs the
 container, copies raw `.json` plus a wrapper `.txt` receipt per stage):
@@ -77,7 +130,23 @@ D=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-72cf45b24b4dbb02ef9f
 # individual stages: --only ceiling|direct-c|direct-xsh|relay-c|relay-xsh
 # knobs: --repeats 5 --duration-ms 2000 --rtt-repeats 3 --max-wait-secs 600
 # stricter quiet run: --load-gate 1.5 (env XNET_GOODPUT_LOAD_GATE)
+# offered-rate sweep (all five sweep stages): --only sweep
+#   sweep knobs: --repeats 3 --duration-ms 2000 --flows 4
+#   rate override: --sweep-rates 50,100,125,150,200 (env XNET_SWEEP_RATES_MBPS)
+#   single sweep stage: --only sweep-kernel-wg|sweep-direct-c|sweep-direct-xsh|
+#                            sweep-relay-c|sweep-relay-xsh
+"$D/xsh" dev/n6/goodput/run-host.xsh --only sweep --repeats 3 \
+  --receipt-dest dev/n6/goodput/receipts/sweep
 ```
+`--only all` (the default) runs the five saturation stages; `--only sweep` runs
+the five sweep stages (one container and one wrapper per path, receipts under
+`<receipt-dest>/sweep/`, i.e. `dev/n6/goodput/receipts/sweep/` by default);
+`--only all,sweep` runs both. Each sweep stage still waits for the load gate
+and records `load_gate`, `load1_before`/`load1_after`, `quiet=` and
+`uncontended=` in its wrapper, and the JSON `environment` records the load
+inside the container before/after. After sweep stages complete, `run-host.xsh`
+runs `sweep-summary.xsh` over the sweep receipts directory to write
+`summary.md`.
 
 `--load-gate N` replaces the default `load1 <= cpus/4` threshold for that run;
 the wrapper records `load_gate`, `gate_source`, `load1_before`/`load1_after`,
@@ -108,6 +177,10 @@ Receipts land in `dev/n6/goodput/receipts/` (quiet-host confirmation run in
 - `direct-xsh.json` / `.txt` — kernel WireGuard baseline + xnet direct XSH adapter
 - `relay-c.json` / `.txt` — xnet relay C adapter
 - `relay-xsh.json` / `.txt` — xnet relay XSH adapter
+- `sweep/` — offered-rate sweep receipts for `N6-E-BENCH-002`
+  (`sweep-kernel-wg`, `sweep-direct-c`, `sweep-direct-xsh`, `sweep-relay-c`,
+  `sweep-relay-xsh` `.json`/`.txt`, plus `sweep/summary.md` from
+  `sweep-summary.xsh`)
 - `goodput-summary.md` — summary table and conclusions
 
 All receipts carry `qualification_claim=false`; lab-only single-host

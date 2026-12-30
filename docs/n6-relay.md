@@ -2,6 +2,14 @@
 
 Status: relay queue/backpressure fix implemented and verified locally (macOS arm64, pinned XSH `34d13701b43f9850420efc98e68b0f87bec74565`). Threadripper matched-MTU bench and queue probe refresh are pending the coordinator's quiet window.
 
+Compiled relay server qualification and the sustainable low-loss throughput
+curve plan (owner steering 2026-12-30T18:32Z) are in
+[docs/n6-qualification-workloads.md](n6-qualification-workloads.md) and
+[docs/n6-goodput.md](n6-goodput.md): `src/relay/relay.xsh` is already a
+closure entrypoint (step-3a hybrid 106/130 compiled, strict 79/130); planned
+case `N6-B-UNIT-004` covers the compiled `xnet-relay` gates and
+`N6-E-BENCH-002` the offered-rate sweep.
+
 ## Diagnosis
 
 Matched-MTU quiet run (`dev/bench/receipts/n3-derp-tailscale-mtu-matched.md`): Tailscale DERP sink 170.44 Mbps (1993/2000), RTT p50 64.5 µs. xnet relay sink 79.61 Mbps (276/2000), RTT p50 360.7 µs. A refresh attempt after the M4 fix showed the same shape (172.02 vs 64.24 Mbps, 81.2 vs 382.4 µs). The queue probe (`dev/n5/bench/receipts/n3-derp-tailscale-mtu-matched-relay-queue-probe.txt`) recorded `queue_limit_bytes=262144`, `unpaced-2000` `forwarded_frames=719`, `backpressure=1281`, receiver 719/2000, and `paced-b1-2ms-2000` 2000/2000 with no drops.

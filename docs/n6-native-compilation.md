@@ -15,11 +15,16 @@ step 3a+3b probe on XSH master `4c2e1a856` (`xsh#1836` merged 2026-12-30
 13:20:18Z; published as `release-72cf45b24…`, 56 commits after `4c2e1a856`;
 measurement-only); M0 asks
 refreshed for the elevated XSH-733 lane (owner review `82dd243e`,
-2026-12-29 ~20:09Z)**. XSH-733 M0 steps 1-2 landed (`xsh#1831` merged
-2026-12-30 09:13:43Z: `dev/xnet_closure.xsh` exits 0, `xnet-closure ok`, on
-the committed manifest `370ea606…`), but XSH-733 still needs the M0 artifact:
-closure specialization/runtime trimming and the first compiled xnet binary.
-No compiled xnet binary exists yet;
+2026-12-29 ~20:09Z); compiled relay server scoped as a first-class
+qualification workload (`N6-B-UNIT-004`) and sustainable low-loss throughput
+curves planned (`N6-E-BENCH-002`) under owner steering 2026-12-30T18:32Z
+(section 9, [docs/n6-qualification-workloads.md](n6-qualification-workloads.md))**.
+XSH-733 M0 steps 1-2 landed (`xsh#1831` merged 2026-12-30 09:13:43Z:
+`dev/xnet_closure.xsh` exits 0, `xnet-closure ok`, on the committed manifest
+`370ea606…`); steps 3a+3b merged, 3c (`xsh#1842`) in flight and 3d
+(`xsh#1841`) merged as reported 2026-12-30, but XSH-733 still needs the M0
+artifact: closure specialization/runtime trimming and the first compiled xnet
+executable (steps 4–5). No compiled xnet binary exists yet;
 `N6-B-UNIT-002` remains `planned` until the XSH compiler side delivers an
 artifact that passes the gates. xnet does not edit XSH; asks are recorded in
 [XSH asks to relay](#xsh-asks-to-relay) and the lane report.
@@ -924,6 +929,56 @@ effectful compilation move the size. M1 = fully compiled daemon + controller
 corrected throughput gate (independent compiled traffic generator,
 saturation goodput, CPU per GiB and packet loss; `lane-throughput2`, results
 to `dev/n6/goodput/`, in progress).
+
+## 9. Qualification workloads: node daemon/adapter and relay server
+
+The client gate (`N6-B-UNIT-002`, node daemon/adapter) is not the only shipped
+workload: the relay service (`src/relay/relay.xsh`) is interpreted XSH and is
+the bottleneck for relayed traffic — relay C 158.3 / XSH 144.0 Mbps saturation
+vs DERP 1892.8 Mbps unpaced; direct kernel WireGuard 5.71 Gbps, C 4.10 = 72%,
+XSH 0.65 = 12% (owner steering 2026-12-30T18:32Z,
+[docs/owner-decisions.md](owner-decisions.md)). The compiled relay server is
+therefore a first-class qualification workload alongside the client
+(`N6-B-UNIT-004`, planned), with its own gates and harness mode, not an
+afterthought.
+
+- **Entrypoint**: `src/relay/relay.xsh` is already one of the seven
+  `closure.json` entrypoints; step-3a hybrid probe 106/130 compiled (18
+  boundary sites in 12 functions), strict 79/130; relay stack modules
+  `relay/{config,engine,frames,queue,relay,server,session}` +
+  `contracts/relay` are mostly compiled already (engine/frames/queue/relay/
+  session fully; server 15/19, config 5/7, contracts/relay 7/10).
+- **Build**: standalone static `x86_64-linux-musl` and `aarch64-linux-musl`
+  binary `xnet-relay` from the reachable closure (same closure specialization
+  ask as the client, M0b-style), no interpreter or OpenSSL at runtime.
+- **Gates**: (a) functional parity on the relay CLI
+  (`--config relay.json [--stop-file PATH]`) and the netns relay sections
+  with the compiled binary substituted (`XNET_RELAY_BIN`); (b) saturation
+  goodput and sustainable low-loss curve (compiled vs interpreted relay, C
+  and XSH adapters, same session); (c) CPU per GiB (relay/adapter/generator/
+  container); (d) idle PSS ≤ 5 MiB with under-load PSS/VmHWM recorded; (e)
+  binary size reported and **proposal to confirm with owner**: the ≤ 2 MiB
+  target applies per binary to `xnet-relay` too if feasible (its closure is a
+  small subset); (f) XSH asks: per-binary closure specialization for the
+  relay entrypoint and XSH-729 (Crabc-linked TLS) for the compiled TLS accept
+  path.
+- **Harness**: `dev/n6/native-compile/measure.xsh` gains
+  `--mode compiled-relay --binary PATH` (size, idle memory, relay throughput
+  and functional receipt gates); receipts under
+  `dev/n6/native-compile/receipts/compiled-relay-<target>.txt`.
+- Full plan, gate detail, harness steps and case notes:
+  [docs/n6-qualification-workloads.md](n6-qualification-workloads.md) section 1.
+- **Sustainable low-loss throughput curves**: saturation overload measures
+  capacity, not the usable operating point; the offered-rate sweep plan and
+  planned case `N6-E-BENCH-002` are in [docs/n6-goodput.md](n6-goodput.md)
+  ("Sustainable low-loss throughput (offered-rate sweep) — plan"). Requires a
+  paced `--rate-mbps` knob in `dev/n6/goodput` (planned code change).
+- **Admission status (2026-12-30)**: XSH-733 steps 1–2 manifest check ok
+  (`xnet-closure ok` on `370ea606…`); 3a+3b merged (`release-72cf45b24…`);
+  3c (`xsh#1842`) in flight; 3d (`xsh#1841`) merged; steps 4–5 closure
+  specialization → first compiled xnet executable pending. Ready to run
+  `measure.xsh --mode compiled-candidate --binary PATH` and the relay compiled
+  path as soon as the first compiled binary exists.
 
 ## XSH asks to relay
 

@@ -1,0 +1,31 @@
+interpreted: read_private_file: the captured variable euid
+interpreted: read_grant_file: a call to read_private_file, which is not covered: it uses the captured variable euid
+interpreted: mono_ms: the captured variable started_ns
+interpreted: atomic_write_private: ExprModuleCall[fs.open_root]: a result of FsRoot, ExprModuleCall[FsRoot.write_atomic]: a parameter of FsRoot, ExprModuleCall[FsRoot.close]: a parameter of FsRoot
+interpreted: dump_state: the captured variable counters
+interpreted: mark_dirty: the captured variable dirty
+interpreted: count_drop: the captured variable counters
+interpreted: count_oversized: the captured variable counters
+interpreted: read_path_file: the captured variable path_file_arg
+interpreted: relay_fail: the captured variable session, ExprModuleCall[TcpListener.close]: a parameter of TcpListener
+interpreted: relay_flush_tx: the captured variable session, ExprModuleCall[TcpConnection.send_some]: a parameter of TcpConnection
+interpreted: relay_begin: the captured variable relay_config, ExprModuleCall[net.connect]: a result of TcpConnection, ExprModuleCall[TcpConnection.tls_connect]: a parameter of TcpConnection, ExprModuleCall[TcpListener.close]: a parameter of TcpListener, ExprModuleCall[TcpConnection.send]: a parameter of TcpConnection
+interpreted: relay_process_rx: the captured variable session, ExprModuleCall[UdpSocket.send_to]: a parameter of UdpSocket
+interpreted: relay_io_nonblocking: the captured variable session, ExprModuleCall[TcpConnection.recv]: a parameter of TcpConnection
+interpreted: relay_queue_send: the captured variable relay_config
+interpreted: handle_wg_datagram: the captured variable live_path, ExprModuleCall[UdpSocket.send_to]: a parameter of UdpSocket
+interpreted: handle_underlay_datagram: the captured variable live_path, ExprModuleCall[UdpSocket.send_to]: a parameter of UdpSocket
+interpreted: drain_wg_nonblocking: the captured variable live_path, ExprModuleCall[UdpSocket.recv_from]: a parameter of UdpSocket
+interpreted: drain_underlay_nonblocking: the captured variable underlay_sock, ExprModuleCall[UdpSocket.recv_from]: a parameter of UdpSocket
+interpreted: relay_active: the captured variable session
+interpreted: idle_slice_ms: the captured variable idle_rounds
+interpreted: wait_event: the captured variable session, ExprModuleCall[net.wait_any]: a parameter of UdpSocket
+interpreted: wait_dispatch: the captured variable stopping
+interpreted: src/contracts/identity.xsh.key_from_text: method base64_decode with 0 arguments on Str
+interpreted: src/contracts/identity.xsh.key_text: method base64 with 0 arguments on Bytes
+interpreted: src/contracts/identity.xsh.bytes_text: a pipeline stage Map
+interpreted: src/contracts/identity.xsh.mesh_address_ok: an error that leaves a function without a Result
+interpreted: src/contracts/identity.xsh.host_address_ok: an error that leaves a function without a Result
+interpreted: src/adapter/looplib.xsh.backoff_failed: assignment Mul to Int
+compiled: 48 of 77 functions
+boundaries: 2 sites in 2 functions

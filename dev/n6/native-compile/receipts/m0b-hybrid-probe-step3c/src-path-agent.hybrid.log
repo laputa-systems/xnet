@@ -1,0 +1,20 @@
+interpreted: src/contracts/identity.xsh.key_from_text: method base64_decode with 0 arguments on Str
+interpreted: src/contracts/identity.xsh.key_text: method base64 with 0 arguments on Bytes
+interpreted: src/contracts/identity.xsh.bytes_text: a pipeline stage Map
+interpreted: src/contracts/identity.xsh.mesh_address_ok: an error that leaves a function without a Result
+interpreted: src/contracts/identity.xsh.host_address_ok: an error that leaves a function without a Result
+interpreted: src/contracts/control.xsh.check_unique: ExprMapLiteral
+interpreted: src/contracts/control.xsh.distinct: a pipeline stage UniqueBy
+interpreted: src/contracts/control.xsh.in_list: a pipeline stage Any
+interpreted: src/contracts/control.xsh.apply: method remove with 1 arguments on Map(Str, Record([("binding", Bytes), ("control_key", Bytes), ("device", Str), ("endpoints", List(Record([("address", Str), ("family", Tag("src/contracts/identity.xsh.IpFamily")), ("port", Int)]))), ("expires_ms", Int), ("v4", Str), ("v6", Str), ("wg_key", Bytes)]))
+interpreted: src/contracts/control.xsh.active_peers: a comprehension over a record pattern
+interpreted: src/control/keys.xsh.wg_keygen: method bit_and with 1 arguments on Int
+interpreted: src/control/keys.xsh.wg_public: method base64 with 0 arguments on Bytes
+interpreted: src/control/keys.xsh.ed_keygen: method base64 with 0 arguments on Bytes
+interpreted: src/control/keys.xsh.ed_public: method base64 with 0 arguments on Bytes
+interpreted: src/discovery/probe.xsh.loopback_exchange: ExprModuleCall[net.udp_bind]: a result of UdpSocket, ExprModuleCall[TcpListener.close]: a parameter of TcpListener, ExprModuleCall[UdpSocket.send_to]: a parameter of UdpSocket, ExprDuration, ExprModuleCall[UdpSocket.recv_from]: a parameter of UdpSocket
+interpreted: src/path/agentlib.xsh.write_path_file: ExprPathMetadata, ExprModuleCall[fs.open_file]: a result of FsFile, ExprPathRemove, ExprModuleCall[FsFile.write_at]: a parameter of FsFile, ExprModuleCall[FsFile.sync]: a parameter of FsFile, ExprModuleCall[FsFile.close]: a parameter of FsFile
+interpreted: src/path/agentlib.xsh.pid_alive: ExprModuleCall[process.list]: a result of Stream
+interpreted: src/path/agentlib.xsh.run_agent: a parameter of UdpSocket, ExprModuleCall[UdpSocket.send_to]: a parameter of UdpSocket, ExprModuleCall[UdpSocket.recv_from]: a parameter of UdpSocket
+compiled: 97 of 115 functions
+boundaries: 12 sites in 9 functions

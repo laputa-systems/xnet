@@ -50,14 +50,17 @@ its own gates, receipts and planned case.
 - **Relay stack modules**: `src/relay/{config,engine,frames,queue,relay,server,session}.xsh`
   plus `src/contracts/relay.xsh` and the shared
   `contracts/{control,error,identity,wire}` modules.
-- **Step-3a hybrid probe** (`dev/n6/native-compile/receipts/m0b-hybrid-probe-step3a.txt`,
-  measurement-only, XSH debug `native-lex` at `xsh#1833` head `5824e7ece`,
-  xnet `8aef9f0`): relay entrypoint **106/130 compiled** (18 boundary sites
-  in 12 functions), strict **79/130**. Per-module union rows: `relay/engine`
-  4/4, `relay/frames` 8/8, `relay/queue` 5/5, `relay/relay` 1/1,
-  `relay/session` 5/5 (2 boundary sites in 2 functions), `relay/config` 5/7
-  (3 in 2), `relay/server` 15/19, `contracts/relay` 7/10 (1 in 1). Steps
-  3a+3b on the release commit `72cf45b24` reproduce the same numbers
+- **Combined 3a–3d probe** (`dev/n6/native-compile/receipts/m0b-hybrid-probe-step3c.txt`,
+  measurement-only, local debug `native-lex` built from XSH master
+  `82c0f8037` = steps 3a+3b+3c+3d, sha256 `c2e36022…`, xnet `2f511d1`,
+  manifest `22e1d882…`): relay entrypoint **113/130 compiled** (10 boundary
+  sites in 8 functions), strict **85/130**. Per-module union rows:
+  `relay/engine` 4/4, `relay/frames` 8/8, `relay/queue` 5/5, `relay/relay`
+  1/1, `relay/session` 5/5 (1 boundary site in 1 function), `relay/config`
+  6/7 (2 in 2), `relay/server` 15/19 (4 interpreted; strict 14/19),
+  `contracts/relay` 8/10 (2 interpreted) — 52/59 compiled, 7 interpreted.
+  Step 3a was 106/130 (18 sites in 12), strict 79/130; the 3a+3b release
+  commit `72cf45b24` reproduced the step-3a numbers
   (`m0b-hybrid-probe-step3a-release.txt`). These are admission counts from the
   probe, not a compiled-artifact claim.
 - **Build**: a standalone native executable from the reachable closure (same
@@ -172,7 +175,9 @@ breaks the size or memory gates.
    check is ok (`xnet-closure ok` on `370ea606…`; live manifest `22e1d882…`
    after PR #37); 3a+3b merged (`release-72cf45b24…` pinned), 3d
    (`xsh#1841`) merged 18:31Z, 3c (`xsh#1842`) merged 21:17:38Z → XSH master
-   `82c0f8037` (combined remeasure upstream); steps 4–5 pending as of
+   `82c0f8037`; combined 3a–3d probe measured on the current closure: hybrid
+   1,560/1,824 (85.5%), union 684/822 compiled / 138 interpreted, relay
+   113/130 (`m0b-hybrid-probe-step3c.txt`); steps 4–5 pending as of
    2026-12-30.
 
 ### Case `N6-B-UNIT-004` (planned)
@@ -183,11 +188,12 @@ parity and the sustainable-throughput/idle-memory gates." Method
 Evidence pointers: this document, `docs/n6-native-compilation.md`,
 `docs/n6-goodput.md`, `dev/n6/native-compile/closure.json`,
 `dev/n6/native-compile/measure.xsh`,
-`dev/n6/native-compile/receipts/m0b-hybrid-probe-step3a.txt`,
+`dev/n6/native-compile/receipts/m0b-hybrid-probe-step3c.txt`,
 `tests/netns/n3.sh`. Notes: planned; blocked on XSH-733 steps 4–5 closure
 specialization and the first compiled xnet executable; `src/relay/relay.xsh`
-is already a closure entrypoint and 106/130 hybrid-compiled (18 boundary sites
-in 12 functions) at step 3a, strict 79/130; no compiled relay receipt exists
+is already a closure entrypoint and 113/130 hybrid-compiled (10 boundary sites
+in 8 functions) in the combined 3a–3d probe (step 3a: 106/130, 18 in 12),
+strict 85/130; no compiled relay receipt exists
 yet.
 
 ## 2. Sustainable low-loss throughput curves (`N6-E-BENCH-002`)

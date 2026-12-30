@@ -1,0 +1,19 @@
+interpreted: src/contracts/identity.xsh.key_from_text: method base64_decode with 0 arguments on Str
+interpreted: src/contracts/identity.xsh.key_text: method base64 with 0 arguments on Bytes
+interpreted: src/contracts/identity.xsh.bytes_text: a pipeline stage Map
+interpreted: src/contracts/identity.xsh.mesh_address_ok: an error that leaves a function without a Result
+interpreted: src/contracts/identity.xsh.host_address_ok: an error that leaves a function without a Result
+interpreted: src/contracts/control.xsh.check_unique: ExprMapLiteral
+interpreted: src/contracts/control.xsh.distinct: a pipeline stage UniqueBy
+interpreted: src/contracts/control.xsh.in_list: a pipeline stage Any
+interpreted: src/contracts/control.xsh.apply: method remove with 1 arguments on Map(Str, Record([("binding", Bytes), ("control_key", Bytes), ("device", Str), ("endpoints", List(Record([("address", Str), ("family", Tag("src/contracts/identity.xsh.IpFamily")), ("port", Int)]))), ("expires_ms", Int), ("v4", Str), ("v6", Str), ("wg_key", Bytes)]))
+interpreted: src/contracts/control.xsh.active_peers: a comprehension over a record pattern
+interpreted: src/contracts/relay.xsh.issue_grant: method base64 with 0 arguments on Other("Digest")
+interpreted: src/contracts/relay.xsh.unbind: method remove with 1 arguments on Map(Str, Record([("bound_ms", Int), ("device", Str), ("endpoint", Record([("address", Str), ("family", Tag("src/contracts/identity.xsh.IpFamily")), ("port", Int)])), ("expires_ms", Int), ("last_rx_ms", Int)]))
+interpreted: src/relay/config.xsh.check_tls_files: ExprPathMetadata
+interpreted: src/relay/server.xsh.make_conn: a parameter of TcpConnection
+interpreted: src/relay/server.xsh.serve: a parameter of TcpListener
+interpreted: src/relay/server.xsh.serve_live: a parameter of TcpListener
+interpreted: src/relay/server.xsh.run_relay: a parameter of TcpListener, ExprModuleCall[TcpListener.close]: a parameter of TcpListener, ExprModuleCall[net.wait_ready]: a parameter of TcpConnection, ExprDuration, ExprModuleCall[TcpListener.accept]: a parameter of TcpListener, ExprModuleCall[TcpConnection.tls_accept]: a parameter of TcpConnection, ExprModuleCall[TcpConnection.recv]: a parameter of TcpConnection, ExprModuleCall[TcpConnection.send_some]: a parameter of TcpConnection, ExprModuleCall[TcpConnection.shutdown]: a parameter of TcpConnection
+compiled: 113 of 130 functions
+boundaries: 10 sites in 8 functions

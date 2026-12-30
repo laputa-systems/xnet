@@ -9,8 +9,9 @@ binaries require, the specialization contract xnet asks of XSH, the gates (the
 `N5-E-BENCH-002` numbers, not relaxed) and the verification/measurement plan.
 
 Status: **spec + closure manifest + measurement harness + M0 readiness probe
-(2026-12-29); M0 asks refreshed for the elevated XSH-733 lane (owner review
-`82dd243e`, 2026-12-29 ~20:09Z)**. No compiled xnet binary exists yet;
+(2026-12-29) + M0b step-2 hybrid probe over the xnet closure (2026-12-30,
+measurement-only); M0 asks refreshed for the elevated XSH-733 lane (owner
+review `82dd243e`, 2026-12-29 ~20:09Z)**. No compiled xnet binary exists yet;
 `N6-B-UNIT-002` remains `planned` until the XSH compiler side delivers an
 artifact that passes the gates. xnet does not edit XSH; asks are recorded in
 [XSH asks to relay](#xsh-asks-to-relay) and the lane report.
@@ -44,7 +45,8 @@ P1 now. The xnet side is ready: committed manifest (`closure.json`; the
 recorded M0b manifest SHA-256 is
 `a77b859a299c34117e6c156b70e2c276ce1dc0e9e20b297d23bc4573d25bab1c`; current
 committed SHA-256 is
-`2519001b45d67bde01924dc584f18cc9733e5c00eb6b97a42976269c3cb0ff0e`, printed by
+`2d1ae3e0b42d95350fb9cb6e999b0b06974e564d36d98f2ecec74e4626516458` — 44
+reachable modules, 18,137 lines, 701,383 B, printed by
 `closure-check.xsh --check`), `closure-check.xsh` (`--check`/`--write`), gate
 harness `measure.xsh`, and the interpreted-baseline receipt.
 
@@ -220,6 +222,44 @@ Surveyed the local XSH checkout at `34d13701b43f9850420efc98e68b0f87bec74565`
   bound. `m0-probe.txt` records the exact probe commands, outputs and skip
   reason, plus the concrete M0 ask to XSH.
 
+### 2.4 M0b step-2 hybrid probe over the xnet closure (2026-12-30; `receipts/m0b-hybrid-probe.txt`)
+
+- Measurement-only `native-lex package` probe (strict and `--hybrid`) over the
+  seven `closure.json` entrypoints with the XSH debug binary at commit
+  `ab9d4b64f` (sha256 `9b45048d…`, 190,322,944 B); no `native-program` was
+  linked or run. Driver: `dev/n6/native-compile/hybrid-probe.xsh`; raw hybrid
+  stdout per entrypoint is under
+  `dev/n6/native-compile/receipts/m0b-hybrid-probe/`.
+- Per-entrypoint `--hybrid` compiled/total (boundary sites in functions):
+  `src/adapter/loop.xsh` 38/77 (7 in 6), `src/control/controller.xsh` 184/326
+  (95 in 50), `src/node/agent.xsh` 288/437 (157 in 93), `src/node/daemon.xsh`
+  366/553 (168 in 103), `src/node/node.xsh` 122/181 (68 in 40),
+  `src/path/agent.xsh` 79/115 (28 in 17), `src/relay/relay.xsh` 95/130 (29 in
+  18). Strict (no `--hybrid`) compiled 29, 112, 156, 213, 71, 47, 65 of the
+  same totals. All 7 hybrid and 7 strict runs exited 0; hybrid compiled more
+  than strict in every entrypoint.
+- Union by qualified function across the seven entrypoints: 817 functions
+  seen (812 closure + 5 embedded `<xsh-stdlib:sqlite>`), **482 compiled / 335
+  interpreted** (0 mixed); 494 functions appear in ≥2 entrypoints (23 in all
+  seven); 194 deduplicated boundary sites in 121 functions across 30 modules
+  (per-entrypoint totals sum to 552 sites in 327 function occurrences).
+- 44 reachable modules: 43 have functions, `src/contracts/error.xsh` has none
+  (type declaration only); 5 fully compiled (`contracts/path`,
+  `path/machine`, `relay/engine`, `relay/frames`, `relay/session`), 3 fully
+  interpreted (`control/keys`, `node/agent`, `relay/relay`), 35 partly
+  compiled; embedded sqlite is 5/5 interpreted. Refusal constructs: 58
+  unique, 556 mentions; top `ExprModuleCall` 153, `ExprListBuild` 96,
+  `a parameter of SqliteDb` 59, `ExprPathFmtString` 37, `StmtDefer` 28,
+  `StmtPrint` 27. Effectful-vs-pure split of the 330 closure interpreted
+  functions: 185 capability-effectful (56.1%), 115 untranslatable pure
+  constructs or pure stdlib calls (34.8%), 16 captured module variables, 14
+  print/exit only (plus 5 sqlite stdlib functions).
+- Still measurement-only: no M0a/M0b binary exists, entrypoints and module
+  bodies stay interpreted, no size/link/runtime/performance claim; XSH-733 is
+  P1 in progress upstream (XSH's own M0 lane is running the same probe; rerun
+  `xsh dev/n6/native-compile/hybrid-probe.xsh --native-lex PATH` for a future
+  binary). M0a/M0b asks in section 8 remain intact.
+
 ## 3. Reachable-closure manifest (xnet deliverable)
 
 Generator: `dev/n6/native-compile/closure.xsh`; reference checker:
@@ -292,15 +332,16 @@ D=.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565
 - XSH capabilities: **13 standard modules**, **17 receiver method names**
   discovered textually (see section 4).
 
-Update 2026-12-29 (`N6-B-UNIT-003`): `src/adapter/loop.xsh` joined the default
-entrypoints, so after the SDK merge the manifest reads total **62 modules,
-23,186 lines, 891,387 B**, reachable **44 modules, 18,074 lines, 699,903 B**
-(including `src/adapter/loop.xsh` 29,961 B and `src/adapter/looplib.xsh`
-11,368 B), unreachable 18 modules (the 9 earlier ones plus 9 `src/sdk/*`). The
-manifest also carries an `adapter_retirement` ledger: retiring the native
-adapter removes 20,398,240 B (x86_64) / 19,804,776 B (aarch64) from the Linux
-closure once XSH adapter parity is accepted; the macOS adapter stays for its
-separate utun work.
+Update 2026-12-30 (current committed manifest at `6995ab0`/`0787714`): total
+**62 modules, 23,879 lines, 917,927 B**, reachable **44 modules, 18,137 lines,
+701,383 B** (manifest SHA-256
+`2d1ae3e0b42d95350fb9cb6e999b0b06974e564d36d98f2ecec74e4626516458`;
+`src/adapter/loop.xsh` joined the default entrypoints for `N6-B-UNIT-003`),
+unreachable **18 modules, 5,742 lines, 216,544 B**. The manifest also carries
+an `adapter_retirement` ledger: retiring the native adapter removes
+20,398,240 B (x86_64) / 19,804,776 B (aarch64) from the Linux closure once
+XSH adapter parity is accepted; the macOS adapter stays for its separate utun
+work.
 
 ### 3.2 Entrypoints, shipped binaries and reachable sets
 
@@ -772,6 +813,14 @@ in `receipts/m0-probe.txt` and restated here for XSH planning):
    `N6-B-UNIT-003`; `closure-check.xsh --check` prints the current manifest
    SHA-256 and is the build-time authority. xnet keeps `closure.json` stable
    and will tell XSH before changing it.
+
+   Hybrid probe record (2026-12-30,
+   `receipts/m0b-hybrid-probe.txt`): the measurement-only `native-lex package
+   --hybrid` probe over all seven entrypoints (XSH commit `ab9d4b64f`, debug
+   binary) reports 482 of 817 union functions compiled, 335 interpreted, and
+   194 boundary sites in 121 functions; per-entrypoint counts are in the
+   receipt and section 2.4. This is M0b step-2 data only — still no M0a/M0b
+   binary; the M0a/M0b asks above remain intact.
 
 The effectful surface the whole-program daemon needs is section 4.4
 (networking, crypto, timers, persistent state, long-running process

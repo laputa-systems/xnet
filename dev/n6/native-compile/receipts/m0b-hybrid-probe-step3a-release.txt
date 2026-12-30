@@ -1,0 +1,53 @@
+== xnet N6-B-UNIT-002 M0b release-commit build cross-check: native-lex built from XSH master 72cf45b24, the release commit for release-72cf45b24... (contains 4c2e1a856, XSH-733 step 3a+3b) over the xnet closure (measurement-only) ==
+case=N6-B-UNIT-002
+qualification_claim=false
+measurement_only=true
+m0_artifact_exists=false
+native_program_linked=false
+date=2026-12-30T15:54:32Z
+source_commit=7b1ad29 (xnet main: Merge pull request #34 lane-m0-probe-step3a; closure.json unchanged since 8aef9f0)
+manifest=dev/n6/native-compile/closure.json
+manifest_sha256=370ea6067117560e32bf1156dfc5bd8dd22416c88b6972ea965b029446904c26
+manifest_reachable=44 modules, 18,137 lines, 701,383 B; unreachable_modules=18 (5,742 lines, 216,597 B); totals.all=62 modules, 23,879 lines, 917,980 B; xsh_modules=14; method_calls=18; pending=0
+manifest_check=closure-check ok reachable_modules=44 reachable_lines=18137 reachable_bytes=701383 unreachable_modules=18 xsh_modules=14 method_calls=18 pending=0 manifest_sha256=370ea6067117560e32bf1156dfc5bd8dd22416c88b6972ea965b029446904c26 (exit 0)
+xnet_closure_ok=xsh dev/xnet_closure.xsh (from 4c2e1a856, XSH #1831 M0 steps 1-2) --manifest dev/n6/native-compile/closure.json --repo . --xsht <pinned> -> xnet-closure ok exit 0, pending_entrypoints: none (8 non-failing surface notes: path.* symbols resolve as methods/Str, connect/listen as module functions)
+xsh_master_commit=72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2 (Merge pull request #1838 from laputa-systems/docs/ticket-followups; 13:52:48Z; the release commit, 56 commits after 4c2e1a856)
+xsh_3a_3b_merge_commit=4c2e1a856572b73655a03d9818036d832f6c4a87 (Merge pull request #1836 feat/native-lex: linked modules, XSH-733 step 3b; 2026-12-30T13:20:17Z; ancestor of the release commit, not itself released: its release run 52758633608 was cancelled as superseded when #1827 merged)
+xsh_master_merges: #1833 step 3a 2026-12-30T12:54:01Z (103a34f55); #1836 step 3b 2026-12-30T13:20:18Z (4c2e1a856); #1831 M0 steps 1-2 09:13:43Z (ce683f9df); #1829 XSH-741 hybrid link memory 11:35:32Z (9720c3415); #1835 ground-check wall fix 12:05:39Z (cf94a1530); #1810 2026-12-29T14:01:08Z (866a71b52); #1827 obs-local 2026-12-30T13:44:22Z (b9ae9cf7f); #1838 ticket renumber 13:52:48Z (72cf45b24 = release commit)
+xsh_release=release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2 (published 2026-12-30T15:31:13Z, 19 assets, commit 72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2; ships xsh/xsht only, no native-lex binary asset; native-lex built locally from the release commit)
+xsh_release_delta=contains 4c2e1a856 (56 commits after it): delta is #1827 obs-local (btop process view, workload trace + cgroup scope bounds) and #1838 (work/tickets renumber); the releases for 4c2e1a856 (run 52758633608) and b9ae9cf7f (52762702021) were cancelled as superseded in the XSH release concurrency group before starting, and release-cf94a1530 (13:54:59Z) predates 3a+3b, so release-72cf45b24 is the first published release containing 4c2e1a856
+
+--- build ---
+clone=git clone --filter=blob:none https://github.com/laputa-systems/xsh .work/tmp/xsh-4c2e1a85 && git -C .work/tmp/xsh-4c2e1a85 checkout 4c2e1a856572b73655a03d9818036d832f6c4a87 (fresh scratch clone under xnet .work/tmp; the shared xsh checkout was not touched)
+command=cargo build --locked --features native-lex --bin native-lex
+toolchain=cargo 1.102.0-nightly (c07ac2c4d 2026-11-06), rustc 1.102.0-nightly (5b7b37aef 2026-11-08) (rust-toolchain.toml channel nightly-2026-11-09, components rust-src, llvm-tools)
+host=sentry (Apple M5 Max, arm64, 18 cores, Darwin 27.3.0)
+build_time=48.48s (dev profile; xsh repo was clean at 4c2e1a856)
+native_lex_copy=/Users/josh/repos/laputa-systems/xnet/.work/tmp/m0-probe-bin/native-lex-f1414807 (xnet scratch copy only; clone target removed after copy)
+native_lex_bytes=190947536
+native_lex_sha256=f141480715e113b3670b0873296c0023c537a279595e36bdd81107e29c030791
+native_lex_kind=debug build from the release commit (XSH master at release time)
+xnet_tool_pin=release-7455894643bc47e87b0b9a108772652d0dbc5203 (pinned xsh/xsht used to run closure-check.xsh, xnet_closure.xsh and hybrid-probe.xsh)
+
+--- commands (run from the repository root) ---
+closure_check=xsh dev/n6/native-compile/closure-check.xsh --check
+driver=xsh dev/n6/native-compile/hybrid-probe.xsh --native-lex /Users/josh/repos/laputa-systems/xnet/.work/tmp/m0-probe-bin/native-lex-36823633 --out .work/tmp/m0-probe-step3a-release-b9ae (the first run at 4c2e1a856 used native-lex-f1414807 and --out .work/tmp/m0-probe-step3a-release; results identical)
+driver_exit=0
+native_lex_children_exit=0 for all 7 hybrid and all 7 strict runs (no entrypoint failed with "no function can be compiled")
+raw_hybrid_logs=byte-identical (cmp) to dev/n6/native-compile/receipts/m0b-hybrid-probe-step3a/<slug>.hybrid.log for all 7 entrypoints (repo-root prefix stripped); not duplicated here
+driver_output=identical to the observed driver output block of m0b-hybrid-probe-step3a.txt (134 lines, diff empty) except the native_lex= line (scratch path and sha256)
+
+--- result ---
+hybrid_per_entrypoint: adapter/loop 45/77; control/controller 207/326; node/agent 346/437; node/daemon 431/553; node/node 135/181; path/agent 88/115; relay/relay 106/130 (boundaries 2/2, 71/36, 172/84, 184/95, 62/30, 18/12, 18/12)
+hybrid_totals: 1,358/1,819 (74.7%)
+strict_totals: 829/1,819 (45.6%) (strict per entrypoint 38, 127, 183, 251, 87, 64, 79)
+union: seen 817 (812 closure + 5 embedded <xsh-stdlib:sqlite>) = 566 compiled / 251 interpreted (0 mixed, 0 boundary conflicts); stdlib still 5 interpreted
+boundaries: 220 sites in 113 functions deduplicated; shared 494 functions in >=2 entrypoints, 23 in all seven
+refusals: 65 unique constructs / 345 mentions; top: ExprModuleCall 155, SqliteDb parameter 59, ExprPathMetadata 15, captured variable config 6, captured variable session 6, TcpConnection parameter 5
+combined_3a_3b: identical to step 3a on the xnet closure; #1836 (step 3b) unbinds modules whose every binding read is a qualified call or record constructor, and xnet's remaining captured variables are module-level mutable state (`var session`, `var counters`, `var live_path`, ...) that stays captured by design (fail-closed)
+
+--- what this is and is not ---
+is=independent cross-check of the release-72cf45b24 commit (72cf45b24, contains 4c2e1a856) with a local native-lex build: the release assets are xsh/xsht only (no native-lex binary), so this verifies the release-referenced compiler source reproduces XSH's combined step 3a+3b numbers on xnet's committed closure.json (SHA-256 370ea606...); the 4c2e1a856 build gave the same result
+is_not=no M0a/M0b compiled binary exists or was built/linked/run; entrypoints and module bodies stay interpreted; no native main loop; no compile, link, runtime, binary size or memory measurement; no performance claim; qualification_claim=false; the XSH captain's Linux native-lex at f75679b68 (sha256 9da63c55...) is a different commit and is not cited here
+xsh_reference=laputa-systems/xsh#1831 M0 steps 1-2 (ce683f9df), #1833 step 3a (103a34f55), #1836 step 3b (4c2e1a856)
+step3a_receipt=dev/n6/native-compile/receipts/m0b-hybrid-probe-step3a.txt

@@ -177,3 +177,12 @@ refusal_count=1 construct=which is not covered: its effects [fs, error] are not 
 refusal_count=1 construct=which is not covered: its effects [fs, process, error] are not within the caller's [fs, process]
 refusal_count=1 construct=which is not covered: its effects [process, error] are not within the caller's [fs, process, time]
 refusal_count=1 construct=which is not covered: its effects [process, time, error] are not within the caller's [fs, process, time]
+
+--- status after step 3b merge (2026-12-30T13:27Z; release updated 15:54Z) ---
+xsh_1833_step_3a_merged=2026-12-30T12:54:01Z (103a34f55)
+xsh_1836_step_3b_merged=2026-12-30T13:20:18Z (4c2e1a856) -> XSH master 4c2e1a856572b73655a03d9818036d832f6c4a87
+xsh_release=release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2 (published 2026-12-30T15:31:13Z, 19 assets, commit 72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2; first published release containing 4c2e1a856, 56 commits after it: delta #1827 obs-local + #1838 ticket renumber; the 4c2e1a856 release run 52758633608 was cancelled as superseded; ships xsh/xsht only, no native-lex binary asset)
+manifest_check=xnet-closure ok exit 0 (xsh dev/xnet_closure.xsh from 4c2e1a856, XSH #1831 M0 steps 1-2, run under the pinned 74558946 pair) on closure.json 370ea6067117560e32bf1156dfc5bd8dd22416c88b6972ea965b029446904c26, pending_entrypoints: none; closure-check.xsh --check ok (44 modules / 18,137 lines / 701,383 B)
+combined_3a_3b=numbers identical to step 3a: hybrid 1,358/1,819 (74.7%), strict 829/1,819 (45.6%), union 566/817 (220 boundary sites in 113 functions); no regression because the remaining captured variables are xnet module-level mutable state, refused by design (#1836 fail-closed)
+cross_check_receipt=dev/n6/native-compile/receipts/m0b-hybrid-probe-step3a-release.txt (local debug native-lex built from the release commit 72cf45b24, sha256 36823633..., 190,971,760 B, and earlier from 4c2e1a856, sha256 f1414807..., 190,947,536 B; both driver output and raw hybrid logs identical to this receipt)
+xsh_733_remaining=still needs the M0 artifact: closure specialization/runtime trimming + the first compiled xnet binary

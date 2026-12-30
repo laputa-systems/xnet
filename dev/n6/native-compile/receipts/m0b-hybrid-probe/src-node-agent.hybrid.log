@@ -1,0 +1,151 @@
+interpreted: status_command: StmtPrint
+interpreted: usage: StmtPrint, ExprAbort
+interpreted: src/contracts/identity.xsh.key_from_text: method base64_decode with 0 arguments on Str
+interpreted: src/contracts/identity.xsh.key_text: method base64 with 0 arguments on Bytes
+interpreted: src/contracts/identity.xsh.ipv4_bytes: ExprListBuild
+interpreted: src/contracts/identity.xsh.bytes_text: a pipeline stage Map
+interpreted: src/contracts/identity.xsh.ipv6_bytes: ExprListBuild
+interpreted: src/contracts/identity.xsh.hex_groups: ExprListBuild
+interpreted: src/contracts/identity.xsh.canonical_ipv6: ExprListBuild
+interpreted: src/contracts/identity.xsh.mesh_address_ok: an error that leaves a function without a Result
+interpreted: src/contracts/identity.xsh.host_address_ok: an error that leaves a function without a Result
+interpreted: src/contracts/control.xsh.verify_binding: ExprModuleCall
+interpreted: src/contracts/control.xsh.verify_enroll_proof: ExprModuleCall
+interpreted: src/contracts/control.xsh.verify_rotation: ExprModuleCall
+interpreted: src/contracts/control.xsh.check_unique: ExprMapLiteral
+interpreted: src/contracts/control.xsh.validate_continuity: ExprListBuild
+interpreted: src/contracts/control.xsh.distinct: a pipeline stage UniqueBy
+interpreted: src/contracts/control.xsh.in_list: a pipeline stage Any
+interpreted: src/contracts/control.xsh.apply: ExprListBuild
+interpreted: src/contracts/control.xsh.active_peers: a comprehension over a record pattern
+interpreted: src/contracts/routes.xsh.parse_prefix: BoolNot
+interpreted: src/contracts/routes.xsh.validate_routes: ExprListBuild
+interpreted: src/contracts/node.xsh.validate_peer: method base64 with 0 arguments on Bytes
+interpreted: src/contracts/node.xsh.candidate_endpoint: an error that leaves a function without a Result
+interpreted: src/contracts/node.xsh.bind_endpoint_ok: an error that leaves a function without a Result
+interpreted: src/contracts/wire.xsh.decode_control: ExprModuleCall
+interpreted: src/contracts/wire.xsh.decode_relay: ExprModuleCall
+interpreted: src/contracts/codec.xsh.u16: ExprModuleCall
+interpreted: src/contracts/codec.xsh.u64: ExprModuleCall
+interpreted: src/contracts/codec.xsh.encode_peer: ExprListBuild
+interpreted: src/contracts/codec.xsh.decode_peer: ExprListBuild
+interpreted: src/contracts/codec.xsh.encode_invitation: ExprListBuild
+interpreted: src/contracts/codec.xsh.encode_snapshot: ExprListBuild
+interpreted: src/contracts/codec.xsh.decode_snapshot: ExprListBuild
+interpreted: src/contracts/codec.xsh.encode_delta: ExprListBuild
+interpreted: src/contracts/codec.xsh.decode_delta: ExprListBuild
+interpreted: src/contracts/codec.xsh.encode_map: ExprListBuild
+interpreted: src/contracts/codec.xsh.hex_bytes: ExprListBuild
+interpreted: src/contracts/dns.xsh.name_ok: a pipeline stage All
+interpreted: src/contracts/dns.xsh.validate_split: ExprListBuild
+interpreted: src/contracts/policy.xsh.validate_rule: ExprListBuild
+interpreted: src/contracts/policy.xsh.bound: a pipeline stage Any
+interpreted: src/contracts/policy.xsh.resolve: ExprListBuild
+interpreted: src/contracts/policy.xsh.port_match: a pipeline stage Any
+interpreted: src/control/keys.xsh.verify_ed25519: ExprModuleCall
+interpreted: src/control/keys.xsh.wg_keygen: ExprModuleCall
+interpreted: src/control/keys.xsh.wg_public: ExprModuleCall
+interpreted: src/control/keys.xsh.ed_keygen: ExprModuleCall
+interpreted: src/control/keys.xsh.ed_public: ExprModuleCall
+interpreted: src/control/keys.xsh.sign: ExprModuleCall
+interpreted: src/contracts/payloads.xsh.encode_policy: ExprModuleCall
+interpreted: src/contracts/payloads.xsh.encode_zone: ExprModuleCall
+interpreted: src/contracts/payloads.xsh.encode_split: ExprModuleCall
+interpreted: src/contracts/payloads.xsh.encode_routes: ExprModuleCall
+interpreted: src/control/protocol.xsh.refusal_reason: a parameter of Error
+interpreted: src/control/protocol.xsh.decode_map_response_common: ExprListBuild
+interpreted: src/control/protocol.xsh.recv_exact: a parameter of TcpConnection, ExprModuleCall
+interpreted: src/control/protocol.xsh.read_frame: a parameter of TcpConnection, ExprModuleCall
+interpreted: src/control/protocol.xsh.send_frame: a parameter of TcpConnection, ExprModuleCall
+interpreted: src/control/protocol.xsh.u16: ExprModuleCall
+interpreted: src/control/protocol.xsh.u32: ExprModuleCall
+interpreted: src/control/protocol.xsh.u64: ExprModuleCall
+interpreted: src/control/client.xsh.refusal_error: Error("XnetError") as Other("Error")
+interpreted: src/control/client.xsh.connect: a parameter of Path, ExprModuleCall, constant Duration
+interpreted: src/control/client.xsh.request_session: constant Duration
+interpreted: src/control/client.xsh.enroll_on: ExprModuleCall
+interpreted: src/control/client.xsh.fetch_on: ExprModuleCall
+interpreted: src/control/client.xsh.rotate_on: ExprModuleCall
+interpreted: src/control/client.xsh.enroll: a parameter of Path, ExprModuleCall
+interpreted: src/control/client.xsh.fetch: a parameter of Path, ExprModuleCall
+interpreted: src/control/client.xsh.rotate: a parameter of Path, ExprModuleCall
+interpreted: src/node/apply.xsh.filter_routes: ExprListBuild
+interpreted: src/node/apply.xsh.stale_self_addresses: ExprListBuild
+interpreted: src/node/apply.xsh.masked_prefix_text: ExprListBuild
+interpreted: src/node/apply.xsh.desired_peers: ExprListBuild
+interpreted: src/node/apply.xsh.desired_routes: ExprListBuild
+interpreted: src/node/apply.xsh.route_diff: ExprListBuild
+interpreted: src/node/apply.xsh.devices_from_map: ExprListBuild
+interpreted: src/node/apply.xsh.relay_record_ok: method base64_decode with 0 arguments on Str
+interpreted: src/node/apply.xsh.adapter_launch_argv: ExprListBuild
+interpreted: src/node/apply.xsh.adapter_tokens: ExprListBuild
+interpreted: src/node/lib.xsh.ensure_state_dir: ExprPathFmtString, ExprModuleCall, ExprPathMkdir, ExprPathMetadata
+interpreted: src/node/lib.xsh.check_state_dir: ExprPathFmtString, ExprModuleCall, ExprPathMetadata
+interpreted: src/node/lib.xsh.state_dir_usable: ExprPathFmtString, ExprModuleCall, ExprPathMetadata
+interpreted: src/node/lib.xsh.remove_state_file: ExprPathFmtString, ExprModuleCall, ExprPathMetadata, ExprPathRemove
+interpreted: src/node/lib.xsh.validate_binary_file: ExprPathFmtString, ExprPathMetadata, ExprModuleCall
+interpreted: src/node/lib.xsh.read_regular_bytes: ExprPathFmtString, ExprModuleCall, StmtDefer, ExprListBuild
+interpreted: src/node/lib.xsh.read_optional_regular_bytes: ExprModuleCall
+interpreted: src/node/lib.xsh.write_atomic_private: ExprModuleCall, ExprPathFmtString
+interpreted: src/node/lib.xsh.file_digest: ExprModuleCall
+interpreted: src/node/lib.xsh.pid_alive: ExprModuleCall
+interpreted: src/node/lib.xsh.stop_pid: ExprCapture, ExprModuleCall
+interpreted: src/node/lib.xsh.adapter_argv_tokens: ExprListBuild
+interpreted: src/node/lib.xsh.current_runtime_path: ExprModuleCall
+interpreted: src/node/lib.xsh.adapter_loop_path: ExprModuleCall
+interpreted: src/node/lib.xsh.adapter_processes: ExprModuleCall, ExprListBuild
+interpreted: src/node/lib.xsh.wait_adapter_ready: ExprPathFmtString, ExprCapture, StmtPrint, ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.parse_attrs: ExprListBuild
+interpreted: src/platform/linux/rtnetlink.xsh.dump_state: ExprModuleCall, ExprListBuild
+interpreted: src/platform/linux/rtnetlink.xsh.link_create: ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.link_up: ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.link_down: ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.link_delete: ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.address_add: ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.address_delete: ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.route_add: ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.route_delete: ExprModuleCall
+interpreted: src/platform/linux/wg.xsh.encode_peer: ExprListBuild
+interpreted: src/platform/linux/wg.xsh.parse_allowed_ips: ExprListBuild
+interpreted: src/platform/linux/wg.xsh.decode_device: ExprListBuild
+interpreted: src/platform/linux/wg.xsh.genl_set_device: ExprModuleCall, ExprCapture
+interpreted: src/platform/linux/wg.xsh.ensure_interface: ExprModuleCall
+interpreted: src/platform/linux/wg.xsh.get_device: ExprModuleCall, ExprCapture, ExprListBuild
+interpreted: src/policy/firewall.xsh.nest: method bit_or with 1 arguments on Int
+interpreted: src/policy/firewall.xsh.source_selectors: ExprListBuild
+interpreted: src/policy/firewall.xsh.protocol_port_variants: ExprListBuild
+interpreted: src/policy/firewall.xsh.protocol_variants: ExprListBuild
+interpreted: src/policy/firewall.xsh.rule_base_expressions: ExprListBuild
+interpreted: src/policy/firewall.xsh.compile_rule_expression_sets: ExprListBuild
+interpreted: src/policy/firewall.xsh.guard_rule_message: ExprListBuild
+interpreted: src/policy/firewall.xsh.append_chunk: ExprListBuild
+interpreted: src/policy/firewall.xsh.finish_batch: ExprListBuild
+interpreted: src/policy/firewall.xsh.encode_rules_batches: ExprListBuild
+interpreted: src/policy/firewall.xsh.parse_replies: ExprModuleCall
+interpreted: src/policy/firewall.xsh.exchange_batch: ExprModuleCall, StmtDefer
+interpreted: src/policy/firewall.xsh.apply_mode: Unit as Unit
+interpreted: src/policy/firewall.xsh.clear: Unit as Unit
+interpreted: src/node/agentlib.xsh.describe_error: a parameter of Error
+interpreted: src/node/agentlib.xsh.write_agent_config: ExprModuleCall
+interpreted: src/node/agentlib.xsh.write_json_bounded: ExprModuleCall
+interpreted: src/node/agentlib.xsh.is_stale_failure: a parameter of Error
+interpreted: src/node/agentlib.xsh.fetch_with_stale_retry: ExprPathFmtString
+interpreted: src/node/agentlib.xsh.acquire_map: ExprPathFmtString, ExprCapture
+interpreted: src/node/agentlib.xsh.prepare_payloads: ExprListBuild
+interpreted: src/node/agentlib.xsh.record_sync_failure: ExprCapture
+interpreted: src/node/agentlib.xsh.clear_sync_failure: ExprCapture
+interpreted: src/node/agentlib.xsh.prepare_relay: method base64 with 0 arguments on Bytes
+interpreted: src/node/agentlib.xsh.reconcile_identity: ExprListBuild
+interpreted: src/node/agentlib.xsh.reconcile_peers: ExprListBuild
+interpreted: src/node/agentlib.xsh.reconcile_routes: ExprListBuild
+interpreted: src/node/agentlib.xsh.adapter_plans: ExprListBuild
+interpreted: src/node/agentlib.xsh.adapter_command: ExprPathFmtString, ExprProcessCommandArgv
+interpreted: src/node/agentlib.xsh.plan_adapter_action: ExprListBuild
+interpreted: src/node/agentlib.xsh.reconcile_adapters: ExprListBuild, ExprModuleCall, ExprCapture
+interpreted: src/node/agentlib.xsh.reconcile_dataplane: ExprListBuild
+interpreted: src/node/agentlib.xsh.enroll_device: ExprModuleCall, ExprPathFmtString
+interpreted: src/node/agentlib.xsh.rotate_config: ExprPathFmtString, ExprModuleCall
+interpreted: src/node/agentlib.xsh.sync_dataplane: ExprListBuild, ExprCapture
+interpreted: src/node/agentlib.xsh.status_report: ExprListBuild
+compiled: 288 of 437 functions
+boundaries: 157 sites in 93 functions

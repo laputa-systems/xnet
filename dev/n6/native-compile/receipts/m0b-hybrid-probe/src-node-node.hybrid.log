@@ -1,0 +1,61 @@
+interpreted: masked_prefix_text: ExprListBuild
+interpreted: load_config: ExprPathFmtString, ExprPathMetadata, ExprModuleCall
+interpreted: validate_adapter_binary: ExprPathFmtString, ExprPathMetadata, ExprModuleCall
+interpreted: ensure_state_dir: ExprPathFmtString, ExprModuleCall, ExprPathMkdir, ExprPathMetadata
+interpreted: check_state_dir: ExprPathFmtString, ExprModuleCall, ExprPathMetadata
+interpreted: state_dir_usable: ExprPathFmtString, ExprModuleCall, ExprPathMetadata
+interpreted: remove_state_file: ExprPathFmtString, ExprModuleCall, ExprPathMetadata, ExprPathRemove
+interpreted: read_node_state: ExprPathFmtString, ExprModuleCall, ExprPathMetadata
+interpreted: write_node_state: ExprModuleCall, ExprPathFmtString, ExprPathWrite
+interpreted: pid_alive: ExprModuleCall
+interpreted: adapter_processes: ExprModuleCall, ExprListBuild
+interpreted: stop_pid: ExprCapture, ExprModuleCall
+interpreted: cleanup_spawned: ExprCapture
+interpreted: remove_stale_state_files: ExprFsList
+interpreted: wait_adapter_ready: a parameter of Path, ExprPathFmtString, ExprCapture, StmtPrint, ExprModuleCall
+interpreted: spawn_missing_adapters: ExprCapture
+interpreted: up_node: StmtPrint
+interpreted: down_node: ExprCapture, ExprListBuild, StmtPrint
+interpreted: status_node: ExprCapture, ExprListBuild, ExprPathFmtString, StmtPrint
+interpreted: usage: StmtPrint, ExprAbort
+interpreted: src/contracts/identity.xsh.key_from_text: method base64_decode with 0 arguments on Str
+interpreted: src/contracts/identity.xsh.key_text: method base64 with 0 arguments on Bytes
+interpreted: src/contracts/identity.xsh.ipv4_bytes: ExprListBuild
+interpreted: src/contracts/identity.xsh.bytes_text: a pipeline stage Map
+interpreted: src/contracts/identity.xsh.ipv6_bytes: ExprListBuild
+interpreted: src/contracts/identity.xsh.hex_groups: ExprListBuild
+interpreted: src/contracts/identity.xsh.canonical_ipv6: ExprListBuild
+interpreted: src/contracts/identity.xsh.mesh_address_ok: an error that leaves a function without a Result
+interpreted: src/contracts/identity.xsh.host_address_ok: an error that leaves a function without a Result
+interpreted: src/contracts/control.xsh.verify_binding: ExprModuleCall
+interpreted: src/contracts/control.xsh.verify_enroll_proof: ExprModuleCall
+interpreted: src/contracts/control.xsh.verify_rotation: ExprModuleCall
+interpreted: src/contracts/control.xsh.check_unique: ExprMapLiteral
+interpreted: src/contracts/control.xsh.validate_continuity: ExprListBuild
+interpreted: src/contracts/control.xsh.distinct: a pipeline stage UniqueBy
+interpreted: src/contracts/control.xsh.in_list: a pipeline stage Any
+interpreted: src/contracts/control.xsh.apply: ExprListBuild
+interpreted: src/contracts/control.xsh.active_peers: a comprehension over a record pattern
+interpreted: src/contracts/routes.xsh.parse_prefix: BoolNot
+interpreted: src/contracts/routes.xsh.validate_routes: ExprListBuild
+interpreted: src/contracts/node.xsh.validate_peer: method base64 with 0 arguments on Bytes
+interpreted: src/contracts/node.xsh.candidate_endpoint: an error that leaves a function without a Result
+interpreted: src/contracts/node.xsh.bind_endpoint_ok: an error that leaves a function without a Result
+interpreted: src/platform/linux/rtnetlink.xsh.parse_attrs: ExprListBuild
+interpreted: src/platform/linux/rtnetlink.xsh.dump_state: ExprModuleCall, ExprListBuild
+interpreted: src/platform/linux/rtnetlink.xsh.link_create: ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.link_up: ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.link_down: ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.link_delete: ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.address_add: ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.address_delete: ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.route_add: ExprModuleCall
+interpreted: src/platform/linux/rtnetlink.xsh.route_delete: ExprModuleCall
+interpreted: src/platform/linux/wg.xsh.encode_peer: ExprListBuild
+interpreted: src/platform/linux/wg.xsh.parse_allowed_ips: ExprListBuild
+interpreted: src/platform/linux/wg.xsh.decode_device: ExprListBuild
+interpreted: src/platform/linux/wg.xsh.genl_set_device: ExprModuleCall, ExprCapture
+interpreted: src/platform/linux/wg.xsh.ensure_interface: ExprModuleCall
+interpreted: src/platform/linux/wg.xsh.get_device: ExprModuleCall, ExprCapture, ExprListBuild
+compiled: 122 of 181 functions
+boundaries: 68 sites in 40 functions

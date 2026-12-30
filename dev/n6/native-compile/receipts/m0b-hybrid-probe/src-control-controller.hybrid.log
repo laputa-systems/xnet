@@ -1,0 +1,144 @@
+interpreted: error_text: a parameter of Error
+interpreted: usage: StmtPrint, ExprAbort
+interpreted: load_config_text: ExprPathFmtString
+interpreted: open_registry: ExprPathFmtString
+interpreted: read_json: ExprPathFmtString, ExprPathMetadata, ExprModuleCall
+interpreted: write_private_file: ExprPathFmtString, ExprModuleCall, StmtDefer
+interpreted: invite_command: ExprModuleCall, StmtPrint
+interpreted: revoke_command: ExprModuleCall, StmtPrint
+interpreted: status_command: StmtPrint
+interpreted: policy_set_command: ExprModuleCall, StmtPrint
+interpreted: dns_set_command: ExprModuleCall, StmtPrint
+interpreted: routes_set_command: ExprModuleCall, StmtPrint
+interpreted: src/contracts/identity.xsh.key_from_text: method base64_decode with 0 arguments on Str
+interpreted: src/contracts/identity.xsh.key_text: method base64 with 0 arguments on Bytes
+interpreted: src/contracts/identity.xsh.ipv4_bytes: ExprListBuild
+interpreted: src/contracts/identity.xsh.bytes_text: a pipeline stage Map
+interpreted: src/contracts/identity.xsh.ipv6_bytes: ExprListBuild
+interpreted: src/contracts/identity.xsh.hex_groups: ExprListBuild
+interpreted: src/contracts/identity.xsh.canonical_ipv6: ExprListBuild
+interpreted: src/contracts/identity.xsh.mesh_address_ok: an error that leaves a function without a Result
+interpreted: src/contracts/identity.xsh.host_address_ok: an error that leaves a function without a Result
+interpreted: src/contracts/control.xsh.verify_binding: ExprModuleCall
+interpreted: src/contracts/control.xsh.verify_enroll_proof: ExprModuleCall
+interpreted: src/contracts/control.xsh.verify_rotation: ExprModuleCall
+interpreted: src/contracts/control.xsh.check_unique: ExprMapLiteral
+interpreted: src/contracts/control.xsh.validate_continuity: ExprListBuild
+interpreted: src/contracts/control.xsh.distinct: a pipeline stage UniqueBy
+interpreted: src/contracts/control.xsh.in_list: a pipeline stage Any
+interpreted: src/contracts/control.xsh.apply: ExprListBuild
+interpreted: src/contracts/control.xsh.active_peers: a comprehension over a record pattern
+interpreted: src/contracts/wire.xsh.decode_control: ExprModuleCall
+interpreted: src/contracts/wire.xsh.decode_relay: ExprModuleCall
+interpreted: src/contracts/codec.xsh.u16: ExprModuleCall
+interpreted: src/contracts/codec.xsh.u64: ExprModuleCall
+interpreted: src/contracts/codec.xsh.encode_peer: ExprListBuild
+interpreted: src/contracts/codec.xsh.decode_peer: ExprListBuild
+interpreted: src/contracts/codec.xsh.encode_invitation: ExprListBuild
+interpreted: src/contracts/codec.xsh.encode_snapshot: ExprListBuild
+interpreted: src/contracts/codec.xsh.decode_snapshot: ExprListBuild
+interpreted: src/contracts/codec.xsh.encode_delta: ExprListBuild
+interpreted: src/contracts/codec.xsh.decode_delta: ExprListBuild
+interpreted: src/contracts/codec.xsh.encode_map: ExprListBuild
+interpreted: src/contracts/codec.xsh.hex_bytes: ExprListBuild
+interpreted: src/contracts/dns.xsh.name_ok: a pipeline stage All
+interpreted: src/contracts/dns.xsh.validate_split: ExprListBuild
+interpreted: src/contracts/policy.xsh.validate_rule: ExprListBuild
+interpreted: src/contracts/policy.xsh.bound: a pipeline stage Any
+interpreted: src/contracts/policy.xsh.resolve: ExprListBuild
+interpreted: src/contracts/policy.xsh.port_match: a pipeline stage Any
+interpreted: src/contracts/routes.xsh.parse_prefix: BoolNot
+interpreted: src/contracts/routes.xsh.validate_routes: ExprListBuild
+interpreted: src/control/config.xsh.read_config: a parameter of Path, ExprModuleCall, StmtDefer, ExprListBuild
+interpreted: src/control/config.xsh.require_regular_file: a parameter of Path, ExprModuleCall
+interpreted: src/control/config.xsh.require_private_file: a parameter of Path, ExprModuleCall, StmtDefer
+interpreted: src/control/config.xsh.anchor: ExprPathFmtString, ExprModuleCall
+interpreted: src/control/config.xsh.relay_ca_sha256: ExprPathFmtString, ExprModuleCall
+interpreted: src/store/registry.xsh.migrate: a parameter of SqliteDb
+interpreted: src/store/registry.xsh.open: a parameter of Path, ExprModuleCall
+interpreted: src/store/registry.xsh.bump_generation: a parameter of SqliteDb, ExprModuleCall
+interpreted: src/store/registry.xsh.load_device: a parameter of SqliteDb
+interpreted: src/store/registry.xsh.load_lease: a parameter of SqliteDb
+interpreted: src/store/registry.xsh.create_invitation: a parameter of SqliteDb, ExprModuleCall, StmtDefer
+interpreted: src/store/registry.xsh.get_invitation: a parameter of SqliteDb
+interpreted: src/store/registry.xsh.list_invitations: a parameter of SqliteDb, ExprListBuild
+interpreted: src/store/registry.xsh.enroll_device: a parameter of SqliteDb, ExprModuleCall, StmtDefer
+interpreted: src/store/registry.xsh.get_device: a parameter of SqliteDb
+interpreted: src/store/registry.xsh.list_devices: a parameter of SqliteDb, ExprListBuild
+interpreted: src/store/registry.xsh.active_device_names: a parameter of SqliteDb, ExprListBuild
+interpreted: src/store/registry.xsh.get_lease: a parameter of SqliteDb
+interpreted: src/store/registry.xsh.list_leases: a parameter of SqliteDb
+interpreted: src/store/registry.xsh.device_leases: a parameter of SqliteDb, ExprListBuild
+interpreted: src/store/registry.xsh.active_devices: a parameter of SqliteDb, ExprListBuild
+interpreted: src/store/registry.xsh.generation: a parameter of SqliteDb
+interpreted: src/store/registry.xsh.rotation_proof: a parameter of SqliteDb
+interpreted: src/store/registry.xsh.rotation_chain: a parameter of SqliteDb, ExprListBuild
+interpreted: src/store/registry.xsh.save_served_map: a parameter of SqliteDb, ExprModuleCall, StmtDefer
+interpreted: src/store/registry.xsh.load_served_map: a parameter of SqliteDb
+interpreted: src/store/registry.xsh.revoke_device: a parameter of SqliteDb, ExprModuleCall, StmtDefer
+interpreted: src/store/registry.xsh.rotate_device: a parameter of SqliteDb, ExprModuleCall, StmtDefer
+interpreted: src/store/registry.xsh.renew_lease: a parameter of SqliteDb, ExprModuleCall, StmtDefer
+interpreted: src/store/registry.xsh.set_policy: a parameter of SqliteDb, ExprModuleCall, StmtDefer
+interpreted: src/store/registry.xsh.get_policy: a parameter of SqliteDb, ExprListBuild
+interpreted: src/store/registry.xsh.set_zone: a parameter of SqliteDb, ExprModuleCall, StmtDefer
+interpreted: src/store/registry.xsh.get_zone: a parameter of SqliteDb, ExprListBuild
+interpreted: src/store/registry.xsh.replace_dns: a parameter of SqliteDb, ExprModuleCall, StmtDefer
+interpreted: src/store/registry.xsh.replace_split_rules: a parameter of SqliteDb, ExprModuleCall, StmtDefer
+interpreted: src/store/registry.xsh.list_split_rules: a parameter of SqliteDb, ExprListBuild
+interpreted: src/store/registry.xsh.validate_stored_routes: a parameter of SqliteDb, ExprListBuild
+interpreted: src/store/registry.xsh.replace_routes: a parameter of SqliteDb, ExprModuleCall, StmtDefer
+interpreted: src/store/registry.xsh.route_config: a parameter of SqliteDb, ExprListBuild
+interpreted: src/store/registry.xsh.list_routes: a parameter of SqliteDb, ExprListBuild
+interpreted: src/control/enroll.xsh.issue_invitation: a parameter of SqliteDb
+interpreted: src/control/enroll.xsh.enroll: a parameter of SqliteDb
+interpreted: src/control/enroll.xsh.revoke: a parameter of SqliteDb
+interpreted: src/control/enroll.xsh.rotate: a parameter of SqliteDb
+interpreted: src/control/enroll.xsh.renew: a parameter of SqliteDb
+interpreted: src/control/enroll.xsh.snapshot_for: a parameter of SqliteDb, ExprModuleCall, StmtDefer
+interpreted: src/control/enroll.xsh.snapshot_for_read: a parameter of SqliteDb, ExprListBuild
+interpreted: src/control/enroll.xsh.rotated_snapshot_for: a parameter of SqliteDb
+interpreted: src/control/enroll.xsh.continuity_chain: a parameter of SqliteDb, ExprListBuild
+interpreted: src/control/enroll.xsh.continuity_for: a parameter of SqliteDb, ExprListBuild
+interpreted: src/control/enroll.xsh.full_snapshot_for_base: a parameter of SqliteDb
+interpreted: src/control/enroll.xsh.update_for_inner: a parameter of SqliteDb, ExprListBuild
+interpreted: src/control/enroll.xsh.update_for: a parameter of SqliteDb, ExprModuleCall, StmtDefer
+interpreted: src/contracts/payloads.xsh.encode_policy: ExprModuleCall
+interpreted: src/contracts/payloads.xsh.encode_zone: ExprModuleCall
+interpreted: src/contracts/payloads.xsh.encode_split: ExprModuleCall
+interpreted: src/contracts/payloads.xsh.encode_routes: ExprModuleCall
+interpreted: src/control/protocol.xsh.refusal_reason: a parameter of Error
+interpreted: src/control/protocol.xsh.decode_map_response_common: ExprListBuild
+interpreted: src/control/protocol.xsh.recv_exact: a parameter of TcpConnection, ExprModuleCall
+interpreted: src/control/protocol.xsh.read_frame: a parameter of TcpConnection, ExprModuleCall
+interpreted: src/control/protocol.xsh.send_frame: a parameter of TcpConnection, ExprModuleCall
+interpreted: src/control/protocol.xsh.u16: ExprModuleCall
+interpreted: src/control/protocol.xsh.u32: ExprModuleCall
+interpreted: src/control/protocol.xsh.u64: ExprModuleCall
+interpreted: src/contracts/relay.xsh.issue_grant: ExprModuleCall
+interpreted: src/contracts/relay.xsh.admit_grant: ExprModuleCall
+interpreted: src/contracts/relay.xsh.unbind: method remove with 1 arguments on Map(Str, Record([("bound_ms", Int), ("device", Str), ("endpoint", Record([("address", Str), ("family", Tag("src/contracts/identity.xsh.IpFamily")), ("port", Int)])), ("expires_ms", Int), ("last_rx_ms", Int)]))
+interpreted: src/control/keys.xsh.verify_ed25519: ExprModuleCall
+interpreted: src/control/keys.xsh.wg_keygen: ExprModuleCall
+interpreted: src/control/keys.xsh.wg_public: ExprModuleCall
+interpreted: src/control/keys.xsh.ed_keygen: ExprModuleCall
+interpreted: src/control/keys.xsh.ed_public: ExprModuleCall
+interpreted: src/control/keys.xsh.sign: ExprModuleCall
+interpreted: src/control/server.xsh.failure_text: a parameter of Error
+interpreted: src/control/server.xsh.payload_context: a parameter of SqliteDb, ExprListBuild
+interpreted: src/control/server.xsh.stored_payloads: a parameter of SqliteDb, ExprListBuild
+interpreted: src/control/server.xsh.build_payloads: a parameter of SqliteDb, ExprModuleCall
+interpreted: src/control/server.xsh.handle_acknowledge: a parameter of SqliteDb
+interpreted: src/control/server.xsh.handle_enroll: a parameter of SqliteDb
+interpreted: src/control/server.xsh.handle_rotate: a parameter of SqliteDb
+interpreted: src/control/server.xsh.handle_inner: a parameter of SqliteDb
+interpreted: src/control/server.xsh.handle: a parameter of SqliteDb, ExprCapture
+interpreted: src/control/server.xsh.serve_connection: a parameter of TcpConnection, StmtDefer, ExprPathFmtString, constant Duration, ExprModuleCall
+interpreted: src/control/server.xsh.should_stop: ExprModuleCall
+interpreted: src/control/server.xsh.serve_with: ExprModuleCall, ExprPathFmtString, StmtDefer, StmtPrint, ExprPathWrite, constant Duration
+interpreted: <xsh-stdlib:sqlite>.rows: a parameter of SqliteDb, ExprModuleCall, error facets, ExprMapComp
+interpreted: <xsh-stdlib:sqlite>.version_of: a parameter of SqliteDb, ExprModuleCall, pattern Type, error facets
+interpreted: <xsh-stdlib:sqlite>.apply: a parameter of SqliteDb, ExprModuleCall
+interpreted: <xsh-stdlib:sqlite>.migrate: a parameter of SqliteDb, ExprModuleCall, StmtDefer
+interpreted: <xsh-stdlib:sqlite>.check: ExprModuleCall, StmtDefer
+compiled: 184 of 326 functions
+boundaries: 95 sites in 50 functions

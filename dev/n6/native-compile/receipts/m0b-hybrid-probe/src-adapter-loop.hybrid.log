@@ -1,0 +1,41 @@
+interpreted: usage: StmtPrint
+interpreted: parse_endpoint_or_exit: StmtPrint, ExprAbort
+interpreted: read_private_file: the captured variable euid, ExprPathFmtString, ExprModuleCall, StmtDefer, ExprListBuild
+interpreted: read_grant_file: StmtPrint
+interpreted: mono_ms: the captured variable started_ns, ExprModuleCall
+interpreted: atomic_write_private: ExprModuleCall, ExprPathFmtString
+interpreted: dump_state: the captured variable counters
+interpreted: mark_dirty: the captured variable dirty
+interpreted: count_drop: the captured variable counters
+interpreted: count_oversized: the captured variable counters
+interpreted: is_timeout: a parameter of Error
+interpreted: read_path_file: the captured variable path_file_arg
+interpreted: relay_fail: the captured variable session, ExprModuleCall
+interpreted: relay_flush_tx: the captured variable session, ExprModuleCall
+interpreted: relay_begin: the captured variable relay_config, ExprModuleCall, ExprPathFmtString, StmtPrint
+interpreted: relay_process_rx: the captured variable session, ExprModuleCall
+interpreted: relay_io_nonblocking: the captured variable session, ExprModuleCall
+interpreted: relay_queue_send: the captured variable relay_config
+interpreted: handle_wg_datagram: the captured variable live_path, ExprModuleCall
+interpreted: handle_underlay_datagram: the captured variable live_path, ExprModuleCall
+interpreted: drain_wg_nonblocking: the captured variable live_path, ExprModuleCall
+interpreted: drain_underlay_nonblocking: the captured variable underlay_sock, ExprModuleCall
+interpreted: relay_active: the captured variable session
+interpreted: idle_slice_ms: the captured variable idle_rounds
+interpreted: wait_event: the captured variable session, ExprModuleCall
+interpreted: wait_dispatch: the captured variable stopping
+interpreted: src/contracts/identity.xsh.key_from_text: method base64_decode with 0 arguments on Str
+interpreted: src/contracts/identity.xsh.key_text: method base64 with 0 arguments on Bytes
+interpreted: src/contracts/identity.xsh.ipv4_bytes: ExprListBuild
+interpreted: src/contracts/identity.xsh.bytes_text: a pipeline stage Map
+interpreted: src/contracts/identity.xsh.ipv6_bytes: ExprListBuild
+interpreted: src/contracts/identity.xsh.hex_groups: ExprListBuild
+interpreted: src/contracts/identity.xsh.canonical_ipv6: ExprListBuild
+interpreted: src/contracts/identity.xsh.mesh_address_ok: an error that leaves a function without a Result
+interpreted: src/contracts/identity.xsh.host_address_ok: an error that leaves a function without a Result
+interpreted: src/contracts/wire.xsh.decode_control: ExprModuleCall
+interpreted: src/contracts/wire.xsh.decode_relay: ExprModuleCall
+interpreted: src/adapter/looplib.xsh.backoff_failed: assignment Mul to Int
+interpreted: src/adapter/looplib.xsh.decode_stream: ExprModuleCall
+compiled: 38 of 77 functions
+boundaries: 7 sites in 6 functions

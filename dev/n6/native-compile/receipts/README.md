@@ -26,11 +26,11 @@ D=.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565
 
 Until a compiled artifact exists `N6-B-UNIT-002` stays `planned`. The
 committed manifest SHA-256 is
-`2519001b45d67bde01924dc584f18cc9733e5c00eb6b97a42976269c3cb0ff0e`
-(44 reachable modules, 18,095 lines, 699,551 B after `src/adapter/loop.xsh`
-joined the default entrypoints for `N6-B-UNIT-003`; `closure-check.xsh --check`
-prints it and `closure-manifest.txt` below records the earlier 42-module
-run).
+`2d1ae3e0b42d95350fb9cb6e999b0b06974e564d36d98f2ecec74e4626516458`
+(44 reachable modules, 18,137 lines, 701,383 B at `0787714`, after
+`src/adapter/loop.xsh` joined the default entrypoints for `N6-B-UNIT-003`;
+`closure-check.xsh --check` prints it and `closure-manifest.txt` below records
+the earlier 42-module run).
 
 Every receipt is plain text with `key=value` lines and observed command output,
 and follows the repository evidence rules (`docs/acceptance.md`): exact source
@@ -54,6 +54,7 @@ as `UNRUN`, never as PASS.
 | `closure-manifest.txt` | Reachable-closure manifest evidence: pinned XSH pair digest, `closure-check.xsh`/`closure.xsh --check` and `--write` output (same SHA), `tests/bootstrap/native_closure.xsh` coverage (7 tests), totals/capabilities summary, and the independent six-entry `xsht module-graph` cross-check (same reachable module set) |
 | `baseline-interpreted.txt` | Interpreted-baseline harness proof (`measure.xsh --mode interpreted-baseline`, 2026-12-29, threadripper x86_64-linux-musl, source `13dd8c74`): size 31,960,612 B = pinned runtime 31,262,568 + src tree 698,044 (15.24× the 2 MiB target; adapter excluded and noted; recorded N5 closure with adapter 52,277,612 B), idle Pss 23,375,872 B (4.46× the 5 MiB target; distinct-inode runtime copy so PSS is not split with the harness), throughput receipt parsed `PASS` paced but `UNRUN` because the N5 receipt has no unpaced measurement; `GATE size=FAIL`, `GATE idle_memory=FAIL`, `GATE direct_throughput=UNRUN` |
 | `m0-probe.txt` | M0 readiness probe: XSH captain status (no M0 artifact), XSH-733 reference, prebuilt `native-lex package` smoke on hello (2/3 functions compiled) and xnet modules (wire 9/36, codec 21/100, node 44/181, relay 36/130; daemon/agent/controller fail on the stale Dec 27 binary), static pure/proc counts, what is missing for a whole-program daemon, build-skip reason, and the concrete M0 ask to XSH; addendum records XSH-733 elevated to P1 (2026-12-29, owner review `82dd243e`) and points to the refreshed M0a/M0b asks and effectful surface in `docs/n6-native-compilation.md` §4.4/§8 |
+| `m0b-hybrid-probe.txt` (+ `m0b-hybrid-probe/`) | M0b step-2 measurement-only probe: XSH debug `native-lex` (commit `ab9d4b64f`, sha256 `9b45048d…`, 190,322,944 B) `package` strict and `--hybrid` over all 7 closure entrypoints at xnet `0787714` (manifest sha256 `2d1ae3e0…`, 44 modules, 18,137 lines, 701,383 B); driver `dev/n6/native-compile/hybrid-probe.xsh`; per-entrypoint hybrid/strict compiled/total and boundary sites/functions; union 817 functions seen (812 closure + 5 embedded sqlite) = 482 compiled / 335 interpreted, 494 shared in ≥2 entrypoints (23 in all 7), 194 deduplicated boundary sites in 121 functions; 44 reachable modules (43 with functions: 5 fully compiled, 3 fully interpreted, 35 partly compiled; `src/contracts/error.xsh` has no functions) plus `<xsh-stdlib:sqlite>` 5 interpreted; 58 refusal constructs / 556 construct mentions; 185/330 closure interpreted functions capability-effectful vs 115 pure untranslatable, 16 captured state, 14 print/exit; raw normalized hybrid stdout per entrypoint in `m0b-hybrid-probe/`; measurement-only, no M0 artifact, no size/perf/gate claim |
 | `compile-<target>.txt` | Compiled artifact receipt for one target: build command, XSH commit/release, xnet source commit + manifest SHA-256, artifact path/digest/bytes, static/no-dynamic-dependency check (`file`, `ldd`), reproducibility check (build twice, digest equality), compiler closure report vs manifest, size breakdown, interpreted/refused function report, size gate vs 2,097,152 B |
 | `idle-memory-<target>.txt` | Running compiled daemon idle private memory: command, config/state, isolation (`--network none` container or fresh netns, loopback only), settle/sampling window, `/proc/<pid>/smaps_rollup` and `/proc/<pid>/status` samples (`Pss`, `Private_Clean`, `Private_Dirty`, `VmRSS`, `VmHWM`), loadavg context, median/last vs 5,242,880 B; kernel WireGuard memory recorded as not measured |
 | `direct-throughput-<host>.txt` | Matched-condition throughput: host/image/kernel, load/uncontended evidence, MTU 1420 on veth and both `wg0`, inner 100.64.0.1/.2, baseline kernel WireGuard alone vs xnet compiled client direct path, paced workloads (1200 B×2000, 1200 B×20000) **and** the added unpaced/line-rate workload, repeats, offered/sink goodput, packet counts/loss, RTT p50/p95, ratio vs ≥95% gate |

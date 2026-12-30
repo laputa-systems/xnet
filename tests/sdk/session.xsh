@@ -186,6 +186,29 @@ test receive_window_backpressure_drops_and_recovers {
   assert final_ack.frames[0].ack == 67 and final_ack.frames[0].window == 500
 }
 
+test received_bytes_counts_unique_inbound_chunks_only {
+  var flow = session.new_stream()
+  let payload = fill(71, 600)?
+  flow = session.receive_frame(flow, data_frame(1, fill(72, 200)?)?)?
+  assert flow.received_bytes == 200
+  flow = session.receive_frame(flow, data_frame(0, payload)?)?
+  assert flow.received_bytes == 800
+  assert flow.received_chunks == 2
+  let duplicate = session.receive_frame(flow, data_frame(0, payload)?)?
+  assert duplicate.duplicates == 1
+  assert duplicate.received_bytes == 800
+  assert duplicate.received_chunks == 2
+  let dropped = session.receive_frame(
+    flow, data_frame(flow.inbound.expected + session.MAX_CHUNKS_AHEAD + 1, fill(73, 10)?)?,
+  )?
+  assert dropped.drops == 1
+  assert dropped.received_bytes == 800
+  let read = session.read_app(flow, 4096)
+  assert read.data.len() == 800
+  assert read.flow.delivered_bytes == 800
+  assert read.flow.received_bytes == 800
+}
+
 test fin_eof_reset_and_reset_frame {
   let payload = pattern(2500)?
   var sender = session.new_stream()

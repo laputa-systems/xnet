@@ -246,13 +246,16 @@ EOF. The socket file is created by `unix.listen_stream` with mode 0600.
 Counters in `sdk-listen summary` and `sdk-connect summary` expose peaks
 (`max_inbound`, `max_outbound`, `max_target_pending`, `max_local_pending`,
 `max_sessions_open`), drops, duplicates, retransmits and denials per reason.
+Inbound byte counters (`bytes_rx`, `application_bytes_in`) count unique
+application bytes accepted by the stream; retransmitted and duplicate chunks
+appear only in `retransmits` and `duplicates`.
 
 ## Verified behaviour and evidence
 
 - `tests/sdk/wire.xsh` (4 tests), `tests/sdk/handshake.xsh` (5),
-  `tests/sdk/session.xsh` (9), `tests/sdk/authz.xsh` (2), `tests/sdk/client.xsh`
+  `tests/sdk/session.xsh` (10), `tests/sdk/authz.xsh` (2), `tests/sdk/client.xsh`
   (1), `tests/sdk/state.xsh` (5), `tests/sdk/transport.xsh` (2) and
-  `tests/sdk/service.xsh` (7) run in-process and on every platform: codec bounds
+  `tests/sdk/service.xsh` (8) run in-process and on every platform: codec bounds
   and trailing-byte refusal, signature and transcript binding, directional key
   agreement, record replay/tamper refusal, flow-control windows, window-0
   retransmit suppression and capped exponential backoff, bounded periodic
@@ -265,7 +268,7 @@ Counters in `sdk-listen summary` and `sdk-connect summary` expose peaks
   unknown/unauthenticated Hello drops, signed low-order bad-request, Hello rate
   limit and source-bound replay cache, cheap per-record liveness with per-tick
   policy revalidation and the 64th bad-record reset.
-- `tests/sdk/e2e.xsh` (14 tests) runs real loopback UDP and real TLS relay
+- `tests/sdk/e2e.xsh` (15 tests) runs real loopback UDP and real TLS relay
   sessions in-process: direct named stream without TUN (1 MiB through a stalled
   target), relay fallback stream, policy / unknown-service / silent unknown-peer
   and unauthenticated drops / map-expired denials with stable reason tokens and
@@ -278,9 +281,10 @@ Counters in `sdk-listen summary` and `sdk-connect summary` expose peaks
   rate bounded, live state reload revoking an established session, service and
   client lease expiry resets without new packets, Hello replay after session
   removal not reopening a target, and real-transport tamper/replay injection
-  rejected with the 64th bad record resetting the session. Full suite on darwin
-  with the pinned pair: `xsht check .` clean (200 files), `xsht test` 431
-  passed, 0 failed, 0 skipped (49 SDK tests, 26 new since the review).
+  rejected with the 64th bad record resetting the session, and a retransmitted
+  Data chunk counted once in `bytes_rx`. Full suite on darwin with the pinned
+  pair: `xsht check .` clean (225 files), `xsht test` 443 passed, 0 failed, 0
+  skipped (52 SDK tests, 29 new since the review).
 - `dev/n6/sdk/run.xsh` in the pinned Alpine container on threadripper
   (`dev/n6/sdk/run-host.xsh` drives it; image `xnet-netns:alpine3.25-n3`, kernel
   7.3.9, `--privileged --network none`, four netns hub/alpha/beta/svc, SDK

@@ -266,16 +266,16 @@ Installer harness facts (`Makefile`, `docs/INSTALLER.md`, `docs/QEMU.md`,
 - usr admission does not apply in the VM (no usr in the guest is needed for
   the xnet client; only if usr host config were wanted, which is unrelated).
 - XSH runtime for the xnet client in the guest: the fleet release
-  `release-7455894643bc47e87b0b9a108772652d0dbc5203` from xnet's
+  `release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2` from xnet's
   `sources.lock.json`; `sh dev/acquire` fetches into
-  `.work/tools/release-74558946…/{xsh,xsht}` (needs `curl` + `sha256sum` in the
+  `.work/tools/release-72cf45b2…/{xsh,xsht}` (needs `curl` + `sha256sum` in the
   guest, or pre-seed the binaries into the guest proof disk).
 
 | Target | xsh | xsht |
 | --- | --- | --- |
-| `x86_64-unknown-linux-musl` | `59f9f3455f6f5867a345bd06073fb6c884b74e09ce875e8336069499ccd65b36`, 31,493,864 B | `bb4d5744f94468959338cc2164573a03a9329ab31137c2df6d7147ebd915f689`, 45,012,456 B |
-| `aarch64-unknown-linux-musl` | `3e9a6335d33260c567e89f6ba7718c02784d4cd5dc2ebf92fb4faca054aae548`, 24,828,488 B | `aadbdc0b3d8afb1ca26a2d12fe24bbe62fc9723571651875cb9ed48182abc584`, 36,367,176 B |
-| `aarch64-apple-darwin` | `9d2e8cbb8847de509f7d9c89909ecd0c750d802a4fcf7a42c5594b9ad107967c`, 24,029,648 B | `c900d553bc86c45a91fa412e1237e2008f394bcbc3c22e86379e7900111be822`, 35,525,904 B |
+| `x86_64-unknown-linux-musl` | `a0a332d49c2f89129bb878865d9ae92c9e448893d992ff4a3bb37f01cc5a5ca1`, 31,745,000 B | `3c94380c0c9ec8f32a25b1bce88938febc6a9f2220d483634c6dec9ed5daacee`, 47,880,808 B |
+| `aarch64-unknown-linux-musl` | `5522a8d7e810f9d28ec66a7238daa9e19870a2784f02109a15c37c506bc3dfc3`, 25,093,192 B | `d4b7d73f199bb9ed7034f509ed97dbc342875adde38c1be1c4d3b3dcfa0b950c`, 35,904,712 B |
+| `aarch64-apple-darwin` | `bce6103e4015c5da2477ce3958b4db0b28a4c6adb244f96e51f1e9dc0c829613`, 24,310,672 B | `b8b8d1b69dd2adaefdaa5e63d1c7fff6089eef94f9ce4776b4574e1b54512d2b`, 34,106,896 B |
 
 - **Do not use `portable-x86_64-linux-musl`** (usr `xsh-runtime-portable.lock`,
   31,054,696 B `78f09903…`): it is only a fallback for non-x86-64-v3 CPUs,
@@ -470,7 +470,7 @@ image contract must be confirmed.
 
 ## xnet client installation in the guest
 
-- **Runtime:** pinned XSH `release-74558946…` musl binary for the guest
+- **Runtime:** pinned XSH `release-72cf45b2…` musl binary for the guest
   arch copied onto the proof disk to `/tmp/xnet-lab/bin/xsh` (0700, root);
   never the portable x86_64 runtime (x86_64 guest CPU is v3-capable: `-cpu
   host` under KVM, `-cpu max` in TCG). `XSH_MODULE_PATH=/tmp/xnet-lab/src`.
@@ -572,7 +572,7 @@ stage=1|2
 image=<path> disk_sha256=<sha256> image_bytes=<n>
 laputa_installer_iso_sha256=<sha256 or n/a>
 xnet_image_sha256=<sha256 of the installed disk overlay backing? record disk_sha256>
-xsh_sha256=<xsh binary digest for guest arch> xsh_release=release-74558946…
+xsh_sha256=<xsh binary digest for guest arch> xsh_release=release-72cf45b2…
 xsht_sha256=<xsht digest or n/a in guest>
 adapter_sha256=<digest>
 qemu_version=<qemu-system-<arch> --version first line>
@@ -670,7 +670,7 @@ with the pinned host-key fingerprint → signal "ssh-done" → git
    run SSH both ways via `oxish`; Git and the desktop are stage 2).
 5. **Guest xsh runtime vs Laputa's xsh**: the guest has Laputa's installed
    `/usr/bin/xsh` (different commit, e.g. `93f6b993` on the host build) and
-   the xnet client must run under the pinned xnet runtime (`74558946`),
+   the xnet client must run under the pinned xnet runtime (`72cf45b2`),
    copied to `/tmp/xnet-lab/bin/xsh`. Two XSH runtimes coexist; receipts
    name both. The pinned `xsh` has the standard modules xnet's `src/` imports; it
    must be verified in the guest on first run (the N5 native receipts cover
@@ -753,7 +753,7 @@ usr / boxes:
 1. Send the coordination questions via the CoS; wait for the laputa slot and
    the `CONFIG_WIREGUARD=y` change.
 2. When the stage-1 installed image exists: build the proof disk staging
-   (xsh 74558946 aarch64, xnet `src/`, adapter aarch64, certs, zone/split,
+   (xsh 72cf45b2 aarch64, xnet `src/`, adapter aarch64, certs, zone/split,
    `epsh`, `guest-checks.sh`, `setup.xsh`, `xnet-drill.xsh`), run
    `sh dev/n6/vm/run.sh` with `XNET_VM_DISK=... XNET_VM_KERNEL=...
    XNET_VM_PROOF_DISK=...`, and capture the receipt under

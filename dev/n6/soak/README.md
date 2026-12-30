@@ -154,13 +154,13 @@ N6_SOAK PASS|FAIL duration_s=... events=... failures=... pss_final_kb=... rss_ma
 
 ## Commands
 
-Pinned tools: `.work/tools/release-7455894643bc47e87b0b9a108772652d0dbc5203/{xsh,xsht}`
-(xsh SHA-256 `59f9f345…` x86_64 Linux, `bb4d5744…` xsht verified on
+Pinned tools: `.work/tools/release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2/{xsh,xsht}`
+(xsh SHA-256 `a0a332d4…` x86_64 Linux, `3c94380c…` xsht verified on
 threadripper). Image: `xnet-netns:alpine3.25-n3`. Run from the repository root
 with the pinned host `xsh`:
 
 ```sh
-D=.work/tools/release-7455894643bc47e87b0b9a108772652d0dbc5203
+D=.work/tools/release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2
 
 # smoke profile: 600 s, 10-18 s event gaps, gate-profile=smoke, receipts under
 # dev/n6/soak/receipts/smoke/ (harness validation, not the qualification gate)

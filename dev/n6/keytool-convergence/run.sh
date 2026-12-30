@@ -5,8 +5,8 @@
 #   XSH_BIN=/path/to/xsh [OUT=receipt.txt] dev/n6/keytool-convergence/run.sh
 #   Prints the feature/check table; writes a full receipt to OUT when set.
 # Default (no XSH_BIN):
-#   Probes the pinned 74558946 darwin pair and the latest published XSH
-#   release darwin pair, writing receipts/probe-74558946.txt and
+#   Probes the pinned 72cf45b2 darwin pair and the latest published XSH
+#   release darwin pair, writing receipts/probe-72cf45b2.txt and
 #   receipts/probe-latest.txt.
 # Optional overrides: XSHT_BIN, XSH_PINNED_DIR, XSH_LATEST_TAG, XSH_LATEST_DIR,
 # XSH_TOOLS_DIR.
@@ -214,8 +214,8 @@ fi
 pinned_dir=${XSH_PINNED_DIR:-}
 if [ -z "$pinned_dir" ]; then
     for candidate in \
-        "$repo/.work/tools/release-7455894643bc47e87b0b9a108772652d0dbc5203" \
-        "$main_root/.work/tools/release-7455894643bc47e87b0b9a108772652d0dbc5203"; do
+        "$repo/.work/tools/release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2" \
+        "$main_root/.work/tools/release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2"; do
         if [ -x "$candidate/xsh" ]; then
             pinned_dir=$candidate
             break
@@ -223,7 +223,7 @@ if [ -z "$pinned_dir" ]; then
     done
 fi
 if [ -z "$pinned_dir" ] || [ ! -x "$pinned_dir/xsh" ]; then
-    echo "run.sh: pinned 74558946 xsh pair not found; set XSH_PINNED_DIR" >&2
+    echo "run.sh: pinned 72cf45b2 xsh pair not found; set XSH_PINNED_DIR" >&2
     exit 2
 fi
 
@@ -277,7 +277,7 @@ latest_xsh="$latest_dir/xsh-$latest_tag-$darwin_suffix"
 latest_xsht="$latest_dir/xsht-$latest_tag-$darwin_suffix"
 
 overall=0
-if run_probe 74558946 "$pinned_dir/xsh" "$pinned_dir/xsht" "$keytool_bin" "$receipts/probe-74558946.txt"; then
+if run_probe 72cf45b2 "$pinned_dir/xsh" "$pinned_dir/xsht" "$keytool_bin" "$receipts/probe-72cf45b2.txt"; then
     :
 else
     overall=$?
@@ -288,9 +288,9 @@ else
     overall=$?
 fi
 
-echo "--- probe-74558946 ---"
-cat "$scratch/74558946.body"
+echo "--- probe-72cf45b2 ---"
+cat "$scratch/72cf45b2.body"
 echo "--- probe-latest ---"
 cat "$scratch/latest.body"
-echo "receipts: $receipts/probe-74558946.txt $receipts/probe-latest.txt"
+echo "receipts: $receipts/probe-72cf45b2.txt $receipts/probe-latest.txt"
 exit "$overall"

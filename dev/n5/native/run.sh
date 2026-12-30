@@ -1,6 +1,6 @@
 #!/bin/sh
 # N5-B-UNIT-001 native platform qualification driver. Runs the pinned
-# XSH/XSHT release-74558946 pair natively on macOS arm64 (this host),
+# XSH/XSHT release-72cf45b2 pair natively on macOS arm64 (this host),
 # Alpine aarch64 (local docker, linux/arm64) and Alpine x86_64
 # (threadripper, remote docker), writing per-target receipts into
 # dev/n5/native/receipts/. Scratch lives in .work/tmp/n5-native (disposable).
@@ -18,13 +18,13 @@ scratch="$repo/.work/tmp/n5-native"
 rm -rf "$scratch"
 mkdir -p "$scratch" "$receipts"
 
-release=7455894643bc47e87b0b9a108772652d0dbc5203
-xsh_darwin=9d2e8cbb8847de509f7d9c89909ecd0c750d802a4fcf7a42c5594b9ad107967c
-xsht_darwin=c900d553bc86c45a91fa412e1237e2008f394bcbc3c22e86379e7900111be822
-xsh_arm64=3e9a6335d33260c567e89f6ba7718c02784d4cd5dc2ebf92fb4faca054aae548
-xsht_arm64=aadbdc0b3d8afb1ca26a2d12fe24bbe62fc9723571651875cb9ed48182abc584
-xsh_x86_64=59f9f3455f6f5867a345bd06073fb6c884b74e09ce875e8336069499ccd65b36
-xsht_x86_64=bb4d5744f94468959338cc2164573a03a9329ab31137c2df6d7147ebd915f689
+release=72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2
+xsh_darwin=bce6103e4015c5da2477ce3958b4db0b28a4c6adb244f96e51f1e9dc0c829613
+xsht_darwin=b8b8d1b69dd2adaefdaa5e63d1c7fff6089eef94f9ce4776b4574e1b54512d2b
+xsh_arm64=5522a8d7e810f9d28ec66a7238daa9e19870a2784f02109a15c37c506bc3dfc3
+xsht_arm64=d4b7d73f199bb9ed7034f509ed97dbc342875adde38c1be1c4d3b3dcfa0b950c
+xsh_x86_64=a0a332d49c2f89129bb878865d9ae92c9e448893d992ff4a3bb37f01cc5a5ca1
+xsht_x86_64=3c94380c0c9ec8f32a25b1bce88938febc6a9f2220d483634c6dec9ed5daacee
 xd_commit=bc72b4ba6e2b842d1fdd7fd5672104277c23b642
 
 selector=${1:-all}
@@ -51,7 +51,7 @@ if [ -n "$tracked_dirty" ] && [ "${XNET_ALLOW_DIRTY:-0}" != 1 ]; then
 fi
 
 darwin_tools=${XNET_DARWIN_TOOLS:-$main_root/.work/tools/release-$release}
-arm_tools=${XNET_ARM_TOOLS:-$main_root/.work/tools-74558946-arm64}
+arm_tools=${XNET_ARM_TOOLS:-$main_root/.work/tools-72cf45b2-arm64}
 x86_tools=${XNET_X86_TOOLS:-/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-n4b-tools/release-$release}
 xd_repo=${XNET_XD_REPO:-$main_root/../xd}
 host=${XNET_HOST:-threadripper}

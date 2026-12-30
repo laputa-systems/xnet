@@ -4,7 +4,7 @@
 # Env:
 #   XNET_HOST (default threadripper)
 #   XNET_STAGE (default /home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-spike-lane-b)
-#   XSH_LINUX_DIR (default /home/josh/repos/laputa-systems/xnet/.work/tools/release-7455894643bc47e87b0b9a108772652d0dbc5203)
+#   XSH_LINUX_DIR (default /home/josh/repos/laputa-systems/xnet/.work/tools/release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2)
 #   SECTIONS (passed to inside.sh)
 #   BUILD_BORINGTUN=1 to (re)build the pinned boringtun-cli binary on the Linux host
 set -eu
@@ -13,7 +13,7 @@ here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 repo=$(CDPATH='' cd -- "$here/../.." && pwd)
 host=${XNET_HOST:-threadripper}
 stage=${XNET_STAGE:-/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-spike-lane-b}
-linux_tools=${XSH_LINUX_DIR:-/home/josh/repos/laputa-systems/xnet/.work/tools/release-7455894643bc47e87b0b9a108772652d0dbc5203}
+linux_tools=${XSH_LINUX_DIR:-/home/josh/repos/laputa-systems/xnet/.work/tools/release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2}
 image="alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e"
 
 ssh -o BatchMode=yes "$host" "mkdir -p '$stage' '$stage/src' '$stage/bin' '$stage/out'; [ -f '$stage/xsh' ] && rm -f '$stage/xsh'; [ -f '$stage/xsht' ] && rm -f '$stage/xsht'"
@@ -23,8 +23,8 @@ tar cf - -C "$repo/src" contracts | ssh -o BatchMode=yes "$host" "tar xf - -C '$
 ssh -o BatchMode=yes "$host" "set -eu
   xsh_sha=\$(sha256sum '$linux_tools/xsh' | cut -d' ' -f1)
   xsht_sha=\$(sha256sum '$linux_tools/xsht' | cut -d' ' -f1)
-  [ \"\$xsh_sha\" = 59f9f3455f6f5867a345bd06073fb6c884b74e09ce875e8336069499ccd65b36 ]
-  [ \"\$xsht_sha\" = bb4d5744f94468959338cc2164573a03a9329ab31137c2df6d7147ebd915f689 ]
+  [ \"\$xsh_sha\" = a0a332d49c2f89129bb878865d9ae92c9e448893d992ff4a3bb37f01cc5a5ca1 ]
+  [ \"\$xsht_sha\" = 3c94380c0c9ec8f32a25b1bce88938febc6a9f2220d483634c6dec9ed5daacee ]
   cp '$linux_tools/xsh' '$linux_tools/xsht' '$stage/bin/'
   chmod 755 '$stage/bin/xsh' '$stage/bin/xsht'
 "

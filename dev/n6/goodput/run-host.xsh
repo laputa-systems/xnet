@@ -27,7 +27,7 @@ use env
 use process
 use time
 
-const XSH_SHA_LINUX_X86_64 = "59f9f3455f6f5867a345bd06073fb6c884b74e09ce875e8336069499ccd65b36"
+const XSH_SHA_LINUX_X86_64 = "a0a332d49c2f89129bb878865d9ae92c9e448893d992ff4a3bb37f01cc5a5ca1"
 
 type ProcOut = {exit: Int, stdout: Str, stderr: Str}
 
@@ -258,7 +258,7 @@ proc run_host() -> Result[Unit, Str] {
   let options = Options(
     host: env.get("XNET_HOST") ?? "threadripper",
     image: env.get("XNET_N6_IMAGE") ?? env.get("XNET_N3_IMAGE") ?? "xnet-netns:alpine3.25-n3",
-    tools: env.get("XNET_TOOLS_DIR") ?? "/home/josh/repos/laputa-systems/xnet/.work/tools/release-7455894643bc47e87b0b9a108772652d0dbc5203",
+    tools: env.get("XNET_TOOLS_DIR") ?? "/home/josh/repos/laputa-systems/xnet/.work/tools/release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2",
     stage: env.get("XNET_STAGE") ?? "/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-goodput",
     bin: env.get("XNET_GOODPUT_BIN_REMOTE") ?? "/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-goodput-target/release/goodput",
     receipt_dest: env.get("XNET_GOODPUT_RECEIPT_DEST") ?? "dev/n6/goodput/receipts",

@@ -9,10 +9,17 @@ binaries require, the specialization contract xnet asks of XSH, the gates (the
 `N5-E-BENCH-002` numbers, not relaxed) and the verification/measurement plan.
 
 Status: **spec + closure manifest + measurement harness + M0 readiness probe
-(2026-12-29) + M0b step-2 hybrid probe over the xnet closure (2026-12-30) and
-its step-3a follow-up with XSH-733 step 3a (2026-12-30, measurement-only); M0
-asks refreshed for the elevated XSH-733 lane (owner review `82dd243e`,
-2026-12-29 ~20:09Z)**. No compiled xnet binary exists yet;
+(2026-12-29) + M0b step-2 hybrid probe over the xnet closure (2026-12-30), its
+step-3a follow-up (XSH-733 step 3a, `xsh#1833`, 2026-12-30) and the combined
+step 3a+3b probe on XSH master `4c2e1a856` (`xsh#1836` merged 2026-12-30
+13:20:18Z; published as `release-72cf45b24…`, 56 commits after `4c2e1a856`;
+measurement-only); M0 asks
+refreshed for the elevated XSH-733 lane (owner review `82dd243e`,
+2026-12-29 ~20:09Z)**. XSH-733 M0 steps 1-2 landed (`xsh#1831` merged
+2026-12-30 09:13:43Z: `dev/xnet_closure.xsh` exits 0, `xnet-closure ok`, on
+the committed manifest `370ea606…`), but XSH-733 still needs the M0 artifact:
+closure specialization/runtime trimming and the first compiled xnet binary.
+No compiled xnet binary exists yet;
 `N6-B-UNIT-002` remains `planned` until the XSH compiler side delivers an
 artifact that passes the gates. xnet does not edit XSH; asks are recorded in
 [XSH asks to relay](#xsh-asks-to-relay) and the lane report.
@@ -297,6 +304,41 @@ Surveyed the local XSH checkout at `34d13701b43f9850420efc98e68b0f87bec74565`
   bodies stay interpreted; no size/link/runtime/performance claim;
   `N6-B-UNIT-002` remains `planned`; XSH's own step-3a numbers (relayed
   06:17:55Z) match this independent re-run.
+
+#### 2.4.2 Combined step 3a+3b on XSH master `4c2e1a856`, released as `release-72cf45b24` (2026-12-30; `receipts/m0b-hybrid-probe-step3a-release.txt`)
+
+- XSH `xsh#1833` (step 3a) merged 2026-12-30T12:54:01Z and `xsh#1836` (step
+  3b: modules whose every binding read is a qualified call or record
+  constructor no longer capture the module binding) merged 2026-12-30T13:20:18Z;
+  master was `4c2e1a856572b73655a03d9818036d832f6c4a87` at that merge.
+  `release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2` (published 15:31:13Z, 19
+  assets, commit `72cf45b24…`) is the first published release containing
+  `4c2e1a856` (56 commits after it: the delta is `xsh#1827` obs-local btop
+  process view and workload trace/cgroup scope bounds, and `xsh#1838`
+  work-ticket renumber); the release runs for `4c2e1a856` and `b9ae9cf7f` were
+  cancelled as superseded in the release concurrency group before starting, and
+  `release-cf94a1530` (13:54:59Z) predates 3a+3b. The release ships `xsh`/`xsht`
+  only (no `native-lex` binary) and also carries `xsh#1829` (XSH-741 hybrid
+  link memory, merged 11:35:32Z), `xsh#1835` (ground-check wall fix, merged
+  12:05:39Z) and `xsh#1810` (merged 2026-12-29 14:01:08Z).
+- `xsh#1831` (XSH-733 M0 steps 1-2) merged 2026-12-30T09:13:43Z; its
+  `dev/xnet_closure.xsh` from `4c2e1a856` prints `xnet-closure ok` and exits 0
+  (`pending_entrypoints: none`, 8 non-failing surface notes) on the committed
+  manifest `370ea606…` (44 modules / 18,137 lines / 701,383 B).
+- A local debug `native-lex` built from the release commit `72cf45b24`
+  (`cargo build --locked --features native-lex --bin native-lex` in a scratch
+  clone; sha256 `36823633…`, 190,971,760 B; the `4c2e1a856` build `f1414807…`,
+  190,947,536 B gives the same result) over the 7 closure entrypoints
+  reproduces the step-3a numbers exactly: hybrid **1,358/1,819 (74.7%)**,
+  strict **829/1,819 (45.6%)**, union 817 = **566 compiled / 251
+  interpreted**, boundary sites 220 in 113 functions; the driver output and
+  raw hybrid logs are identical to `receipts/m0b-hybrid-probe-step3a/`. No
+  regression from step 3b: the remaining captured variables are xnet's
+  module-level mutable state (`var session`, `var counters`, `var live_path`,
+  ...), refused by design (fail-closed).
+- Still measurement-only: no M0a/M0b binary exists; XSH-733 still needs the M0
+  artifact — closure specialization/runtime trimming and the first compiled
+  xnet binary; `N6-B-UNIT-002` remains `planned`.
 
 ## 3. Reachable-closure manifest (xnet deliverable)
 

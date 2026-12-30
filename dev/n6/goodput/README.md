@@ -32,7 +32,7 @@ The crate builds offline with the pinned stable Rust toolchain on the Linux
 host (rustc 1.99.1; artifacts under `.work/tmp`, never `~`):
 
 ```sh
-D=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-7455894643bc47e87b0b9a108772652d0dbc5203
+D=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2
 "$D/xsh" dev/n6/goodput/build.xsh
 # target: /home/josh/repos/laputa-systems/xnet/.work/tmp/n6-goodput-target/release/goodput
 ```
@@ -72,7 +72,7 @@ the quiet window `load1 <= cpus/4` with up to 10 minutes of polling, runs the
 container, copies raw `.json` plus a wrapper `.txt` receipt per stage):
 
 ```sh
-D=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-7455894643bc47e87b0b9a108772652d0dbc5203
+D=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2
 "$D/xsh" dev/n6/goodput/run-host.xsh
 # individual stages: --only ceiling|direct-c|direct-xsh|relay-c|relay-xsh
 # knobs: --repeats 5 --duration-ms 2000 --rtt-repeats 3 --max-wait-secs 600

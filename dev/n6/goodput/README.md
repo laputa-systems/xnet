@@ -21,10 +21,15 @@ with a tight `sendmmsg`/`recvmmsg` batched loop (up to 64 datagrams per syscall 
   bits = payload bytes × 8, matching sink/blast Mbps accounting) with a
   token-bucket pacer over the batched `sendmmsg` sends: wall time from a
   monotonic `Instant` refills the bucket, whole datagrams are released in
-  small batches (about 0.5 ms of offered payload per wake-up, at least one
-  datagram and at most one 64-datagram batch, with two batches of burst
-  credit so timer overshoot is spent on the next batch instead of lowering
-  the rate), and the blast sleeps to the deadline instead of spinning. Paced
+  bursts of about 3 ms of offered payload per wake-up (at least one datagram,
+  split into 64-datagram `sendmmsg` batches when the rate is high enough),
+  with one extra millisecond of credit so timer overshoot is spent on the
+  next burst instead of lowering the rate, and the blast sleeps to the
+  deadline instead of spinning. The 3 ms burst window matters for the
+  measurement: a blocked sink pays a scheduler wake-up per burst, so shorter
+  inter-burst gaps let a paced blast outrun the sink and stretch its
+  first-to-last read window (understating delivered goodput); 3 ms keeps the
+  sink ahead with a small burst size. Paced
   mode is intended with `--duration-ms` (both `--count` and `--duration-ms`
   are still accepted). A paced blast line appends `rate_target_mbps=`,
   `rate_actual_mbps=` (payload bits over the actual first-to-last sent

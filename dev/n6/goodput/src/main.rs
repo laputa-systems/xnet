@@ -711,37 +711,37 @@ struct BlastResult {
 }
 
 // Token-bucket pacer for `blast --rate-mbps`. The bucket refills with wall
-// time from a monotonic `Instant`, releases whole datagrams in batches and
-// sleeps to the deadline instead of spinning. Wake-ups happen about every
-// 0.5 ms of offered payload (at least one datagram, at most one sendmmsg
-// batch), and the bucket holds two wake-up batches plus one datagram of
-// credit so timer overshoot is spent on the next batch instead of lowering
-// the rate.
+// time from a monotonic `Instant`, releases whole datagrams in bursts and
+// sleeps to the deadline instead of spinning. A wake-up burst is about 3 ms
+// of offered payload (at least one datagram): the receiver processes a burst
+// in a few microseconds, but a blocked `recvmmsg` costs a scheduler wake-up,
+// so shorter inter-burst gaps let a paced blast outrun the sink and stretch
+// the sink's first-to-last read window. The bucket holds one extra
+// millisecond of credit so timer overshoot is spent on the next burst
+// instead of lowering the rate.
 struct Pacer {
     bytes_per_sec: f64,
     payload: f64,
-    target_slots: usize,
     target_bytes: f64,
     capacity_bytes: f64,
     tokens: f64,
+    awake: bool,
     last_refill: Instant,
 }
 
 impl Pacer {
-    fn new(rate_mbps: f64, payload: usize, max_slots: usize) -> Self {
+    fn new(rate_mbps: f64, payload: usize) -> Self {
         let bytes_per_sec = rate_mbps * 1_000_000.0 / 8.0;
         let payload_f = payload.max(1) as f64;
-        let target_slots = (((bytes_per_sec * 0.0005) / payload_f).floor() as usize)
-            .clamp(1, max_slots.max(1));
-        let target_bytes = target_slots as f64 * payload_f;
-        let capacity_bytes = target_bytes * 2.0 + payload_f;
+        let target_bytes = (bytes_per_sec * 0.003).max(payload_f);
+        let capacity_bytes = target_bytes + bytes_per_sec * 0.001 + payload_f;
         Pacer {
             bytes_per_sec,
             payload: payload_f,
-            target_slots,
             target_bytes,
             capacity_bytes,
             tokens: target_bytes,
+            awake: false,
             last_refill: Instant::now(),
         }
     }
@@ -754,11 +754,21 @@ impl Pacer {
         self.last_refill = now;
     }
 
-    // Returns the datagrams to release now, or 0 when the caller must wait.
-    fn release(&mut self, max_slots: usize) -> usize {
+    // True when the caller may release datagrams now: either a wake-up burst
+    // is in progress, or enough tokens accumulated to start one.
+    fn ready(&mut self) -> bool {
         self.refill(Instant::now());
+        if !self.awake && self.tokens >= self.target_bytes {
+            self.awake = true;
+        }
+        self.awake
+    }
+
+    // Releases up to max_slots datagrams from the bucket; 0 ends the burst.
+    fn release(&mut self, max_slots: usize) -> usize {
         let available = (self.tokens / self.payload).floor() as usize;
-        if available < self.target_slots {
+        if available == 0 {
+            self.awake = false;
             return 0;
         }
         let slots = available.min(max_slots.max(1));
@@ -816,7 +826,7 @@ fn run_blast(
             let mut sb = SendBatch::new(payload.max(SEQ_BYTES), dst);
             let slots_cap = max_batch.min(BATCH).max(1);
             let mut pacer = if paced {
-                Some(Pacer::new(rate_mbps, payload.max(SEQ_BYTES), slots_cap))
+                Some(Pacer::new(rate_mbps, payload.max(SEQ_BYTES)))
             } else {
                 None
             };
@@ -831,8 +841,7 @@ fn run_blast(
                 }
                 let mut this_cap = slots_cap;
                 if let Some(ref mut bucket) = pacer {
-                    let allowed = bucket.release(slots_cap);
-                    if allowed == 0 {
+                    if !bucket.ready() {
                         let mut wait = Duration::from_secs_f64(bucket.wait_secs().max(0.0));
                         if let Some(limit) = duration {
                             let elapsed = started.elapsed();
@@ -847,6 +856,10 @@ fn run_blast(
                         if !wait.is_zero() {
                             thread::sleep(wait);
                         }
+                        continue;
+                    }
+                    let allowed = bucket.release(slots_cap);
+                    if allowed == 0 {
                         continue;
                     }
                     this_cap = allowed;
@@ -901,7 +914,7 @@ fn run_blast(
         let mut buf = vec![0u8; payload];
         fill_pattern(&mut buf);
         let mut pacer = if paced {
-            Some(Pacer::new(rate_mbps, payload.max(SEQ_BYTES), BATCH))
+            Some(Pacer::new(rate_mbps, payload.max(SEQ_BYTES)))
         } else {
             None
         };
@@ -916,7 +929,7 @@ fn run_blast(
                     }
                 }
                 if let Some(ref mut bucket) = pacer {
-                    if bucket.release(1) == 0 {
+                    if !bucket.ready() {
                         let mut wait = Duration::from_secs_f64(bucket.wait_secs().max(0.0));
                         if let Some(limit) = duration {
                             let elapsed = started.elapsed();
@@ -931,6 +944,9 @@ fn run_blast(
                         if !wait.is_zero() {
                             thread::sleep(wait);
                         }
+                        continue;
+                    }
+                    if bucket.release(1) == 0 {
                         continue;
                     }
                 }
@@ -1775,15 +1791,25 @@ mod tests {
 
     #[test]
     fn pacer_batches_scale_with_rate() {
-        let low = Pacer::new(50.0, 1200, BATCH);
-        assert_eq!(low.target_slots, 2);
+        let mut low = Pacer::new(50.0, 1200);
         assert!(low.capacity_bytes >= low.target_bytes);
-        let high = Pacer::new(5000.0, 1200, BATCH);
-        assert_eq!(high.target_slots, BATCH);
-        let mut pacer = Pacer::new(50.0, 1200, BATCH);
-        assert_eq!(pacer.release(BATCH), 2);
-        assert_eq!(pacer.release(BATCH), 0);
-        assert!(pacer.wait_secs() > 0.0);
+        drain_released(&mut low);
+        assert!(low.wait_secs() > 0.0);
+        let mut high = Pacer::new(5000.0, 1200);
+        let released = drain_released(&mut high);
+        assert!(released > 1500, "released={released}");
+    }
+
+    fn drain_released(pacer: &mut Pacer) -> usize {
+        let mut released = 0;
+        while pacer.ready() {
+            let slots = pacer.release(BATCH);
+            if slots == 0 {
+                break;
+            }
+            released += slots;
+        }
+        released
     }
 
     #[test]

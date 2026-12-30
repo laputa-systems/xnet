@@ -3377,11 +3377,11 @@ soak_event_suspend() {
 
 soak_write_schedule() {
   sws_count=$(( SOAK_DURATION_S / (SOAK_EVENT_MIN_S + 10) + 12 ))
-  # The daemon's per-peer probe target list is bounded at 16 entries without
-  # eviction (daemonlib.merge_endpoints/learn_target); each rebind identity adds
-  # one learned target per peer plus the initial configured candidate, so at
-  # most 12 fresh identities are scheduled before nat_rebind is replaced by a
-  # relay_failure event. Recorded in the receipt as nat-identity-cap.
+  # Every nat_rebind event gets a fresh external NAT identity. The daemon
+  # reconciles probe targets per tick, prunes learned targets that have not
+  # answered within its staleness horizon, and evicts the stalest learned
+  # target at capacity (daemonlib.reconcile_candidates/prune_candidates), so
+  # the schedule does not cap fresh identities.
   awk -v seed="$SOAK_SEED" -v min_gap="$SOAK_EVENT_MIN_S" -v max_gap="$SOAK_EVENT_MAX_S" -v count="$sws_count" '
     function lcg() { x = (x * 16807) % 2147483647; return x / 2147483647 }
     function between(lo, hi,    r) {
@@ -3397,7 +3397,6 @@ soak_write_schedule() {
       kinds[3] = "relay_failure"
       kinds[4] = "suspend_resume"
       out = 0
-      nat_used = 0
       while (out < count) {
         for (i = 1; i <= 4; i++) order[i] = i
         for (i = 4; i > 1; i--) {
@@ -3408,10 +3407,6 @@ soak_write_schedule() {
           out += 1
           k = kinds[order[i]]
           gap = between(min_gap, max_gap)
-          if (k == "nat_rebind") {
-            nat_used += 1
-            if (nat_used > 12) k = "relay_failure"
-          }
           if (k == "controller_outage") fault = between(15000, 45000)
           else if (k == "relay_failure") fault = between(10000, 30000)
           else if (k == "suspend_resume") fault = between(10000, 30000)
@@ -3698,7 +3693,7 @@ n3_soak() {
   soak_meta_put sync_interval_ms 5000
   soak_meta_put lease_ms 600000
   soak_meta_put topology router-fixed-nat
-  soak_meta_put nat_identities fresh-per-rebind-max12
+  soak_meta_put nat_identities fresh-per-rebind
   soak_meta_put events_planned "$SOAK_EVENT_PLANNED"
   soak_meta_put max_daemon_pss_kb ${XNET_SOAK_MAX_DAEMON_PSS_KB:-65536}
   soak_meta_put max_adapter_pss_kb ${XNET_SOAK_MAX_ADAPTER_PSS_KB:-32768}

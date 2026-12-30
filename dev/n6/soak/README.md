@@ -64,14 +64,14 @@ rewritten with conntrack flush. Endpoint advertisement arrives as an agent
 config reload (the controller does not advertise peer endpoints yet, recorded
 in `docs/n6-daemon.md` gaps).
 
-The daemon's per-peer probe target list is capped at 16 entries without
-eviction (`MAX_CANDIDATES`; `daemonlib.merge_endpoints`/`learn_target` keep
-old learned targets): each fresh identity adds one learned target per peer on
-top of the initially configured candidate, so the harness schedules at most
-12 `nat_rebind` identities per run and substitutes `relay_failure` events past
-that cap (recorded in `raw/meta.txt` as `nat_identities=fresh-per-rebind-max12`).
-Beyond the cap the daemon would stop learning new endpoints until it evicts
-stale targets; that daemon limitation is recorded in `docs/n6-daemon.md`.
+Every `nat_rebind` event gets a fresh identity (recorded in `raw/meta.txt` as
+`nat_identities=fresh-per-rebind`). The daemon keeps each peer's probe targets
+typed by source (configured, advertised, learned) with per-target answer
+recency, prunes learned targets that have not answered within its staleness
+horizon and evicts the stalest learned target at the 16-entry
+`MAX_CANDIDATES` cap, so fresh identities stay discoverable for the whole run
+without a harness identity cap; the policy is described in
+`docs/n6-daemon.md`.
 Cycling two identities was the first approach but proved dishonest: once the
 daemon has learned both probe endpoints, a rebind no longer forces relay
 fallback (a learned endpoint answers probes while the adapter's configured
@@ -216,8 +216,6 @@ Under each receipt directory:
 - WAN/internet traversal and public STUN/rendezvous; the NAT is a local
   nftables router in the `--network none` container.
 - Multi-relay failover and peer endpoint advertisement in the controller.
-- Ever-new NAT endpoint identities beyond the daemon's 16-entry target list
-  (two-identity cycling; recorded limitation in `docs/n6-daemon.md`).
 - The 5 MiB idle-memory gate of `N6-F-UNIT-004`: the soak bounds memory growth
   and peak PSS but does not relax or meet the 5 MiB target (interpreted XSH
   runtime floor, routed to `N6-B-UNIT-002`).

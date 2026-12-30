@@ -91,6 +91,13 @@ records it too. The quiet-host confirmation run (load1 <= 1.5, 7 repeats) is:
   --receipt-dest dev/n6/goodput/receipts/quiet --max-wait-secs 600
 ```
 
+On the shared host the 1.5 gate was not reached in that run (load1 floor
+~2.7–3.0 while other lanes built and tested); each stage was launched at a
+local load1 dip with the actual load recorded in its wrapper
+(`quiet=false`, `uncontended=false`), see `receipts/quiet/summary.md`. The
+multi-flow scaling receipts use the same driver with `--flows N
+--rtt-repeats 0` (`receipts/quiet/scaling-flows<N>-<stage>.{json,txt}`).
+
 Receipts land in `dev/n6/goodput/receipts/` (quiet-host confirmation run in
 `dev/n6/goodput/receipts/quiet/`, same file names plus a summary):
 

@@ -79,6 +79,39 @@ RTT (64 B echo, 500 samples at 1 ms spacing, median p50/p95 µs):
 kernel WG 49.5/114.5 and 46.2/72.1; xnet direct C 65.6/113.5; xnet direct XSH
 123.3/349.2; xnet relay C 640.4/1440.4; xnet relay XSH 516.5/1344.4.
 
+## Quiet-host confirmation (`quiet/`)
+
+Re-run 2026-12-30T00:17–00:55Z at `--repeats 7` with `--load-gate 1.5`
+(summary [`quiet/summary.md`](quiet/summary.md), receipts `quiet/{ceiling,
+direct-c,direct-xsh,relay-c,relay-xsh}.{json,txt}`, same binary sha256
+`d8b35f0b…`, image `sha256:63eaa956…`). Threadripper is shared with other
+lanes and load1 never reached 1.5 (floor 2.78 across 591 5-second polls);
+each stage launched at a local dip and the wrappers record the actual load1
+before → after: ceiling 3.09→4.45, direct-c 2.73→7.20, direct-xsh
+3.13→5.85, relay-c 2.73→3.07, relay-xsh 3.90→14.48 (`load_gate=1.5`,
+`quiet=false`, `uncontended=false` in every wrapper; the before-load is
+lower than the standard-gate run's 4.70–7.73). Medians vs the standard-gate
+receipts: kernel WireGuard 5714.22 vs 4784.74 Mbps (+19.4%) and 5463.62 vs
+5330.95 (+2.5%); xnet direct C 4097.85 vs 3875.95 (+5.7%; 71.7% of its
+same-receipt kernel WireGuard); xnet direct XSH 654.07 vs 637.38 (+2.6%;
+12.0% of its baseline); xnet relay C 158.26 vs 146.49 (+8.0%); xnet relay
+XSH 143.96 vs 135.23 (+6.5%; 91.0% of C, below the ≥95% gate). Generator
+ceiling 10651.51 / 33665.60 / 24562.92 Mbps loopback 1-flow / loopback
+4-flow / raw veth 4-flow (-5.5% / -8.8% / -14.5%). The ordering and every
+≥95% gate verdict are unchanged; C direct 4097.85 is 75.0% of the other
+quiet kernel-WG baseline (5463.62). Quiet relay XSH repeats 6–7 dropped to
+77.26/96.5 Mbps after load1 rose to 14.48 (median 143.96 is from repeats
+1–5); quiet direct-c kernel-WG RTT p95 was 637.5 µs after its after-load1
+rose to 7.20. The quiet run is the lower-load reference for the same
+conclusion, not a ≤ 1.5 run. Multi-flow scaling on the same quiet window
+(`quiet/scaling-flows{1,2,8}-direct-c`, `scaling-flows1-{relay-c,relay-xsh}`,
+3 repeats): kernel WireGuard 5309.29 / 6023.55 / 5714.22 / 5632.46 Mbps at
+1 / 2 / 4 / 8 flows (flat, no scaling beyond 4 flows; 1 flow offered only
+5.84 Gbps at 0.40% loss), C direct 4371.97 / 4239.35 / 4097.85 / 3633.16
+Mbps (declining with flow count; 8-flow rows carry generator fan-out
+overhead, offered-norm generator CPU 2412 vs 1398 ms/GiB at 4 flows), relay
+C 159.12 Mbps and relay XSH 149.42 Mbps at 1 flow (unchanged vs 4 flows).
+
 ## Interpreted `net_bench` side-by-side on the same kernel WireGuard baseline
 
 In the direct-c phase, `tests/netns/net_bench` 1200 B × 20000 on the kernel

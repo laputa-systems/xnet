@@ -4,6 +4,8 @@ Status: measured with an independent compiled generator on threadripper
 (`qualification_claim=false`, lab single-host in-container veth/bridge).
 Receipts: `dev/n6/goodput/receipts/` (summary:
 [`goodput-summary.md`](../dev/n6/goodput/receipts/goodput-summary.md));
+quiet-host confirmation run in `dev/n6/goodput/receipts/quiet/` (summary:
+[`quiet/summary.md`](../dev/n6/goodput/receipts/quiet/summary.md));
 generator and drivers: `dev/n6/goodput/`.
 
 ## Why this exists (owner review `82dd243e`, 2026-12-29)
@@ -140,6 +142,117 @@ Findings:
   core), so both relay variants are bounded by interpreted XSH CPU, not by the
   transport adapters' capacity.
 
+## Quiet-host confirmation (load1 ≤ 1.5 gate)
+
+Receipts `dev/n6/goodput/receipts/quiet/` (summary
+[`quiet/summary.md`](../dev/n6/goodput/receipts/quiet/summary.md)); run
+requested 2026-12-29T23:22Z while threadripper was expected to be quiet.
+Harness `dev/n6/goodput/run-host.xsh --load-gate 1.5 --repeats 7`
+(`--load-gate N` / `XNET_GOODPUT_LOAD_GATE` replaces the default
+`load1 <= cpus/4` threshold for one run; wrappers record `load_gate`,
+`load1_before`/`load1_after`, `quiet` and `uncontended`, and the JSON
+`environment.load_gate`), same binary sha256 `d8b35f0b…`, image
+`sha256:63eaa956…`, kernel 7.3.9, source `13c445c` (the load-gate harness
+commit; generator, adapter and relay code byte-identical to the
+standard-gate receipts). 4 flows × 1200 B × 2000 ms, 7 repeats per
+saturation path (the ceiling loopback/veth paths stay at 3 repeats in
+`measure.xsh`).
+
+Load: the 1.5 gate was **not** reached. Threadripper was shared with other
+lanes building and testing: across 591 5-second polls (23:54–00:55Z) load1
+ranged 2.78–56.59 (min 2.78, p10 4.56, median 11.60, p90 33.76); a
+pre-check window (23:23–23:47Z) saw the same floor (~2.7) and spikes to
+59.5. Each stage launched at a local dip; the wrappers record load1
+before → after: ceiling 3.09→4.45, direct-c 2.73→7.20, direct-xsh
+3.13→5.85, relay-c 2.73→3.07, relay-xsh 3.90→14.48. Every wrapper records
+`load_gate=1.5`, `quiet=false` and `uncontended=false` (load1 before, and
+before/after, above 1.5); the before-load is lower than the standard-gate
+receipts (4.70–7.73 before, 5.71–7.55 after), so this is the lower-load
+reference, not a ≤ 1.5 quiet-host run.
+
+| Path | Adapter | Repeats | Sink goodput median Mbps (range) | Previous median → delta | Loss % (median) | Offered Mbps | Gen CPU ms/GiB (offered-norm) | Adapter CPU ms/GiB α/β/total | Relay CPU ms/GiB | Total userspace ms/GiB | Container ms/GiB | vs kernel WG |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| kernel WireGuard alone | – | 7 | 5714.22 (5026.52–5791.61) | 4784.74 → +19.4% | 81.29 | 33691 | 6122 (1140) | – | – | 6122 | 6142 | 100% |
+| xnet direct | C | 7 | 4097.85 (4001.04–4409.61) | 3875.95 → +5.7% | 83.04 | 26918 | 8278 (1398) | 1126/961/2090 | – | 10359 | 10400 | 71.7% |
+| kernel WireGuard alone | – | 7 | 5463.62 (5337.37–5531.86) | 5330.95 → +2.5% | 83.45 | 36376 | 6310 (1050) | – | – | 6310 | 6327 | 100% |
+| xnet direct | XSH | 7 | 654.07 (625.89–676.62) | 637.38 → +2.6% | 97.36 | 27285 | 47193 (1252) | 10836/10610/21446 | – | 68640 | 68827 | 12.0% |
+| xnet relay | C | 7 | 158.26 (157.73–162.25) | 146.49 → +8.0% | 99.29 | 27553 | 171795 (1217) | 1185/1456/2642 | 50024 | 224230 | 225050 | reference |
+| xnet relay | XSH | 7 | 143.96 (77.26–145.93) | 135.23 → +6.5% | 99.30 | 24154 | 197851 (1381) | 49590/49589/99104 | 54116 | 350900 | 351842 | 91.0% of C relay |
+
+Generator ceiling in the same run: loopback 1-flow 10651.51 Mbps (previous
+11269.61, -5.5%), loopback 4-flow 33665.60 (32674.70–35405.11; 36917.96,
+-8.8%), raw veth/bridge 4-flow 24562.92 (23288.17–24593.99; 28726.70,
+-14.5%), with generator CPU/GiB up 7.6–18.3% (755→813, 986→1101,
+1094→1294 ms/GiB); still ≥24.6 Gbps raw veth and ≥32.7 Gbps loopback,
+≥4.3× the fastest datapath (kernel WireGuard 5714 Mbps).
+
+RTT p50/p95 µs, quiet vs previous: kernel WireGuard 52.5/637.5 vs
+49.5/114.5 (direct-c receipt) and 49.2/74.8 vs 46.2/72.1 (direct-xsh
+receipt); xnet direct C 69.4/242.8 vs 65.6/113.5; xnet direct XSH
+107.6/186.2 vs 123.3/349.2; xnet relay C 228.9/445.5 vs 640.4/1440.4;
+xnet relay XSH 1245.0/2612.4 vs 516.5/1344.4.
+
+Findings:
+
+- The numbers reproduce within host noise: C direct 4097.85 vs 3875.95 Mbps
+  (+5.7%), XSH direct 654.07 vs 637.38 (+2.6%), relay C 158.26 vs 146.49
+  (+8.0%), relay XSH 143.96 vs 135.23 (+6.5%); ordering and every ≥95% gate
+  verdict are unchanged.
+- The kernel WireGuard baseline is the noisiest number across runs: its
+  four medians are 4784.74, 5330.95, 5714.22 and 5463.62 Mbps (full repeat
+  range 4688.50–5791.61). The quiet direct-c baseline is the highest
+  measured, so C direct over its own same-receipt baseline moved 81.0% →
+  71.7% (75.0% against the quiet direct-xsh baseline) — the ≥95% direct gate
+  still fails by a wide margin; XSH direct is 12.0% in both runs.
+- Relay XSH/C moved 92.3% → 91.0% (below ≥95% in both). Quiet relay C was
+  clean (157.7–162.2 Mbps, load1 2.73→3.07) and its RTT p50 is 228.9 µs
+  (previous 640.4 µs; the previous relay-C median included two contended
+  tail repeats at 110.1/107.9 and its RTT was measured in that tail). Quiet
+  relay-XSH repeats 6–7 dropped to 77.26/96.5 Mbps after load1 rose to
+  14.48 and its RTT p50 is 1245.0 µs, so the relay-XSH tail is contended
+  (the median 143.96 is from repeats 1–5).
+- Direct-c's after-load1 rose to 7.20 and its kernel-WG RTT p95 is 637.5 µs
+  (596.2–923.4 per repeat vs 83.8–194.6 previously); the saturation rows
+  are stable except one kernel-WG repeat at 5026.52 Mbps.
+- Generator ceiling moved down 5.5–14.5% (generator CPU/GiB up 7.6–18.3%)
+  while the kernel-WG baseline moved up; both are consistent with run-to-run
+  host frequency/noise differences — nothing in the harness or generator
+  changed between the two runs.
+
+The quiet run does not replace the standard-gate receipts; it is the
+lower-load confirmation of the same conclusion.
+
+### Multi-flow scaling (quiet low-load window)
+
+Receipts `dev/n6/goodput/receipts/quiet/scaling-flows{1,2,8}-direct-c.{json,txt}`
+and `scaling-flows1-{relay-c,relay-xsh}.{json,txt}` (3 repeats each,
+1200 B × 2000 ms, `--load-gate 1.5`; wrapper load1 before → after
+2.42→3.43, 3.75→5.05, 2.55→4.50, 3.22→3.38, 2.86→3.12); the 4-flow column
+is the quiet confirmation run above.
+
+| Flows | kernel WireGuard Mbps (range) | WG offered / loss | C direct Mbps (range) | C offered / loss | C vs WG | relay C Mbps | relay XSH Mbps | Gen CPU offered-norm ms/GiB (WG/C) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 5309.29 (5181.90–5836.50) | 5836 / 0.40% | 4371.97 (4057.40–4401.80) | 6995 / 30.73% | 82.3% | 159.12 (159.0–159.6) | 149.42 (149.3–151.0) | 1775/1512 |
+| 2 | 6023.55 (5885.30–6106.00) | 18051 / 63.72% | 4239.35 (4090.50–4327.00) | 11372 / 58.58% | 70.4% | – | – | 1125/1780 |
+| 4 | 5714.22 (5026.52–5791.61) | 33691 / 81.29% | 4097.85 (4001.04–4409.61) | 26918 / 83.04% | 71.7% | 158.26 (157.73–162.25) | 143.96 (77.26–145.93) | 1140/1398 |
+| 8 | 5632.46 (5588.30–5666.20) | 29115 / 78.60% | 3633.16 (3559.10–3671.20) | 28936 / 85.96% | 64.5% | – | – | 2411/2412 |
+
+- Kernel WireGuard does not scale beyond 4 flows: 5.31–6.02 Gbps across 1,
+  2, 4 and 8 flows. The 1-flow offered load is 5.8 Gbps at 0.40% loss (one
+  blast process only just reaches kernel WireGuard capacity); 2, 4 and 8
+  flows offer 18–34 Gbps and all land at 5.6–6.0 Gbps. The datapath is
+  capacity-bound at ~5–6 Gbps, not flow-count bound.
+- C direct declines from 4.37 Gbps at 1 flow to 3.63 Gbps at 8 flows
+  (-17%): 1 flow offers 7.0 Gbps at 30.7% loss (near-saturated), 2/4/8 flows
+  offer 11–29 Gbps. The 8-flow rows carry generator fan-out overhead — the
+  generator's offered-normalized CPU/GiB doubles from 1140→2411 ms/GiB
+  (kernel WireGuard) and 1398→2412 ms/GiB (C) at 8 flows (16 generator
+  processes) — so the 8-flow C decline bounds what extra flows buy (nothing)
+  rather than proving a low-flow datapath win.
+- Relay C and XSH are unchanged between 1 and 4 flows (159.12 vs 158.26,
+  149.42 vs 143.96 Mbps): bounded by the single-threaded interpreted relay
+  server, not by flow count.
+
 ## What the old `net_bench` numbers actually measured
 
 In the direct-c phase, `tests/netns/net_bench` 1200 B × 20000 on the kernel
@@ -192,6 +305,8 @@ also paced-load comparisons, not saturation.
 - Adapter socket-buffer limits for the XSH loop (`net.udp_bind` cannot set
   SO_RCVBUF/SO_SNDBUF) still apply; the saturation numbers show the resulting
   capacity, not a tuned buffered variant.
-- Multi-flow scaling beyond 4 flows: the four-flow workload raises offered
-  load above every datapath measured here; whether kernel WireGuard or the C
-  adapter scale further with more flows/cores was not measured.
+- Multi-flow scaling beyond 4 flows is measured on the quiet low-load window
+  (`receipts/quiet/scaling-*`): kernel WireGuard stays at 5.3–6.0 Gbps across
+  1, 2, 4 and 8 flows, C direct declines 4.37→3.63 Gbps from 1 to 8 flows, and
+  relay C/XSH are unchanged at 1 vs 4 flows. What remains unmeasured is
+  beyond 8 flows and a tuned multi-core generator fan-out.

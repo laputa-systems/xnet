@@ -675,17 +675,55 @@ export proc adapter_plans(
   Ok(plans)
 }
 
+## Executable for a hybrid-compiled XSH adapter from the optional
+## `XNET_XSH_ADAPTER_BIN` environment variable; empty when unset. Refused when
+## the path is not absolute or does not name a regular executable file.
+export proc compiled_adapter_binary() -> Result[Str, Error] {
+  let value = e"XNET_XSH_ADAPTER_BIN" ?? ""
+  if value.is_empty() { return Ok("") }
+  match lib.validate_mounted_executable(value, "XNET_XSH_ADAPTER_BIN") {
+    Ok(_) => Ok(value)
+    Err(problem) => Err(problem)
+  }
+}
+
+# Extra environment for a compiled XSH adapter child: when
+# `XNET_XSH_ADAPTER_PROFILE_DIR` names an absolute directory, the child writes
+# its `xsht-native-profile/1` sampler document there as `<device>.json`.
+proc compiled_adapter_env(device: Str, binary: Str) -> Result[Map[Bytes], Error] {
+  var values: Map[Bytes] = {}
+  if binary.is_empty() { return Ok(values) }
+  let directory = e"XNET_XSH_ADAPTER_PROFILE_DIR" ?? ""
+  if directory.is_empty() { return Ok(values) }
+  if !directory.starts_with("/") {
+    return Err(xerr.XnetError.Invalid(f"XNET_XSH_ADAPTER_PROFILE_DIR must be an absolute path: {directory}"))
+  }
+  if !id.name_ok(device) {
+    return Err(xerr.XnetError.Invalid(f"adapter device {device} cannot name a profile file"))
+  }
+  values["XSH_NATIVE_PROFILE"] = bytes.from_text(f"{directory}/{device}.json")
+  values["XSH_NATIVE_PROFILE_MODE"] = bytes.from_text("hybrid")
+  let hz = e"XNET_XSH_ADAPTER_PROFILE_HZ" ?? ""
+  if !hz.is_empty() { values["XSH_NATIVE_PROFILE_HZ"] = bytes.from_text(hz) }
+  Ok(values)
+}
+
 ## Builds the child command for one adapter plan: the native `adapter_binary`
-## with the plan tokens, or the XSH adapter loop under this runtime with the
-## same tokens after the loop script (`adapter_mode: "xsh"`).
+## with the plan tokens, the XSH adapter loop under this runtime with the same
+## tokens after the loop script (`adapter_mode: "xsh"`), or a built hybrid
+## adapter executable from `XNET_XSH_ADAPTER_BIN` with the same plan tokens and
+## `xnet-adapter` argv0 (`adapter_mode: "xsh"`).
 export proc adapter_command(config: node.AgentConfig, plan: AdapterPlan, log_text: Str) -> Result[Command, Error] {
   let log_path = fp"{log_text}"
   if apply.adapter_is_xsh(config.adapter_mode) {
     let runtime = lib.current_runtime_path()?
     let script = lib.adapter_loop_path()?
-    let argv = apply.adapter_launch_argv(config.adapter_mode, runtime, script, plan.tokens)
+    let compiled = compiled_adapter_binary()?
+    let selected: Str? = if compiled.is_empty() { null } else { compiled }
+    let launch = apply.adapter_launch(config.adapter_mode, runtime, script, plan.tokens, selected)
+    let overrides = compiled_adapter_env(plan.device, compiled)?
     return Ok(process.command_argv(
-      runtime, argv, detach: true, new_session: true, ignore_hup: true,
+      launch.program, launch.argv, env: overrides, detach: true, new_session: true, ignore_hup: true,
       stdout: log_path, stderr: log_path, stdout_append: true, stderr_append: true,
     ))
   }
@@ -946,7 +984,9 @@ export proc sync_dataplane(
   path_files: Map[Str],
   manage_adapters: Bool,
 ) -> Result[SyncResult, Error] {
-  if !apply.adapter_is_xsh(config.adapter_mode) {
+  if apply.adapter_is_xsh(config.adapter_mode) {
+    let _ = compiled_adapter_binary()?
+  } else {
     lib.validate_binary_file(config.adapter_binary, "adapter_binary")?
   }
   lib.ensure_state_dir(config.state_dir)?
@@ -1048,7 +1088,12 @@ proc address_matches(
 ## Checks dataplane convergence and returns counts plus mismatch diagnostics.
 export proc status_report(config: node.AgentConfig, now_ms: Int, force_relay: Bool) -> Result[StatusReport, Error] {
   var failures: List[Str] = []
-  if !apply.adapter_is_xsh(config.adapter_mode) {
+  if apply.adapter_is_xsh(config.adapter_mode) {
+    match compiled_adapter_binary() {
+      Ok(_) => ()
+      Err(problem) => { failures = [@failures, problem.message] }
+    }
+  } else {
     match lib.validate_binary_file(config.adapter_binary, "adapter_binary") {
       Ok(_) => ()
       Err(problem) => { failures = [@failures, problem.message] }

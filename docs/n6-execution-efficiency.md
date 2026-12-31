@@ -183,6 +183,119 @@ Size only, for context: debug → optimized relay 185,766,144 → 65,208,240 B
 elimination and Crabc convergence (closure specialization and XSH-729) are
 the deployment-efficiency path, not part of this measurement.
 
+## Hybrid-compiled XSH adapter and dual-optimized configuration (`N6-B-UNIT-006`)
+
+Owner/principal steering 2026-12-31T23:26Z ([owner-decisions.md](owner-decisions.md)):
+with the compiled relay the interpreted XSH adapter is the bottleneck (194.56
+Mbps optimized relay + interpreted XSH adapter vs 150.76 interpreted and
+369.92 C adapter), so the XSH adapter itself is compiled as an optimized hybrid
+executable and the dual-optimized configuration (compiled XSH adapter +
+optimized hybrid relay, C adapter control) is qualified. Measurement-only, no
+gate claim; this section records the build and the profile-weighted coverage
+that exist and marks every unmeasured item **NOT RUN**.
+
+**Status: build complete before the threadripper stop order; all throughput and
+memory measurements NOT RUN.** The CoS relayed a principal order at
+2026-12-31T23:39:09Z to stop all threadripper work immediately (the host is
+needed elsewhere). The optimized adapter build had finished at 23:38:20Z
+(before the order); its one running functional goodput container was killed
+(exit 137); dual-optimized saturation/sweep, direct paths, idle PSS, netns
+`n6-adapter-xsh`, and the traffic sampler profile were not started. No numbers
+are reported for them. Full provenance and package report:
+`dev/n6/native-compile/receipts/xsh-adapter-hybrid.txt`.
+
+### Build (done)
+
+- Source: xnet `d21efec3` (`git diff 48864c2..d21efec --stat -- src native`
+  empty: #53 was receipts/docs only), XSH `3765de693`, native-lex sha256
+  `378bb1d2…`, container `oci.17166969.xyz/xsh/test@sha256:b95d844c…`.
+- `native-lex package --hybrid /xnet/src/adapter/loop.xsh`: **compiled 48 of 77
+  functions; boundaries 2 sites in 2 functions**.
+  - `src/adapter/loop.xsh`: 5 compiled / 23 interpreted; `src/adapter/looplib.xsh`:
+    12 / 1; `src/contracts/identity.xsh`: 18 / 5; `src/contracts/wire.xsh`: 13 / 0.
+  - Compiled loop procs: `usage`, `parse_endpoint_or_exit`, `is_timeout`,
+    `same_peer`, `positions_has`. The two boundary sites are in
+    `contracts/identity.xsh` (`ipv4_text` → `bytes_text`,
+    `endpoint_ok` → `host_address_ok`), not on the datagram loop.
+- `cargo build --locked --offline --jobs 4 --release --features native-lex --bin
+  native-program` finished 23:38:20Z (4m 37s, agent-admit peak 2 MiB of 9 GiB):
+  `xnet-adapter-hybrid-optimized` sha256
+  `528876f0a54cfeb6afad9a34a5f18ccadd3f85f2461383dc6f431ca4703a2ccf`, 63,421,800 B,
+  `ELF 64-bit LSB pie executable, x86-64, static-pie linked, not stripped`
+  (development build, interpreter paths retained; 30.2× the proposed 2 MiB
+  target — size for context only, no gate claimed). Optimized relay for the
+  dual config is the rebuilt `98c85743…` 65,226,984 B; C adapter control
+  `829ad19a…` 42,536 B.
+
+### Profile-weighted native coverage of the adapter hot path
+
+- **Measured samples for a traffic run: NOT MEASURED.** The only sampler
+  document obtained is the compiled adapter's `xnet-adapter --help` run
+  (`XSH_NATIVE_PROFILE`, 23:38:40Z): 15,689 B, mode hybrid, 77 functions (48
+  compiled / 29 interpreted), 0 periodic samples, 1 interpreted→native
+  boundary call into compiled `usage` (4,088 ns), allocations 1,138 events /
+  160,008 B. Saved as `dev/n6/native-compile/receipts/xsh-adapter-help-profile.json`.
+- **Static coverage from the package report and source (measured build
+  facts, not time-weighted):** raw function coverage is 48/77 = 62.3%, but
+  **0% of the per-datagram hot path is compiled**: every one of the 23
+  interpreted `loop.xsh` procs is on the transport loop (`wait_event`,
+  `wait_dispatch`, `drain_wg_nonblocking`, `drain_underlay_nonblocking`,
+  `relay_io_nonblocking`, `relay_process_rx`, `handle_wg_datagram`,
+  `handle_underlay_datagram`, `relay_queue_send`, `relay_flush_tx`,
+  `relay_fail`, `relay_begin`, `relay_active`, `idle_slice_ms`, `dump_state`,
+  `count_drop`, `count_oversized`, `mark_dirty`, `mono_ms`, `read_path_file`,
+  `read_grant_file`, `read_private_file`, `atomic_write_private`). The
+  top-level loop is interpreted as well. Compiled hot helpers (`is_timeout`,
+  `positions_has`, `same_peer`, and looplib `encode_send`, `decode_stream`,
+  `frame_decision`, `state_text`, `mode_text`, `parse_path_text`, `encode_bind`,
+  `backoff_bound`) are called from interpreted loop procs, so each call
+  crosses an interpreted→native boundary. Expectation (estimate, not
+  measured): compiled share of exclusive hot-path time ≈ 0 and a small
+  boundary overhead against the interpreted XSH adapter; no speedup is claimed
+  until measured.
+- **Weighting method:** the XSH sampler is compiled into every native-program
+  (`XSH_NATIVE_PROFILE=<path>`, `XSH_NATIVE_PROFILE_MODE=hybrid`,
+  `XSH_NATIVE_PROFILE_HZ` ≤ 10,000; SIGPROF sampling with frame-pointer
+  unwinding plus per-function calls/allocation/cow/boundary counters).
+  `dev/n6/native-compile/adapter-profile.xsh` aggregates per-device documents
+  into a ranked per-function table and an `xsht-profile/1` sites document for
+  `native-lex coverage --profile`. A traffic run needs only the env knob
+  (`XNET_XSH_ADAPTER_PROFILE_DIR`, `XNET_XSH_ADAPTER_PROFILE_HZ`) and a
+  graceful SIGTERM (wired into `measure.xsh`), but did not run.
+  `native-lex coverage` currently ranks with strict (non-hybrid) translate (41
+  of 77 covered vs 48 hybrid), so a `--hybrid` mode is a tooling priority.
+- **Profile-weighted blockers / top interpreter-boundary functions for XSH
+  compiler priorities** (function-count weights, hot-path roles, not samples):
+  1. **Captured mutable top-level variables** (`counters`, `session`,
+     `live_path`, `dirty`, `stopping`, `relay_config`, `path_file_arg`,
+     `idle_rounds`, `started_ns`, `underlay_sock`, `euid`) — blocks 11 of the 23
+     loop procs directly and most of the rest; the single largest unlock.
+  2. **Module handles as parameters/results** (`UdpSocket.recv_from`/`send_to`,
+     `net.wait_any`, `TcpConnection.recv`/`send_some`/`send`/`tls_connect`,
+     `net.connect`, `TcpListener.close`, `fs.open_root`/FsRoot) — blocks
+     `drain_*`, `handle_*`, `relay_*`, `wait_event`, `atomic_write_private`.
+  3. Remaining non-loop blockers: `assignment Mul to Int` (looplib
+     `backoff_failed`, 1 fn), `a pipeline stage Map` (8 identity functions),
+     `an error that leaves a function without a Result` (3), `method base64` /
+     `base64_decode` (2), `ExprModuleCall[fs.open_root]`/FsRoot params (2).
+
+### NOT RUN (blocked on threadripper availability)
+
+| Configuration (rebuilt optimized relay `98c85743…`) | Adapter | Saturation Mbps | ≤1% point | RTT p50/p95 | Adapter CPU ms/GiB | Relay CPU ms/GiB | Container CPU | Idle PSS | Load flags |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| relay-c control | C `829ad19a…` | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN (earlier baseline only) | NOT RUN |
+| relay-xsh reference (interpreted) | interpreted `loop.xsh` | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN (earlier baseline only) | NOT RUN |
+| relay-xsh dual-optimized | compiled `528876f0…` | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+
+Also not run: `sweep-relay-c` / `sweep-relay-xsh` at 50–250 Mbps, direct paths
+with the compiled adapter, compiled-adapter idle PSS (3 samples via
+`dev/n6/native-compile/measure.xsh --mode compiled-candidate --spawn`), netns
+`n6-adapter-xsh` with the knob, and the traffic sampler profile. The functional
+goodput relay check with the compiled adapter was killed by the stop order
+before completing. The earlier baseline numbers (interpreted XSH adapter with
+optimized relay, C adapter control) remain in the opt-baseline receipts below.
+
+
 ## Caveats
 
 - Development builds, not release artifacts: static PIE, not stripped,

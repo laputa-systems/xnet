@@ -293,16 +293,24 @@ test adapter_mode_and_launch_argv {
     "--underlay-bind", "0.0.0.0:52840", "--underlay-peer", "10.99.1.2:52840",
     "--state", "/run/xnet/adapter-beta.state",
   ]
-  let native_argv = apply.adapter_launch_argv(null, "/usr/bin/xsh", "/xnet/src/adapter/loop.xsh", tokens)
-  assert lib.same_tokens(native_argv, tokens)
-  let native_c = apply.adapter_launch_argv("c", "/usr/bin/xsh", "/xnet/src/adapter/loop.xsh", tokens)
-  assert lib.same_tokens(native_c, tokens)
-  let xsh_argv = apply.adapter_launch_argv("xsh", "/usr/bin/xsh", "/xnet/src/adapter/loop.xsh", tokens)
-  assert xsh_argv.len() == tokens.len() + 2
-  assert xsh_argv[0] == "/usr/bin/xsh" and xsh_argv[1] == "/xnet/src/adapter/loop.xsh"
-  assert xsh_argv[2] == "xnet-adapter" and xsh_argv[3] == "--wg-bind"
-  assert xsh_argv[-1] == "/run/xnet/adapter-beta.state"
-  if let parsed = lib.adapter_argv_tokens(xsh_argv) {
+  let native = apply.adapter_launch(null, "/usr/bin/xsh", "/xnet/src/adapter/loop.xsh", tokens)
+  assert lib.same_tokens(native.argv, tokens)
+  let native_c = apply.adapter_launch("c", "/usr/bin/xsh", "/xnet/src/adapter/loop.xsh", tokens)
+  assert lib.same_tokens(native_c.argv, tokens)
+  let xsh = apply.adapter_launch("xsh", "/usr/bin/xsh", "/xnet/src/adapter/loop.xsh", tokens)
+  assert xsh.program == "/usr/bin/xsh"
+  assert xsh.argv.len() == tokens.len() + 2
+  assert xsh.argv[0] == "/usr/bin/xsh" and xsh.argv[1] == "/xnet/src/adapter/loop.xsh"
+  assert xsh.argv[2] == "xnet-adapter" and xsh.argv[3] == "--wg-bind"
+  assert xsh.argv[-1] == "/run/xnet/adapter-beta.state"
+  if let parsed = lib.adapter_argv_tokens(xsh.argv) {
     assert lib.same_tokens(parsed, tokens)
   }
+  let compiled = apply.adapter_launch("xsh", "/usr/bin/xsh", "/xnet/src/adapter/loop.xsh", tokens, "/opt/xnet-adapter-hybrid")
+  assert compiled.program == "/opt/xnet-adapter-hybrid"
+  assert lib.same_tokens(compiled.argv, tokens)
+  let empty_compiled = apply.adapter_launch("xsh", "/usr/bin/xsh", "/xnet/src/adapter/loop.xsh", tokens, "")
+  assert empty_compiled.program == "/usr/bin/xsh" and empty_compiled.argv.len() == tokens.len() + 2
+  let native_compiled = apply.adapter_launch("c", "/usr/bin/xsh", "/xnet/src/adapter/loop.xsh", tokens, "/opt/xnet-adapter-hybrid")
+  assert lib.same_tokens(native_compiled.argv, tokens)
 }

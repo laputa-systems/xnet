@@ -1,0 +1,135 @@
+== xnet N6-B-UNIT-006 hybrid-compiled XSH adapter: build provenance, package report and profile status ==
+case=N6-B-UNIT-006
+qualification_claim=false
+measurement_only=true
+kind=build-provenance-and-package-report
+date=2026-12-31T23:33Z..2026-12-31T23:39Z
+status=build complete; functional throughput check, dual-optimized measurements, idle PSS and traffic profile NOT RUN
+threadripper_stop_order=2026-12-31T23:39:09Z CoS relayed principal order to stop all threadripper work immediately (principal needs the host; CoS brief cites 23:47Z). The optimized adapter build finished 23:38:20Z, before the order. The only threadripper work after the order was killing the one functional goodput container (killed, exit 137); no benchmark, idle-memory, netns or traffic-profile run was started.
+not_run_reason=threadripper host withdrawn by the CoS/principal stop order; no numbers are reported for the items below without measurement
+xnet_commit=d21efec3a88357cb609db332aef867ae0e9598f0
+xnet_subject=Merge pull request #53 from laputa-systems/lane-relay-rebuild
+xnet_source_unchanged_from_48864c2=git diff 48864c2..d21efec --stat -- src native is empty (#53 was receipt/docs only)
+xnet_build_source=/home/josh/repos/laputa-systems/xnet/.work/tmp/xsh-adapter-src (git worktree, detached at origin/main d21efec3a88357cb609db332aef867ae0e9598f0, fetched 23:32Z)
+xsh_commit=3765de693b1452436b02618079cadfa9dc3aa82f
+xsh_subject=Merge pull request #1847 from laputa-systems/feat/native-kit-consumer
+xsh_note=cos-733 XSH worktree at 3765de693 unchanged; pinned pair release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2 (xsh sha256 a0a332d49c2f89129bb878865d9ae92c9e448893d992ff4a3bb37f01cc5a5ca1; xsht sha256 3c94380c0c9ec8f32a25b1bce88938febc6a9f2220d483634c6dec9ed5daacee)
+native_lex=/home/josh/repos/laputa-systems/xsh/.work/wt/cos-733/.work/target/debug/native-lex sha256=378bb1d239d45c63ba008331f4da1250c2b9525fb7baa8cbcfd99dd1c793a26d bytes=190290024 (same binary as the relay rebuild receipt compiled-relay-rebuild-48864c2.txt)
+host=threadripper (Linux 7.3.9-0-stable #1-Alpine SMP PREEMPT_DYNAMIC 2026-12-17 08:40:30 x86_64)
+container=oci.17166969.xyz/xsh/test@sha256:b95d844cc19c1534c80a0ee1908537fca29b9f972cf1dce8d36491669491d80f (rustc 1.102.0-nightly (5b7b37aef 2026-11-08), cargo 1.102.0-nightly (c07ac2c4d 2026-11-06))
+
+source_digests:
+  src/adapter/loop.xsh sha256=d6ceb8e93bf9a2b8fc3d562b9bce7d4e502d767ce150932211dc3410c752c1ee bytes=28355
+  src/adapter/looplib.xsh sha256=d60fb6ab15fc953b384e79851f0998929393c94794705552b0f812a2f769d2bb bytes=11368
+  source_bundle_sha256 (embedded in the sampler document)=e7f5db3339858ac78d491167b4d250d79f6151cfd3b377e8dd72a157ec02c4d9
+  (xnet worktree source digests match the 48864c2 rebuild receipt for loop.xsh; looplib and the identity/wire modules are unchanged in the range)
+
+build_commands:
+  package=(nice -n 5 docker run --rm --network none --memory 2g -v /home/josh/repos/laputa-systems/xsh/.work/wt/cos-733:/work -v /home/josh/repos/laputa-systems/xnet/.work/tmp/xsh-adapter-src:/xnet:ro -w /work -e XSH_MODULE_PATH=/xnet/src <test image> sh -c "rm -rf /work/.work/tmp/xsh-adapter/package-optimized && mkdir -p /work/.work/tmp/xsh-adapter/package-optimized && /work/.work/target/debug/native-lex package --hybrid /xnet/src/adapter/loop.xsh /work/.work/tmp/xsh-adapter/package-optimized")
+  package_note=the first package attempt omitted the mkdir of the output directory and native-lex failed writing image: No such file or directory after printing the package report; the retry created the directory and exited 0. The report below is from the successful retry.
+  optimized=(nice -n 5 /home/josh/usr/bin/agent-admit --class agent --memory-max 9G --wait 120s -- docker run --rm --network none --memory 9g -v /home/josh/repos/laputa-systems/xsh/.work/wt/cos-733:/work -v /home/josh/repos/laputa-systems/xnet/.work/tmp/xsh-adapter-src:/xnet:ro -w /work -e XSH_MODULE_PATH=/xnet/src -e XSH_NATIVE_PROGRAM=/work/.work/tmp/xsh-adapter/package-optimized -e CARGO_HOME=/work/.work/tmp/optimized/cargo -e CARGO_TARGET_DIR=/work/.work/tmp/optimized/target -e CARGO_PROFILE_RELEASE_DEBUG=0 <test image> sh -c "cd /work && cargo build --locked --offline --jobs 4 --release --features native-lex --bin native-program")
+  timings=optimized: start 23:33:42Z, cargo `Compiling xsh v0.0.1 (/work)` `Finished release profile [optimized] target(s) in 4m 37s`, log closed 23:38:20Z; agent-admit peak 2 MiB of 9216 MiB reserved. Package completed 23:33Z.
+  debug_variant=not built (optional; host stopped before it could matter)
+
+artifacts:
+  optimized_adapter=/home/josh/repos/laputa-systems/xnet/.work/tmp/xsh-adapter/xnet-adapter-hybrid-optimized
+    sha256=528876f0a54cfeb6afad9a34a5f18ccadd3f85f2461383dc6f431ca4703a2ccf bytes=63421800
+    file=ELF 64-bit LSB pie executable, x86-64, version 1 (GNU/Linux), static-pie linked, not stripped
+    build=optimized hybrid (cargo --release --features native-lex --bin native-program), development build, not a release artifact; interpreter paths retained
+    comparison=63,421,800 B vs optimized relay 65,226,984 B (relay-rebuild 98c85743…), C adapter 42,536 B (829ad19a…), and 30.2x the proposed 2,097,152 B size target (size reported for context; no gate claimed)
+  package_outdir=/home/josh/repos/laputa-systems/xsh/.work/wt/cos-733/.work/tmp/xsh-adapter/package-optimized
+    compiled.rs bytes=71501; image bytes=353445; proof bytes=0 (static builds); sources bytes=61433
+
+package_report:
+  result=compiled: 48 of 77 functions; boundaries: 2 sites in 2 functions
+  per_module:
+    src/adapter/loop.xsh           compiled 5   interpreted 23
+    src/adapter/looplib.xsh        compiled 12  interpreted 1
+    src/contracts/identity.xsh     compiled 18  interpreted 5
+    src/contracts/wire.xsh         compiled 13  interpreted 0
+  compiled_loop_functions=usage (line 79), parse_endpoint_or_exit (153), is_timeout (392), same_peer (419), positions_has (800)
+  boundary_sites:
+    compiled function identity.ipv4_text (index 36) -> interpreted identity.bytes_text (target 38, arity 1, Plain) [BOUNDARIES_36]
+    compiled function identity.endpoint_ok (index 50) -> interpreted identity.host_address_ok (target 48, arity 2, Plain) [BOUNDARIES_50]
+    note=neither boundary site is on the per-datagram adapter loop; both are address-text helpers in contracts/identity.xsh
+  interpreted_functions_with_constructs (raw native-lex package output):
+    interpreted: read_private_file: the captured variable euid
+    interpreted: read_grant_file: a call to read_private_file, which is not covered: it uses the captured variable euid
+    interpreted: mono_ms: the captured variable started_ns
+    interpreted: atomic_write_private: ExprModuleCall[fs.open_root]: a result of FsRoot, ExprModuleCall[FsRoot.write_atomic]: a parameter of FsRoot, ExprModuleCall[FsRoot.close]: a parameter of FsRoot
+    interpreted: dump_state: the captured variable counters
+    interpreted: mark_dirty: the captured variable dirty
+    interpreted: count_drop: the captured variable counters
+    interpreted: count_oversized: the captured variable counters
+    interpreted: read_path_file: the captured variable path_file_arg
+    interpreted: relay_fail: the captured variable session, ExprModuleCall[TcpListener.close]: a parameter of TcpListener
+    interpreted: relay_flush_tx: the captured variable session, ExprModuleCall[TcpConnection.send_some]: a parameter of TcpConnection
+    interpreted: relay_begin: the captured variable relay_config, ExprModuleCall[net.connect]: a result of TcpConnection, ExprModuleCall[TcpConnection.tls_connect]: a parameter of TcpConnection, ExprModuleCall[TcpListener.close]: a parameter of TcpListener, ExprModuleCall[TcpConnection.send]: a parameter of TcpConnection
+    interpreted: relay_process_rx: the captured variable session, ExprModuleCall[UdpSocket.send_to]: a parameter of UdpSocket
+    interpreted: relay_io_nonblocking: the captured variable session, ExprModuleCall[TcpConnection.recv]: a parameter of TcpConnection
+    interpreted: relay_queue_send: the captured variable relay_config
+    interpreted: handle_wg_datagram: the captured variable live_path, ExprModuleCall[UdpSocket.send_to]: a parameter of UdpSocket
+    interpreted: handle_underlay_datagram: the captured variable live_path, ExprModuleCall[UdpSocket.send_to]: a parameter of UdpSocket
+    interpreted: drain_wg_nonblocking: the captured variable live_path, ExprModuleCall[UdpSocket.recv_from]: a parameter of UdpSocket
+    interpreted: drain_underlay_nonblocking: the captured variable underlay_sock, ExprModuleCall[UdpSocket.recv_from]: a parameter of UdpSocket
+    interpreted: relay_active: the captured variable session
+    interpreted: idle_slice_ms: the captured variable idle_rounds
+    interpreted: wait_event: the captured variable session, ExprModuleCall[net.wait_any]: a parameter of UdpSocket
+    interpreted: wait_dispatch: the captured variable stopping
+    interpreted: /xnet/src/contracts/identity.xsh.key_from_text: method base64_decode with 0 arguments on Str
+    interpreted: /xnet/src/contracts/identity.xsh.key_text: method base64 with 0 arguments on Bytes
+    interpreted: /xnet/src/contracts/identity.xsh.bytes_text: a pipeline stage Map
+    interpreted: /xnet/src/contracts/identity.xsh.mesh_address_ok: an error that leaves a function without a Result
+    interpreted: /xnet/src/contracts/identity.xsh.host_address_ok: an error that leaves a function without a Result
+    interpreted: /xnet/src/adapter/looplib.xsh.backoff_failed: assignment Mul to Int
+
+quick_checks_done_before_stop_order:
+  help_run=unprivileged container (test image, --network none --memory 1g) 23:38:40Z: `/art/xnet-adapter-hybrid-optimized xnet-adapter --help` with XSH_NATIVE_PROFILE=/prof/help.json XSH_NATIVE_PROFILE_MODE=hybrid -> exit 0, usage text printed, sampler document written (15,689 B; saved as dev/n6/native-compile/receipts/xsh-adapter-help-profile.json sha256 7b8b4e072346dc28c7f31bd47ef5029660559d548cf55c1515a8c9db5afc624b)
+  help_profile=mode=hybrid rate_hz=100 samples=0 dropped=0 functions=77 compiled=48 interpreted=29 unattributed stacks=0; allocations 1,138 events / 160,008 B; boundary calls: interpreted->native into compiled `usage` (function 0, loop.xsh offset 3607..3614) 1 call, 4,088 ns
+  admissibility_of_xnet_hook_checked_statically=the agent's adapter_command now execs the compiled binary with the plan tokens (`xnet-adapter --wg-bind …`), so loop.xsh's args[0]=="xnet-adapter" skip and the daemon's adapter_processes token matcher keep working; unit tests cover adapter_launch/compiled_adapter_binary
+  local_tests=tests/node/apply.xsh + tests/node/daemon.xsh 29 passed / 0 failed (macOS, includes new mounted_executable_validation and extended adapter_launch tests); tests/relay/launch.xsh new xsh_adapter_selection_validates passed; the two pre-existing launch tests (selection_rejects_invalid_and_execs_selected, selected_process_receives_signal) fail identically on unchanged main on macOS (/bin/false / no /proc) — they are Linux tests
+  coverage_converter=dev/n6/native-compile/adapter-profile.xsh converts xsht-native-profile/1 documents to a ranked per-function table and an xsht-profile/1 sites document for `native-lex coverage`; exercised on xsh-adapter-help-profile.json
+  native_lex_coverage_on_empty_sites=functions total 77 covered 41 (strict non-hybrid translate; the hybrid package compiles 48 — native-lex coverage has no --hybrid option) exclusive 0 ns; constructs by function count: the captured variable counters 11, the captured variable session 11, the captured variable started_ns 10, assignment Mul to Int 10, a pipeline stage Map 8, the captured variable live_path 5, the captured variable relay_config 5, the captured variable euid 4, an error that leaves a function without a Result 3, ExprModuleCall[fs.open_root]: a result of FsRoot 2, the captured variable underlay_sock 2, and single-function constructs method base64/base64_decode, dirty, idle_rounds, path_file_arg, stopping
+  goodput_relay_functional_check=NOT COMPLETED: `run-host.xsh --only relay-xsh --adapter-bin <compiled adapter> --relay-bin <rebuilt optimized relay> --repeats 1 --duration-ms 500` started 23:39Z and was stopped by the stop order while the container was running (container exit 137); no result is claimed. A run-host adapter sha256 bug it exposed (adapter sha printed before the goodput sha, read as reversed) was fixed locally afterwards (adapter sha now printed as a keyed `adapter-sha256=` line; not re-run on the host).
+
+not_run:
+  dual_optimized_saturation=C adapter control, interpreted XSH reference and compiled XSH adapter, each with the rebuilt optimized relay 98c85743… (relay-c, relay-xsh, 5 repeats x 2000 ms) — NOT RUN
+  dual_optimized_sweep=sweep-relay-c and sweep-relay-xsh at 50,75,100,125,150,175,200,250 Mbps — NOT RUN
+  direct_paths=direct-xsh / sweep-direct-xsh with the compiled adapter — NOT RUN
+  idle_pss=xnet-adapter-hybrid-optimized idle PSS (3 samples via dev/n6/native-compile/measure.xsh --mode compiled-candidate --spawn) — NOT RUN; interpreted XSH adapter and C adapter baseline PSS also not re-measured
+  n3_adapter_xsh=tests/netns/n3.sh n6-adapter-xsh with the compiled adapter — NOT RUN
+  traffic_profile=sampler document during saturation/sweep traffic (profile-weighted exclusive time) — NOT RUN
+
+profile_weighted_native_coverage:
+  method=the sampler in XSH 3765de693 is built into every native-program (`XSH_NATIVE_PROFILE=<path>`, `XSH_NATIVE_PROFILE_MODE=hybrid`, `XSH_NATIVE_PROFILE_HZ` up to 10000; SIGPROF sampling of the executing thread with frame-pointer unwinding plus per-function calls/completion/allocation/cow/boundary counters; `xsht profile --hybrid` builds its own profiling binary, but the same sampler runs in the normal optimized binary, so a traffic run only needs the env vars and a graceful SIGTERM so finish() writes the document). The compiled adapter wires this through `XNET_XSH_ADAPTER_PROFILE_DIR` (+ `XNET_XSH_ADAPTER_PROFILE_HZ`); the converter dev/n6/native-compile/adapter-profile.xsh aggregates per-device documents into per-function samples and passes the sites document to `native-lex coverage --profile`.
+  measured_samples_for_traffic=NOT MEASURED (no traffic run happened). Measured facts that do exist are only the package report and the `--help` sampler document above.
+  static_measured_coverage:
+    compiled_functions=48 / 77 = 62.3% raw function coverage
+    compiled_share_of_hot_path=0 by construction: the loop's transport procs (wait_event, wait_dispatch, drain_wg_nonblocking, drain_underlay_nonblocking, relay_io_nonblocking, relay_process_rx, handle_wg_datagram, handle_underlay_datagram, relay_queue_send, relay_flush_tx, relay_fail, relay_begin, relay_active, idle_slice_ms, dump_state, count_drop, count_oversized, mark_dirty, mono_ms, read_path_file, read_grant_file, read_private_file, atomic_write_private) are all interpreted; the only compiled loop.xsh procs are usage, parse_endpoint_or_exit, is_timeout, same_peer, positions_has
+    boundary_reachability_risk=is_timeout (called on every recv timeout in drain_wg_nonblocking/drain_underlay_nonblocking/relay_io_nonblocking/wait_event), same_peer (path-file poll) and positions_has (4 calls per wait_any wake in wait_event) are compiled and called from interpreted loop procs, so each call crosses an interpreted->native boundary; likewise compiled looplib helpers called from interpreted loop procs (encode_send per relay TX datagram, decode_stream and frame_decision per relay RX frame, state_text per state dump, mode_text in path compare, backoff_* in relay lifecycle) cross the boundary. Expected effect (estimate, not measured): compiled share of exclusive hot-path time ≈ 0 and a small boundary overhead against the interpreted XSH adapter; no speedup is claimed until measured.
+  hot_path_functions_static_table (role and blockers; weights are static roles, not samples):
+    wait_event            interpreted  blockers=the captured variable session, ExprModuleCall[net.wait_any]: a parameter of UdpSocket  role=every idle wake / slice
+    wait_dispatch         interpreted  blockers=the captured variable stopping                                              role=every idle wake after wait_event
+    drain_wg_nonblocking  interpreted  blockers=the captured variable live_path, ExprModuleCall[UdpSocket.recv_from]        role=every loop round (per WG datagram burst)
+    drain_underlay_nonblocking interpreted blockers=the captured variable underlay_sock, ExprModuleCall[UdpSocket.recv_from] role=every loop round (per underlay datagram burst)
+    relay_io_nonblocking  interpreted  blockers=the captured variable session, ExprModuleCall[TcpConnection.recv]           role=every loop round and TLS-readable wake
+    relay_process_rx      interpreted  blockers=the captured variable session, ExprModuleCall[UdpSocket.send_to]            role=per relay RX frame
+    handle_wg_datagram    interpreted  blockers=the captured variable live_path, ExprModuleCall[UdpSocket.send_to]          role=per WG datagram
+    handle_underlay_datagram interpreted blockers=the captured variable live_path, ExprModuleCall[UdpSocket.send_to]       role=per underlay datagram
+    relay_queue_send      interpreted  blockers=the captured variable relay_config                                         role=per relay TX datagram
+    relay_flush_tx        interpreted  blockers=the captured variable session, ExprModuleCall[TcpConnection.send_some]     role=per relay TX datagram
+    relay_fail            interpreted  blockers=the captured variable session, ExprModuleCall[TcpListener.close]           role=relay error path
+    relay_begin           interpreted  blockers=the captured variable relay_config, ExprModuleCall[net.connect], [TcpConnection.tls_connect], [TcpConnection.send], [TcpListener.close]  role=relay connect/handshake
+    count_drop            interpreted  blockers=the captured variable counters                                              role=per dropped datagram
+    count_oversized       interpreted  blockers=the captured variable counters                                              role=oversized datagram
+    dump_state            interpreted  blockers=the captured variable counters                                              role=state write (periodic/SIGHUP)
+    mark_dirty            interpreted  blockers=the captured variable dirty                                                 role=per state-changing datagram
+    mono_ms               interpreted  blockers=the captured variable started_ns                                            role=several calls per loop round
+    relay_active / idle_slice_ms interpreted blockers=the captured variable session / idle_rounds                          role=per wait_event and per idle round
+    read_path_file / read_grant_file / read_private_file / atomic_write_private interpreted blockers=captured path_file_arg/euid and ExprModuleCall[fs.open_root, FsRoot.write_atomic, FsRoot.close]  role=path poll and state write
+    compiled-but-boundary-crossed hot helpers: is_timeout (blocked? compiled; called from interpreted procs), positions_has (compiled), same_peer (compiled); looplib encode_send/decode_stream/frame_decision/state_text/mode_text/backoff_bound/backoff_failed(interpreted)/parse_path_text/parse_endpoint/format_endpoint/encode_bind/decode_stream/zero_counters/backoff_start (compiled except backoff_failed)
+  top_interpreter_boundary_priorities_for_xsh_compiler (from the package report, by hot-path weight):
+    1. captured top-level variables (`var counters`, `session`, `live_path`, `dirty`, `stopping`, `relay_config`, `path_file_arg`, `idle_rounds`, `started_ns`, `underlay_sock`, `euid`) — blocks 11 of the 23 interpreted loop procs plus dump_state/count_* /mark_dirty/mono_ms/idle_slice_ms/wait_dispatch/read_path_file; admitting mutable captured variables by reference is the single largest unlock for the adapter loop.
+    2. module values as parameters/results (`UdpSocket.recv_from`/`send_to`, `net.wait_any`, `TcpConnection.recv`/`send_some`/`send`/`tls_connect`, `net.connect`, `TcpListener.close`) — blocks drain_*/handle_*/relay_*/wait_event; admitting module handles across compiled proc boundaries unlocks the whole per-datagram path.
+    3. after 1+2 the remaining loop blockers are trivial (none besides captured vars/module calls); remaining non-loop blockers: `assignment Mul to Int` (looplib backoff_failed, 1 fn), `a pipeline stage Map` (8 identity functions), `an error that leaves a function without a Result` (3 identity functions), `method base64`/`base64_decode` (2 identity functions), `ExprModuleCall[fs.open_root]`/FsRoot params (atomic_write_private, 2 fns).
+    tooling_priority=native-lex coverage currently ranks with strict (non-hybrid) translate (41 of 77 covered vs the hybrid package's 48); a --hybrid mode over translate_hybrid would weight the same coverage table the optimized binary embeds. `xsht profile --hybrid` needs a clean XSH checkout and rebuilds the profiling profile; for the adapter the in-binary sampler (XSH_NATIVE_PROFILE) + adapter-profile.xsh avoids that rebuild.

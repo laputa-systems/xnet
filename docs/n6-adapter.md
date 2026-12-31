@@ -39,6 +39,54 @@ history). The interpreted CPU per MiB (≈20–55× the C
 adapter) is expected and recorded as the case for native compilation
 (`N6-B-UNIT-002`).
 
+## Hybrid-compiled XSH adapter (`XNET_XSH_ADAPTER_BIN`, `N6-B-UNIT-006`)
+
+The XSH adapter loop can run as a hybrid-compiled native executable (XSH 3765de693
+`native-lex package --hybrid src/adapter/loop.xsh` + `cargo build --release
+--features native-lex --bin native-program`) instead of the interpreter. It is
+selected per process environment, **only with `adapter_mode: "xsh"`**:
+
+- `XNET_XSH_ADAPTER_BIN=<absolute executable>`: validated by
+  `lib.validate_mounted_executable` (absolute, no dot components, regular,
+  executable, not group/world writable; owner may differ so a read-only mount
+  works). When set, `agentlib.adapter_command` launches
+  `<binary> xnet-adapter --wg-bind …` with the same plan tokens as the
+  interpreted path, so the daemon's `lib.adapter_processes` token matcher and
+  `loop.xsh`'s `args[0] == "xnet-adapter"` skip both keep working; `sync` and
+  `status` validate the variable. Unset (or empty) is byte-identical to before:
+  `runtime script tokens…`. `apply.adapter_launch` returns the `AdapterLaunch`
+  program and argv; `apply.adapter_is_xsh` is unchanged.
+- `XNET_XSH_ADAPTER_PROFILE_DIR=<absolute directory>` (optional, compiled
+  adapter only): the agent passes `XSH_NATIVE_PROFILE=<dir>/<device>.json`,
+  `XSH_NATIVE_PROFILE_MODE=hybrid` and optional `XNET_XSH_ADAPTER_PROFILE_HZ`
+  to the child, so the in-binary XSH sampler writes one
+  `xsht-native-profile/1` document per adapter on graceful exit.
+- Harness: `dev/n6/goodput/measure.xsh` (`--check` validates the env, records
+  `xsh_adapter_bin`/`xsh_adapter_sha256` in the receipt environment, matches
+  compiled adapters by their `xnet-adapter ` cmdline in `/proc`, stops profiled
+  adapters with SIGTERM so the sampler document is written) and
+  `dev/n6/goodput/run-host.xsh --adapter-bin HOST_PATH` (env
+  `XNET_XSH_ADAPTER_BIN` on the host; stages the binary to
+  `<stage>/adapter-bin`, verifies and records its sha256 in the wrapper as
+  `xsh_adapter_bin`/`xsh_adapter_sha256`, mounts it read-only at
+  `/xnet-adapter-xsh`, sets `XNET_XSH_ADAPTER_BIN=/xnet-adapter-xsh` for
+  `adapter_mode=xsh` stages only; C stages stay on the C adapter).
+  `dev/n6/native-compile/adapter-profile.xsh` converts sampler documents into
+  a ranked per-function table and an `xsht-profile/1` sites document for
+  `native-lex coverage --profile`.
+- Built artifact (xnet `d21efec3`, XSH `3765de693`): package compiled 48 of 77
+  functions, 2 boundary sites in 2 functions; optimized binary sha256
+  `528876f0a54cfeb6afad9a34a5f18ccadd3f85f2461383dc6f431ca4703a2ccf`, 63,421,800 B
+  (`dev/n6/native-compile/receipts/xsh-adapter-hybrid.txt`). All 23 loop
+  transport procs are interpreted (captured top-level variables and module
+  handles as parameters), so the compiled share of the per-datagram hot path is
+  0% by construction.
+- Status: the optimized hybrid adapter was built 2026-12-31T23:38:20Z; the
+  dual-optimized goodput/sweep/idle-PSS/netns measurements are **NOT RUN**
+  because the CoS relayed a principal order at 23:39:09Z to stop all
+  threadripper work (see [owner-decisions.md](owner-decisions.md)). No
+  throughput or memory numbers are claimed yet.
+
 ## Decision (2026-12-29): A3 deferred
 
 Owner/CoS decision relayed 2026-12-29 13:18Z ([owner-decisions.md](owner-decisions.md)):

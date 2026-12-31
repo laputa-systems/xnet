@@ -54,6 +54,7 @@ adapter_all_pids() {
     esac
     cmd=$(tr '\0' ' ' < "$d/cmdline" 2>/dev/null || true)
     case "$cmd" in
+      "xnet-adapter "*) printf '%s\n' "${d#/proc/}"; continue ;;
       *"/adapter/loop.xsh"*) printf '%s\n' "${d#/proc/}"; continue ;;
     esac
   done
@@ -272,6 +273,8 @@ type Environment = {
   xsh_version: Str,
   xsh_sha256: Str,
   adapter_mode: Str,
+  xsh_adapter_bin: Str,
+  xsh_adapter_sha256: Str,
   load1_before: Float,
   load5_before: Float,
   load15_before: Float,
@@ -378,6 +381,10 @@ var relay_stop = ""
 var relay_log = ""
 var relay_pid = 0
 var relay_summary = ""
+var xsh_adapter_bin = ""
+var xsh_adapter_sha256 = ""
+var xsh_adapter_profile_dir = ""
+var xsh_adapter_profile_hz = ""
 var xnet_path_verified = "not-run"
 var xnet_phase_mode = ""
 var sweep_points: List[SweepPoint] = []
@@ -410,6 +417,9 @@ proc read_text_opt(path_text: Str) -> Str {
 proc child_env() -> Map[Bytes] {
   var values: Map[Bytes] = {PATH: bytes.from_text(DEFAULT_PATH), XSH_MODULE_PATH: bytes.from_text("/xnet/src"), XNET_ROOT: bytes.from_text(REPO), XNET_XSH: bytes.from_text(xsh_bin)}
   if !relay_bin.is_empty() { values["XNET_RELAY_BIN"] = bytes.from_text(relay_bin) }
+  if !xsh_adapter_bin.is_empty() { values["XNET_XSH_ADAPTER_BIN"] = bytes.from_text(xsh_adapter_bin) }
+  if !xsh_adapter_profile_dir.is_empty() { values["XNET_XSH_ADAPTER_PROFILE_DIR"] = bytes.from_text(xsh_adapter_profile_dir) }
+  if !xsh_adapter_profile_hz.is_empty() { values["XNET_XSH_ADAPTER_PROFILE_HZ"] = bytes.from_text(xsh_adapter_profile_hz) }
   values
 }
 
@@ -1618,6 +1628,8 @@ proc environment_record(env_before: List[Float], env_after: List[Float]) -> Envi
     xsh_version: xsh_version,
     xsh_sha256: xsh_sha,
     adapter_mode: adapter_mode,
+    xsh_adapter_bin: xsh_adapter_bin,
+    xsh_adapter_sha256: xsh_adapter_sha256,
     load1_before: env_before[0],
     load5_before: env_before[1],
     load15_before: env_before[2],
@@ -1801,6 +1813,55 @@ proc run_baseline_phase(include_net_bench: Bool) {
   print "baseline-teardown: wg0 deleted from a and b"
 }
 
+proc safe_absolute_path(text: Str) -> Bool {
+  if !text.starts_with("/") or text.byte_len() <= 1 { return false }
+  if !rx"^/[A-Za-z0-9_./-]+$".matches(text) { return false }
+  for component in text.split("/") {
+    if component == "." or component == ".." { return false }
+  }
+  true
+}
+
+proc stop_adapters_gracefully() {
+  var pids: List[Int] = []
+  for ns in ["a", "b"] {
+    let listing = sh_lib(f"adapter_pids_in_ns {ns}")
+    for line in listing.split("\n") {
+      let trimmed = line.trim()
+      if !trimmed.is_empty() {
+        let pid = trimmed.parse_int() ?? 0
+        if pid > 0 { pids = [@pids, pid] }
+      }
+    }
+  }
+  for pid in pids { let _ = process.kill(pid, signal: "SIGTERM") }
+  var attempts = 0
+  var alive = true
+  while alive and attempts < 100 {
+    alive = false
+    for pid in pids {
+      if pid_alive(pid) { alive = true }
+    }
+    if alive {
+      sleep_ms(50)
+      attempts += 1
+    }
+  }
+  var forced = 0
+  for pid in pids {
+    if pid_alive(pid) {
+      let _ = process.kill(pid, signal: "SIGKILL")
+      forced += 1
+    }
+  }
+  print f"xsh-adapter-stop: pids={pids.len()} graceful={forced == 0} forced={forced}"
+}
+
+proc report_adapter_profiles() {
+  let listing = sh_capture(f"ls -l {xsh_adapter_profile_dir} 2>/dev/null || true", 5000).stdout.trim()
+  print f"xsh-adapter-profile-files: {listing.replace("\n", with: "; ")}"
+}
+
 proc finish_xnet_phase(is_relay: Bool) {
   refresh_adapters("a")
   refresh_adapters("b")
@@ -1824,6 +1885,10 @@ proc finish_xnet_phase(is_relay: Bool) {
     }
   }
   stop_controller()
+  if !xsh_adapter_profile_dir.is_empty() {
+    stop_adapters_gracefully()
+    report_adapter_profiles()
+  }
 }
 
 proc run_xnet_phase(is_relay: Bool) {
@@ -1908,6 +1973,50 @@ proc main() {
   } else if adapter_mode != "c" and adapter_mode != "xsh" {
     die(f"unknown XNET_ADAPTER_MODE {adapter_mode}")
   }
+  if let Ok(selected) = e"XNET_XSH_ADAPTER_BIN" {
+    if selected.is_empty() { die("XNET_XSH_ADAPTER_BIN must name an executable file") }
+    xsh_adapter_bin = selected
+  }
+  if let Ok(selected) = e"XNET_XSH_ADAPTER_PROFILE_DIR" {
+    if selected.is_empty() { die("XNET_XSH_ADAPTER_PROFILE_DIR must name a directory") }
+    xsh_adapter_profile_dir = selected
+  }
+  if let Ok(selected) = e"XNET_XSH_ADAPTER_PROFILE_HZ" {
+    xsh_adapter_profile_hz = selected
+  }
+  if !xsh_adapter_bin.is_empty() {
+    if adapter_mode != "xsh" {
+      die(f"XNET_XSH_ADAPTER_BIN requires XNET_ADAPTER_MODE=xsh (got {adapter_mode})")
+    }
+    if !safe_absolute_path(xsh_adapter_bin) {
+      die(f"XNET_XSH_ADAPTER_BIN must be a safe absolute path: {xsh_adapter_bin}")
+    }
+    let checked = sh_capture(f"test -f {xsh_adapter_bin} && test -x {xsh_adapter_bin}", 5000)
+    if checked.exit != 0 {
+      die(f"XNET_XSH_ADAPTER_BIN must be a regular executable file: {xsh_adapter_bin}")
+    }
+    xsh_adapter_sha256 = sh_capture(f"sha256sum {xsh_adapter_bin} 2>/dev/null | cut -d' ' -f1 || shasum -a 256 {xsh_adapter_bin} | cut -d' ' -f1", 5000).stdout.trim()
+    print f"xsh-adapter-selection: xsh-adapter-mode=compiled xsh-adapter-bin={xsh_adapter_bin} sha256={xsh_adapter_sha256}"
+  } else if adapter_mode == "xsh" {
+    print "xsh-adapter-selection: xsh-adapter-mode=interpreted"
+  }
+  if !xsh_adapter_profile_dir.is_empty() {
+    if xsh_adapter_bin.is_empty() {
+      die("XNET_XSH_ADAPTER_PROFILE_DIR requires XNET_XSH_ADAPTER_BIN")
+    }
+    if !safe_absolute_path(xsh_adapter_profile_dir) {
+      die(f"XNET_XSH_ADAPTER_PROFILE_DIR must be a safe absolute path: {xsh_adapter_profile_dir}")
+    }
+    let made = sh_capture(f"mkdir -p {xsh_adapter_profile_dir}", 5000)
+    if made.exit != 0 { die(f"XNET_XSH_ADAPTER_PROFILE_DIR cannot be created: {xsh_adapter_profile_dir}") }
+    print f"xsh-adapter-profile-dir={xsh_adapter_profile_dir} hz={xsh_adapter_profile_hz}"
+  }
+  for argument in args {
+    if argument == "--check" {
+      print f"xsh-adapter-check: ok phase={phase} adapter_mode={adapter_mode}"
+      exit 0
+    }
+  }
   if is_sweep {
     sweep_rates = parse_sweep_rates(phase)
   }
@@ -1974,7 +2083,7 @@ proc main() {
 
 for argument in args {
   if argument == "--help" {
-    print "usage: /xsh /xnet/dev/n6/goodput/measure.xsh (env: XNET_PHASE=ceiling|direct|relay|sweep-baseline|sweep-direct|sweep-relay, XNET_ADAPTER_MODE=c|xsh, XNET_REPEATS, XNET_DURATION_MS, XNET_FLOWS, XNET_SWEEP_RATES_MBPS, XNET_GOODPUT_BIN, XNET_RECEIPT_DIR, XNET_RECEIPT_NAME)"
+    print "usage: /xsh /xnet/dev/n6/goodput/measure.xsh [--check] (env: XNET_PHASE=ceiling|direct|relay|sweep-baseline|sweep-direct|sweep-relay, XNET_ADAPTER_MODE=c|xsh, XNET_XSH_ADAPTER_BIN, XNET_XSH_ADAPTER_PROFILE_DIR, XNET_XSH_ADAPTER_PROFILE_HZ, XNET_REPEATS, XNET_DURATION_MS, XNET_FLOWS, XNET_SWEEP_RATES_MBPS, XNET_GOODPUT_BIN, XNET_RECEIPT_DIR, XNET_RECEIPT_NAME)"
     exit 0
   }
 }

@@ -495,16 +495,30 @@ export pure adapter_is_xsh(mode: Str?) -> Bool {
   false
 }
 
-## The exact child argv for one adapter plan. The native adapter runs with
-## `tokens` (whose first entry is its `xnet-adapter` argv0); the XSH adapter
-## runs under `runtime` as `runtime script tokens...`, so the loop sees the
-## same tokens as its script arguments and the daemon can still match the
-## `xnet-adapter` argv tokens in the process list.
-export pure adapter_launch_argv(mode: Str?, runtime: Str, script: Str, tokens: List[Str]) -> List[Str] {
-  if !adapter_is_xsh(mode) { return tokens }
+## The program and child argv for one adapter plan.
+export type AdapterLaunch = { program: Str, argv: List[Str] }
+
+## The exact program and child argv for one adapter plan. The native adapter
+## runs with `tokens` (whose first entry is its `xnet-adapter` argv0); the XSH
+## adapter runs under `runtime` as `runtime script tokens...`, so the loop sees
+## the same tokens as its script arguments, or, when `compiled_bin` names a
+## built hybrid adapter executable, as `compiled_bin tokens...` with the same
+## `xnet-adapter` argv0 so the daemon still matches the `xnet-adapter` argv
+## tokens in the process list.
+export pure adapter_launch(
+  mode: Str?,
+  runtime: Str,
+  script: Str,
+  tokens: List[Str],
+  compiled_bin: Str? = null,
+) -> AdapterLaunch {
+  if !adapter_is_xsh(mode) { return AdapterLaunch(program: runtime, argv: tokens) }
+  if let binary = compiled_bin {
+    if !binary.is_empty() { return AdapterLaunch(program: binary, argv: tokens) }
+  }
   var out: List[Str] = [runtime, script]
   for token in tokens { out = [@out, token] }
-  out
+  AdapterLaunch(program: runtime, argv: out)
 }
 
 ## Builds the exact adapter argv tokens for one desired peer. Direct mode keeps

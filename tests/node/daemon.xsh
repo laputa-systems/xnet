@@ -780,6 +780,26 @@ test daemon_stop_file_and_reload_file { |ctx| {
   assert fp"{reload_arg}".kind()? == null
 }}
 
+test mounted_executable_validation { |ctx| {
+  let good = fp"{ctx.temp_root}/adapter-good"
+  good.write("#!/bin/sh\nexit 0\n", mode: 0o600)
+  good.chmod(0o700)
+  assert lib.validate_mounted_executable(good.display(), "XNET_XSH_ADAPTER_BIN") is Ok(_)
+  assert lib.validate_mounted_executable("relative/path", "XNET_XSH_ADAPTER_BIN") is Err(_)
+  assert lib.validate_mounted_executable(f"{ctx.temp_root}/missing", "XNET_XSH_ADAPTER_BIN") is Err(_)
+  let writable = fp"{ctx.temp_root}/adapter-writable"
+  writable.write("#!/bin/sh\nexit 0\n", mode: 0o600)
+  writable.chmod(0o770)
+  assert lib.validate_mounted_executable(writable.display(), "XNET_XSH_ADAPTER_BIN") is Err(_)
+  let plain = fp"{ctx.temp_root}/adapter-plain"
+  plain.write("data", mode: 0o600)
+  assert lib.validate_mounted_executable(plain.display(), "XNET_XSH_ADAPTER_BIN") is Err(_)
+  let selected = env ({XNET_XSH_ADAPTER_BIN: good.display()}) { agentlib.compiled_adapter_binary()? }?
+  assert selected == good.display()
+  let unset = env ({XNET_XSH_ADAPTER_BIN: ""}) { agentlib.compiled_adapter_binary()? }?
+  assert unset == ""
+} }
+
 test adapter_argv_tokens_and_launch_paths {
   let tokens: List[Str] = ["xnet-adapter", "--wg-bind", "127.0.0.1:51830", "--state", "/run/xnet/adapter-beta.state"]
   if let native = lib.adapter_argv_tokens(tokens) {
@@ -817,6 +837,10 @@ test adapter_argv_tokens_and_launch_paths {
   let plans = agentlib.adapter_plans({...cfg, adapter_mode: "xsh"}, desired, null, {})?
   assert plans.len() == 1 and plans[0].device == "beta"
   assert plans[0].tokens[0] == "xnet-adapter"
-  let argv = apply.adapter_launch_argv("xsh", runtime, "/xnet/src/adapter/loop.xsh", plans[0].tokens)
-  assert argv[0] == runtime and argv[1] == "/xnet/src/adapter/loop.xsh" and argv[2] == "xnet-adapter"
+  let launch = apply.adapter_launch("xsh", runtime, "/xnet/src/adapter/loop.xsh", plans[0].tokens)
+  assert launch.program == runtime and launch.argv[0] == runtime and launch.argv[1] == "/xnet/src/adapter/loop.xsh" and launch.argv[2] == "xnet-adapter"
+  let compiled = apply.adapter_launch("xsh", runtime, "/xnet/src/adapter/loop.xsh", plans[0].tokens, "/opt/xnet-adapter-hybrid")
+  assert compiled.program == "/opt/xnet-adapter-hybrid"
+  assert lib.same_tokens(compiled.argv, plans[0].tokens)
+  assert lib.same_tokens(lib.adapter_argv_tokens(compiled.argv) ?? [], plans[0].tokens)
 }

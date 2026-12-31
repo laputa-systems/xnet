@@ -18,10 +18,20 @@
 ##! dev/n6/goodput/sweep-summary.xsh).
 ##!
 ##! Usage: xsh dev/n6/goodput/run-host.xsh [--host H] [--image NAME]
-##!   [--tools DIR] [--stage DIR] [--bin HOST_PATH] [--relay-bin HOST_PATH] [--receipt-dest DIR]
+##!   [--tools DIR] [--stage DIR] [--bin HOST_PATH] [--relay-bin HOST_PATH]
+##!   [--adapter-bin HOST_PATH] [--receipt-dest DIR]
 ##!   [--only STAGE[,STAGE...]] [--repeats N] [--duration-ms N]
 ##!   [--rtt-repeats N] [--max-wait-secs N] [--load-gate N] [--allow-dirty]
 ##!   [--sweep-rates MBPS[,MBPS...]]
+##!
+##! --relay-bin (env XNET_RELAY_BIN) and --adapter-bin (env
+##! XNET_XSH_ADAPTER_BIN) stage an absolute executable path from the remote
+##! host into a fresh --stage directory, verify its sha256 and mount it
+##! read-only: the relay at /xnet-relay with XNET_RELAY_BIN=/xnet-relay, the
+##! hybrid-compiled XSH adapter at /xnet-adapter-xsh with
+##! XNET_XSH_ADAPTER_BIN=/xnet-adapter-xsh for stages with adapter_mode=xsh
+##! only (C-adapter stages keep the built adapter). The wrapper header records
+##! the staged path and sha256 of both.
 ##!
 ##! --only accepts `all` (the saturation stages), `sweep` (all five sweep
 ##! stages), or comma-separated stage names; `--only all,sweep` runs both.
@@ -54,6 +64,7 @@ type Options = {
   stage: Str,
   bin: Str,
   relay_bin: Str?,
+  adapter_bin: Str?,
   receipt_dest: Str,
   only: Str,
   repeats: Int,
@@ -207,7 +218,7 @@ proc run_sweep_summary(root: Str, options: Options) -> Result[Unit, Str] {
   Ok(())
 }
 
-proc run_stage(options: Options, stage: Str, phase: Str, adapter_mode: Str, net_bench_flag: Bool, image_id: Str, binary_sha: Str, binary_rustc: Str, lock_sha: Str, source_commit: Str, root: Str, xsh_sha: Str, docker_meta: Str) -> Result[Unit, Str] {
+proc run_stage(options: Options, stage: Str, phase: Str, adapter_mode: Str, net_bench_flag: Bool, image_id: Str, binary_sha: Str, adapter_sha: Str, binary_rustc: Str, lock_sha: Str, source_commit: Str, root: Str, xsh_sha: Str, docker_meta: Str) -> Result[Unit, Str] {
   let override = options.load_gate > 0.0
   let state = host_state(options.host)
   let threshold = if override { options.load_gate } else { state.cpus.float() / 4.0 }
@@ -225,6 +236,10 @@ proc run_stage(options: Options, stage: Str, phase: Str, adapter_mode: Str, net_
   let timeout_secs = if sweep { 1800 } else { 900 }
   let ssh_timeout_ms = if sweep { 1900000 } else { 960000 }
   let relay_mount = if options.relay_bin != null { " -e XNET_RELAY_BIN=/xnet-relay -v '" + options.stage + "/relay-bin:/xnet-relay:ro'" } else { "" }
+  let adapter_override = options.adapter_bin != null and adapter_mode == "xsh"
+  let adapter_mount = if adapter_override {
+    " -e XNET_XSH_ADAPTER_BIN=/xnet-adapter-xsh -v '" + options.stage + "/adapter-bin:/xnet-adapter-xsh:ro'"
+  } else { "" }
   let docker_script = "set -eu\n" +
     "sudo -n timeout -k 10 " + f"{timeout_secs}" + " docker run --rm --privileged --network none --name '" + container + "'" +
     " -e XNET_PHASE='" + phase + "'" +
@@ -251,6 +266,7 @@ proc run_stage(options: Options, stage: Str, phase: Str, adapter_mode: Str, net_
     " -v '" + options.bin + ":/bin/goodput:ro'" +
     " -v '" + options.tools + "/xsh:/xsh:ro'" +
     relay_mount +
+    adapter_mount +
     " '" + options.image + "' /xsh /xnet/dev/n6/goodput/measure.xsh\n"
   let docker_line = docker_script.replace("\n", with: "; ").trim()
   let run_out = ssh_run(options.host, docker_script, ssh_timeout_ms)
@@ -276,6 +292,12 @@ proc run_stage(options: Options, stage: Str, phase: Str, adapter_mode: Str, net_
   header += f"stage={stage}\n"
   header += f"phase={phase}\n"
   header += f"adapter_mode={adapter_mode}\n"
+  if adapter_override {
+    header += f"xsh_adapter_bin={options.adapter_bin} mounted=/xnet-adapter-xsh\n"
+    header += f"xsh_adapter_sha256={adapter_sha}\n"
+  } else if options.adapter_bin != null {
+    header += "xsh_adapter_override=unused (adapter_mode=c runs the C adapter)\n"
+  }
   header += "qualification_claim=false\n"
   header += "measurement_only=true\n"
   header += f"date={date_text}\n"
@@ -345,6 +367,7 @@ proc run_host() -> Result[Unit, Str] {
     stage: env.get("XNET_STAGE") ?? "/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-goodput",
     bin: env.get("XNET_GOODPUT_BIN_REMOTE") ?? "/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-goodput-target/release/goodput",
     relay_bin: e"XNET_RELAY_BIN" ?? null,
+    adapter_bin: e"XNET_XSH_ADAPTER_BIN" ?? null,
     receipt_dest: env.get("XNET_GOODPUT_RECEIPT_DEST") ?? "dev/n6/goodput/receipts",
     only: env.get("XNET_GOODPUT_ONLY") ?? "all",
     repeats: (env.get("XNET_GOODPUT_REPEATS") ?? "5").parse_int() ?? 5,
@@ -378,6 +401,9 @@ proc run_host() -> Result[Unit, Str] {
     } else if argument == "--relay-bin" and index + 1 < args.len() {
       opts.relay_bin = args[index + 1]
       index += 2
+    } else if argument == "--adapter-bin" and index + 1 < args.len() {
+      opts.adapter_bin = args[index + 1]
+      index += 2
     } else if argument == "--receipt-dest" and index + 1 < args.len() {
       opts.receipt_dest = args[index + 1]
       index += 2
@@ -409,7 +435,7 @@ proc run_host() -> Result[Unit, Str] {
       opts.allow_dirty = true
       index += 1
     } else if argument == "--help" {
-      print "usage: xsh dev/n6/goodput/run-host.xsh [--host H] [--image NAME] [--tools DIR] [--stage DIR] [--bin HOST_PATH] [--relay-bin HOST_PATH] [--receipt-dest DIR] [--only STAGE[,STAGE...]|all|sweep] [--repeats N] [--duration-ms N] [--flows N] [--rtt-repeats N] [--max-wait-secs N] [--load-gate N] [--sweep-rates MBPS[,MBPS...]] [--allow-dirty]"
+      print "usage: xsh dev/n6/goodput/run-host.xsh [--host H] [--image NAME] [--tools DIR] [--stage DIR] [--bin HOST_PATH] [--relay-bin HOST_PATH] [--adapter-bin HOST_PATH] [--receipt-dest DIR] [--only STAGE[,STAGE...]|all|sweep] [--repeats N] [--duration-ms N] [--flows N] [--rtt-repeats N] [--max-wait-secs N] [--load-gate N] [--sweep-rates MBPS[,MBPS...]] [--allow-dirty]"
       return Ok(())
     } else {
       return Err(f"bad option {argument}")
@@ -425,8 +451,18 @@ proc run_host() -> Result[Unit, Str] {
     for component in relay_bin.split("/") {
       if component == "." or component == ".." { return Err("XNET_RELAY_BIN must not contain dot components") }
     }
+  }
+  if let adapter_bin = opts.adapter_bin {
+    if !adapter_bin.starts_with("/") or !rx"^/[A-Za-z0-9_./-]+$".matches(adapter_bin) {
+      return Err("XNET_XSH_ADAPTER_BIN must be a safe absolute path on the remote host")
+    }
+    for component in adapter_bin.split("/") {
+      if component == "." or component == ".." { return Err("XNET_XSH_ADAPTER_BIN must not contain dot components") }
+    }
+  }
+  if opts.relay_bin != null or opts.adapter_bin != null {
     if !opts.stage.starts_with("/") or !rx"^/[A-Za-z0-9_./-]+$".matches(opts.stage) {
-      return Err("compiled relay requires a safe absolute stage path")
+      return Err("a staged relay or adapter binary requires a safe absolute stage path")
     }
     for component in opts.stage.split("/") {
       if component == "." or component == ".." { return Err("stage must not contain dot components") }
@@ -453,10 +489,12 @@ proc run_host() -> Result[Unit, Str] {
   print f"bin={opts.bin}"
   print f"cargo-lock-sha256={lock_sha}"
   print f"toolchain={toolchain}"
+  let staged_prepare = if opts.relay_bin != null or opts.adapter_bin != null {
+    "if test -e '" + opts.stage + "' || test -L '" + opts.stage + "'; then printf '%s\\n' 'binary stage already exists' >&2; exit 1; fi\n" +
+    "mkdir '" + opts.stage + "'\n"
+  } else { "" }
   let relay_prepare = if let relay_bin = opts.relay_bin {
     "if ! test -f '" + relay_bin + "' || ! test -x '" + relay_bin + "' || test -L '" + relay_bin + "'; then printf '%s\\n' 'invalid relay binary' >&2; exit 1; fi\n" +
-    "if test -e '" + opts.stage + "' || test -L '" + opts.stage + "'; then printf '%s\\n' 'relay stage already exists' >&2; exit 1; fi\n" +
-    "mkdir '" + opts.stage + "'\n" +
     "cp '" + relay_bin + "' '" + opts.stage + "/relay-bin'\n" +
     "source_sum=$(sha256sum '" + relay_bin + "')\n" +
     "staged_sum=$(sha256sum '" + opts.stage + "/relay-bin')\n" +
@@ -464,7 +502,16 @@ proc run_host() -> Result[Unit, Str] {
     "staged_hash=$(printf '%s' \"$staged_sum\" | cut -d' ' -f1)\n" +
     "test \"$source_hash\" = \"$staged_hash\"\n"
   } else { "" }
-  let stage_dirs = if opts.relay_bin != null {
+  let adapter_prepare = if let adapter_bin = opts.adapter_bin {
+    "if ! test -f '" + adapter_bin + "' || ! test -x '" + adapter_bin + "' || test -L '" + adapter_bin + "'; then printf '%s\\n' 'invalid adapter binary' >&2; exit 1; fi\n" +
+    "cp '" + adapter_bin + "' '" + opts.stage + "/adapter-bin'\n" +
+    "source_sum=$(sha256sum '" + adapter_bin + "')\n" +
+    "staged_sum=$(sha256sum '" + opts.stage + "/adapter-bin')\n" +
+    "source_hash=$(printf '%s' \"$source_sum\" | cut -d' ' -f1)\n" +
+    "staged_hash=$(printf '%s' \"$staged_sum\" | cut -d' ' -f1)\n" +
+    "test \"$source_hash\" = \"$staged_hash\"\n"
+  } else { "" }
+  let stage_dirs = if opts.relay_bin != null or opts.adapter_bin != null {
     "mkdir '" + opts.stage + "/repo' '" + opts.stage + "/out'\n"
   } else {
     "rm -rf '" + opts.stage + "/repo' '" + opts.stage + "/out'\n" +
@@ -474,14 +521,26 @@ proc run_host() -> Result[Unit, Str] {
     "test -x '" + opts.tools + "/xsh'\n" +
     "test \"$(sha256sum '" + opts.tools + "/xsh' | cut -d' ' -f1)\" = '" + XSH_SHA_LINUX_X86_64 + "'\n" +
     "test -x '" + opts.bin + "'\n" +
+    staged_prepare +
     relay_prepare +
+    adapter_prepare +
     stage_dirs +
-    "sha256sum '" + opts.bin + "' | cut -d' ' -f1\n"
+    "sha256sum '" + opts.bin + "' | cut -d' ' -f1\n" +
+    (if opts.adapter_bin != null { "printf 'adapter-sha256=%s\\n' \"$(sha256sum '" + opts.stage + "/adapter-bin' | cut -d' ' -f1)\"\n" } else { "" })
   let prepared = ssh_run(opts.host, prepare, 30000)
   if prepared.exit != 0 {
     return Err(f"remote prep failed: {prepared.stderr.trim()}")
   }
-  let binary_sha = prepared.stdout.trim().split("\n")[0].trim()
+  let prepared_lines = prepared.stdout.trim().split("\n")
+  let binary_sha = prepared_lines[0].trim()
+  var adapter_sha = ""
+  for line in prepared_lines {
+    let trimmed = line.trim()
+    if trimmed.starts_with("adapter-sha256=") { adapter_sha = trimmed["adapter-sha256=".byte_len()..] }
+  }
+  if opts.adapter_bin != null and adapter_sha.is_empty() {
+    return Err("adapter binary sha256 missing after staging")
+  }
   let image_meta = ssh_run(opts.host, "sudo -n docker image inspect '" + opts.image + "' --format '{{.Id}} {{.Architecture}} {{.Os}}'\n", 15000).stdout.trim()
   if !image_meta.starts_with("sha256:") {
     return Err(f"image inspect failed for {opts.image}: {image_meta}")
@@ -489,6 +548,10 @@ proc run_host() -> Result[Unit, Str] {
   let image_id = image_meta.split(" ")[0].trim()
   print f"image-id={image_id}"
   print f"binary-sha256={binary_sha}"
+  if opts.adapter_bin != null {
+    print f"adapter-bin={opts.adapter_bin}"
+    print f"adapter-sha256={adapter_sha}"
+  }
   let pack = "tar --no-xattrs --exclude='./.work' --exclude='./.git' -cf - -C '" + root + "' . 2>/dev/null | ssh -o BatchMode=yes " + opts.host + " \"tar xf - -C '" + opts.stage + "/repo'\""
   let packing = sh(pack, 90000)
   if packing.exit != 0 {
@@ -511,7 +574,7 @@ proc run_host() -> Result[Unit, Str] {
     if stage == "sweep-direct-xsh" { phase = "sweep-direct"; adapter_mode = "xsh"; sweep_stages_run += 1 }
     if stage == "sweep-relay-c" { phase = "sweep-relay"; adapter_mode = "c"; sweep_stages_run += 1 }
     if stage == "sweep-relay-xsh" { phase = "sweep-relay"; adapter_mode = "xsh"; sweep_stages_run += 1 }
-    let result = run_stage(opts, stage, phase, adapter_mode, net_bench_flag, image_id, binary_sha, toolchain, lock_sha, commit, root, XSH_SHA_LINUX_X86_64, image_meta)
+    let result = run_stage(opts, stage, phase, adapter_mode, net_bench_flag, image_id, binary_sha, adapter_sha, toolchain, lock_sha, commit, root, XSH_SHA_LINUX_X86_64, image_meta)
     match result {
       Ok(_) => ()
       Err(problem) => return Err(f"stage {stage}: {problem}")

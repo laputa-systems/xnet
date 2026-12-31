@@ -132,6 +132,25 @@ export proc remove_state_file(state_dir: Str, name: Str) -> Result[Unit, Error] 
   path.remove()
 }
 
+## Requires an absolute path without dot components to a regular executable
+## file that is not group or world writable. Unlike validate_binary_file, the
+## owner may differ from the effective uid: an operator-supplied or mounted
+## binary staged for the daemon (for example `XNET_XSH_ADAPTER_BIN`).
+export proc validate_mounted_executable(text: Str, label: Str) -> Result[Unit, Error] {
+  if !text.starts_with("/") { fail f"{label} {text} must be an absolute path" }
+  for component in text.split("/") {
+    if component == "." or component == ".." { fail f"{label} {text} must not contain dot components" }
+  }
+  let path = fp"{text}"
+  let meta = path.metadata()?
+  if meta.kind != "file" { fail f"{label} {text} is a {meta.kind}, not a regular file" }
+  if meta.world_writable or group_write_set(permission_bits(meta.mode)) {
+    fail f"{label} {text} is group or world writable"
+  }
+  if !meta.owner_executable { fail f"{label} {text} is not executable" }
+  Ok(())
+}
+
 ## Requires a regular executable file owned by root or the effective uid and
 ## not group or world writable.
 export proc validate_binary_file(text: Str, label: Str) -> Result[Unit, Error] {

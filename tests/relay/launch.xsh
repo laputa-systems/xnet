@@ -26,6 +26,12 @@ proc with_bin(base: Map[Bytes], bin: Str) -> Map[Bytes] {
   result
 }
 
+proc with_var(base: Map[Bytes], key: Str, value: Str) -> Map[Bytes] {
+  var result = base
+  result[key] = bytes.from_text(value)
+  result
+}
+
 test selection_rejects_invalid_and_execs_selected { |ctx| {
   let root = path.absolute(p".")?.display()
   let base = variables(ctx, root)
@@ -48,6 +54,42 @@ test selection_rejects_invalid_and_execs_selected { |ctx| {
     assert (refused.status.exit_code() ?? -1) != 0
     assert "XNET_RELAY_BIN" in (refused.stderr.utf8() ?? "") or "relay-selection" in (refused.stderr.utf8() ?? "")
   }
+} }
+
+test xsh_adapter_selection_validates { |ctx| {
+  let root = path.absolute(p".")?.display()
+  let measure = f"{root}/dev/n6/goodput/measure.xsh"
+  let base = variables(ctx, root)
+  let xsh_mode = with_var(with_var(base, "XNET_PHASE", "relay"), "XNET_ADAPTER_MODE", "xsh")
+  let interpreted = process.capture(process.command_argv(ctx.xsh_bin, ["xsh", measure, "--check"], env: xsh_mode, timeout: 10s)?)?
+  assert (interpreted.status.exit_code() ?? -1) == 0
+  assert "xsh-adapter-selection: xsh-adapter-mode=interpreted" in (interpreted.stdout.utf8() ?? "")
+  let noexec = fp"{ctx.temp_root}/adapter-noexec"
+  noexec.write("no", mode: 0o600)
+  for bad in ["", "relative", f"{ctx.temp_root}/missing", noexec.display()] {
+    let refused = process.capture(process.command_argv(ctx.xsh_bin, ["xsh", measure, "--check"],
+      env: with_var(xsh_mode, "XNET_XSH_ADAPTER_BIN", bad), timeout: 10s)?)?
+    assert (refused.status.exit_code() ?? -1) != 0
+    let err = refused.stderr.utf8() ?? ""
+    assert "XNET_XSH_ADAPTER_BIN" in err
+  }
+  let wrong_mode = with_var(with_var(with_var(base, "XNET_PHASE", "relay"), "XNET_ADAPTER_MODE", "c"), "XNET_XSH_ADAPTER_BIN", "/bin/true")
+  let mode_refused = process.capture(process.command_argv(ctx.xsh_bin, ["xsh", measure, "--check"], env: wrong_mode, timeout: 10s)?)?
+  assert (mode_refused.status.exit_code() ?? -1) != 0
+  assert "requires XNET_ADAPTER_MODE=xsh" in (mode_refused.stderr.utf8() ?? "")
+  let profile_only = with_var(xsh_mode, "XNET_XSH_ADAPTER_PROFILE_DIR", "/tmp/xnet-adapter-profile-test")
+  let profile_refused = process.capture(process.command_argv(ctx.xsh_bin, ["xsh", measure, "--check"], env: profile_only, timeout: 10s)?)?
+  assert (profile_refused.status.exit_code() ?? -1) != 0
+  assert "XNET_XSH_ADAPTER_PROFILE_DIR requires XNET_XSH_ADAPTER_BIN" in (profile_refused.stderr.utf8() ?? "")
+  let executable = fp"{ctx.temp_root}/adapter-exec"
+  executable.write("#!/bin/sh\nexit 0\n", mode: 0o600)
+  executable.chmod(0o700)
+  let selected = with_var(xsh_mode, "XNET_XSH_ADAPTER_BIN", executable.display())
+  let accepted = process.capture(process.command_argv(ctx.xsh_bin, ["xsh", measure, "--check"], env: selected, timeout: 10s)?)?
+  assert (accepted.status.exit_code() ?? -1) == 0
+  let out = accepted.stdout.utf8() ?? ""
+  assert f"xsh-adapter-selection: xsh-adapter-mode=compiled xsh-adapter-bin={executable.display()} sha256=" in out
+  assert "xsh-adapter-check: ok phase=relay adapter_mode=xsh" in out
 } }
 
 test selected_process_receives_signal { |ctx| {

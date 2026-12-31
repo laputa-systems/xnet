@@ -117,3 +117,11 @@ Owner review: "very happy with engineering discipline; dissatisfied with absolut
 
 XSH-733 state at recording (2026-12-30; updated 21:20Z): steps 1–2 manifest check ok (`xsh#1831` merged; `dev/xnet_closure.xsh` prints `xnet-closure ok`, exit 0, on then-current manifest `370ea606…`; live manifest `22e1d882…` after PR #37); steps 3a+3b merged (`xsh#1833` 12:54:01Z, `xsh#1836` 13:20:18Z → XSH master `4c2e1a856`, published as `release-72cf45b24…`, the current xnet pin); step 3d (`xsh#1841`) merged 18:31Z; step 3c (`xsh#1842`) merged 21:17:38Z → XSH master `82c0f8037` (all four steps in master; combined remeasure upstream); steps 4–5 (closure specialization → first actual compiled xnet executable) pending. No M0a/M0b compiled binary exists yet; the first compiled executable admission remains the missing milestone and the XSH captain is working steps 4–5.
 
+
+## Owner steering (2026-12-31T19:57Z, principal review; relayed through the Chief of Staff; binding direction)
+
+**Prioritize an optimized hybrid executable performance baseline immediately, without waiting for closure specialization.** Separate **execution efficiency** (does hybrid compilation materially improve adapter/relay throughput, latency, CPU — measure the optimized variants) from **deployment efficiency** (dead-code elimination, size, Crabc convergence). Add both to the xnet lanes alongside the full sustainable sweep and the compiled-relay harness: the optimized build vs the debug binaries.
+
+Gates are unchanged: the ≤ 2 MiB size and ≤ 5 MiB idle memory targets, the ≥ 95% throughput gates and the sustainable low-loss gate proposals stand; the optimized hybrid executables are development builds (static PIE, not stripped, interpreter paths retained), not release artifacts. The XSH pin bump is blocked on the missing XSH Darwin release assets — no split pin; production migration stays gated.
+
+Recorded as case `N6-B-UNIT-005` (lane B, `benchmark`, `implemented`; measurement-only baseline, no acceptance gate claimed), lane `lane-opt-perf`, results and receipts in [docs/n6-execution-efficiency.md](n6-execution-efficiency.md).

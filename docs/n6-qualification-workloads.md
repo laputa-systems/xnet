@@ -218,6 +218,20 @@ caveats. Remaining: full 5-repeat/full-point sweep (5–8 points per path)
 and the compiled relay row (once `N6-B-UNIT-004` exists); DERP paced
 reference optional.
 
+## 3. Optimized hybrid executable execution-efficiency baseline (`N6-B-UNIT-005`)
+
+Owner steering 2026-12-31T19:57Z ([docs/owner-decisions.md](owner-decisions.md))
+separated execution efficiency from deployment efficiency and directed an
+optimized hybrid executable baseline immediately, without waiting for closure
+specialization. The measurement-only baseline (interpreted vs debug hybrid vs
+optimized hybrid relay with C and XSH adapters, saturation and offered-rate
+sweep, daemon loopback parity, idle PSS, sizes) is recorded in
+[docs/n6-execution-efficiency.md](n6-execution-efficiency.md); receipts under
+`dev/n6/goodput/receipts/opt-baseline/` and
+`dev/n6/native-compile/receipts/optimized-hybrid-{idle,parity}.txt`. No
+gate is claimed by `N6-B-UNIT-005`; `N6-B-UNIT-004` and `N6-E-BENCH-002`
+stay as recorded below.
+
 ## Boundaries
 
 Lab-only; no production defaults; no live host enrollment/routes/DNS;

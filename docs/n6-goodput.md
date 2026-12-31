@@ -10,6 +10,10 @@ offered-rate sweep (`N6-E-BENCH-002`) in `dev/n6/goodput/receipts/sweep/`
 (summary: [`sweep/summary.md`](../dev/n6/goodput/receipts/sweep/summary.md));
 DERP/Tailscale unpaced saturation receipts in `dev/bench/receipts/`
 (`n6-derp-saturation-unpaced`, `-r2`, `-r3`, `count10000`, `count100000`);
+optimized hybrid relay execution-efficiency baseline (`N6-B-UNIT-005`) in
+`dev/n6/goodput/receipts/opt-baseline/` (summary:
+[`opt-baseline/summary.md`](../dev/n6/goodput/receipts/opt-baseline/summary.md),
+[docs/n6-execution-efficiency.md](n6-execution-efficiency.md));
 generator and drivers: `dev/n6/goodput/`.
 
 ## Why this exists (owner review `82dd243e`, 2026-12-29)
@@ -625,4 +629,9 @@ relay." Method `benchmark`. Evidence pointers: this document,
 - Sustainable low-loss operating points (loss-vs-offered curves, ≤ 1% and
   ≤ 0.1% loss): first reduced sweep measured for kernel WG, xnet direct
   C/XSH and relay C/XSH (`N6-E-BENCH-002` above); full-repeat/full-point
-  sweep and the compiled-relay row remain.
+  sweep and the compiled-relay row remain. The optimized hybrid relay
+  execution-efficiency baseline (interpreted vs debug hybrid vs optimized
+  hybrid relay, C/XSH adapters, saturation + 8-rate sweep, 5 repeats) is
+  recorded separately in [docs/n6-execution-efficiency.md](n6-execution-efficiency.md)
+  with receipts under `dev/n6/goodput/receipts/opt-baseline/`
+  (`N6-B-UNIT-005`, measurement-only; no gate claim).

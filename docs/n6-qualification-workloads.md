@@ -21,6 +21,22 @@ and making the compiled relay server a first-class XSH qualification workload
 alongside the adapter, plus measuring sustainable low-loss throughput curves
 in addition to overload saturation.
 
+**Rebuild for the `RouteError` fix (2026-12-31):** xnet `48864c2` (PR #52)
+changed `src/contracts/relay.xsh`, `src/relay/server.xsh`,
+`src/adapter/loop.xsh` and `native/adapter/adapter.c`, so the compiled-relay
+binaries behind the receipts below (`2bbf0d5f…` debug relay, `721aab4a…`
+optimized relay, `289099b2…` adapter, built from `cf2ce3ae`) are stale. Debug
+and optimized hybrid relays and the C adapter were rebuilt from xnet
+`48864c2` and XSH `3765de693` (debug relay `323dfd7b…`, 185,789,656 B;
+optimized relay `98c85743…`, 65,226,984 B; adapter `829ad19a…`, 42,536 B) and
+the quick loopback checks passed (`tests/relay/launch.xsh`,
+`daemon-parity.xsh`, `session.xsh`, `tls_relay.xsh`, `hardening.xsh`: 32
+passed, 0 failed with each rebuilt relay; receipt
+`dev/n6/native-compile/receipts/compiled-relay-rebuild-48864c2.txt`).
+Re-qualification (size, idle-memory, throughput, n3 parity) of the rebuilt
+binaries is pending; the receipts below remain valid only for the earlier
+binaries.
+
 ## 1. Compiled relay server as a first-class XSH-733 workload (`N6-B-UNIT-004`)
 
 ### Why
@@ -142,7 +158,7 @@ retains depends on XSH's specialization — the gate receipt must record any
 functions left interpreted/refused and fails if a retained interpreter/runtime
 breaks the size or memory gates.
 
-### First compiled-relay receipt (2026-12-31, debug hybrid)
+### First compiled-relay receipt (2026-12-31, debug hybrid; pre-`RouteError` binaries)
 
 Gate receipt `dev/n6/native-compile/receipts/compiled-relay-x86_64-linux-musl.txt`
 (`measure.xsh --mode compiled-relay --binary /relay-bin`, target

@@ -25,6 +25,19 @@ interpreted vs compiled relay sweeps (`dev/n6/goodput/receipts/compiled-relay/`)
 executable, not a release artifact; XSH-729 (Crabc-linked TLS) and XSH-733
 closure specialization remain open.
 
+Rebuild note: PR #52 (xnet `48864c2`) changed `src/contracts/relay.xsh`,
+`src/relay/server.xsh`, `src/adapter/loop.xsh` and `native/adapter/adapter.c`
+(the `RouteError` fix below). The compiled-relay binaries behind the receipts
+above predate it (`2bbf0d5f…` debug relay, `721aab4a…` optimized relay,
+`289099b2…` adapter, built from `cf2ce3ae`); debug and optimized relays and
+the adapter were rebuilt from `48864c2` with XSH `3765de693` (`323dfd7b…`
+185,789,656 B, `98c85743…` 65,226,984 B, `829ad19a…` 42,536 B; receipt
+`dev/n6/native-compile/receipts/compiled-relay-rebuild-48864c2.txt`), with
+quick relay loopback checks passing (32 passed, 0 failed per rebuilt relay).
+Throughput, idle-memory and n3-parity re-qualification for the rebuilt
+binaries is pending; the receipts above remain valid only for the earlier
+binaries.
+
 ## Diagnosis
 
 Matched-MTU quiet run (`dev/bench/receipts/n3-derp-tailscale-mtu-matched.md`): Tailscale DERP sink 170.44 Mbps (1993/2000), RTT p50 64.5 µs. xnet relay sink 79.61 Mbps (276/2000), RTT p50 360.7 µs. A refresh attempt after the M4 fix showed the same shape (172.02 vs 64.24 Mbps, 81.2 vs 382.4 µs). The queue probe (`dev/n5/bench/receipts/n3-derp-tailscale-mtu-matched-relay-queue-probe.txt`) recorded `queue_limit_bytes=262144`, `unpaced-2000` `forwarded_frames=719`, `backpressure=1281`, receiver 719/2000, and `paced-b1-2ms-2000` 2000/2000 with no drops.

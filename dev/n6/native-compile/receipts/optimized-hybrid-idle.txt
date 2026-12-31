@@ -1,0 +1,251 @@
+== xnet N6-B-UNIT-005 optimized hybrid executable execution-efficiency receipts ==
+case=N6-B-UNIT-005
+qualification_claim=false
+measurement_only=true
+kind=idle-memory
+date=2026-12-31T19:59:34Z..2026-12-31T19:59:45Z
+source_commit=3ed976e361bb7fd905fa3f2a911c74b5cb0c1146
+binary_source=xsh 3765de693b1452436b02618079cadfa9dc3aa82f; xnet cf2ce3ae9ad10f813da1aeba3aaa99d444b56f12
+source_equivalence=git diff cf2ce3ae..3ed976e --stat -- src native is empty (only tests/netns/n3.sh and tests/relay/daemon-parity.xsh, tests/relay/launch.xsh, tests/relay/stage-host.xsh changed)
+host=threadripper sysname=Linux kernel=7.3.9-0-stable machine=x86_64
+tools=/home/josh/repos/laputa-systems/xnet/.work/tools/release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2 (xsh sha256 a0a332d49c2f89129bb878865d9ae92c9e448893d992ff4a3bb37f01cc5a5ca1; xsht sha256 3c94380c0c9ec8f32a25b1bce88938febc6a9f2220d483634c6dec9ed5daacee)
+harness=dev/n6/native-compile/measure.xsh --mode compiled-candidate --spawn (settle 1000 ms, 3 samples at 1000 ms; Linux primary metric Pss from /proc/<pid>/smaps_rollup plus VmRSS/VmHWM from /proc/<pid>/status)
+idle_configs=/home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/idle/daemon/agent.json and /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/idle/relay/relay.json (mode 0600)
+config_sha256=daemon/agent.json 746b4b172efeec01a516d3675fadf2f5bf60939e2ba6af32d2287456c13b7ebd; relay/relay.json ba9bc675ae75deffac803b50cb2c1bc6b6e75a750048b00ff842daec9128c16b
+tls_fixtures=tests/relay/fixtures/ca.pem server.pem server.key sha256 268963af3c1ef1f22e519e0917c15a261e1135cd2cf105facbc8964351163862, d9e47d68a5f5cbaababe86689d5b8eb4f78a42233f7ccdcc3e99e9b33c0a9654, 098b9adf12609c650333dd770d723fb67b4b1efa318260e154dbc2953b01df8d
+idle_setup=relay listens on 127.0.0.1:28853 with fresh config and no clients; daemon runs with a fresh empty state_dir and unreachable controller 127.0.0.1:1 (first sync tick reports an invalid-endpoint error and backs off; the daemon stays alive through all samples); harness sends SIGTERM after the last sample
+load_context=threadripper was shared with other lanes during sampling; per-receipt loadavg recorded below (memory sampling is not CPU-timing-sensitive)
+binary_table=
+  binary                         profile     bytes       sha256
+  xnet-daemon-bin (debug)        debug       192455512   ee5f733d9522103e406ad87f32c3b4b98e39f6be60cf9cac522603f29df6ed34
+  xnet-daemon-bin (optimized)    optimized   74949176    910ba25f87bfbea10c5f299eba2784a6240994e9bab919cada9df9e3c28dcee8
+  xnet-relay-bin (debug)         debug       185766144   2bbf0d5fbcd2c14a6c4891e79c42852868384ef84125e3b1c959af7fbaaf6de4
+  xnet-relay-bin (optimized)     optimized   65208240    721aab4a346dab1b024901fba7519eeb95b8972d829f1ecdbd10bb9c2631b446
+build_note=optimized hybrid builds are cargo build --release with --features native-lex --bin native-program (static PIE x86-64, not stripped, interpreter paths retained); debug hybrid builds are the unoptimized native-program build; neither is a release artifact
+commands=
+  (cd /home/josh/repos/laputa-systems/xnet && XSH=.work/tools/release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2/xsh; "$XSH" dev/n6/native-compile/measure.xsh --mode compiled-candidate --binary /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/optimized/xnet-daemon-bin --target x86_64-linux-musl --source-commit 3ed976e361bb7fd905fa3f2a911c74b5cb0c1146 --spawn --spawn-arg --agent --spawn-arg /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/idle/daemon/agent.json --spawn-arg --stop-file --spawn-arg /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/idle/daemon/stop --memory-label xnet_daemon_optimized_hybrid --out /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/receipts/daemon-optimized.txt)
+  (cd /home/josh/repos/laputa-systems/xnet && XSH=.work/tools/release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2/xsh; "$XSH" dev/n6/native-compile/measure.xsh --mode compiled-candidate --binary /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/debug/xnet-daemon-bin --target x86_64-linux-musl --source-commit 3ed976e361bb7fd905fa3f2a911c74b5cb0c1146 --spawn --spawn-arg --agent --spawn-arg /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/idle/daemon/agent.json --spawn-arg --stop-file --spawn-arg /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/idle/daemon/stop --memory-label xnet_daemon_debug_hybrid --out /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/receipts/daemon-debug.txt)
+  (cd /home/josh/repos/laputa-systems/xnet && XSH=.work/tools/release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2/xsh; "$XSH" dev/n6/native-compile/measure.xsh --mode compiled-candidate --binary /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/optimized/xnet-relay-bin --target x86_64-linux-musl --source-commit 3ed976e361bb7fd905fa3f2a911c74b5cb0c1146 --spawn --spawn-arg --config --spawn-arg /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/idle/relay/relay.json --spawn-arg --stop-file --spawn-arg /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/idle/relay/stop --memory-label xnet_relay_optimized_hybrid --out /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/receipts/relay-optimized.txt)
+  (cd /home/josh/repos/laputa-systems/xnet && XSH=.work/tools/release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2/xsh; "$XSH" dev/n6/native-compile/measure.xsh --mode compiled-candidate --binary /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/debug/xnet-relay-bin --target x86_64-linux-musl --source-commit 3ed976e361bb7fd905fa3f2a911c74b5cb0c1146 --spawn --spawn-arg --config --spawn-arg /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/idle/relay/relay.json --spawn-arg --stop-file --spawn-arg /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/idle/relay/stop --memory-label xnet_relay_debug_hybrid --out /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/receipts/relay-debug.txt)
+summary_table=
+  process                        build      binary_bytes  idle_pss_median_bytes  ratio_to_5MiB_target  pss_vs_debug
+  xnet-daemon-bin                optimized  74949176      43245568             8.25x                 -54.0% lower
+  xnet-daemon-bin                debug      192455512     94081024            17.94x                 reference
+  xnet-relay-bin                 optimized  65208240      33067008             6.31x                 -59.7% lower
+  xnet-relay-bin                 debug      185766144     82010112            15.64x                 reference
+size_vs_debug=daemon optimized is 61.1% smaller than debug; relay optimized is 64.9% smaller than debug
+gate_context=the 5 MiB (5,242,880 B) idle PSS gate is unmet by both debug and optimized hybrid dev builds (8.25x and 6.31x for optimized daemon/relay); closure specialization (N6-B-UNIT-002/N6-B-UNIT-004) remains the path, and the 2 MiB size gate is also unmet (35.74x daemon, 31.09x relay for optimized builds)
+qualification_note=measurement-only baseline; no gate is claimed by N6-B-UNIT-005; GATE lines in each receipt are the N6-B-UNIT-002 harness gates and remain FAIL/UNRUN as shown
+
+----- receipt 1: optimized xnet-daemon-bin (xnet_daemon_optimized_hybrid) -----
+== xnet N6-B-UNIT-002 native-compilation gate measurement ==
+case=N6-B-UNIT-002
+qualification_claim=false
+measurement_only=true
+date=2026-12-31T19:59:34Z
+mode=compiled-candidate
+target=x86_64-linux-musl
+source_commit=3ed976e361bb7fd905fa3f2a911c74b5cb0c1146
+host=threadripper sysname=Linux kernel=7.3.9-0-stable machine=x86_64
+kernel_version=#1-Alpine SMP PREEMPT_DYNAMIC 2026-12-17 08:40:30
+loadavg=26.33 17.78 11.57
+manifest=dev/n6/native-compile/closure.json
+manifest_present=true
+manifest_sha256=af2951017e0c4a28adbc33f4da374d9ad521d17e83285f100b0308ef4c39205a
+manifest_reachable_modules=44 manifest_reachable_lines=18283 manifest_reachable_bytes=706786
+src_tree_files=62 src_tree_lines=24025 src_tree_bytes=923383
+target_size_bytes=2097152
+target_idle_memory_bytes=5242880
+target_throughput_percent=95.00
+interpreted_closure_reference_bytes=52277612
+--- size ---
+size_note=all supplied shipped pieces are counted; assets are listed individually
+size_component name=compiled_binary path=/home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/optimized/xnet-daemon-bin bytes=74949176 sha256=910ba25f87bfbea10c5f299eba2784a6240994e9bab919cada9df9e3c28dcee8
+size_total_bytes=74949176 target_bytes=2097152 ratio_to_target=35.74x gap_bytes=72852024 status=OVER-TARGET
+size_vs_interpreted_bytes=52277612 ratio_to_interpreted=1.43x
+target_compare kind=size bytes=74949176 target_bytes=2097152 ratio_to_target=35.74x gap_bytes=72852024 status=OVER-TARGET
+--- idle memory ---
+memory_measured=true reason=none
+memory_metric=Pss method=/proc/<pid>/smaps_rollup (Pss, Private_Clean, Private_Dirty) + /proc/<pid>/status (VmRSS, VmHWM)
+memory_note=Linux primary metric is Pss from /proc/<pid>/smaps_rollup; Private_Clean+Private_Dirty and VmRSS/VmHWM are recorded; PSS splits pages shared with another process mapping the same executable inode, so measure the interpreted runtime from a distinct copy or --pid via a non-XSH driver
+memory_pid=3068728 spawned=true command=/home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/optimized/xnet-daemon-bin --agent /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/idle/daemon/agent.json --stop-file /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/idle/daemon/stop
+memory_spawn_env=XSH_MODULE_PATH= XSH_PREPARED_CACHE=off
+settle_ms=1000 samples_requested=3 interval_ms=1000
+memory_sample index=1 pss_kB=42216 private_kB=42212 rss_kB=42228 hwm_kB=65844
+memory_sample index=2 pss_kB=42232 private_kB=42228 rss_kB=42244 hwm_kB=65844
+memory_sample index=3 pss_kB=42236 private_kB=42232 rss_kB=42248 hwm_kB=65844
+memory_samples_bytes=43229184,43245568,43249664
+memory_rss_samples_bytes=43241472,43257856,43261952
+memory_private_samples_bytes=43225088,43241472,43245568
+memory_hwm_peak_bytes=67424256
+memory_median_bytes=43245568 memory_last_bytes=43249664
+target_compare process=xnet_daemon_optimized_hybrid metric=Pss bytes=43245568 target_bytes=5242880 ratio_to_target=8.25x gap_bytes=38002688 status=OVER-TARGET samples=3
+--- direct throughput ---
+throughput_receipt=none receipt_gate=UNRUN unpaced_measurement=absent worst_workload= worst_sink_ratio_percent= status=UNRUN reason=no-throughput-receipt-supplied
+target_compare kind=direct_throughput target_percent=95.00 status=UNRUN receipt_gate=UNRUN unpaced_measurement=absent
+--- gates ---
+GATE size=FAIL
+GATE idle_memory=FAIL
+GATE direct_throughput=UNRUN
+GATE native_compile=FAIL
+overall=FAIL
+
+----- receipt 2: debug xnet-daemon-bin (xnet_daemon_debug_hybrid) -----
+== xnet N6-B-UNIT-002 native-compilation gate measurement ==
+case=N6-B-UNIT-002
+qualification_claim=false
+measurement_only=true
+date=2026-12-31T19:59:38Z
+mode=compiled-candidate
+target=x86_64-linux-musl
+source_commit=3ed976e361bb7fd905fa3f2a911c74b5cb0c1146
+host=threadripper sysname=Linux kernel=7.3.9-0-stable machine=x86_64
+kernel_version=#1-Alpine SMP PREEMPT_DYNAMIC 2026-12-17 08:40:30
+loadavg=27.26 18.11 11.71
+manifest=dev/n6/native-compile/closure.json
+manifest_present=true
+manifest_sha256=af2951017e0c4a28adbc33f4da374d9ad521d17e83285f100b0308ef4c39205a
+manifest_reachable_modules=44 manifest_reachable_lines=18283 manifest_reachable_bytes=706786
+src_tree_files=62 src_tree_lines=24025 src_tree_bytes=923383
+target_size_bytes=2097152
+target_idle_memory_bytes=5242880
+target_throughput_percent=95.00
+interpreted_closure_reference_bytes=52277612
+--- size ---
+size_note=all supplied shipped pieces are counted; assets are listed individually
+size_component name=compiled_binary path=/home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/debug/xnet-daemon-bin bytes=192455512 sha256=ee5f733d9522103e406ad87f32c3b4b98e39f6be60cf9cac522603f29df6ed34
+size_total_bytes=192455512 target_bytes=2097152 ratio_to_target=91.77x gap_bytes=190358360 status=OVER-TARGET
+size_vs_interpreted_bytes=52277612 ratio_to_interpreted=3.68x
+target_compare kind=size bytes=192455512 target_bytes=2097152 ratio_to_target=91.77x gap_bytes=190358360 status=OVER-TARGET
+--- idle memory ---
+memory_measured=true reason=none
+memory_metric=Pss method=/proc/<pid>/smaps_rollup (Pss, Private_Clean, Private_Dirty) + /proc/<pid>/status (VmRSS, VmHWM)
+memory_note=Linux primary metric is Pss from /proc/<pid>/smaps_rollup; Private_Clean+Private_Dirty and VmRSS/VmHWM are recorded; PSS splits pages shared with another process mapping the same executable inode, so measure the interpreted runtime from a distinct copy or --pid via a non-XSH driver
+memory_pid=3069303 spawned=true command=/home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/debug/xnet-daemon-bin --agent /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/idle/daemon/agent.json --stop-file /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/idle/daemon/stop
+memory_spawn_env=XSH_MODULE_PATH= XSH_PREPARED_CACHE=off
+settle_ms=1000 samples_requested=3 interval_ms=1000
+memory_sample index=1 pss_kB=92872 private_kB=92868 rss_kB=92884 hwm_kB=107452
+memory_sample index=2 pss_kB=91848 private_kB=91844 rss_kB=91860 hwm_kB=107452
+memory_sample index=3 pss_kB=91876 private_kB=91872 rss_kB=91888 hwm_kB=107452
+memory_samples_bytes=95100928,94052352,94081024
+memory_rss_samples_bytes=95113216,94064640,94093312
+memory_private_samples_bytes=95096832,94048256,94076928
+memory_hwm_peak_bytes=110030848
+memory_median_bytes=94081024 memory_last_bytes=94081024
+target_compare process=xnet_daemon_debug_hybrid metric=Pss bytes=94081024 target_bytes=5242880 ratio_to_target=17.94x gap_bytes=88838144 status=OVER-TARGET samples=3
+--- direct throughput ---
+throughput_receipt=none receipt_gate=UNRUN unpaced_measurement=absent worst_workload= worst_sink_ratio_percent= status=UNRUN reason=no-throughput-receipt-supplied
+target_compare kind=direct_throughput target_percent=95.00 status=UNRUN receipt_gate=UNRUN unpaced_measurement=absent
+--- gates ---
+GATE size=FAIL
+GATE idle_memory=FAIL
+GATE direct_throughput=UNRUN
+GATE native_compile=FAIL
+overall=FAIL
+
+----- receipt 3: optimized xnet-relay-bin (xnet_relay_optimized_hybrid) -----
+== xnet N6-B-UNIT-002 native-compilation gate measurement ==
+case=N6-B-UNIT-002
+qualification_claim=false
+measurement_only=true
+date=2026-12-31T19:59:42Z
+mode=compiled-candidate
+target=x86_64-linux-musl
+source_commit=3ed976e361bb7fd905fa3f2a911c74b5cb0c1146
+host=threadripper sysname=Linux kernel=7.3.9-0-stable machine=x86_64
+kernel_version=#1-Alpine SMP PREEMPT_DYNAMIC 2026-12-17 08:40:30
+loadavg=28.04 18.43 11.85
+manifest=dev/n6/native-compile/closure.json
+manifest_present=true
+manifest_sha256=af2951017e0c4a28adbc33f4da374d9ad521d17e83285f100b0308ef4c39205a
+manifest_reachable_modules=44 manifest_reachable_lines=18283 manifest_reachable_bytes=706786
+src_tree_files=62 src_tree_lines=24025 src_tree_bytes=923383
+target_size_bytes=2097152
+target_idle_memory_bytes=5242880
+target_throughput_percent=95.00
+interpreted_closure_reference_bytes=52277612
+--- size ---
+size_note=all supplied shipped pieces are counted; assets are listed individually
+size_component name=compiled_binary path=/home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/optimized/xnet-relay-bin bytes=65208240 sha256=721aab4a346dab1b024901fba7519eeb95b8972d829f1ecdbd10bb9c2631b446
+size_total_bytes=65208240 target_bytes=2097152 ratio_to_target=31.09x gap_bytes=63111088 status=OVER-TARGET
+size_vs_interpreted_bytes=52277612 ratio_to_interpreted=1.25x
+target_compare kind=size bytes=65208240 target_bytes=2097152 ratio_to_target=31.09x gap_bytes=63111088 status=OVER-TARGET
+--- idle memory ---
+memory_measured=true reason=none
+memory_metric=Pss method=/proc/<pid>/smaps_rollup (Pss, Private_Clean, Private_Dirty) + /proc/<pid>/status (VmRSS, VmHWM)
+memory_note=Linux primary metric is Pss from /proc/<pid>/smaps_rollup; Private_Clean+Private_Dirty and VmRSS/VmHWM are recorded; PSS splits pages shared with another process mapping the same executable inode, so measure the interpreted runtime from a distinct copy or --pid via a non-XSH driver
+memory_pid=3069566 spawned=true command=/home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/optimized/xnet-relay-bin --config /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/idle/relay/relay.json --stop-file /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/idle/relay/stop
+memory_spawn_env=XSH_MODULE_PATH= XSH_PREPARED_CACHE=off
+settle_ms=1000 samples_requested=3 interval_ms=1000
+memory_sample index=1 pss_kB=32292 private_kB=32288 rss_kB=32304 hwm_kB=38108
+memory_sample index=2 pss_kB=32292 private_kB=32288 rss_kB=32304 hwm_kB=38108
+memory_sample index=3 pss_kB=32292 private_kB=32288 rss_kB=32304 hwm_kB=38108
+memory_samples_bytes=33067008,33067008,33067008
+memory_rss_samples_bytes=33079296,33079296,33079296
+memory_private_samples_bytes=33062912,33062912,33062912
+memory_hwm_peak_bytes=39022592
+memory_median_bytes=33067008 memory_last_bytes=33067008
+target_compare process=xnet_relay_optimized_hybrid metric=Pss bytes=33067008 target_bytes=5242880 ratio_to_target=6.31x gap_bytes=27824128 status=OVER-TARGET samples=3
+--- direct throughput ---
+throughput_receipt=none receipt_gate=UNRUN unpaced_measurement=absent worst_workload= worst_sink_ratio_percent= status=UNRUN reason=no-throughput-receipt-supplied
+target_compare kind=direct_throughput target_percent=95.00 status=UNRUN receipt_gate=UNRUN unpaced_measurement=absent
+--- gates ---
+GATE size=FAIL
+GATE idle_memory=FAIL
+GATE direct_throughput=UNRUN
+GATE native_compile=FAIL
+overall=FAIL
+
+----- receipt 4: debug xnet-relay-bin (xnet_relay_debug_hybrid) -----
+== xnet N6-B-UNIT-002 native-compilation gate measurement ==
+case=N6-B-UNIT-002
+qualification_claim=false
+measurement_only=true
+date=2026-12-31T19:59:45Z
+mode=compiled-candidate
+target=x86_64-linux-musl
+source_commit=3ed976e361bb7fd905fa3f2a911c74b5cb0c1146
+host=threadripper sysname=Linux kernel=7.3.9-0-stable machine=x86_64
+kernel_version=#1-Alpine SMP PREEMPT_DYNAMIC 2026-12-17 08:40:30
+loadavg=28.04 18.43 11.85
+manifest=dev/n6/native-compile/closure.json
+manifest_present=true
+manifest_sha256=af2951017e0c4a28adbc33f4da374d9ad521d17e83285f100b0308ef4c39205a
+manifest_reachable_modules=44 manifest_reachable_lines=18283 manifest_reachable_bytes=706786
+src_tree_files=62 src_tree_lines=24025 src_tree_bytes=923383
+target_size_bytes=2097152
+target_idle_memory_bytes=5242880
+target_throughput_percent=95.00
+interpreted_closure_reference_bytes=52277612
+--- size ---
+size_note=all supplied shipped pieces are counted; assets are listed individually
+size_component name=compiled_binary path=/home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/debug/xnet-relay-bin bytes=185766144 sha256=2bbf0d5fbcd2c14a6c4891e79c42852868384ef84125e3b1c959af7fbaaf6de4
+size_total_bytes=185766144 target_bytes=2097152 ratio_to_target=88.58x gap_bytes=183668992 status=OVER-TARGET
+size_vs_interpreted_bytes=52277612 ratio_to_interpreted=3.55x
+target_compare kind=size bytes=185766144 target_bytes=2097152 ratio_to_target=88.58x gap_bytes=183668992 status=OVER-TARGET
+--- idle memory ---
+memory_measured=true reason=none
+memory_metric=Pss method=/proc/<pid>/smaps_rollup (Pss, Private_Clean, Private_Dirty) + /proc/<pid>/status (VmRSS, VmHWM)
+memory_note=Linux primary metric is Pss from /proc/<pid>/smaps_rollup; Private_Clean+Private_Dirty and VmRSS/VmHWM are recorded; PSS splits pages shared with another process mapping the same executable inode, so measure the interpreted runtime from a distinct copy or --pid via a non-XSH driver
+memory_pid=3070512 spawned=true command=/home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/debug/xnet-relay-bin --config /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/idle/relay/relay.json --stop-file /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/idle/relay/stop
+memory_spawn_env=XSH_MODULE_PATH= XSH_PREPARED_CACHE=off
+settle_ms=1000 samples_requested=3 interval_ms=1000
+memory_sample index=1 pss_kB=80088 private_kB=80084 rss_kB=80100 hwm_kB=85052
+memory_sample index=2 pss_kB=80088 private_kB=80084 rss_kB=80100 hwm_kB=85052
+memory_sample index=3 pss_kB=80088 private_kB=80084 rss_kB=80100 hwm_kB=85052
+memory_samples_bytes=82010112,82010112,82010112
+memory_rss_samples_bytes=82022400,82022400,82022400
+memory_private_samples_bytes=82006016,82006016,82006016
+memory_hwm_peak_bytes=87093248
+memory_median_bytes=82010112 memory_last_bytes=82010112
+target_compare process=xnet_relay_debug_hybrid metric=Pss bytes=82010112 target_bytes=5242880 ratio_to_target=15.64x gap_bytes=76767232 status=OVER-TARGET samples=3
+--- direct throughput ---
+throughput_receipt=none receipt_gate=UNRUN unpaced_measurement=absent worst_workload= worst_sink_ratio_percent= status=UNRUN reason=no-throughput-receipt-supplied
+target_compare kind=direct_throughput target_percent=95.00 status=UNRUN receipt_gate=UNRUN unpaced_measurement=absent
+--- gates ---
+GATE size=FAIL
+GATE idle_memory=FAIL
+GATE direct_throughput=UNRUN
+GATE native_compile=FAIL
+overall=FAIL
+

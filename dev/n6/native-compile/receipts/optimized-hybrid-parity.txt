@@ -1,0 +1,39 @@
+== xnet N6-B-UNIT-005 optimized hybrid executable execution-efficiency receipts ==
+case=N6-B-UNIT-005
+qualification_claim=false
+measurement_only=true
+kind=daemon-relay-loopback-parity
+date=2026-12-31T19:57Z..2026-12-31T19:58Z (captures 19:58:02Z optimized, 19:58:21Z debug)
+source_commit=3ed976e361bb7fd905fa3f2a911c74b5cb0c1146
+binary_source=xsh 3765de693b1452436b02618079cadfa9dc3aa82f; xnet cf2ce3ae9ad10f813da1aeba3aaa99d444b56f12
+source_equivalence=git diff cf2ce3ae..3ed976e --stat -- src native is empty (only tests/netns/n3.sh and tests/relay/daemon-parity.xsh, tests/relay/launch.xsh, tests/relay/stage-host.xsh changed)
+host=threadripper sysname=Linux kernel=7.3.9-0-stable machine=x86_64
+image=oci.17166969.xyz/xsh/test@sha256:b95d844cc19c1534c80a0ee1908537fca29b9f972cf1dce8d36491669491d80f
+container=--network none --memory 1g --memory-swap 1g --cpus 1 --cap-drop ALL --security-opt no-new-privileges --user uid:gid; -w /xnet; /xnet read-only at main 3ed976e; TMPDIR=/scratch; PATH=/tools:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
+tools=/home/josh/repos/laputa-systems/xnet/.work/tools/release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2 (xsh sha256 a0a332d49c2f89129bb878865d9ae92c9e448893d992ff4a3bb37f01cc5a5ca1; xsht sha256 3c94380c0c9ec8f32a25b1bce88938febc6a9f2220d483634c6dec9ed5daacee)
+adapter=scratch xnet-adapter sha256 289099b2aaae2ac3beff3e991c0857901e93d977c84e30b4dd0116324fe5e8c6 (42,536 B; dynamically linked musl against host OpenSSL)
+binaries=
+  profile    daemon sha256                                                     relay sha256
+  optimized  910ba25f87bfbea10c5f299eba2784a6240994e9bab919cada9df9e3c28dcee8  721aab4a346dab1b024901fba7519eeb95b8972d829f1ecdbd10bb9c2631b446
+  debug      ee5f733d9522103e406ad87f32c3b4b98e39f6be60cf9cac522603f29df6ed34  2bbf0d5fbcd2c14a6c4891e79c42852868384ef84125e3b1c959af7fbaaf6de4
+test_command_optimized=ssh threadripper 'cd /home/josh/repos/laputa-systems/xnet && sudo -n docker run --rm --network none --memory 1g --memory-swap 1g --cpus 1 --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" -v /home/josh/repos/laputa-systems/xnet:/xnet:ro -v /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/daemon-parity/test:/scratch -v /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/daemon-parity/adapter:/adapter:ro -v /home/josh/repos/laputa-systems/xnet/.work/tools/release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2:/tools:ro -v /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/optimized/xnet-daemon-bin:/daemon:ro -v /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/optimized/xnet-relay-bin:/relay:ro -w /xnet -e PATH=/tools:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin -e TMPDIR=/scratch -e XNET_TEST_ADAPTER_BIN=/adapter -e XNET_TEST_DAEMON_BIN=/daemon -e XNET_TEST_RELAY_BIN=/relay --entrypoint /tools/xsht oci.17166969.xyz/xsh/test@sha256:b95d844cc19c1534c80a0ee1908537fca29b9f972cf1dce8d36491669491d80f test -j 2 tests/relay/launch.xsh tests/relay/daemon-parity.xsh'
+test_command_debug=ssh threadripper 'cd /home/josh/repos/laputa-systems/xnet && sudo -n docker run --rm --network none --memory 1g --memory-swap 1g --cpus 1 --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" -v /home/josh/repos/laputa-systems/xnet:/xnet:ro -v /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/daemon-parity-debug/test:/scratch -v /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/daemon-parity-debug/adapter:/adapter:ro -v /home/josh/repos/laputa-systems/xnet/.work/tools/release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2:/tools:ro -v /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/debug/xnet-daemon-bin:/daemon:ro -v /home/josh/repos/laputa-systems/xnet/.work/tmp/opt-perf/debug/xnet-relay-bin:/relay:ro -w /xnet -e PATH=/tools:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin -e TMPDIR=/scratch -e XNET_TEST_ADAPTER_BIN=/adapter -e XNET_TEST_DAEMON_BIN=/daemon -e XNET_TEST_RELAY_BIN=/relay --entrypoint /tools/xsht oci.17166969.xyz/xsh/test@sha256:b95d844cc19c1534c80a0ee1908537fca29b9f972cf1dce8d36491669491d80f test -j 2 tests/relay/launch.xsh tests/relay/daemon-parity.xsh'
+note=daemon_relay_loopback_parity runs the interpreted control (daemon and relay launched by xsh from /xnet/src) and then the hybrid case with XNET_TEST_DAEMON_BIN and XNET_TEST_RELAY_BIN substituted; loopback_modes_match exercises the relay selection with the checked-in TLS fixtures and dev/n6/goodput/relay-launch-client.xsh. Both cases PASS with the optimized binaries and with the debug binaries. No timings are claimed from the test process wall times (polling sleeps dominate).
+
+----- optimized hybrid run (capture 2026-12-31T19:58:02Z) -----
+running 4 tests
+tests/relay/launch.xsh::loopback_modes_match ... ok 712ms
+tests/relay/launch.xsh::selected_process_receives_signal ... ok 23ms
+tests/relay/launch.xsh::selection_rejects_invalid_and_execs_selected ... ok 393ms
+tests/relay/daemon-parity.xsh::daemon_relay_loopback_parity ... ok 2.1s
+test result: ok. 4 passed; 0 failed; 0 skipped
+exit=0
+
+----- debug hybrid run (capture 2026-12-31T19:58:21Z) -----
+running 4 tests
+tests/relay/launch.xsh::loopback_modes_match ... ok 831ms
+tests/relay/launch.xsh::selected_process_receives_signal ... ok 22ms
+tests/relay/launch.xsh::selection_rejects_invalid_and_execs_selected ... ok 178ms
+tests/relay/daemon-parity.xsh::daemon_relay_loopback_parity ... ok 2.3s
+test result: ok. 4 passed; 0 failed; 0 skipped
+exit=0

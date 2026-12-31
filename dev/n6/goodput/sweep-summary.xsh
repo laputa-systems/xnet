@@ -34,6 +34,7 @@ type RateRow = {
   loss_med: Float,
   loss_min: Float,
   loss_max: Float,
+  window_med: Float,
   gen_med: Float,
   adapter_med: Float,
   relay_med: Float,
@@ -136,6 +137,7 @@ proc rate_rows(points: List[Any], rates: List[Float]) -> List[RateRow] {
     var errors: List[Float] = []
     var goodput: List[Float] = []
     var loss: List[Float] = []
+    var window: List[Float] = []
     var gen: List[Float] = []
     var adapter: List[Float] = []
     var relay: List[Float] = []
@@ -150,6 +152,7 @@ proc rate_rows(points: List[Any], rates: List[Float]) -> List[RateRow] {
         errors = [@errors, field_float(point, "rate_error_percent")]
         goodput = [@goodput, field_float(point, "sink_goodput_mbps")]
         loss = [@loss, field_float(point, "loss_percent")]
+        window = [@window, field_float(point, "sink_elapsed_ms")]
         gen = [@gen, field_float(point, "generator_cpu_ms_per_gib")]
         adapter = [@adapter, field_float(point, "adapter_total_cpu_ms_per_gib")]
         relay = [@relay, field_float(point, "relay_cpu_ms_per_gib")]
@@ -174,6 +177,7 @@ proc rate_rows(points: List[Any], rates: List[Float]) -> List[RateRow] {
         loss_med: median(loss),
         loss_min: minimum(loss),
         loss_max: maximum(loss),
+        window_med: median(window),
         gen_med: median(gen),
         adapter_med: median(adapter),
         relay_med: median(relay),
@@ -280,7 +284,11 @@ proc run_summary() -> Result[Unit, Error] {
     var sustainable_loss1 = 0.0
     var sustainable_loss01 = 0.0
     var loss1_loss = 0.0
+    var loss1_goodput = 0.0
+    var loss1_window = 0.0
     var loss01_loss = 0.0
+    var loss01_goodput = 0.0
+    var loss01_window = 0.0
     var next_rate = 0.0
     var next_loss = 0.0
     var has_next = false
@@ -289,6 +297,8 @@ proc run_summary() -> Result[Unit, Error] {
         if row.rate > sustainable_loss1 {
           sustainable_loss1 = row.rate
           loss1_loss = row.loss_med
+          loss1_goodput = row.goodput_med
+          loss1_window = row.window_med
         }
       } else if !has_next {
         next_rate = row.rate
@@ -299,9 +309,12 @@ proc run_summary() -> Result[Unit, Error] {
         if row.rate > sustainable_loss01 {
           sustainable_loss01 = row.rate
           loss01_loss = row.loss_med
+          loss01_goodput = row.goodput_med
+          loss01_window = row.window_med
         }
       }
     }
+    let duration_float = doc_duration.float()
     var drop1 = "none tested (lowest rate already above 1% median loss)"
     if sustainable_loss1 > 0.0 {
       if has_next {
@@ -309,10 +322,16 @@ proc run_summary() -> Result[Unit, Error] {
       } else {
         drop1 = "at least " + fnum(sustainable_loss1, 2) + " Mbps (highest tested; median loss " + fnum(loss1_loss, 3) + "%)"
       }
+      if duration_float > 0.0 and loss1_window > duration_float * 1.05 {
+        drop1 = drop1 + " — loss-only: arrivals queue, median sink window " + fnum(loss1_window, 1) + " ms over a " + f"{doc_duration}" + " ms blast, delivered median " + fnum(loss1_goodput, 2) + " Mbps"
+      }
     }
     var drop01 = "none tested (lowest rate already above 0.1% median loss)"
     if sustainable_loss01 > 0.0 {
       drop01 = fnum(sustainable_loss01, 2) + " Mbps (median loss " + fnum(loss01_loss, 3) + "%)"
+      if duration_float > 0.0 and loss01_window > duration_float * 1.05 {
+        drop01 = drop01 + " — loss-only: arrivals queue, median sink window " + fnum(loss01_window, 1) + " ms over a " + f"{doc_duration}" + " ms blast, delivered median " + fnum(loss01_goodput, 2) + " Mbps"
+      }
     }
     var reduced_line = "- Reduced: false"
     if reduced {
@@ -328,14 +347,14 @@ proc run_summary() -> Result[Unit, Error] {
     sections = sections + "- RTT p50/p95 = " + fnum(rtt.p50, 1) + "/" + fnum(rtt.p95, 1) + " us (" + f"{rtt.received}" + "/" + f"{rtt.count}" + " echo replies)\n"
     sections = sections + "- selftest: " + doc_selftest + "\n"
     sections = sections + "- paced selftest: " + doc_paced + "\n\n"
-    sections = sections + "| Offered Mbps | per-flow Mbps | Repeats | Delivered median Mbps (range) | Loss % median (range) | Offered median Mbps (range) | Paced actual median Mbps (err %) | Gen CPU ms/GiB | Adapter CPU ms/GiB | Relay CPU ms/GiB | Container CPU ms/GiB |\n"
-    sections = sections + "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n"
+    sections = sections + "| Offered Mbps | per-flow Mbps | Repeats | Delivered median Mbps (range) | Loss % median (range) | Sink window median ms | Offered median Mbps (range) | Paced actual median Mbps (err %) | Gen CPU ms/GiB | Adapter CPU ms/GiB | Relay CPU ms/GiB | Container CPU ms/GiB |\n"
+    sections = sections + "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n"
     var knee = ""
     for row in rows {
       let goodput_range = fnum(row.goodput_min, 2) + "-" + fnum(row.goodput_max, 2)
       let loss_range = fnum(row.loss_min, 3) + "-" + fnum(row.loss_max, 3)
       let offered_range = fnum(row.offered_min, 2) + "-" + fnum(row.offered_max, 2)
-      sections = sections + "| " + fnum(row.rate, 2) + " | " + fnum(row.per_flow_mbps, 3) + " | " + f"{row.points_n}" + " | " + fnum(row.goodput_med, 2) + " (" + goodput_range + ") | " + fnum(row.loss_med, 3) + " (" + loss_range + ") | " + fnum(row.offered_med, 2) + " (" + offered_range + ") | " + fnum(row.actual_med, 2) + " (" + fnum(row.rate_error_med, 2) + "%) | " + fnum(row.gen_med, 1) + " | " + fnum(row.adapter_med, 1) + " | " + fnum(row.relay_med, 1) + " | " + fnum(row.container_med, 1) + " |\n"
+      sections = sections + "| " + fnum(row.rate, 2) + " | " + fnum(row.per_flow_mbps, 3) + " | " + f"{row.points_n}" + " | " + fnum(row.goodput_med, 2) + " (" + goodput_range + ") | " + fnum(row.loss_med, 3) + " (" + loss_range + ") | " + fnum(row.window_med, 1) + " | " + fnum(row.offered_med, 2) + " (" + offered_range + ") | " + fnum(row.actual_med, 2) + " (" + fnum(row.rate_error_med, 2) + "%) | " + fnum(row.gen_med, 1) + " | " + fnum(row.adapter_med, 1) + " | " + fnum(row.relay_med, 1) + " | " + fnum(row.container_med, 1) + " |\n"
       if !knee.is_empty() { knee = knee + "; " }
       knee = knee + fnum(row.rate, 2) + " Mbps -> loss " + fnum(row.loss_med, 3) + "%, delivered " + fnum(row.goodput_med, 2) + " Mbps"
     }
@@ -347,12 +366,13 @@ proc run_summary() -> Result[Unit, Error] {
     "- Source commit(s): " + join_text(commits_seen) + "\n" +
     "- Container image id(s): " + join_text(images_seen) + "\n" +
     "- Workload: `XNET_FLOWS` parallel 1200-byte UDP flows per point, each paced with `blast --rate-mbps offered_rate/flows` (token bucket) for `duration_ms`; delivered = sum of per-flow sink goodput over each sink's first-to-last packet window; loss = 1 - sink unique / blast sent; paced actual = sum over flows of payload bits over each flow's first-to-last sent window; RTT = one 64-byte echo run (500 samples at 1 ms spacing) per path, not per rate point; CPU per GiB = generator `getrusage` + adapter/relay `schedstat` + container cgroup `cpu.stat` delta normalized to sink-delivered GiB.\n" +
-    "- Reduced receipts: " + join_text(reduced_notes) + "\n\n" +
+    "- Reduced receipts: " + (if reduced_notes.is_empty() { "none (all receipts reduced=false)" } else { join_text(reduced_notes) }) + "\n\n" +
     "## Sustainable operating points\n\n" +
-    "`sustainable_mbps_loss1` = highest offered rate whose median loss over repeats is <= 1%; `sustainable_mbps_loss01` = same at <= 0.1%. See each path section for the next tested point and the full knee shape.\n" +
+    "`sustainable_mbps_loss1` = highest offered rate whose median loss over repeats is <= 1%; `sustainable_mbps_loss01` = same at <= 0.1%. See each path section for the next tested point and the full knee shape. Both are packet-loss thresholds only: when socket buffers absorb the excess, loss stays near zero while packets queue and drain after the blast, so the sink arrival window (recorded per rate as `Sink window median ms`) stretches past the blast duration and the delivered median falls below the offered rate; those points are annotated.\n" +
     sections + "\n## What remains\n\n" +
     "- Compiled relay path (`xnet-relay`) waits on `N6-B-UNIT-004`; no compiled-relay row exists yet.\n" +
     "- RTT is measured once per path with an idle 64-byte echo run, not per offered-rate point; per-point load and RTT share the host with other lanes (recorded load1 before/after in each receipt).\n" +
+    "- `sink window median ms` above the blast `duration_ms` means arrivals queued (delivered median below offered with low loss); a rate is only comfortably below capacity when the window matches the blast duration and delivered tracks offered.\n" +
     "- CPU per GiB at low offered rates is dominated by process startup (same fixed ~8 generator processes per point), so compare rates within a path rather than across points as a cost curve.\n" +
     "- Lab-only in-container veth/bridge, single host; kernel softirq work is not separable from the container cgroup; `qualification_claim=false`.\n"
   fp"{out_text}".write_atomic(text)?

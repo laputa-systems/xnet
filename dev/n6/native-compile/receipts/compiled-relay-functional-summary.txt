@@ -1,0 +1,39 @@
+== xnet N6-B-UNIT-004 compiled relay functional parity summary ==
+case=N6-B-UNIT-004
+qualification_claim=false
+measurement_only=true
+date=2026-12-31
+candidate_binary=/home/josh/repos/laputa-systems/xnet/.work/tmp/relay-qual-hybrid/xnet-relay-bin
+candidate_sha256=2bbf0d5fbcd2c14a6c4891e79c42852868384ef84125e3b1c959af7fbaaf6de4
+candidate_bytes=185766144
+candidate_kind=debug hybrid executable (CoS-built, not a release artifact, not static-musl-delivered, retains interpreter paths, TLS accept stays on the retained interpreter runtime; XSH-729 open)
+candidate_xsh_commit=3765de693b1452436b02618079cadfa9dc3aa82f
+candidate_xnet_commit=cf2ce3ae9ad10f813da1aeba3aaa99d444b56f12
+harness_commit_sections=5fdb76c954816311a4813f5ba4c02fb6a91f05cd (lane-relay-qual; six-section subset)
+harness_commit_bench=n3-bench run at the same commit after the parity subset
+driver=tests/netns/run-n3.sh --relay-bin /home/josh/repos/laputa-systems/xnet/.work/tmp/relay-qual-hybrid/xnet-relay-bin
+container=xnet-netns:alpine3.25-n3, --privileged --network none, pinned xsh a0a332d4... / xsht 3c94380c...
+host=threadripper (Linux 7.3.9-0-stable x86_64)
+relay_functional_relay_sha256=2bbf0d5fbcd2c14a6c4891e79c42852868384ef84125e3b1c959af7fbaaf6de4
+relay_functional_sections=n3-direct-relay,n3-relay-zero-plaintext,n3-outage-expiry,n3-impairment,n3-discovery-migration,n3-daemon,n3-bench
+relay_functional_expected=n3-direct-relay,n3-relay-zero-plaintext,n3-outage-expiry,n3-impairment,n3-discovery-migration,n3-daemon,n3-bench
+relay_functional_failures=0
+relay_functional_unrun=n3-soak,n6-adapter-xsh
+relay_functional_receipts_dir=tests/netns/receipts/compiled-relay
+relay_selection_logged=every section receipt logs `relay-selection: relay-mode=compiled relay-bin=/xnet-relay sha256=2bbf0d5fbcd2c14a6c4891e79c42852868384ef84125e3b1c959af7fbaaf6de4`
+
+per_section_results:
+  n3-direct-relay=PASS (receipt tests/netns/receipts/compiled-relay/n3-direct-relay.txt; forced relay carries mesh UDP/TCP over IPv4/IPv6 with TLS relay link and no direct UDP; direct underlay restored without handshake loss)
+  n3-relay-zero-plaintext=PASS (receipt tests/netns/receipts/compiled-relay/n3-zero-plaintext.txt; markers on inner wg0 and absent on underlay and relay-link captures)
+  n3-outage-expiry=PASS (receipt tests/netns/receipts/compiled-relay/n3-outage.txt; controller outage bounded by lease expiry, restart did not silently renew an expired lease; generation 2 -> 6 after re-enrollment)
+  n3-impairment=PASS (receipt tests/netns/receipts/compiled-relay/n3-impairment.txt; symmetric NAT/CGNAT/UDP-blocked matrix over relay)
+  n3-discovery-migration=PASS (receipt tests/netns/receipts/compiled-relay/n3-discovery-migration.txt; STUN probes upgraded to direct; NAT rebind fell back to relay and recovered direct)
+  n3-daemon=PASS (receipt tests/netns/receipts/compiled-relay/n3-daemon.txt; continuous node daemon supervision, online key rotation via daemon reload, clean stop with adapters stopped)
+  n3-bench=PASS (receipt tests/netns/receipts/compiled-relay/n3-bench.txt; relay RTT p50=2250.5 us p95=2951.0 us 500/500; UDP blast sent=2000 bytes=2400000 elapsed_ms=114 offered_mbps=168.03; sink received=2000 requested=2000 bytes=2400000 elapsed_ms=593 mbps=32.35; relay summary accepted=2 binds=2 rejections=0 forwarded_frames=3004 forwarded_bytes=2704464 backpressure=0; adapters relay_connects=1 relay_errors=0 drops=0; DERP unverified with exact blocker)
+
+not_run:
+  n3-soak=UNRUN (long-running soak section not run with the compiled relay; the interpreted qualification receipt dev/n6/soak/receipts/n6-daemon-soak.txt is unchanged)
+  n6-adapter-xsh=UNRUN (XSH adapter loop section not run in this subset)
+  installed_vm=UNRUN (tests/netns/run-n3.sh and dev/n6/soak/run-host.xsh now stage --relay-bin; the installed-VM driver still uses the installed package and has no relay override)
+
+notes=The compiled relay is the unoptimized debug hybrid executable. n3-bench delivered all 2000 datagrams with rejections=0 backpressure=0 but the sink window stretched to 593 ms (32.35 Mbps) versus the interpreted n3-bench reference (2000/2000, 143.24 Mbps), consistent with the throughput receipts. No soak or installed-VM parity claim.

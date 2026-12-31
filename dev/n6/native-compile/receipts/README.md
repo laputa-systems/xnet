@@ -22,6 +22,12 @@ D=.work/tools/release-34d13701b43f9850420efc98e68b0f87bec74565
 "$D/xsh" dev/n6/native-compile/measure.xsh --mode compiled-candidate \
   --binary PATH [--adapter PATH] [--pid N | --spawn --spawn-arg V] \
   [--throughput-receipt receipt.txt] --out receipt.txt
+# compiled relay gate receipt (N6-B-UNIT-004)
+"$D/xsh" dev/n6/native-compile/measure.xsh --mode compiled-relay \
+  --binary PATH [--target LABEL] [--source-commit SHA] \
+  [--pid N | --spawn --spawn-arg VAL ...] \
+  [--relay-throughput-receipt SUMMARY] [--functional-receipt SUMMARY] \
+  [--out receipt.txt]
 ```
 
 Until a compiled artifact exists `N6-B-UNIT-002` stays `planned`. The
@@ -49,6 +55,28 @@ GATE <name>=PASS|FAIL|UNRUN
 claims its gate when every target row passes. A skipped/unrun gate is recorded
 as `UNRUN`, never as PASS.
 
+`--mode compiled-relay` (`N6-B-UNIT-004`, plan in
+`docs/n6-qualification-workloads.md` section 1) follows the same receipt
+format with `case=N6-B-UNIT-004`, and emits `GATE relay_size` and `GATE size`
+(both annotated `(proposed)`; the ≤ 2 MiB relay target is not frozen), `GATE
+idle_memory`, `GATE relay_throughput`, `GATE relay_functional` and `GATE
+native_compile` (conjunction of the four). The header records the binary
+path/sha256/bytes, target, source commit, manifest sha256, host/kernel/machine,
+loadavg and pinned xsh runtime sha256. `--relay-throughput-receipt` is a
+key=value summary with per adapter `c` and `xsh` keys
+`relay_sustainable_mbps_loss1_{compiled,interpreted}_<adapter>`,
+`relay_saturation_mbps_{compiled,interpreted}_<adapter>`,
+`relay_cpu_ms_per_gib_{compiled,interpreted}_<adapter>`, optional
+`relay_total_cpu_ms_per_gib_{compiled,interpreted}_<adapter>` and optional
+`session=`; compiled sustainable Mbps at ≤1% loss must be ≥ interpreted
+same-session (and > 0), compiled relay process CPU ms/GiB below interpreted,
+and both optional totals present must show no regression. `--functional-receipt`
+is a key=value summary: `relay_functional_sections` (sections run and passed
+with the compiled relay), `relay_functional_failures`, optional
+`relay_functional_unrun`, `relay_functional_expected` and
+`relay_functional_relay_sha256` (checked against the candidate digest);
+partial coverage or missing keys stay `UNRUN`.
+
 ## Files
 
 | File | Content |
@@ -60,7 +88,7 @@ as `UNRUN`, never as PASS.
 | `m0b-hybrid-probe-step3a.txt` (+ `m0b-hybrid-probe-step3a/`) | M0b step-2 follow-up with XSH-733 step 3a (`xsh#1833`, head `5824e7ece`): XSH debug `native-lex` (sha256 `8bc81c37…`, 190,792,496 B) strict and `--hybrid` over the 7 closure entrypoints at xnet `8aef9f0` (manifest SHA-256 `370ea606…`; reachable 44 modules / 18,137 lines / 701,383 B unchanged); hybrid 1,358/1,819 (74.7%, was 1,172), strict 829/1,819 (45.6%, was 693), union 817 = 566 compiled / 251 interpreted (was 482/335), 494 shared (23 in all seven), boundary sites 220 in 113 functions deduplicated (per-entrypoint sum 552 → 527), compiled.rs `BOUNDARIES_N` cross-checked 7/7; measurement-only, no M0 artifact, `N6-B-UNIT-002` stays `planned` |
 | `m0b-hybrid-probe-step3a-release.txt` | Release-commit build cross-check: local debug `native-lex` built from the `release-72cf45b24…` release commit `72cf45b24` (contains `xsh#1833` step 3a + `xsh#1836` step 3b merged at `4c2e1a856`, 56 commits earlier; release also carries `xsh#1829`/`xsh#1835`/`xsh#1810`/`xsh#1827`/`xsh#1838`; the release ships `xsh`/`xsht` only, no `native-lex` binary), sha256 `36823633…`, 190,971,760 B (the `4c2e1a856` build `f1414807…` gave the same output), strict and `--hybrid` over the 7 closure entrypoints at xnet `7b1ad29` (manifest `370ea606…`): hybrid 1,358/1,819 (74.7%), strict 829/1,819 (45.6%), union 817 = 566 compiled / 251 interpreted, boundaries 220 sites in 113 functions; driver output and raw hybrid logs identical to `m0b-hybrid-probe-step3a/` (combined 3a+3b equals step 3a on the xnet closure, no regression: remaining captured vars are module-level mutable state refused by design); `xsh#1831` `dev/xnet_closure.xsh` prints `xnet-closure ok` exit 0 on the committed manifest; measurement-only, no M0 artifact, `N6-B-UNIT-002` stays `planned` |
 | `m0b-hybrid-probe-step3c.txt` (+ `m0b-hybrid-probe-step3c/`) | Combined XSH-733 steps 3a+3b+3c+3d probe (XSH master `82c0f8037`, merges #1833/#1836/#1841/#1842): local debug XSH `native-lex` (sha256 `c2e36022…`, 191,811,440 B) strict and `--hybrid` over the 7 closure entrypoints at xnet `2f511d1` (manifest SHA-256 `22e1d882…`, 44 reachable modules / 18,307 lines / 707,509 B; closure grew +5 daemonlib functions since step 3a); hybrid 1,560/1,824 (85.5%, was 1,358/1,819), strict 902/1,824 (49.5%, was 829), union 822 (817 closure + 5 embedded sqlite) = 684 compiled / 138 interpreted (was 566/251), 494 shared (23 in all seven), boundary sites 206 in 116 functions deduplicated (per-entry sum 527 → 394), 88 refusal constructs / 224 mentions; 16 of 44 reachable modules fully compiled (0 fully interpreted, 27 partly); relay entrypoint 113/130 hybrid (10 sites in 8 functions), strict 85/130; relay stack 52/59 compiled (relay/server 15/19, contracts/relay 8/10, relay/config 6/7); every per-entrypoint row matches the XSH captain's combined table; raw normalized hybrid stdout per entrypoint in `m0b-hybrid-probe-step3c/`; measurement-only, no M0 artifact, no size/perf/gate claim (`N6-B-UNIT-002` stays `planned`) |
-| `compiled-relay-<target>.txt` | **Planned** gate receipt for the compiled relay server (`N6-B-UNIT-004`, plan in `docs/n6-qualification-workloads.md`): `measure.xsh --mode compiled-relay --binary PATH` size/idle-memory/relay-throughput/relay-functional gates, relay binary digest and static check, CPU per GiB, idle PSS vs 5,242,880 B (proposed ≤ 2 MiB relay size gate to confirm with owner), netns relay parity receipt with `XNET_RELAY_BIN` substitution; UNRUN until an `xnet-relay` artifact exists |
+| `compiled-relay-<target>.txt` | Gate receipt for the compiled relay server (`N6-B-UNIT-004`, plan in `docs/n6-qualification-workloads.md`): `measure.xsh --mode compiled-relay --binary PATH` size/idle-memory/relay-throughput/relay-functional gates, relay binary digest, CPU per GiB, idle PSS vs 5,242,880 B, netns relay parity summary with `XNET_RELAY_BIN` substitution. The ≤ 2 MiB relay size gate is proposed (`GATE relay_size`/`GATE size` annotated `(proposed)`, never frozen); the throughput and functional summary keys are documented above. Unrun until a compiled relay receipt is recorded with `measure.xsh --mode compiled-relay` |
 | `compile-<target>.txt` | Compiled artifact receipt for one target: build command, XSH commit/release, xnet source commit + manifest SHA-256, artifact path/digest/bytes, static/no-dynamic-dependency check (`file`, `ldd`), reproducibility check (build twice, digest equality), compiler closure report vs manifest, size breakdown, interpreted/refused function report, size gate vs 2,097,152 B |
 | `idle-memory-<target>.txt` | Running compiled daemon idle private memory: command, config/state, isolation (`--network none` container or fresh netns, loopback only), settle/sampling window, `/proc/<pid>/smaps_rollup` and `/proc/<pid>/status` samples (`Pss`, `Private_Clean`, `Private_Dirty`, `VmRSS`, `VmHWM`), loadavg context, median/last vs 5,242,880 B; kernel WireGuard memory recorded as not measured |
 | `direct-throughput-<host>.txt` | Matched-condition throughput: host/image/kernel, load/uncontended evidence, MTU 1420 on veth and both `wg0`, inner 100.64.0.1/.2, baseline kernel WireGuard alone vs xnet compiled client direct path, paced workloads (1200 B×2000, 1200 B×20000) **and** the added unpaced/line-rate workload, repeats, offered/sink goodput, packet counts/loss, RTT p50/p95, ratio vs ≥95% gate |

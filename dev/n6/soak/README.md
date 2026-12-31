@@ -157,7 +157,10 @@ Receipts kept for the daemon lifecycle fix (#37): `receipts/nat-lifecycle-smoke/
 `receipts/qualification-r2-partial/` — a qualification attempt lifted by the
 owner at 3 h 36 m (106 events, 2 failed: idx 95 NAT fallback timeout k24,
 idx 101 relay failure caused by staging cleanup mid-run); see its `NOTES.md`.
-A clean 4 h qualification re-run is pending.
+`receipts/qualification-r3/` — a qualification attempt on `3ed976e` stopped
+at 3 h 52 m for the host (117 events, 1 failed: idx 34 NAT fallback timeout
+k9, the same signature as r2 idx 95), root cause fixed in PR #52 (`48864c2`);
+see its `NOTES.md`. A clean 4 h qualification re-run is pending.
 
 ## Commands
 

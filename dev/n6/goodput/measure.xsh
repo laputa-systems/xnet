@@ -856,9 +856,9 @@ proc write_relay_config(grant_key: Str) {
 
 proc start_relay() {
   let _ = must_sh(f"rm -f {relay_stop}", 5000, "relay-stop-rm")
-  let selection = must_sh(f"sh {REPO}/tests/netns/relay-launch.sh --check", 10000, "relay-selection").trim()
+  let selection = must_sh(f"{xsh_bin} {REPO}/dev/n6/relay-launch.xsh -- --check", 10000, "relay-selection").trim()
   print f"relay-selection: {selection}"
-  let script = f"exec ip netns exec svc sh {REPO}/tests/netns/relay-launch.sh --config {relay_conf} --stop-file {relay_stop}"
+  let script = f"exec ip netns exec svc {xsh_bin} {REPO}/dev/n6/relay-launch.xsh -- --config {relay_conf} --stop-file {relay_stop}"
   relay_pid = spawn_shell(script, relay_log)
   var attempts = 0
   while attempts < 200 {
@@ -1883,7 +1883,7 @@ proc main() {
   if let Ok(selected) = e"XNET_RELAY_BIN" {
     if selected.is_empty() { die("XNET_RELAY_BIN must name an executable file") }
     relay_bin = selected
-    let selection = must_sh(f"sh {REPO}/tests/netns/relay-launch.sh --check", 10000, "relay-selection").trim()
+    let selection = must_sh(f"{xsh_bin} {REPO}/dev/n6/relay-launch.xsh -- --check", 10000, "relay-selection").trim()
     print f"relay-selection: {selection}"
   }
   work = env.get("XNET_WORK") ?? work

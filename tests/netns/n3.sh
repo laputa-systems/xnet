@@ -153,7 +153,7 @@ require_n3_relay() {
   require_file "$PROBE_N1"
   require_file "$VALIDATE_AGENT"
   require_file "$AGENT_SET_UNDERLAY"
-  sh "$NETNS_DIR/relay-launch.sh" --check || fail "invalid relay selection"
+  "$XSH" "$ROOT/dev/n6/relay-launch.xsh" -- --check || fail "invalid relay selection"
 }
 
 require_n3_path() {
@@ -760,9 +760,9 @@ start_relay() {
   RELAY_STOP="$WORK/relay.stop"
   : > "$RELAY_LOG"
   rm -f "$RELAY_STOP"
-  RELAY_ENTRY=$(sh "$NETNS_DIR/relay-launch.sh" --check)
+  RELAY_ENTRY=$("$XSH" "$ROOT/dev/n6/relay-launch.xsh" -- --check)
   log "relay-selection: $RELAY_ENTRY"
-  ip netns exec svc sh "$NETNS_DIR/relay-launch.sh" --config "$RELAY_CONF" --stop-file "$RELAY_STOP" >"$RELAY_LOG" 2>&1 &
+  ip netns exec svc "$XSH" "$ROOT/dev/n6/relay-launch.xsh" -- --config "$RELAY_CONF" --stop-file "$RELAY_STOP" >"$RELAY_LOG" 2>&1 &
   RELAY_PID=$!
   BG_PIDS="$BG_PIDS $RELAY_PID"
   wait_log_line "$RELAY_LOG" "relay listening=" "$RELAY_PID" relay
@@ -3004,9 +3004,9 @@ soak_relay_start() {
   RELAY_STOP="$WORK/relay.stop"
   : > "$RELAY_LOG"
   rm -f "$RELAY_STOP"
-  RELAY_ENTRY=$(sh "$NETNS_DIR/relay-launch.sh" --check) || return 1
+  RELAY_ENTRY=$("$XSH" "$ROOT/dev/n6/relay-launch.xsh" -- --check) || return 1
   log "relay-selection: $RELAY_ENTRY"
-  ip netns exec svc sh "$NETNS_DIR/relay-launch.sh" --config "$RELAY_CONF" --stop-file "$RELAY_STOP" >>"$RELAY_LOG" 2>&1 &
+  ip netns exec svc "$XSH" "$ROOT/dev/n6/relay-launch.xsh" -- --config "$RELAY_CONF" --stop-file "$RELAY_STOP" >>"$RELAY_LOG" 2>&1 &
   RELAY_PID=$!
   BG_PIDS="$BG_PIDS $RELAY_PID"
   srs_i=0

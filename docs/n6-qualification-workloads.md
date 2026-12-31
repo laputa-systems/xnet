@@ -156,7 +156,7 @@ breaks the size or memory gates.
    `UNRUN`. Relay size gate reported as proposed unless the owner confirms
    (e).
 2. **Substitution knob `XNET_RELAY_BIN`**: the netns and goodput launch sites
-   use `tests/netns/relay-launch.sh`, which executes the selected binary with
+   use `dev/n6/relay-launch.xsh`, which executes the selected binary with
    the existing config and stop-file arguments. An unset variable selects the
    interpreter; a relative, empty, missing or non-executable selection fails closed.
    Selection logs include the binary SHA-256. The goodput host driver accepts

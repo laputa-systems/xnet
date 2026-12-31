@@ -16,16 +16,15 @@ debug executables were respectively 185,766,144 bytes, SHA-256
 and 192,455,512 bytes, SHA-256
 `ee5f733d9522103e406ad87f32c3b4b98e39f6be60cf9cac522603f29df6ed34`.
 In an unprivileged, network-none Linux container, the pinned `72cf45b24` XSH
-interpreter and that binary both passed the checked-in loopback TLS test:
+interpreter and the compiled relay both passed the checked-in loopback TLS test:
 two grants bound, a duplicate bind was rejected, and the original owner sent
 `still-owner`. Both reported `accepted=3 binds=2 rejections=1
 forwarded_frames=1 forwarded_bytes=27 backpressure=0`. The first scratch
 test incorrectly expected 11 forwarded bytes; after correcting its accounting
 to include the frame, both modes passed. Test inputs are the checked-in TLS
 fixtures and `dev/n6/goodput/relay-launch-client.xsh`; reproduce with
-`sh tests/relay/launch.sh /path/to/candidate` inside an unprivileged container
-with `/xsh` pointing at the pinned interpreter and writable
-`XNET_RELAY_TEST_DIR`. The tested image was
+`XNET_TEST_RELAY_BIN=/path/to/candidate xsht test tests/relay/launch.xsh`
+inside an unprivileged container with the pinned XSH tool pair. The tested image was
 `oci.17166969.xyz/xsh/test@sha256:b95d844cc19c1534c80a0ee1908537fca29b9f972cf1dce8d36491669491d80f`,
 with networking disabled, all capabilities dropped and a 1 GiB memory limit.
 The daemon's separate unprivileged test, against an unreachable controller,

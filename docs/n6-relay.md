@@ -18,9 +18,10 @@ throughput/CPU FAIL (saturation 29.91 / 24.37 Mbps compiled vs 105.13 /
 98.77 interpreted for C / XSH; relay CPU 3.9–4.5× interpreted) and
 functional parity PASS for seven netns sections (n3-soak and n6-adapter-xsh
 unrun → `relay_functional=UNRUN`). `N6-E-BENCH-002` (implemented) has the
-offered-rate sweep tooling, a reduced sweep (`dev/n6/goodput/receipts/sweep/`)
-and the full 5-repeat / 8-point interpreted vs compiled relay sweeps
-(`dev/n6/goodput/receipts/compiled-relay/`). The candidate is a debug hybrid
+offered-rate sweep tooling, a reduced sweep (`dev/n6/goodput/receipts/sweep/`),
+the full 5-repeat sweep of all five paths
+(`dev/n6/goodput/receipts/sweep-full/sweep/`) and the full 5-repeat / 8-point
+interpreted vs compiled relay sweeps (`dev/n6/goodput/receipts/compiled-relay/`). The candidate is a debug hybrid
 executable, not a release artifact; XSH-729 (Crabc-linked TLS) and XSH-733
 closure specialization remain open.
 

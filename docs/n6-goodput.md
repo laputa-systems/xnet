@@ -6,8 +6,11 @@ Receipts: `dev/n6/goodput/receipts/` (summary:
 [`goodput-summary.md`](../dev/n6/goodput/receipts/goodput-summary.md));
 quiet-host confirmation run in `dev/n6/goodput/receipts/quiet/` (summary:
 [`quiet/summary.md`](../dev/n6/goodput/receipts/quiet/summary.md));
-offered-rate sweep (`N6-E-BENCH-002`) in `dev/n6/goodput/receipts/sweep/`
-(summary: [`sweep/summary.md`](../dev/n6/goodput/receipts/sweep/summary.md));
+offered-rate sweep (`N6-E-BENCH-002`) reduced receipts in
+`dev/n6/goodput/receipts/sweep/` (summary:
+[`sweep/summary.md`](../dev/n6/goodput/receipts/sweep/summary.md)) and full
+5-repeat receipts in `dev/n6/goodput/receipts/sweep-full/sweep/` (summary:
+[`sweep-full/sweep/summary.md`](../dev/n6/goodput/receipts/sweep-full/sweep/summary.md));
 DERP/Tailscale unpaced saturation receipts in `dev/bench/receipts/`
 (`n6-derp-saturation-unpaced`, `-r2`, `-r3`, `count10000`, `count100000`);
 generator and drivers: `dev/n6/goodput/`.
@@ -371,11 +374,13 @@ above.
 
 ## Sustainable low-loss throughput (offered-rate sweep) — measured (`N6-E-BENCH-002`)
 
-Status: **tooling landed and first reduced sweep measured** (owner steering
-2026-12-30T18:32Z, [docs/owner-decisions.md](owner-decisions.md)). Case
-`N6-E-BENCH-002` is `implemented` (not passing): the paced generator, sweep
-driver, summarizer and one reduced five-path receipt set exist; the full
-5-repeat / full-points sweep and the compiled-relay row remain. Companion
+Status: **full interpreted-path sweep measured 2026-12-31** (reduced sweep
+2026-12-30; owner steering 2026-12-30T18:32Z,
+[docs/owner-decisions.md](owner-decisions.md)). Case `N6-E-BENCH-002` is
+`implemented` (not passing): the paced generator, sweep driver, summarizer,
+a reduced five-path receipt set and a full 5-repeat full-points receipt set
+for the interpreted paths (kernel WG, xnet direct C/XSH, relay C/XSH) exist;
+the compiled-relay row (waiting on `N6-B-UNIT-004`) remains. Companion
 workload plan: [docs/n6-qualification-workloads.md](n6-qualification-workloads.md).
 
 ### Why
@@ -442,10 +447,16 @@ RTT, for the interpreted and compiled paths.
   stages it runs `dev/n6/goodput/sweep-summary.xsh` over the sweep receipts.
 - **Summarizer** (`dev/n6/goodput/sweep-summary.xsh`): groups points per path
   and offered rate across repeats and writes `summary.md` with median/range
-  delivered goodput, loss %, RTT p50/p95, CPU per GiB and the sustainable
-  operating points: `sustainable_mbps_loss1` = highest offered rate whose
-  median loss over repeats is ≤ 1%, `sustainable_mbps_loss01` the same at
-  ≤ 0.1%, with the next tested point and the knee shape.
+  delivered goodput, loss %, sink arrival window median (`sink_elapsed_ms`),
+  RTT p50/p95, CPU per GiB and the sustainable operating points:
+  `sustainable_mbps_loss1` = highest offered rate whose median loss over
+  repeats is ≤ 1%, `sustainable_mbps_loss01` the same at ≤ 0.1%, with the
+  next tested point and the knee shape. Both are packet-loss thresholds
+  only: when socket buffers absorb the excess, loss stays near zero while
+  packets queue and drain after the blast, so the sink arrival window
+  stretches past the blast duration and the delivered median falls below
+  the offered rate; such sustainable points are annotated `loss-only` with
+  the median window and delivered median.
 
 ### Reduced sweep results (2026-12-30)
 
@@ -561,12 +572,157 @@ Caveats:
   same at ≤ 0.1%. "None tested" means the lowest offered point already
   exceeded the threshold.
 
-### Plan remaining (full sweep)
+### Full sweep results (2026-12-31)
 
-- Full sweep: 5 repeats per point (the reduced run used 3), 5–8 points per
-  path, 2–5 s per point, per path kernel WG direct, xnet direct C, xnet
-  direct XSH, relay C, relay XSH; `xsh dev/n6/goodput/run-host.xsh --only
-  sweep` (defaults) or `--sweep-rates` for a wider bracket.
+Receipts: `dev/n6/goodput/receipts/sweep-full/sweep/sweep-{kernel-wg,direct-c,direct-xsh,relay-c,relay-xsh}.{json,txt}`
+and the generated [`sweep-full/sweep/summary.md`](../dev/n6/goodput/receipts/sweep-full/sweep/summary.md)
+(full per-rate tables with sink window medians, CPU per GiB, RTT and
+ranges). Run on threadripper in two `run-host.xsh` invocations with 5
+repeats, 2 s points, fresh stage dirs and `--receipt-dest
+dev/n6/goodput/receipts/sweep-full`:
+
+- direct/kernel: `--only sweep-kernel-wg,sweep-direct-c,sweep-direct-xsh
+  --repeats 5 --duration-ms 2000 --sweep-rates
+  250,500,750,1000,1500,2500,3500,4500,5500` (9 offered points per path);
+- relay: `--only sweep-relay-c,sweep-relay-xsh --repeats 5 --duration-ms
+  2000 --sweep-rates 50,75,100,125,150,175,200,250` (8 offered points per
+  path).
+
+Every receipt is `status=ok`, `reduced=false` (repeats=5, 9/8 offered
+points), `qualification_claim=false`, with `selftest` PASS and
+`paced_selftest=ok`. Generator `goodput` binary sha256
+`ee91281c0a528ca644c09fb0c78944f9c7be3cf1e3c2fcab905fd2e78205e886` (unchanged;
+rustc 1.99.1, Cargo.lock `d7969f18…`, 808,784 B), image
+`xnet-netns:alpine3.25-n3` id `sha256:a33146048e1dc4f21e67a7988ecbbc0f2812c7303adbf598595f7d24145c67d6`
+(same image as the reduced sweep), harness source commit `3ed976e` (worktree
+`lane-sweep-full`), load gate 8.00 (`cpus/4`). Host dates
+2026-12-31T19:50Z–20:44Z.
+
+| Path | Offered points Mbps | ≤1% loss sustainable | ≤0.1% loss sustainable | Next point / top point (loss %, delivered Mbps) | RTT p50/p95 µs |
+| --- | --- | --- | --- | --- | --- |
+| kernel-wg | 250,500,750,1000,1500,2500,3500,4500,5500 | 3500 Mbps (median 0.191%, range 0.023–2.034) | 2500 Mbps (0.000%, range 0.000–0.001) | 4500 → 1.124% (4454.5); 5500 → 18.791% (4469.3) | 130.6/1154.7 |
+| xnet-direct-c | 250,500,750,1000,1500,2500,3500,4500,5500 | 3500 Mbps (0.639%, range 0.279–0.737) | 2500 Mbps (0.000%, range 0.000–0.004) | 4500 → 8.960% (4095.2); 5500 → 21.781% (4283.6) | 109.7/1786.6 |
+| xnet-direct-xsh | 250,500,750,1000,1500,2500,3500,4500,5500 | 250 Mbps (0.000%, range 0.000–0.021) | 250 Mbps (0.000%) | 500 → 7.341% (463.8); 5500 → 87.873% (668.0) | 106.1/366.8 |
+| xnet-relay-c | 50,75,100,125,150,175,200,250 | at least 250 Mbps (0.000% at every point; loss-only — queueing, see caveat) | 250 Mbps (0.000%; loss-only) | 250 → 0.000% loss, delivered 152.3, sink window 3291.4 ms; delivered plateau 132.4–152.3 at 150–250 | 372.6/1276.1 |
+| xnet-relay-xsh | 50,75,100,125,150,175,200,250 | 250 Mbps (0.651%, range 0.173–2.485; loss-only; non-monotonic — 175 → 3.616%) | 125 Mbps (0.073%, range 0.000–1.761) | 250 → 0.651% loss, delivered 160.0, sink window 3110.1 ms; delivered plateau 147.2–160.0 at 150–250 | 532.1/1450.8 |
+
+| Path | Load1 before→after (gate 8.00) | quiet | uncontended | Container CPU ms/GiB at ≤1% point / top point | Gen / adapter / relay CPU ms/GiB at ≤1% point |
+| --- | --- | --- | --- | --- | --- |
+| kernel-wg | 4.93→16.56 | true | false | 2678.8 / 3541.6 | 2643.9 / 0.0 / 0.0 |
+| xnet-direct-c | 7.54→13.06 | true | false | 4482.0 / 5447.8 | 2380.5 / 2004.1 / 0.0 |
+| xnet-direct-xsh | 7.23→13.73 | true | false | 67554.9 / 40081.8 | 3282.8 / 63512.1 / 0.0 |
+| xnet-relay-c | 7.58→14.07 | true | false | 64326.4 / 64326.4 (top = 250) | 2954.5 / 4084.9 / 55953.0 |
+| xnet-relay-xsh | 7.25→9.94 | true | false | 142262.4 / 142262.4 (top = 250) | 3796.3 / 84024.2 / 53316.1 |
+
+Adapter CPU is the total of both sides; relay CPU is the relay server process;
+kernel softirq is not separable from the container cgroup.
+
+Knee shape (median loss vs offered rate, delivered median Mbps, median sink
+arrival window ms; blast duration 2000 ms):
+
+- kernel-wg: 250–2500 → 0.000% loss, delivered tracks offered (250.4–2503.3),
+  window 1999–2000 ms; 3500 → 0.191%, 3497.2; 4500 → 1.124%, 4454.5;
+  5500 → 18.791%, 4469.3 (window 1999–2001 ms at every point).
+- xnet-direct-c: 250–2500 → 0.000%, delivered tracks offered (250.4–2503.4);
+  3500 → 0.639%, 3482.9; 4500 → 8.960%, 4095.2; 5500 → 21.781%, 4283.6
+  (window 1999–2012 ms).
+- xnet-direct-xsh: 250 → 0.000%, 250.3; 500 → 7.341%, 463.8; 750 → 32.520%,
+  506.8; 1000 → 45.154%, 549.2; 1500 → 63.688%, 545.3; 2500 → 76.747%,
+  581.9; 3500 → 82.490%, 613.5; 4500 → 87.930%, 543.8; 5500 → 87.873%,
+  668.0 (window 1999–2001 ms).
+- xnet-relay-c: 50 / 75 / 100 / 125 → 0.000% loss, delivered 50.1 / 75.1 /
+  100.1 / 125.0, window 2000–2003 ms; 150 → 0.000%, 132.5, window 2267.8 ms;
+  175 → 0.000%, 133.7, 2619.4 ms; 200 → 0.000%, 140.3, 2854.7 ms; 250 →
+  0.000%, 152.3, 3291.4 ms.
+- xnet-relay-xsh: 50 / 75 / 100 → 0.000%, 50.1 / 75.1 / 100.0, window
+  2000 ms; 125 → 0.073% (0.000–1.761), 124.6, 2000.8 ms; 150 → 0.122%
+  (0.003–0.470), 147.2, 2040.3 ms; 175 → 3.616% (0.340–7.034), 149.3,
+  2260.4 ms; 200 → 0.218% (0.055–3.860), 147.3, 2647.7 ms; 250 → 0.651%
+  (0.173–2.485), 160.0, 3110.1 ms.
+
+Caveats:
+
+- Host load during the run: all five stages were launched inside the 8.00
+  gate (`quiet=true` in every wrapper) but none was uncontended
+  (`uncontended=false` everywhere) — the stage's own generator/container CPU
+  carried `load1_after` to 9.94–16.56, and `load5`/`load15` at launch were
+  10.8–12.3, i.e. other fleet work ran on threadripper throughout: the r3
+  qualification soak container, other lanes' builds/tests, and other lanes'
+  relay goodput stages. Between the kernel-wg stage and the direct-c stage
+  the host load1 rose to 23–50 around 20:00–20:25Z (the first invocation's
+  1500 s gate wait expired there and was killed before direct-c's receipt
+  was fetched; direct-c was then rerun alone and launched at load1 7.54).
+  The direct/kernel/relay stages therefore started in load1 4.9–7.6 windows
+  on a shared host, not on an idle host; the numbers are a shared-host
+  reference.
+- XSH-direct bracket: the sweep now includes 250–750 Mbps for XSH direct:
+  250 → 0.000% loss (250.3 delivered), 500 → 7.341% (463.8), 750 → 32.520%
+  (506.8), so the knee is bracketed between 250 and 500 Mbps and
+  `sustainable_mbps_loss1`/`_loss01` = 250 Mbps. This supersedes the reduced
+  run's "none tested" (its lowest point was 1000 Mbps at 43.6% loss). The
+  3500–5500 Mbps plateau (delivered 543.8–668.0, loss 82.5–87.9%) matches the
+  saturation receipts (637–654 Mbps).
+- Direct C now matches kernel WG's knee: at a quiet start (load1 7.54) 2500
+  Mbps held 0.000% loss (2503.4 delivered), 3500 Mbps 0.639% (3482.9) and
+  4500 Mbps 8.960% (4095.2). The reduced run's 1000 Mbps / 1.063%-at-2500
+  reading was host contention (its load1 went 23.7→33.3).
+- Relay loss-only vs queueing: at 150–250 Mbps the relay paths deliver less
+  than offered with little or no loss because the 16 MiB socket buffers
+  absorb the excess and the packets drain after the 2 s blast (relay-c:
+  `seq_gaps=0`, `sink_unique == blast_sent` at every point), which stretches
+  the sink's first-to-last arrival window. relay-c: 0.000% loss through 250
+  Mbps, but window 2267.8 / 2619.4 / 2854.7 / 3291.4 ms and delivered 132.5 /
+  133.7 / 140.3 / 152.3 at 150 / 175 / 200 / 250. relay-xsh: window 2040.3 /
+  2260.4 / 2647.7 / 3110.1 ms and delivered 147.2 / 149.3 / 147.3 / 160.0 at
+  150 / 175 / 200 / 250. The loss-only `sustainable_mbps_loss1` lines for
+  relay-c ("at least 250 Mbps") and relay-xsh ("250 Mbps") are annotated
+  `loss-only` in `summary.md`; in delivered-window terms both relay paths
+  track the offered rate without queueing through 125 Mbps and plateau at
+  ~150–160 Mbps delivered. relay-xsh loss is non-monotonic (175 → 3.616%
+  median vs 200 → 0.218%, 250 → 0.651%) because whether the transient backlog
+  overflows a socket buffer varies across repeats (ranges 0.340–7.034% at
+  175, 0.055–3.860% at 200).
+- Differences vs the reduced sweep (2026-12-30):
+  - kernel-wg: same ≤1% (3500) and ≤0.1% (2500) points; delivered at the
+    common rates within 2% (e.g. 4500: 4454.5 vs 4408.9, +1.0%; loss 1.124%
+    vs 2.164%).
+  - direct-c: ≤1% rose from 1000 to 3500 Mbps and 2500 Mbps delivered 2503.4
+    (0% loss) vs 2463.1 (1.063%) — the reduced run was heavily contended
+    (load1 23.7→33.3); at 3500 / 4500 / 5500 Mbps the full sweep delivers
+    +30.5% / +44.7% / +47.8% more (3482.9 vs 2668.7; 4095.2 vs 2830.4;
+    4283.6 vs 2899.0).
+  - direct-xsh: 1000 Mbps loss 45.154% vs 43.561% (delivered 549.2 vs
+    565.1, −2.8%); 4500 Mbps delivered 543.8 vs 654.0 (−16.9%, overload
+    plateau noise: reduced range 634.1–659.3, full range 520.3–630.2); the
+    other common points are within 10%.
+  - relay-c: 150 Mbps delivered 132.5 vs 150.2 (−11.8%) and 200 Mbps 140.3
+    vs 155.1 (−9.6%) with loss 0.000% vs 6.011% — the full run queued and
+    drained (windows 2267.8 / 2854.7 ms) where the reduced run dropped;
+    delivered is lower because other lanes' relay stages ran concurrently
+    during the full relay stages (load1 7.58→14.07).
+  - relay-xsh: 150 Mbps delivered 147.2 vs 106.2 (+38.5%, loss 0.122% vs
+    2.769%), 200 Mbps 147.3 vs 113.9 (+29.2%, loss 0.218% vs 12.598%),
+    125 Mbps 124.6 vs 114.7 (+8.7%); the reduced run's relay-xsh arrival
+    window was already stretched at 125 Mbps (median 2182.4 ms) and its loss
+    higher; the full run started quieter (7.25 vs 8.0→13.1) and queued
+    rather than dropped at 150–250 Mbps.
+  - CPU/GiB: same ordering; relay-xsh adapter 84–337 s/GiB and relay-c relay
+    process 56–86 s/GiB across 50–250 Mbps; low-rate ratios are
+    startup-dominated (same fixed ~8 generator processes per point) and
+    kernel softirq is not separable from the container cgroup.
+- RTT: one 64-byte echo run (500 samples at 1 ms) per path after the sweep
+  points, under the same host load: kernel WG 130.6/1154.7 µs, direct C
+  109.7/1786.6, direct XSH 106.1/366.8, relay C 372.6/1276.1, relay XSH
+  532.1/1450.8 µs. Path-level, not per-rate-point.
+- Pacing accuracy: `rate_actual_mbps` was within 0.16% of the offered target
+  at every point (median error per point in `summary.md`).
+
+### Plan remaining
+
+- ~~Full sweep~~ measured 2026-12-31 (`receipts/sweep-full/`): 5 repeats per
+  point, 9 points (kernel WG, direct C/XSH) and 8 points (relay C/XSH), 2 s
+  per point, `reduced=false`; results above. No further interpreted-path
+  sweep is scheduled.
 - Compiled relay + C/XSH adapters — **partly measured (2026-12-31)**: the
   full 5-repeat / 8-point (50–250 Mbps offered) relay sweeps and 5-repeat
   saturation runs were recorded for the interpreted relay and for the CoS
@@ -593,7 +749,8 @@ Caveats:
 - Per-point RTT (before/after each offered point) and adapter
   `drops`/`oversize` and relay `rejections`/`backpressure`/`forwarded` deltas
   are recorded by the existing counters (adapter drops and relay summary are
-  in the receipts; RTT is one run per path in the reduced sweep).
+  in the receipts; RTT is one run per path in both the reduced and full
+  sweeps).
 - Gate proposals (**not frozen**; confirm with owner): relay paths
   sustainable Mbps at ≤ 1% loss ≥ 95% of the interpreted-relay reference in
   the same session; compiled relay vs interpreted relay ratio at each offered
@@ -611,11 +768,15 @@ relay." Method `benchmark`. Evidence pointers: this document,
 `dev/n6/goodput/run-host.xsh`, `dev/n6/goodput/sweep-summary.xsh`,
 `dev/n6/goodput/receipts/goodput-summary.md`,
 `dev/n6/goodput/receipts/sweep/summary.md` and the
-`dev/n6/goodput/receipts/sweep/sweep-*.{json,txt}` receipts. Notes:
-`implemented` (not passing): tooling landed and the reduced five-path sweep
-(3 repeats, 5 points per path; `reduced=true`) is recorded; the full
-5-repeat/full-points sweep and the compiled-relay row (waiting on
-`N6-B-UNIT-004`) remain.
+`dev/n6/goodput/receipts/sweep/sweep-*.{json,txt}` receipts,
+`dev/n6/goodput/receipts/sweep-full/sweep/summary.md` and the
+`dev/n6/goodput/receipts/sweep-full/sweep/sweep-*.{json,txt}` receipts.
+Notes: `implemented` (not passing): tooling landed; the reduced five-path
+sweep (3 repeats, 5 points per path; `reduced=true`) and the full
+5-repeat/full-points sweep (9 points kernel WG and direct C/XSH, 8 points
+relay C/XSH; `reduced=false`; all five stages `quiet=true` at load1
+4.9–7.6 before, `uncontended=false` after) are recorded; the compiled-relay
+row (waiting on `N6-B-UNIT-004`) remains.
 
 ## What remains unmeasured
 
@@ -640,8 +801,9 @@ relay." Method `benchmark`. Evidence pointers: this document,
   relay C/XSH are unchanged at 1 vs 4 flows. What remains unmeasured is
   beyond 8 flows and a tuned multi-core generator fan-out.
 - Sustainable low-loss operating points (loss-vs-offered curves, ≤ 1% and
-  ≤ 0.1% loss): first reduced sweep measured for kernel WG, xnet direct
-  C/XSH and relay C/XSH; the full 5-repeat / 8-point sweep is now measured
-  for the relay paths (interpreted vs debug-hybrid compiled, C/XSH) under
-  `dev/n6/goodput/receipts/compiled-relay/`; the full-repeat/full-point sweep
-  for the other paths and a release compiled relay remain.
+  ≤ 0.1% loss): reduced (2026-12-30) and full (2026-12-31) five-path sweeps
+  measured for kernel WG, xnet direct C/XSH and relay C/XSH
+  (`N6-E-BENCH-002` above), and the full 5-repeat / 8-point relay sweep for
+  the interpreted relay vs the debug-hybrid compiled relay
+  (`dev/n6/goodput/receipts/compiled-relay/`); a release compiled relay and
+  per-offered-point RTT remain.

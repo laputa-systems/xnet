@@ -1,9 +1,11 @@
 # Compiled-generator goodput receipts (summary)
 
 Offered-rate sweep for `N6-E-BENCH-002` (sustainable low-loss throughput
-curves, paced `blast --rate-mbps`): receipts and the sustainable operating
-points per path are in [`sweep/summary.md`](sweep/summary.md) (raw
-`sweep/summary`-level `sweep-*.json` / `.txt` receipts beside it; tooling and
+curves, paced `blast --rate-mbps`): the reduced sweep (3 repeats, 5 points
+per path, contended, `reduced=true`) is in [`sweep/summary.md`](sweep/summary.md)
+and the full sweep (5 repeats, 9 points kernel/direct and 8 points relay,
+`reduced=false`) is in [`sweep-full/sweep/summary.md`](sweep-full/sweep/summary.md)
+(raw `sweep-*.json` / `.txt` receipts beside each summary; tooling and
 caveats in [`../../../docs/n6-goodput.md`](../../../docs/n6-goodput.md)).
 This file covers the unpaced saturation measurement.
 

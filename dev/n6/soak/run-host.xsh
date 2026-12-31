@@ -15,10 +15,16 @@
 ##!   xsh dev/n6/soak/run-host.xsh --collect --name NAME --remove
 ##!
 ##! Options: --host H --image NAME --tools DIR --stage DIR --local-tools DIR
-##!   --duration S --event-min S --event-max S --sample S --seed N
-##!   --label NAME --name NAME --dest DIR --smoke --detach --status --collect
-##!   --wait --partial-render --remove --allow-dirty
-##! Env: XNET_HOST, XNET_STAGE, XNET_TOOLS_DIR, XNET_N3_IMAGE, XNET_ALLOW_DIRTY
+##!   --relay-bin HOST_PATH --duration S --event-min S --event-max S --sample S
+##!   --seed N --label NAME --name NAME --dest DIR --smoke --detach --status
+##!   --collect --wait --partial-render --remove --allow-dirty
+##! Env: XNET_HOST, XNET_STAGE, XNET_TOOLS_DIR, XNET_N3_IMAGE, XNET_ALLOW_DIRTY,
+##!   XNET_RELAY_BIN_HOST (same as --relay-bin).
+##! --relay-bin names an absolute executable file on the remote host: it is
+##! copied to $stage/relay-bin (the stage must not already contain relay-bin),
+##! its sha256 is verified against the source, the digest is printed in the
+##! launch output, and the file is mounted read-only at /xnet-relay with
+##! XNET_RELAY_BIN=/xnet-relay. The run must use its own fresh stage.
 
 use env
 use process
@@ -35,6 +41,7 @@ type Options = {
   image: Str,
   tools: Str,
   stage: Str,
+  relay_bin: Str?,
   local_tools: Str,
   receipt_dest: Str,
   label: Str,
@@ -123,12 +130,25 @@ proc last_nonempty_line(text: Str) -> Str {
   last
 }
 
+proc line_value(text: Str, key: Str) -> Str {
+  var found = ""
+  let marker = key + "="
+  for raw in text.split("\n") {
+    let line = raw.trim()
+    if line.starts_with(marker) {
+      found = line[marker.byte_len()..line.byte_len()]
+    }
+  }
+  found
+}
+
 proc print_usage() {
   eprint "usage: xsh dev/n6/soak/run-host.xsh [--smoke] [--duration S] [--event-min S] [--event-max S]"
   eprint "       [--sample S] [--seed N] [--detach] [--label NAME] [--name NAME]"
   eprint "       [--status | --collect] [--wait] [--partial-render] [--remove]"
   eprint "       [--host H] [--image NAME] [--tools DIR] [--stage DIR]"
-  eprint "       [--local-tools DIR] [--dest DIR] [--allow-dirty]"
+  eprint "       [--relay-bin HOST_PATH] [--local-tools DIR] [--dest DIR]"
+  eprint "       [--allow-dirty]"
 }
 
 proc sleep_ms(ms: Int) {
@@ -149,9 +169,15 @@ proc docker_script(options: Options, name: Str, image_id: Str, commit: Str, sour
   }
   script = script + " -v '" + options.stage + "/repo:/xnet:ro'"
   script = script + " -v '" + options.stage + "/out:/out'"
+  if options.relay_bin != null {
+    script = script + " -v '" + options.stage + "/relay-bin:/xnet-relay:ro'"
+  }
   script = script + " -v '" + options.tools + "/xsh:/xsh:ro'"
   script = script + " -v '" + options.tools + "/xsht:/xsht:ro'"
   script = script + " -e XNET_XSH=/xsh -e XNET_ROOT=/xnet -e XNET_RECEIPT_DIR=/out"
+  if options.relay_bin != null {
+    script = script + " -e XNET_RELAY_BIN=/xnet-relay"
+  }
   script = script + " -e XNET_COMMIT='" + commit + "'"
   script = script + " -e XNET_SOURCE_COMMIT='" + source_commit + "'"
   script = script + " -e XNET_IMAGE_ID='" + image_id + "'"
@@ -177,6 +203,19 @@ proc docker_script(options: Options, name: Str, image_id: Str, commit: Str, sour
 }
 
 proc prepare_remote(options: Options, root: Str, commit: Str) -> Result[Str, Str] {
+  let relay_check = if let relay_bin = options.relay_bin {
+    "if ! test -f '" + relay_bin + "' || ! test -x '" + relay_bin + "' || test -L '" + relay_bin + "'; then printf 'invalid relay binary (missing, not a regular executable file, or a symlink): %s\\n' '" + relay_bin + "' >&2; exit 1; fi\n"
+    + "if test -e '" + options.stage + "/relay-bin' || test -L '" + options.stage + "/relay-bin'; then printf 'relay stage already contains relay-bin from a previous run: %s\\n' '" + options.stage + "/relay-bin' >&2; exit 1; fi\n"
+  } else { "" }
+  let relay_copy = if let relay_bin = options.relay_bin {
+    "relay_source_sha=$(sha256sum '" + relay_bin + "' | cut -d' ' -f1)\n"
+    + "cp '" + relay_bin + "' '" + options.stage + "/relay-bin'\n"
+    + "chmod 0755 '" + options.stage + "/relay-bin'\n"
+    + "test -x '" + options.stage + "/relay-bin'\n"
+    + "relay_staged_sha=$(sha256sum '" + options.stage + "/relay-bin' | cut -d' ' -f1)\n"
+    + "if [ \"$relay_staged_sha\" != \"$relay_source_sha\" ]; then printf 'staged relay-bin sha256 mismatch: staged=%s source=%s\\n' \"$relay_staged_sha\" \"$relay_source_sha\" >&2; exit 1; fi\n"
+    + "printf 'relay-bin-sha256=%s\\n' \"$relay_staged_sha\"\n"
+  } else { "" }
   let prep = "set -eu\n"
     + "test -x '" + options.tools + "/xsh'\n"
     + "test -x '" + options.tools + "/xsht'\n"
@@ -184,11 +223,13 @@ proc prepare_remote(options: Options, root: Str, commit: Str) -> Result[Str, Str
     + "xshtsha=$(sha256sum '" + options.tools + "/xsht' | cut -d' ' -f1)\n"
     + "if [ \"$xshsha\" != '" + XSH_SHA_LINUX_X86_64 + "' ]; then printf 'xsh sha256 mismatch: %s\\n' \"$xshsha\" >&2; exit 3; fi\n"
     + "if [ \"$xshtsha\" != '" + XSHT_SHA_LINUX_X86_64 + "' ]; then printf 'xsht sha256 mismatch: %s\\n' \"$xshtsha\" >&2; exit 3; fi\n"
+    + relay_check
     + "mkdir -p '" + options.stage + "'\n"
     + "mkdir '" + options.stage + "/repo'\n"
     + "mkdir '" + options.stage + "/out'\n"
     + "uname -srm\n"
     + "cat /proc/loadavg\n"
+    + relay_copy
   let prepared = ssh_run(options.host, prep, 30000)
   if prepared.exit != 0 {
     return Err(f"remote prep failed: {prepared.stderr.trim()}")
@@ -219,6 +260,10 @@ proc prepare_remote(options: Options, root: Str, commit: Str) -> Result[Str, Str
   let host_load = if host_lines.len() > 1 { host_lines[1].trim() } else { "" }
   print f"host-kernel={host_kernel}"
   print f"host-load={host_load}"
+  if options.relay_bin != null {
+    let relay_sha = line_value(prepared.stdout, "relay-bin-sha256")
+    print f"relay-bin-sha256={relay_sha}"
+  }
   Ok(image_id)
 }
 
@@ -285,6 +330,7 @@ proc run_host() -> Result[Unit, Str] {
     image: env.get("XNET_N3_IMAGE") ?? "xnet-netns:alpine3.25-n3",
     tools: env.get("XNET_TOOLS_DIR") ?? "/home/josh/repos/laputa-systems/xnet/.work/tools/" + TOOL_PIN,
     stage: env.get("XNET_STAGE") ?? "",
+    relay_bin: env.get("XNET_RELAY_BIN_HOST") ?? null,
     local_tools: env.get("XNET_LOCAL_TOOLS_DIR") ?? local_tools_default,
     receipt_dest: "",
     label: "",
@@ -353,6 +399,8 @@ proc run_host() -> Result[Unit, Str] {
       options.partial_render = true; index += 1
     } else if argument == "--remove" {
       options.remove = true; index += 1
+    } else if argument == "--relay-bin" and index + 1 < args.len() {
+      options.relay_bin = args[index + 1]; index += 2
     } else if argument == "--allow-dirty" {
       options.allow_dirty = true; index += 1
     } else if argument == "--help" or argument == "-h" {
@@ -390,6 +438,19 @@ proc run_host() -> Result[Unit, Str] {
   for path in [options.stage, dest] {
     guard !path.starts_with("-") and rx"^[A-Za-z0-9_./ +@-]+$".matches(path) else {
       return Err("unsupported stage or receipt path")
+    }
+  }
+  if let relay_bin = options.relay_bin {
+    if !relay_bin.starts_with("/") or !rx"^/[A-Za-z0-9_./-]+$".matches(relay_bin) {
+      return Err("--relay-bin/XNET_RELAY_BIN_HOST must be a safe absolute path on the remote host")
+    }
+    for component in relay_bin.split("/") {
+      if component == "." or component == ".." {
+        return Err("--relay-bin/XNET_RELAY_BIN_HOST must not contain dot components")
+      }
+    }
+    if options.status or options.collect {
+      return Err("--relay-bin is only valid when launching a soak run")
     }
   }
 

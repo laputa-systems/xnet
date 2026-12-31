@@ -370,7 +370,7 @@ proc run_summary() -> Result[Unit, Error] {
     "## Sustainable operating points\n\n" +
     "`sustainable_mbps_loss1` = highest offered rate whose median loss over repeats is <= 1%; `sustainable_mbps_loss01` = same at <= 0.1%. See each path section for the next tested point and the full knee shape. Both are packet-loss thresholds only: when socket buffers absorb the excess, loss stays near zero while packets queue and drain after the blast, so the sink arrival window (recorded per rate as `Sink window median ms`) stretches past the blast duration and the delivered median falls below the offered rate; those points are annotated.\n" +
     sections + "\n## What remains\n\n" +
-    "- Compiled relay path (`xnet-relay`) waits on `N6-B-UNIT-004`; no compiled-relay row exists yet.\n" +
+    "- Compiled relay rows (`xnet-relay`, `N6-B-UNIT-004`) are recorded under `dev/n6/goodput/receipts/compiled-relay/`; this summary covers the sweep receipts in its `--dir` only.\n" +
     "- RTT is measured once per path with an idle 64-byte echo run, not per offered-rate point; per-point load and RTT share the host with other lanes (recorded load1 before/after in each receipt).\n" +
     "- `sink window median ms` above the blast `duration_ms` means arrivals queued (delivered median below offered with low loss); a rate is only comfortably below capacity when the window matches the blast duration and delivered tracks offered.\n" +
     "- CPU per GiB at low offered rates is dominated by process startup (same fixed ~8 generator processes per point), so compare rates within a path rather than across points as a cost curve.\n" +

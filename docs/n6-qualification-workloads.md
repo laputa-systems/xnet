@@ -1,14 +1,20 @@
 # N6 qualification workloads: compiled relay server and sustainable low-loss curves (plan)
 
-Status: 2026-12-30 (owner steering 18:32Z in
-[docs/owner-decisions.md](owner-decisions.md)). `N6-B-UNIT-004` (compiled
-relay server, method `xsht contract/unit` per matrix conventions) stays
-`planned`, blocked on XSH-733 steps 4–5. `N6-E-BENCH-002` (sustainable
-low-loss throughput curves, `benchmark`) is `implemented` (not passing): the
-tooling landed in `dev/n6/goodput` and a reduced five-path sweep is recorded
-in `dev/n6/goodput/receipts/sweep/` (summary `summary.md`, see
-[docs/n6-goodput.md](n6-goodput.md)); the full-repeat/full-point sweep and
-the compiled-relay row remain.
+Status: 2026-12-31. `N6-B-UNIT-004` (compiled relay server, method
+`xsht contract/unit` per matrix conventions) is now `implemented` (not
+passing): the harness is staged (`--relay-bin` in the netns, soak and goodput
+host drivers; `measure.xsh --mode compiled-relay`) and a first compiled-relay
+gate receipt is recorded for the CoS-built debug hybrid executable
+(`dev/n6/native-compile/receipts/compiled-relay-x86_64-linux-musl.txt`): size
+OVER-TARGET against the proposed 2 MiB relay target, idle PSS FAIL,
+`relay_throughput` FAIL, `relay_functional` UNRUN (7 netns sections plus
+n3-bench PASS with the compiled relay; n3-soak and n6-adapter-xsh unrun).
+`N6-E-BENCH-002` (sustainable low-loss throughput curves, `benchmark`) stays
+`implemented` (not passing): the full 5-repeat / 8-point relay sweeps for the
+interpreted and debug-hybrid compiled relay (C and XSH adapters) are recorded
+in `dev/n6/goodput/receipts/compiled-relay/` (see [docs/n6-goodput.md](n6-goodput.md)),
+while the full sweep for the remaining paths and a release compiled relay
+remain.
 
 The owner directed two priorities: the NAT candidate lifecycle (separate lane)
 and making the compiled relay server a first-class XSH qualification workload
@@ -136,41 +142,157 @@ retains depends on XSH's specialization — the gate receipt must record any
 functions left interpreted/refused and fails if a retained interpreter/runtime
 breaks the size or memory gates.
 
+### First compiled-relay receipt (2026-12-31, debug hybrid)
+
+Gate receipt `dev/n6/native-compile/receipts/compiled-relay-x86_64-linux-musl.txt`
+(`measure.xsh --mode compiled-relay --binary /relay-bin`, target
+`x86_64-linux-musl`, source commit `cf2ce3ae`, manifest sha256 `af295101…`,
+threadripper container `--privileged --network none`, pinned xsh `a0a332d4…`,
+loadavg 9.96 9.34 10.93). Candidate:
+`/home/josh/repos/laputa-systems/xnet/.work/tmp/relay-qual-hybrid/xnet-relay-bin`
+— the CoS-built **debug hybrid** executable, 185,766,144 B, sha256
+`2bbf0d5fbcd2c14a6c4891e79c42852868384ef84125e3b1c959af7fbaaf6de4`, built from
+XSH `3765de693b1452436b02618079cadfa9dc3aa82f` and xnet `cf2ce3ae` (no
+`src/`/`native/` change to the harness commit). It is unoptimized and
+unstripped, not a release artifact, not static-musl-delivered, retains
+interpreter paths, and its TLS accept path is the retained interpreted
+runtime (XSH-729 open).
+
+- **Size**: 185,766,144 B = 88.58× the proposed 2,097,152 B relay target
+  (`target_compare kind=relay_size ... proposed=true`); `GATE relay_size=FAIL
+  (proposed)` and `GATE size=FAIL (proposed)` — the relay size target is
+  reported as proposed (gate (e)), never frozen.
+- **Idle memory** (`--spawn --spawn-arg --config … --spawn-arg --stop-file …`,
+  fresh config and self-signed TLS certs, listener 127.0.0.1:28760, settle
+  1500 ms, 5 samples of `/proc/<pid>/smaps_rollup`): median Pss
+  **80,670,720 B** = 15.39× 5,242,880 B (all five samples 78,780 kB;
+  Private_Clean+Private_Dirty 80,666,624 B, VmRSS 80,683,008 B, VmHWM
+  84,439,040 B). A preliminary identical run measured 84,926,464 B. The
+  harness terminated the relay after sampling. `GATE idle_memory=FAIL`.
+- **Throughput / CPU per GiB** (`--relay-throughput-receipt
+  dev/n6/goodput/receipts/compiled-relay/throughput-summary.txt`, same-session
+  interpreted vs compiled, 4 flows × 1200 B × 2000 ms, 5 repeats, 8 offered
+  rates 50–250 Mbps; receipts and `provenance.txt` under
+  `dev/n6/goodput/receipts/compiled-relay/`):
+
+  | Adapter | Sustainable ≤1% loss compiled / interpreted (Mbps) | Ratio | Saturation median compiled / interpreted (Mbps) | Ratio | Relay CPU ms/GiB compiled / interpreted | Ratio | Total userspace CPU ms/GiB compiled / interpreted | Ratio |
+  | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+  | C | 150.000 / 200.000 | 0.750 | 29.910 / 105.130 | 0.285 | 293,208.049 / 75,579.008 | 3.879× | 841,056.274 / 325,644.434 | 2.583× |
+  | XSH | 125.000 / 200.000 | 0.625 | 24.370 / 98.770 | 0.247 | 341,978.348 / 76,745.610 | 4.456× | 1,572,015.358 / 469,391.374 | 3.349× |
+
+  Interpreted knee: C 200 Mbps at 0% median loss (250 Mbps next: 1.263%),
+  XSH 200 Mbps at 0.034% median loss (250 Mbps next: 17.080%). The compiled
+  hybrid's knee is **non-monotonic** (median loss 0.000% at 150 Mbps offered
+  for C with 32.72 Mbps delivered — the sink's first-to-last window stretches
+  under relay backpressure — and 21–36% at several lower rates); the recorded
+  compiled sustainable points are repeat-median artifacts, not a capacity
+  claim. The meaningful measured numbers are the saturation medians and CPU
+  per GiB above; the debug hybrid is ~3.5–4× slower and ~3.9–4.5× more
+  expensive per GiB than the interpreted relay. Load: interpreted relay-c
+  saturation started contended (load1 15.05→21.05, quiet=false); every other
+  stage started quiet (load1 6.7–8.0 → 9.2–20.1, uncontended=false
+  everywhere); the compiled sweep overlapped another lane's goodput sweep
+  around 20:47Z. `GATE relay_throughput=FAIL` (compiled sustainable below
+  interpreted and compiled relay CPU/GiB not below interpreted, both adapters).
+- **Functional parity** (`--functional-receipt
+  dev/n6/native-compile/receipts/compiled-relay-functional-summary.txt`;
+  receipts under `tests/netns/receipts/compiled-relay/`): the six-section
+  subset plus `n3-bench` passed with the compiled relay substituted through
+  `--relay-bin` (relay-selection logged as `relay-mode=compiled
+  relay-bin=/xnet-relay sha256=2bbf0d5f…`): `n3-direct-relay`,
+  `n3-relay-zero-plaintext`, `n3-outage-expiry`, `n3-impairment`,
+  `n3-discovery-migration`, `n3-daemon`, `n3-bench`, 0 failures. `n3-bench`
+  delivered 2000/2000 datagrams with relay `forwarded_frames=3004
+  backpressure=0 rejections=0` but a stretched 593 ms sink window (32.35 Mbps
+  vs the interpreted 143.24 Mbps reference); RTT p50 2250.5 µs. `n3-soak` and
+  `n6-adapter-xsh` were not run, so `GATE relay_functional=UNRUN`
+  (partial-coverage, digest match true).
+- **Gates**: `GATE relay_size=FAIL (proposed)`, `GATE size=FAIL (proposed)`,
+  `GATE idle_memory=FAIL`, `GATE relay_throughput=FAIL`,
+  `GATE relay_functional=UNRUN`, `GATE native_compile=FAIL`, `overall=FAIL`,
+  `qualification_claim=false`.
+
+Open for a pass: a release compiled `xnet-relay` (static musl, no retained
+interpreter; XSH-733 steps 4–5 closure specialization and XSH-729 Crabc TLS),
+which must meet the proposed ≤ 2 MiB size, ≤ 5 MiB idle PSS, and beat the
+interpreted relay's sustainable throughput and relay CPU/GiB in the same
+session; the remaining functional coverage (`n3-soak`, `n6-adapter-xsh`, and
+installed VM without a relay override) and the owner confirmations (relay size
+target, under-load PSS bound, frozen CPU/GiB target).
+
 ### Harness plan (concrete steps; implementation is a later lane)
 
-`dev/n6/native-compile/measure.xsh` currently measures shipped size vs
-2,097,152 B and the recorded interpreted closure, samples idle private memory
-(Pss/Private/VmRSS/VmHWM on Linux, RSS on the macOS reference), and parses a
-`dev/n5/closure/direct-throughput.sh`-style throughput receipt
-(`GATE direct_throughput=...`); modes are `interpreted-baseline` and
-`compiled-candidate`, and it never claims a bench it did not run.
+`dev/n6/native-compile/measure.xsh` measures shipped size vs 2,097,152 B and
+the recorded interpreted closure, samples idle private memory
+(Pss/Private/VmRSS/VmHWM on Linux, RSS on the macOS reference), and parses
+throughput receipts; modes are `interpreted-baseline`, `compiled-candidate`
+and `compiled-relay` (landed below), and it never claims a bench it did not
+run.
 
-1. **Add `--mode compiled-relay --binary PATH`** to `measure.xsh`
-   (`[--adapter PATH] [--asset PATH]... [--target LABEL] [--source-commit SHA]
-   [--pid N | --spawn --spawn-arg V] [--throughput-receipt PATH]
-   [--functional-receipt PATH] [--out PATH]`): same size and idle-memory gates
-   against the relay binary (relay mem label/spawn args for `relay.json`),
-   parse relay saturation + sustainable-curve receipts and a relay functional
-   parity receipt into `GATE size`, `GATE idle_memory`, `GATE relay_throughput`,
-   `GATE relay_functional`, `GATE native_compile` lines; unrun gates stay
-   `UNRUN`. Relay size gate reported as proposed unless the owner confirms
-   (e).
+1. **`--mode compiled-relay --binary PATH` (landed)** in `measure.xsh`:
+   options `[--adapter PATH] [--asset PATH]... [--target LABEL]
+   [--source-commit SHA] [--settle-ms N] [--samples N] [--interval-ms N]
+   [--pid N | --spawn --spawn-arg V]... [--relay-throughput-receipt PATH]
+   [--functional-receipt PATH] [--out PATH]`; `--runtime`,
+   `--throughput-receipt`, `--idle-script` and `--interpreted-baseline-bytes`
+   are rejected in this mode, and the two relay receipt options are rejected
+   in the other modes. Size: the supplied pieces vs 2,097,152 B,
+   `target_compare kind=relay_size ... proposed=true` and
+   `GATE relay_size`/`GATE size` annotated `(proposed; ... not frozen)` with
+   a `gate_size_note=` explaining the proposal. Idle memory: same sampling
+   as compiled-candidate (`--spawn` with the relay CLI arguments in
+   `--spawn-arg`, e.g. `--config relay.json [--stop-file PATH]`; the spawned
+   relay is terminated after sampling; default memory label
+   `compiled_xnet_relay`). Relay throughput (`--relay-throughput-receipt`):
+   key=value summary with per adapter `c` and `xsh` keys
+   `relay_sustainable_mbps_loss1_{compiled,interpreted}_<a>`,
+   `relay_saturation_mbps_{compiled,interpreted}_<a>`,
+   `relay_cpu_ms_per_gib_{compiled,interpreted}_<a>` and optional
+   `relay_total_cpu_ms_per_gib_{compiled,interpreted}_<a>` plus optional
+   `session=`; `GATE relay_throughput` passes when compiled sustainable Mbps
+   at ≤1% loss is ≥ interpreted same-session (and > 0), compiled relay
+   process CPU ms/GiB is below interpreted, and both optional totals present
+   show no regression; missing keys stay `UNRUN` and a measured comparison
+   failure is `FAIL`. Relay functional (`--functional-receipt`): key=value
+   summary with `relay_functional_sections` (sections run and passed with
+   the compiled relay), `relay_functional_failures`, optional
+   `relay_functional_unrun`, `relay_functional_expected` and
+   `relay_functional_relay_sha256` (checked against the candidate digest);
+   partial coverage or missing keys stay `UNRUN`, recorded failures or a
+   digest mismatch are `FAIL`. The receipt header records
+   `case=N6-B-UNIT-004`, mode, binary path/sha256/bytes, target, source
+   commit, manifest sha256, host/kernel/machine, loadavg and pinned xsh
+   runtime sha256; `GATE native_compile` is the conjunction of the four gates
+   following compiled-candidate. Tests: `tests/relay/qualification-harness.xsh`.
 2. **Substitution knob `XNET_RELAY_BIN`**: the netns and goodput launch sites
    use `dev/n6/relay-launch.xsh`, which executes the selected binary with
    the existing config and stop-file arguments. An unset variable selects the
    interpreter; a relative, empty, missing or non-executable selection fails closed.
-   Selection logs include the binary SHA-256. The goodput host driver accepts
-   `--relay-bin HOST_PATH` (or `XNET_RELAY_BIN`) as an absolute path on the
-   remote host, copies it into a new stage, verifies the copy and mounts it
-   read-only. Supply a fresh `--stage` whose parent exists. The other host
-   drivers do not yet stage this override; they remain pending for automated
-   netns and soak parity receipts.
-3. **Receipts**: gate receipt
-   `dev/n6/native-compile/receipts/compiled-relay-<target>.txt` (format per
-   `dev/n6/native-compile/receipts/README.md`); raw throughput receipts under
-   `dev/n6/goodput/receipts/compiled-relay-<path>-<adapter>-<offered|sustain>.*`;
-   netns parity receipts under `tests/netns/receipts/` naming the relay binary
-   digest; CPU-per-GiB columns in the throughput receipts.
+   Selection logs include the binary SHA-256. All three host drivers accept
+   `--relay-bin HOST_PATH` (goodput also `XNET_RELAY_BIN`; netns
+   `tests/netns/run-n3.sh` and soak `dev/n6/soak/run-host.xsh` also
+   `XNET_RELAY_BIN_HOST`), reject a relative, empty, missing, symlinked or
+   non-executable host path (and dot components or unsupported characters)
+   before touching the stage, copy the binary to `$stage/relay-bin`, verify
+   the staged sha256 against the source, chmod 0755 it, log
+   `relay-bin-sha256=` and mount it read-only at `/xnet-relay` with
+   `XNET_RELAY_BIN=/xnet-relay`. Goodput requires a new `--stage` whose parent
+   exists; netns and soak fail if `$stage/relay-bin` already exists from a
+   previous run and must use their own fresh stage (soak's default stage is
+   per-name). Netns receipts name the relay digest through `relay-launch
+   --check` (`relay-selection: relay-mode=compiled relay-bin=/xnet-relay
+   sha256=...`). The installed-VM driver still uses the installed package and
+   does not stage a relay override.
+3. **Receipts (landed)**: gate receipt
+   `dev/n6/native-compile/receipts/compiled-relay-x86_64-linux-musl.txt`;
+   throughput summary `dev/n6/goodput/receipts/compiled-relay/throughput-summary.txt`
+   (generated by `dev/n6/goodput/compiled-relay-summary.xsh`) with raw receipts
+   under `dev/n6/goodput/receipts/compiled-relay/{interpreted,compiled}/`
+   (`relay-c`/`relay-xsh` saturation and `sweep/sweep-relay-{c,xsh}`), plus
+   `provenance.txt`; functional summary
+   `dev/n6/native-compile/receipts/compiled-relay-functional-summary.txt` with
+   netns receipts under `tests/netns/receipts/compiled-relay/` naming the
+   relay binary digest; CPU-per-GiB columns in the throughput receipts.
 4. **Admission order**: debug hybrid daemon and relay executables now exist;
    see `docs/handoff.md` for their narrow scratch proof and limitations.
    Qualifying the relay remains open; synchronize with the XSH captain, run
@@ -184,7 +306,7 @@ breaks the size or memory gates.
    113/130 (`m0b-hybrid-probe-step3c.txt`); steps 4–5 pending as of
    2026-12-30.
 
-### Case `N6-B-UNIT-004` (planned)
+### Case `N6-B-UNIT-004` (implemented)
 
 "Compiled relay server from the reachable closure passes relay functional
 parity and the sustainable-throughput/idle-memory gates." Method
@@ -192,13 +314,36 @@ parity and the sustainable-throughput/idle-memory gates." Method
 Evidence pointers: this document, `docs/n6-native-compilation.md`,
 `docs/n6-goodput.md`, `dev/n6/native-compile/closure.json`,
 `dev/n6/native-compile/measure.xsh`,
+`dev/n6/native-compile/receipts/compiled-relay-x86_64-linux-musl.txt`,
+`dev/n6/native-compile/receipts/compiled-relay-functional-summary.txt`,
 `dev/n6/native-compile/receipts/m0b-hybrid-probe-step3c.txt`,
-`tests/netns/n3.sh`. Notes: planned; blocked on XSH-733 steps 4–5 closure
-specialization and the first compiled xnet executable; `src/relay/relay.xsh`
-is already a closure entrypoint and 113/130 hybrid-compiled (10 boundary sites
-in 8 functions) in the combined 3a–3d probe (step 3a: 106/130, 18 in 12),
-strict 85/130; no compiled relay receipt exists
-yet.
+`dev/n6/goodput/compiled-relay-summary.xsh`,
+`dev/n6/goodput/receipts/compiled-relay/throughput-summary.txt`,
+`dev/n6/goodput/receipts/compiled-relay/provenance.txt`,
+`tests/netns/receipts/compiled-relay/`, `tests/relay/qualification-harness.xsh`,
+`tests/netns/n3.sh`. Notes: `implemented` (not passing) 2026-12-31. The
+harness is staged (`measure.xsh --mode compiled-relay --binary PATH`;
+`--relay-bin HOST_PATH`/`XNET_RELAY_BIN_HOST` in `tests/netns/run-n3.sh`,
+`dev/n6/soak/run-host.xsh` and `dev/n6/goodput/run-host.xsh`). First receipt
+is for the CoS-built debug hybrid relay (185,766,144 B, sha256 `2bbf0d5f…`,
+XSH `3765de693`, xnet `cf2ce3ae`; not a release artifact, not static-musl,
+retains interpreter paths, TLS accept interpreted, XSH-729 open): size
+OVER-TARGET vs the proposed 2,097,152 B target (88.58×; never frozen); idle
+Pss 80,670,720 B (15.39× 5,242,880 B; 5 samples, VmHWM 84,439,040 B) FAIL;
+relay throughput FAIL (saturation medians compiled/interpreted C 29.910 /
+105.130 Mbps, XSH 24.370 / 98.770; relay CPU ms/GiB 293,208 / 75,579 and
+341,978 / 76,746; total userspace CPU ms/GiB 841,056 / 325,644 and
+1,572,015 / 469,391; compiled sweep knee non-monotonic, recorded sustainable
+points 150/125 vs interpreted 200/200 Mbps are repeat-median artifacts);
+functional parity: 7 sections passed with the compiled relay (n3-direct-relay,
+n3-relay-zero-plaintext, n3-outage-expiry, n3-impairment,
+n3-discovery-migration, n3-daemon, n3-bench; 0 failures, digest match),
+n3-soak and n6-adapter-xsh unrun → `GATE relay_functional=UNRUN`;
+`GATE native_compile=FAIL`; `qualification_claim=false`. Remaining to passing:
+a release static-musl compiled `xnet-relay` meeting size, idle PSS and beating
+the interpreted relay throughput/CPU per GiB; n3-soak (and installed-VM)
+parity; owner confirmation of the relay size target, under-load PSS bound and
+frozen CPU/GiB target.
 
 ## 2. Sustainable low-loss throughput curves (`N6-E-BENCH-002`)
 
@@ -223,8 +368,10 @@ reference optional.
 ## Boundaries
 
 Lab-only; no production defaults; no live host enrollment/routes/DNS;
-`qualification_claim=false` in every sweep receipt and in
-`receipts/sweep/summary.md` and `receipts/sweep-full/sweep/summary.md`;
-`N6-B-UNIT-004` stays `planned`; `N6-E-BENCH-002` is `implemented` with the
-reduced and full sweeps recorded and the compiled-relay row open; no
-compiled-relay throughput or size numbers are claimed before receipts exist.
+`qualification_claim=false` in every sweep receipt, in
+`receipts/sweep/summary.md`, `receipts/sweep-full/sweep/summary.md` and in
+the compiled-relay gate receipt; `N6-B-UNIT-004` is `implemented` (not
+passing) on a debug hybrid candidate with no gate passing; `N6-E-BENCH-002`
+is `implemented` with the full five-path sweep recorded and a release
+compiled relay still open; no release-artifact size, memory or throughput
+claim is made.

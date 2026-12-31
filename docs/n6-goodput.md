@@ -723,10 +723,27 @@ Caveats:
   point, 9 points (kernel WG, direct C/XSH) and 8 points (relay C/XSH), 2 s
   per point, `reduced=false`; results above. No further interpreted-path
   sweep is scheduled.
-- Compiled relay + C/XSH adapters: once `N6-B-UNIT-004` produces `xnet-relay`
-  (`docs/n6-qualification-workloads.md` §1), run the sweep with the compiled
-  relay binary (`XNET_RELAY_BIN` substitution in the relay harness) and
-  compare against the interpreted relay reference in the same session.
+- Compiled relay + C/XSH adapters — **partly measured (2026-12-31)**: the
+  full 5-repeat / 8-point (50–250 Mbps offered) relay sweeps and 5-repeat
+  saturation runs were recorded for the interpreted relay and for the CoS
+  debug hybrid compiled relay (sha256 `2bbf0d5f…`, XSH `3765de693`, xnet
+  `cf2ce3ae`) in the same session under
+  `dev/n6/goodput/receipts/compiled-relay/{interpreted,compiled}/` (summary
+  `throughput-summary.txt`, `provenance.txt`; gate receipt
+  `dev/n6/native-compile/receipts/compiled-relay-x86_64-linux-musl.txt`,
+  `docs/n6-qualification-workloads.md` §1). Interpreted: sustainable ≤1% loss
+  C 200 Mbps (0% median loss; 250 Mbps → 1.263%), XSH 200 Mbps (0.034%; 250 →
+  17.080%); saturation medians C 105.13 / XSH 98.77 Mbps (relay-c started
+  contended at load1 15.05→21.05; prior quiet receipts 158.26 / 143.96), relay
+  CPU 75,579 / 76,746 ms/GiB. Debug hybrid compiled: saturation medians C
+  29.91 / XSH 24.37 Mbps, relay CPU 293,208 / 341,978 ms/GiB, total userspace
+  CPU 841,056 / 1,572,015 vs interpreted 325,644 / 469,391 ms/GiB; the
+  compiled sweep knee is non-monotonic (median loss 0.000% at 150 Mbps
+  offered for C with 32.72 Mbps delivered — the sink window stretches under
+  backpressure; 21–36% at several lower rates), so its recorded ≤1% points
+  (C 150, XSH 125 Mbps) are repeat-median artifacts, not a capacity claim.
+  The run is an unoptimized debug hybrid, not a release artifact; a release
+  static-musl `xnet-relay` sweep remains.
 - Optional paced DERP reference (Go `tsudp` batch/spacing knobs; paced
   reference point only, cross-session).
 - Per-point RTT (before/after each offered point) and adapter
@@ -786,5 +803,7 @@ row (waiting on `N6-B-UNIT-004`) remains.
 - Sustainable low-loss operating points (loss-vs-offered curves, ≤ 1% and
   ≤ 0.1% loss): reduced (2026-12-30) and full (2026-12-31) five-path sweeps
   measured for kernel WG, xnet direct C/XSH and relay C/XSH
-  (`N6-E-BENCH-002` above); the compiled-relay row remains, and RTT is
-  path-level rather than per offered point.
+  (`N6-E-BENCH-002` above), and the full 5-repeat / 8-point relay sweep for
+  the interpreted relay vs the debug-hybrid compiled relay
+  (`dev/n6/goodput/receipts/compiled-relay/`); a release compiled relay and
+  per-offered-point RTT remain.

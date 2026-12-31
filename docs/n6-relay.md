@@ -6,11 +6,24 @@ Compiled relay server qualification and the sustainable low-loss throughput
 curves (owner steering 2026-12-30T18:32Z) are in
 [docs/n6-qualification-workloads.md](n6-qualification-workloads.md) and
 [docs/n6-goodput.md](n6-goodput.md): `src/relay/relay.xsh` is already a
-closure entrypoint (step-3a hybrid 106/130 compiled, strict 79/130); planned
-case `N6-B-UNIT-004` covers the compiled `xnet-relay` gates, and
-`N6-E-BENCH-002` (implemented) has the offered-rate sweep tooling and
-reduced (`dev/n6/goodput/receipts/sweep/`) and full
-(`dev/n6/goodput/receipts/sweep-full/sweep/`) sweeps measured.
+closure entrypoint (combined 3a–3d hybrid 113/130 compiled, strict 85/130);
+case `N6-B-UNIT-004` is `implemented` (not passing) on the first
+compiled-relay gate receipt
+(`dev/n6/native-compile/receipts/compiled-relay-x86_64-linux-musl.txt`,
+CoS-built debug hybrid 2bbf0d5f…, XSH 3765de693, xnet cf2ce3ae): the harness
+is staged (`measure.xsh --mode compiled-relay`, `--relay-bin` in the netns,
+soak and goodput host drivers) and the receipt records size OVER-TARGET vs
+the proposed 2 MiB target (185,766,144 B), idle Pss 80,670,720 B FAIL,
+throughput/CPU FAIL (saturation 29.91 / 24.37 Mbps compiled vs 105.13 /
+98.77 interpreted for C / XSH; relay CPU 3.9–4.5× interpreted) and
+functional parity PASS for seven netns sections (n3-soak and n6-adapter-xsh
+unrun → `relay_functional=UNRUN`). `N6-E-BENCH-002` (implemented) has the
+offered-rate sweep tooling, a reduced sweep (`dev/n6/goodput/receipts/sweep/`),
+the full 5-repeat sweep of all five paths
+(`dev/n6/goodput/receipts/sweep-full/sweep/`) and the full 5-repeat / 8-point
+interpreted vs compiled relay sweeps (`dev/n6/goodput/receipts/compiled-relay/`). The candidate is a debug hybrid
+executable, not a release artifact; XSH-729 (Crabc-linked TLS) and XSH-733
+closure specialization remain open.
 
 ## Diagnosis
 

@@ -663,26 +663,19 @@ export pure prune_pending(pending: Map[PendingProbe], now_ms: Int, max_age_ms: I
   kept
 }
 
-## Advances relay health tracking from adapter counters; flags recovery when a
-## new relay connection was established and degradation when errors grow or a
-## degraded adapter still has not reconnected.
+## Error growth takes precedence when a single sample includes both a bind
+## and a failure. A fresh adapter's first clean bind also ends backoff.
 export pure relay_health_step(track: RelayTrack, connects: Int, errors: Int) -> RelayTrack {
-  if !track.seen {
+  if !track.seen or connects < track.connects or errors < track.errors {
     let degraded = errors > 0
+    let recovered = connects > 0 and !degraded
     return RelayTrack(
       seen: true, connects:, errors:, unhealthy_ticks: if degraded { 1 } else { 0 },
-      degraded:, restarts: track.restarts, recovered: connects > 0,
+      degraded:, restarts: if recovered { 0 } else { track.restarts }, recovered:,
     )
   }
-  if connects < track.connects or errors < track.errors {
-    let degraded = errors > 0
-    return RelayTrack(
-      seen: true, connects:, errors:, unhealthy_ticks: if degraded { 1 } else { 0 },
-      degraded:, restarts: track.restarts, recovered: connects > 0,
-    )
-  }
-  let recovered = connects > track.connects
   let error_grew = errors > track.errors
+  let recovered = connects > track.connects and !error_grew
   var degraded = track.degraded
   var unhealthy = track.unhealthy_ticks
   if error_grew {
@@ -698,7 +691,7 @@ export pure relay_health_step(track: RelayTrack, connects: Int, errors: Int) -> 
   }
   RelayTrack(
     seen: true, connects:, errors:, unhealthy_ticks: unhealthy, degraded:,
-    restarts: track.restarts, recovered:,
+    restarts: if recovered { 0 } else { track.restarts }, recovered:,
   )
 }
 
@@ -726,7 +719,7 @@ export pure relay_health_step_mode(track: RelayTrack, connects: Int, errors: Int
   if mode != "direct" { return step }
   RelayTrack(
     seen: step.seen, connects: step.connects, errors: step.errors, unhealthy_ticks: 0,
-    degraded: false, restarts: step.restarts, recovered: false,
+    degraded: false, restarts: track.restarts, recovered: false,
   )
 }
 

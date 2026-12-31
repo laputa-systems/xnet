@@ -150,13 +150,13 @@
       "path": "src/node/apply.xsh"
     },
     {
-      "bytes": 52452,
-      "lines": 1392,
+      "bytes": 51899,
+      "lines": 1375,
       "path": "src/node/daemon.xsh"
     },
     {
-      "bytes": 26241,
-      "lines": 778,
+      "bytes": 26071,
+      "lines": 771,
       "path": "src/node/daemonlib.xsh"
     },
     {
@@ -243,13 +243,13 @@
   "schema_version": 1,
   "totals": {
     "all": {
-      "bytes": 924106,
-      "lines": 24049,
+      "bytes": 923383,
+      "lines": 24025,
       "modules": 62
     },
     "reachable": {
-      "bytes": 707509,
-      "lines": 18307,
+      "bytes": 706786,
+      "lines": 18283,
       "modules": 44
     },
     "unreachable": {

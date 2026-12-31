@@ -188,6 +188,28 @@ test adapter_state_parsing_and_relay_health {
   assert daemonlib.should_restart_relay_adapter(r2)
 }
 
+test relay_backoff_requires_an_unambiguous_connection {
+  let fresh = {...daemonlib.relay_track_start(), restarts: 6}
+  let direct = daemonlib.relay_health_step_mode(fresh, 1, 0, "direct")
+  assert direct.restarts == 6
+  let bound = daemonlib.relay_health_step_mode(fresh, 1, 0, "relay")
+  assert bound.recovered and !bound.degraded
+  assert daemonlib.relay_restart_delay(bound.restarts + 1) == 200
+  let mixed = daemonlib.relay_health_step_mode(bound, 2, 1, "relay")
+  assert mixed.degraded and !mixed.recovered
+  let failed = daemonlib.relay_health_step_mode(fresh, 1, 1, "relay")
+  assert failed.degraded and !failed.recovered
+  assert daemonlib.relay_restart_delay(failed.restarts + 1) == 10000
+  let uncertain = daemonlib.relay_health_step_mode(failed, 2, 2, "relay")
+  assert uncertain.restarts == 6 and !uncertain.recovered
+  let reset = daemonlib.relay_health_step_mode(uncertain, 1, 1, "relay")
+  assert reset.degraded and !reset.recovered
+  let steady = daemonlib.relay_health_step_mode(reset, 1, 1, "relay")
+  assert !steady.recovered and steady.degraded
+  let rebound = daemonlib.relay_health_step_mode(steady, 2, 1, "relay")
+  assert rebound.recovered and !rebound.degraded and rebound.restarts == 0
+}
+
 test status_document_json_shape {
   let peer_row = daemonlib.DaemonPeerStatus(
     device: "beta", active: true, mode: .PathRelay, path: .PathDirect,

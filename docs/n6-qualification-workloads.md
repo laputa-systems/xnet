@@ -138,33 +138,67 @@ breaks the size or memory gates.
 
 ### Harness plan (concrete steps; implementation is a later lane)
 
-`dev/n6/native-compile/measure.xsh` currently measures shipped size vs
-2,097,152 B and the recorded interpreted closure, samples idle private memory
-(Pss/Private/VmRSS/VmHWM on Linux, RSS on the macOS reference), and parses a
-`dev/n5/closure/direct-throughput.sh`-style throughput receipt
-(`GATE direct_throughput=...`); modes are `interpreted-baseline` and
-`compiled-candidate`, and it never claims a bench it did not run.
+`dev/n6/native-compile/measure.xsh` measures shipped size vs 2,097,152 B and
+the recorded interpreted closure, samples idle private memory
+(Pss/Private/VmRSS/VmHWM on Linux, RSS on the macOS reference), and parses
+throughput receipts; modes are `interpreted-baseline`, `compiled-candidate`
+and `compiled-relay` (landed below), and it never claims a bench it did not
+run.
 
-1. **Add `--mode compiled-relay --binary PATH`** to `measure.xsh`
-   (`[--adapter PATH] [--asset PATH]... [--target LABEL] [--source-commit SHA]
-   [--pid N | --spawn --spawn-arg V] [--throughput-receipt PATH]
-   [--functional-receipt PATH] [--out PATH]`): same size and idle-memory gates
-   against the relay binary (relay mem label/spawn args for `relay.json`),
-   parse relay saturation + sustainable-curve receipts and a relay functional
-   parity receipt into `GATE size`, `GATE idle_memory`, `GATE relay_throughput`,
-   `GATE relay_functional`, `GATE native_compile` lines; unrun gates stay
-   `UNRUN`. Relay size gate reported as proposed unless the owner confirms
-   (e).
+1. **`--mode compiled-relay --binary PATH` (landed)** in `measure.xsh`:
+   options `[--adapter PATH] [--asset PATH]... [--target LABEL]
+   [--source-commit SHA] [--settle-ms N] [--samples N] [--interval-ms N]
+   [--pid N | --spawn --spawn-arg V]... [--relay-throughput-receipt PATH]
+   [--functional-receipt PATH] [--out PATH]`; `--runtime`,
+   `--throughput-receipt`, `--idle-script` and `--interpreted-baseline-bytes`
+   are rejected in this mode, and the two relay receipt options are rejected
+   in the other modes. Size: the supplied pieces vs 2,097,152 B,
+   `target_compare kind=relay_size ... proposed=true` and
+   `GATE relay_size`/`GATE size` annotated `(proposed; ... not frozen)` with
+   a `gate_size_note=` explaining the proposal. Idle memory: same sampling
+   as compiled-candidate (`--spawn` with the relay CLI arguments in
+   `--spawn-arg`, e.g. `--config relay.json [--stop-file PATH]`; the spawned
+   relay is terminated after sampling; default memory label
+   `compiled_xnet_relay`). Relay throughput (`--relay-throughput-receipt`):
+   key=value summary with per adapter `c` and `xsh` keys
+   `relay_sustainable_mbps_loss1_{compiled,interpreted}_<a>`,
+   `relay_saturation_mbps_{compiled,interpreted}_<a>`,
+   `relay_cpu_ms_per_gib_{compiled,interpreted}_<a>` and optional
+   `relay_total_cpu_ms_per_gib_{compiled,interpreted}_<a>` plus optional
+   `session=`; `GATE relay_throughput` passes when compiled sustainable Mbps
+   at ≤1% loss is ≥ interpreted same-session (and > 0), compiled relay
+   process CPU ms/GiB is below interpreted, and both optional totals present
+   show no regression; missing keys stay `UNRUN` and a measured comparison
+   failure is `FAIL`. Relay functional (`--functional-receipt`): key=value
+   summary with `relay_functional_sections` (sections run and passed with
+   the compiled relay), `relay_functional_failures`, optional
+   `relay_functional_unrun`, `relay_functional_expected` and
+   `relay_functional_relay_sha256` (checked against the candidate digest);
+   partial coverage or missing keys stay `UNRUN`, recorded failures or a
+   digest mismatch are `FAIL`. The receipt header records
+   `case=N6-B-UNIT-004`, mode, binary path/sha256/bytes, target, source
+   commit, manifest sha256, host/kernel/machine, loadavg and pinned xsh
+   runtime sha256; `GATE native_compile` is the conjunction of the four gates
+   following compiled-candidate. Tests: `tests/relay/qualification-harness.xsh`.
 2. **Substitution knob `XNET_RELAY_BIN`**: the netns and goodput launch sites
    use `dev/n6/relay-launch.xsh`, which executes the selected binary with
    the existing config and stop-file arguments. An unset variable selects the
    interpreter; a relative, empty, missing or non-executable selection fails closed.
-   Selection logs include the binary SHA-256. The goodput host driver accepts
-   `--relay-bin HOST_PATH` (or `XNET_RELAY_BIN`) as an absolute path on the
-   remote host, copies it into a new stage, verifies the copy and mounts it
-   read-only. Supply a fresh `--stage` whose parent exists. The other host
-   drivers do not yet stage this override; they remain pending for automated
-   netns and soak parity receipts.
+   Selection logs include the binary SHA-256. All three host drivers accept
+   `--relay-bin HOST_PATH` (goodput also `XNET_RELAY_BIN`; netns
+   `tests/netns/run-n3.sh` and soak `dev/n6/soak/run-host.xsh` also
+   `XNET_RELAY_BIN_HOST`), reject a relative, empty, missing, symlinked or
+   non-executable host path (and dot components or unsupported characters)
+   before touching the stage, copy the binary to `$stage/relay-bin`, verify
+   the staged sha256 against the source, chmod 0755 it, log
+   `relay-bin-sha256=` and mount it read-only at `/xnet-relay` with
+   `XNET_RELAY_BIN=/xnet-relay`. Goodput requires a new `--stage` whose parent
+   exists; netns and soak fail if `$stage/relay-bin` already exists from a
+   previous run and must use their own fresh stage (soak's default stage is
+   per-name). Netns receipts name the relay digest through `relay-launch
+   --check` (`relay-selection: relay-mode=compiled relay-bin=/xnet-relay
+   sha256=...`). The installed-VM driver still uses the installed package and
+   does not stage a relay override.
 3. **Receipts**: gate receipt
    `dev/n6/native-compile/receipts/compiled-relay-<target>.txt` (format per
    `dev/n6/native-compile/receipts/README.md`); raw throughput receipts under

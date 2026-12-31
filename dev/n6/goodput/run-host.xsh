@@ -18,7 +18,7 @@
 ##! dev/n6/goodput/sweep-summary.xsh).
 ##!
 ##! Usage: xsh dev/n6/goodput/run-host.xsh [--host H] [--image NAME]
-##!   [--tools DIR] [--stage DIR] [--bin HOST_PATH] [--receipt-dest DIR]
+##!   [--tools DIR] [--stage DIR] [--bin HOST_PATH] [--relay-bin HOST_PATH] [--receipt-dest DIR]
 ##!   [--only STAGE[,STAGE...]] [--repeats N] [--duration-ms N]
 ##!   [--rtt-repeats N] [--max-wait-secs N] [--load-gate N] [--allow-dirty]
 ##!   [--sweep-rates MBPS[,MBPS...]]
@@ -53,6 +53,7 @@ type Options = {
   tools: Str,
   stage: Str,
   bin: Str,
+  relay_bin: Str?,
   receipt_dest: Str,
   only: Str,
   repeats: Int,
@@ -223,6 +224,7 @@ proc run_stage(options: Options, stage: Str, phase: Str, adapter_mode: Str, net_
   if stage == "sweep-relay-c" or stage == "sweep-relay-xsh" { sweep_path = "xnet-relay" }
   let timeout_secs = if sweep { 1800 } else { 900 }
   let ssh_timeout_ms = if sweep { 1900000 } else { 960000 }
+  let relay_mount = if options.relay_bin != null { " -e XNET_RELAY_BIN=/xnet-relay -v '" + options.stage + "/relay-bin:/xnet-relay:ro'" } else { "" }
   let docker_script = "set -eu\n" +
     "sudo -n timeout -k 10 " + f"{timeout_secs}" + " docker run --rm --privileged --network none --name '" + container + "'" +
     " -e XNET_PHASE='" + phase + "'" +
@@ -248,6 +250,7 @@ proc run_stage(options: Options, stage: Str, phase: Str, adapter_mode: Str, net_
     " -v '" + options.stage + "/out:/out'" +
     " -v '" + options.bin + ":/bin/goodput:ro'" +
     " -v '" + options.tools + "/xsh:/xsh:ro'" +
+    relay_mount +
     " '" + options.image + "' /xsh /xnet/dev/n6/goodput/measure.xsh\n"
   let docker_line = docker_script.replace("\n", with: "; ").trim()
   let run_out = ssh_run(options.host, docker_script, ssh_timeout_ms)
@@ -341,6 +344,7 @@ proc run_host() -> Result[Unit, Str] {
     tools: env.get("XNET_TOOLS_DIR") ?? "/home/josh/repos/laputa-systems/xnet/.work/tools/release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2",
     stage: env.get("XNET_STAGE") ?? "/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-goodput",
     bin: env.get("XNET_GOODPUT_BIN_REMOTE") ?? "/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-goodput-target/release/goodput",
+    relay_bin: e"XNET_RELAY_BIN" ?? null,
     receipt_dest: env.get("XNET_GOODPUT_RECEIPT_DEST") ?? "dev/n6/goodput/receipts",
     only: env.get("XNET_GOODPUT_ONLY") ?? "all",
     repeats: (env.get("XNET_GOODPUT_REPEATS") ?? "5").parse_int() ?? 5,
@@ -370,6 +374,9 @@ proc run_host() -> Result[Unit, Str] {
       index += 2
     } else if argument == "--bin" and index + 1 < args.len() {
       opts.bin = args[index + 1]
+      index += 2
+    } else if argument == "--relay-bin" and index + 1 < args.len() {
+      opts.relay_bin = args[index + 1]
       index += 2
     } else if argument == "--receipt-dest" and index + 1 < args.len() {
       opts.receipt_dest = args[index + 1]
@@ -402,7 +409,7 @@ proc run_host() -> Result[Unit, Str] {
       opts.allow_dirty = true
       index += 1
     } else if argument == "--help" {
-      print "usage: xsh dev/n6/goodput/run-host.xsh [--host H] [--image NAME] [--tools DIR] [--stage DIR] [--bin HOST_PATH] [--receipt-dest DIR] [--only STAGE[,STAGE...]|all|sweep] [--repeats N] [--duration-ms N] [--flows N] [--rtt-repeats N] [--max-wait-secs N] [--load-gate N] [--sweep-rates MBPS[,MBPS...]] [--allow-dirty]"
+      print "usage: xsh dev/n6/goodput/run-host.xsh [--host H] [--image NAME] [--tools DIR] [--stage DIR] [--bin HOST_PATH] [--relay-bin HOST_PATH] [--receipt-dest DIR] [--only STAGE[,STAGE...]|all|sweep] [--repeats N] [--duration-ms N] [--flows N] [--rtt-repeats N] [--max-wait-secs N] [--load-gate N] [--sweep-rates MBPS[,MBPS...]] [--allow-dirty]"
       return Ok(())
     } else {
       return Err(f"bad option {argument}")
@@ -410,6 +417,20 @@ proc run_host() -> Result[Unit, Str] {
   }
   if !valid_sweep_rates(opts.sweep_rates) {
     return Err(f"bad --sweep-rates value: {opts.sweep_rates} (expected comma-separated Mbps numbers)")
+  }
+  if let relay_bin = opts.relay_bin {
+    if !relay_bin.starts_with("/") or !rx"^/[A-Za-z0-9_./-]+$".matches(relay_bin) {
+      return Err("XNET_RELAY_BIN must be a safe absolute path on the remote host")
+    }
+    for component in relay_bin.split("/") {
+      if component == "." or component == ".." { return Err("XNET_RELAY_BIN must not contain dot components") }
+    }
+    if !opts.stage.starts_with("/") or !rx"^/[A-Za-z0-9_./-]+$".matches(opts.stage) {
+      return Err("compiled relay requires a safe absolute stage path")
+    }
+    for component in opts.stage.split("/") {
+      if component == "." or component == ".." { return Err("stage must not contain dot components") }
+    }
   }
   let root = sh("pwd", 5000).stdout.trim()
   if root.is_empty() { return Err("cannot determine repository root") }
@@ -432,12 +453,29 @@ proc run_host() -> Result[Unit, Str] {
   print f"bin={opts.bin}"
   print f"cargo-lock-sha256={lock_sha}"
   print f"toolchain={toolchain}"
+  let relay_prepare = if let relay_bin = opts.relay_bin {
+    "if ! test -f '" + relay_bin + "' || ! test -x '" + relay_bin + "' || test -L '" + relay_bin + "'; then printf '%s\\n' 'invalid relay binary' >&2; exit 1; fi\n" +
+    "if test -e '" + opts.stage + "' || test -L '" + opts.stage + "'; then printf '%s\\n' 'relay stage already exists' >&2; exit 1; fi\n" +
+    "mkdir '" + opts.stage + "'\n" +
+    "cp '" + relay_bin + "' '" + opts.stage + "/relay-bin'\n" +
+    "source_sum=$(sha256sum '" + relay_bin + "')\n" +
+    "staged_sum=$(sha256sum '" + opts.stage + "/relay-bin')\n" +
+    "source_hash=$(printf '%s' \"$source_sum\" | cut -d' ' -f1)\n" +
+    "staged_hash=$(printf '%s' \"$staged_sum\" | cut -d' ' -f1)\n" +
+    "test \"$source_hash\" = \"$staged_hash\"\n"
+  } else { "" }
+  let stage_dirs = if opts.relay_bin != null {
+    "mkdir '" + opts.stage + "/repo' '" + opts.stage + "/out'\n"
+  } else {
+    "rm -rf '" + opts.stage + "/repo' '" + opts.stage + "/out'\n" +
+    "mkdir -p '" + opts.stage + "/repo' '" + opts.stage + "/out'\n"
+  }
   let prepare = "set -eu\n" +
     "test -x '" + opts.tools + "/xsh'\n" +
     "test \"$(sha256sum '" + opts.tools + "/xsh' | cut -d' ' -f1)\" = '" + XSH_SHA_LINUX_X86_64 + "'\n" +
     "test -x '" + opts.bin + "'\n" +
-    "rm -rf '" + opts.stage + "/repo' '" + opts.stage + "/out'\n" +
-    "mkdir -p '" + opts.stage + "/repo' '" + opts.stage + "/out'\n" +
+    relay_prepare +
+    stage_dirs +
     "sha256sum '" + opts.bin + "' | cut -d' ' -f1\n"
   let prepared = ssh_run(opts.host, prepare, 30000)
   if prepared.exit != 0 {

@@ -1,6 +1,93 @@
-# xnet — wind-down handoff (2026-12-30)
+# xnet — campaign handoff
 
-Status: **final wind-down** under owner directive 2026-12-30T23:15Z. This file
+## Resume update: compiled relay substitution (2026-12-31)
+
+`XNET_RELAY_BIN` selects an absolute executable path in the netns and goodput relay launch
+sites; unset retains the interpreter and invalid selections fail closed. The
+goodput host driver stages a remote binary read-only using `--relay-bin` and a
+new `--stage`; see `docs/n6-qualification-workloads.md`. Netns and soak host
+drivers still need explicit staging support for automated parity runs.
+
+On Xnet `cf2ce3ae9ad10f813da1aeba3aaa99d444b56f12`, an unoptimized XSH
+`3765de693b1452436b02618079cadfa9dc3aa82f` hybrid relay candidate compiled
+113/130 functions; the daemon candidate compiled 478/558. Their scratch
+debug executables were respectively 185,766,144 bytes, SHA-256
+`2bbf0d5fbcd2c14a6c4891e79c42852868384ef84125e3b1c959af7fbaaf6de4`,
+and 192,455,512 bytes, SHA-256
+`ee5f733d9522103e406ad87f32c3b4b98e39f6be60cf9cac522603f29df6ed34`.
+In an unprivileged, network-none Linux container, the pinned `72cf45b24` XSH
+interpreter and the compiled relay both passed the checked-in loopback TLS test:
+two grants bound, a duplicate bind was rejected, and the original owner sent
+`still-owner`. Both reported `accepted=3 binds=2 rejections=1
+forwarded_frames=1 forwarded_bytes=27 backpressure=0`. The first scratch
+test incorrectly expected 11 forwarded bytes; after correcting its accounting
+to include the frame, both modes passed. Test inputs are the checked-in TLS
+fixtures and `dev/n6/goodput/relay-launch-client.xsh`; reproduce with
+`XNET_TEST_RELAY_BIN=/path/to/candidate xsht test tests/relay/launch.xsh`
+inside an unprivileged container with the pinned XSH tool pair. Supplying
+`XNET_TEST_CLIENT_BIN` also tests that client against the interpreted relay,
+and against the compiled relay when both variables are set. The tested image was
+`oci.17166969.xyz/xsh/test@sha256:b95d844cc19c1534c80a0ee1908537fca29b9f972cf1dce8d36491669491d80f`,
+with networking disabled, all capabilities dropped and a 1 GiB memory limit.
+The daemon's separate unprivileged test, against an unreachable controller,
+observed one failed sync with 1,000 ms backoff and clean exit in both modes;
+it did not connect to the relay. The relay clients in the TLS test were
+interpreted. These observations do not prove both binaries interoperate.
+
+The separate `dev/n6/goodput/relay-launch-client.xsh` test client was also
+packaged with the same XSH revision: 78/99 functions compiled, with 7 boundary
+sites in 5 functions; its TLS client operations remain interpreted. The
+unoptimized, unstripped x86-64 static PIE is 184,792,360 bytes, SHA-256
+`55533cc26c2a285f6e81c7b7d3bb92d82e9cb19852c2626d52809369684194d6`.
+In the same unprivileged network-none image, all four combinations of
+interpreted or hybrid test client and interpreted or hybrid relay passed the
+duplicate-bind and `still-owner` forwarding assertions with matching client
+output and relay summary. This is a test client, not the daemon: the daemon
+and relay have still not been shown to interoperate. A supplied client without
+a relay override is tested against the interpreted relay; a deliberately
+failing client makes the test fail.
+
+For the test client, the offline build used one job, `CARGO_PROFILE_DEV_DEBUG=0`
+and `CARGO_INCREMENTAL=0` in an isolated copy of the XSH source and target,
+with the registry mounted read-only. After the setup below, package
+`/xnet/dev/n6/goodput/relay-launch-client.xsh` into a fresh directory and build
+`native-program` with that directory as `XSH_NATIVE_PROGRAM`. The initial
+packaging attempt lacked its output directory; an unprivileged Cargo attempt
+also found an empty rustup home, and another encountered a registry file it
+could not read. A corrected 1 GiB build was killed while compiling XSH; the
+9 GiB retry succeeded. No existing candidate binary or shared target was changed.
+
+To reproduce the hybrid build, use the XSH checkout at the revision above and
+Xnet at `cf2ce3ae9ad10f813da1aeba3aaa99d444b56f12`, mounted as `/work` and
+`/xnet` in the Linux test environment. With cached Cargo dependencies and
+`XSH_SOURCE_REVISION` unset, the build sequence is:
+
+```sh
+cd /work
+export CARGO_PROFILE_DEV_DEBUG=0 XSH_MODULE_PATH=/xnet/src
+export CARGO_TARGET_DIR=/work/.work/target
+mkdir -p /work/.work/tmp/xnet-daemon /work/.work/tmp/xnet-relay
+cargo build --locked --offline --jobs 1 --features native-lex --bin native-lex
+/work/.work/target/debug/native-lex package --hybrid /xnet/src/node/daemon.xsh /work/.work/tmp/xnet-daemon
+XSH_NATIVE_PROGRAM=/work/.work/tmp/xnet-daemon cargo build --locked --offline --jobs 1 --features native-lex --bin native-program
+cp /work/.work/target/debug/native-program /work/.work/tmp/xnet-daemon-bin
+/work/.work/target/debug/native-lex package --hybrid /xnet/src/relay/relay.xsh /work/.work/tmp/xnet-relay
+XSH_NATIVE_PROGRAM=/work/.work/tmp/xnet-relay cargo build --locked --offline --jobs 1 --features native-lex --bin native-program
+cp /work/.work/target/debug/native-program /work/.work/tmp/xnet-relay-bin
+
+mkdir -p /work/.work/tmp/xnet-test-client
+/work/.work/target/debug/native-lex package --hybrid /xnet/dev/n6/goodput/relay-launch-client.xsh /work/.work/tmp/xnet-test-client
+CARGO_INCREMENTAL=0 XSH_NATIVE_PROGRAM=/work/.work/tmp/xnet-test-client cargo build --locked --offline --jobs 1 --features native-lex --bin native-program
+cp /work/.work/target/debug/native-program /work/.work/tmp/xnet-test-client-bin
+```
+
+This is debug scratch evidence, not a deployment or qualification receipt;
+netns parity, throughput, memory, target size and the held owner decisions
+remain open. Existing receipts and the earlier partial soak remain unchanged.
+
+## Historical wind-down (2026-12-30)
+
+Status at the time: **final wind-down** under owner directive 2026-12-30T23:15Z. This file
 is the durable resume point; read it first after a restart. Everything below
 is in git on origin (`laputa-systems/xnet`); `.work/` is disposable.
 

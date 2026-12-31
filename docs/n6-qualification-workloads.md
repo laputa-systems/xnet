@@ -155,21 +155,25 @@ breaks the size or memory gates.
    `GATE relay_functional`, `GATE native_compile` lines; unrun gates stay
    `UNRUN`. Relay size gate reported as proposed unless the owner confirms
    (e).
-2. **Substitution knob `XNET_RELAY_BIN`**: in `tests/netns/n3.sh`,
-   `relay_entry` returns the compiled binary when set and `start_relay` execs
-   it directly (no `$XSH`) with `--config "$RELAY_CONF" --stop-file "$RELAY_STOP"`;
-   in `dev/n6/goodput/measure.xsh` `start_relay` likewise accepts the compiled
-   relay binary. The knob is passed through the soak/bench host drivers so the
-   same netns sections run interpreted and compiled.
+2. **Substitution knob `XNET_RELAY_BIN`**: the netns and goodput launch sites
+   use `dev/n6/relay-launch.xsh`, which executes the selected binary with
+   the existing config and stop-file arguments. An unset variable selects the
+   interpreter; a relative, empty, missing or non-executable selection fails closed.
+   Selection logs include the binary SHA-256. The goodput host driver accepts
+   `--relay-bin HOST_PATH` (or `XNET_RELAY_BIN`) as an absolute path on the
+   remote host, copies it into a new stage, verifies the copy and mounts it
+   read-only. Supply a fresh `--stage` whose parent exists. The other host
+   drivers do not yet stage this override; they remain pending for automated
+   netns and soak parity receipts.
 3. **Receipts**: gate receipt
    `dev/n6/native-compile/receipts/compiled-relay-<target>.txt` (format per
    `dev/n6/native-compile/receipts/README.md`); raw throughput receipts under
    `dev/n6/goodput/receipts/compiled-relay-<path>-<adapter>-<offered|sustain>.*`;
    netns parity receipts under `tests/netns/receipts/` naming the relay binary
    digest; CPU-per-GiB columns in the throughput receipts.
-4. **Admission order**: the first actual compiled xnet executable (XSH-733
-   steps 4–5: closure specialization → first compiled executable) is the
-   missing milestone; synchronize with the XSH captain, run
+4. **Admission order**: debug hybrid daemon and relay executables now exist;
+   see `docs/handoff.md` for their narrow scratch proof and limitations.
+   Qualifying the relay remains open; synchronize with the XSH captain, run
    `measure.xsh --mode compiled-candidate --binary PATH` on the client, then
    the same for `xnet-relay` and the relay compiled path. Steps 1–2 manifest
    check is ok (`xnet-closure ok` on `370ea606…`; live manifest `22e1d882…`

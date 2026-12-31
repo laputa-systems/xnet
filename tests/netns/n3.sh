@@ -30,6 +30,9 @@ export PATH
 NETNS_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 ROOT=${XNET_ROOT:-$(CDPATH='' cd -- "$NETNS_DIR/../.." && pwd)}
 XSH=${XNET_XSH:-/xsh}
+XNET_ROOT=$ROOT
+XNET_XSH=$XSH
+export XNET_ROOT XNET_XSH
 RECEIPT_DIR=${XNET_RECEIPT_DIR:-${TMPDIR:-/tmp}/xnet-n3-receipts}
 BASE_IMAGE="alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e"
 PROBE="$NETNS_DIR/udp_probe"
@@ -150,9 +153,7 @@ require_n3_relay() {
   require_file "$PROBE_N1"
   require_file "$VALIDATE_AGENT"
   require_file "$AGENT_SET_UNDERLAY"
-  if [ ! -f "$ROOT/src/relay/relay.xsh" ] && [ ! -f "$ROOT/src/relay/server.xsh" ]; then
-    fail "missing relay CLI: neither src/relay/relay.xsh nor src/relay/server.xsh exists"
-  fi
+  "$XSH" "$ROOT/dev/n6/relay-launch.xsh" -- --check || fail "invalid relay selection"
 }
 
 require_n3_path() {
@@ -615,14 +616,6 @@ EOF
   log "relay-config: $RELAY_CONF relay=$RELAY_NAME"
 }
 
-relay_entry() {
-  if [ -f "$ROOT/src/relay/relay.xsh" ]; then
-    printf '%s' "$ROOT/src/relay/relay.xsh"
-  else
-    printf '%s' "$ROOT/src/relay/server.xsh"
-  fi
-}
-
 write_controller_config() {
   wcc_lease=$1
   wcc_db=${2:-"$WORK/ctrl/registry.sqlite"}
@@ -767,9 +760,9 @@ start_relay() {
   RELAY_STOP="$WORK/relay.stop"
   : > "$RELAY_LOG"
   rm -f "$RELAY_STOP"
-  RELAY_ENTRY=$(relay_entry)
-  log "\$ ip netns exec svc $XSH $RELAY_ENTRY --config $RELAY_CONF --stop-file $RELAY_STOP &"
-  ip netns exec svc "$XSH" "$RELAY_ENTRY" --config "$RELAY_CONF" --stop-file "$RELAY_STOP" >"$RELAY_LOG" 2>&1 &
+  RELAY_ENTRY=$("$XSH" "$ROOT/dev/n6/relay-launch.xsh" -- --check)
+  log "relay-selection: $RELAY_ENTRY"
+  ip netns exec svc "$XSH" "$ROOT/dev/n6/relay-launch.xsh" -- --config "$RELAY_CONF" --stop-file "$RELAY_STOP" >"$RELAY_LOG" 2>&1 &
   RELAY_PID=$!
   BG_PIDS="$BG_PIDS $RELAY_PID"
   wait_log_line "$RELAY_LOG" "relay listening=" "$RELAY_PID" relay
@@ -3011,8 +3004,9 @@ soak_relay_start() {
   RELAY_STOP="$WORK/relay.stop"
   : > "$RELAY_LOG"
   rm -f "$RELAY_STOP"
-  RELAY_ENTRY=$(relay_entry)
-  ip netns exec svc "$XSH" "$RELAY_ENTRY" --config "$RELAY_CONF" --stop-file "$RELAY_STOP" >>"$RELAY_LOG" 2>&1 &
+  RELAY_ENTRY=$("$XSH" "$ROOT/dev/n6/relay-launch.xsh" -- --check) || return 1
+  log "relay-selection: $RELAY_ENTRY"
+  ip netns exec svc "$XSH" "$ROOT/dev/n6/relay-launch.xsh" -- --config "$RELAY_CONF" --stop-file "$RELAY_STOP" >>"$RELAY_LOG" 2>&1 &
   RELAY_PID=$!
   BG_PIDS="$BG_PIDS $RELAY_PID"
   srs_i=0

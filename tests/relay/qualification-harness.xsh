@@ -229,3 +229,49 @@ relay_cpu_ms_per_gib_interpreted_xsh=50000
   let spawn_arg = run_measure(ctx, ["--mode", "compiled-relay", "--binary", binary.display(), "--spawn-arg", "x"])?
   assert spawn_arg.code == 2 and "--spawn-arg requires --spawn" in spawn_arg.stderr
 } }
+
+test compiled_relay_summary_reduces_committed_receipts { |ctx| {
+  let root = path.absolute(p".")?.display()
+  let dir = fp"{ctx.temp_root}/compiled-relay-summary"
+  dir.mkdir()?
+  let out_path = fp"{dir}/throughput-summary.txt"
+  let invoked = capture_argv([ctx.xsh_bin.display(), f"{root}/dev/n6/goodput/compiled-relay-summary.xsh",
+    "--interpreted-dir", f"{root}/dev/n6/goodput/receipts/compiled-relay/interpreted",
+    "--compiled-dir", f"{root}/dev/n6/goodput/receipts/compiled-relay/compiled",
+    "--session", "harness-test", "--out", out_path.display()],
+    {XSH_MODULE_PATH: bytes.from_text("")}, 60s)?
+  assert invoked.code == 0, invoked.stderr
+  let text = out_path.read_text()?
+  assert kv_check(text, "session") == "harness-test"
+  assert kv_check(text, "relay_sustainable_mbps_loss1_compiled_c") == "150.000"
+  assert kv_check(text, "relay_sustainable_mbps_loss1_interpreted_c") == "200.000"
+  assert kv_check(text, "relay_sustainable_mbps_loss1_compiled_xsh") == "125.000"
+  assert kv_check(text, "relay_sustainable_mbps_loss1_interpreted_xsh") == "200.000"
+  assert kv_check(text, "relay_saturation_mbps_compiled_c") == "29.910"
+  assert kv_check(text, "relay_saturation_mbps_interpreted_c") == "105.130"
+  assert kv_check(text, "relay_saturation_mbps_compiled_xsh") == "24.370"
+  assert kv_check(text, "relay_saturation_mbps_interpreted_xsh") == "98.770"
+  assert kv_check(text, "relay_cpu_ms_per_gib_compiled_c") == "293208.049"
+  assert kv_check(text, "relay_cpu_ms_per_gib_interpreted_c") == "75579.008"
+  assert kv_check(text, "relay_cpu_ms_per_gib_compiled_xsh") == "341978.348"
+  assert kv_check(text, "relay_cpu_ms_per_gib_interpreted_xsh") == "76745.610"
+  let gate = run_measure(ctx, ["--mode", "compiled-relay", "--binary", ctx.xsh_bin.display(),
+    "--relay-throughput-receipt", out_path.display()])?
+  assert gate.code == 0, gate.stderr
+  assert gate_value(gate.stdout, "relay_throughput") == "FAIL"
+  assert "target_compare kind=relay_throughput adapter=c " in gate.stdout
+  assert "compiled-sustainable-below-interpreted" in gate.stdout
+  assert "target_compare kind=relay_throughput adapter=xsh " in gate.stdout
+} }
+
+pure kv_check(text: Str, key: Str) -> Str {
+  let prefix = key + "="
+  for raw in text.split("\n") {
+    let line = raw.trim()
+    if line.starts_with(prefix) {
+      let rest = line[prefix.byte_len()..line.byte_len()]
+      return rest.fields().get(0) ?? ""
+    }
+  }
+  ""
+}

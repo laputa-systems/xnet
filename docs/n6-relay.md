@@ -84,6 +84,94 @@ Security properties are preserved: the sender's quota is charged before routing 
 
 The daemon's relay session maintenance should sync or obtain a fresh grant before `min(binding_ms, grant expiry)` and on relay rejection or connection loss, and should treat a non-closing `Rejected` while bound as an advisory drop. The adapter fix for that last point is in this change. The non-deterministic n3-impairment symmetric-NAT relay-mode flake recorded in `docs/acceptance.md` is unchanged and remains daemon work.
 
+## NAT rebind fallback: destination-unavailable rejection and grant reuse
+
+The r3 `nat_rebind` fallback timeout (idx 34, `stage=fallback mapping=k9`,
+`reason=timeout-nat-fallback` 45,460 ms) is explained below; the r2-partial
+idx 95 (`mapping=k24`) event has the same signature but its relay frame log
+was not retained, and its daemon tree predates the relay-health change in
+`31321a0` (`fix(daemon): clear relay backoff only on a clean bind`). The r3
+threadripper relay frame logs recovered from the `relay-stopped:` lines of
+`n6-daemon-soak-run.txt` (22 relay processes stopped up to event idx 85,
+22:36Z, while the run was still in progress) contain 122 `Bind ...
+result=Rejected reason=relay grant was already used`, 34 `Send ...
+result=Rejected reason=destination has no relay binding`, zero `device is
+already bound to another connection`, zero `outbound queue is full` and 56
+`IdleTimeout` drops. The conntrack-flush stale-owner hypothesis is refuted: in
+a privileged netns experiment (`nft flush ruleset`, re-apply the router NAT
+table, `conntrack -D -p udp`) an established masqueraded TCP connection kept
+its conntrack entry and kept passing data, and no duplicate-owner rejection
+ever fired. The relay log for the relay that ran through idx 34 (stopped at
+idx 36, pid 118699) shows the actual sequence:
+
+1. The adapters enter relay fallback after the NAT rebind. Alpha binds first
+   (`Bind alpha result=BindAck`); its first WireGuard datagram or the harness
+   echo arrives before beta has bound, so `relay.route` fails with
+   `DestinationUnbound`. `server.xsh` answered every Send failure with the
+   closing `reject()`, which closed alpha's connection and dropped its binding
+   through `session.disconnect` (`Send alpha peer=beta result=Rejected
+   reason=destination has no relay binding`, then `Bind beta result=BindAck`).
+2. The adapter reconnected with the same `state_dir/relay.grant`. The grant
+   nonce is single-use and remembered until grant expiry, so every retry
+   before the next controller sync was rejected `relay grant was already
+   used` (groups of two or three retries per sync interval with the adapter's
+   200 ms doubling backoff). A fresh sync grant bound once; a Send before the
+   peer was bound destroyed that session again.
+3. The daemon restarts a relay-unhealthy adapter after
+   `RELAY_RESTART_TICKS = 3` unhealthy ticks (1.5 s). The adapter state file
+   was written only by SIGHUP (read by the daemon one tick later) or every
+   5 s, so a freshly bound adapter could be killed before its
+   `relay_connects` growth was sampled; the fresh grant it had just consumed
+   was then unusable by the next adapter, repeating the cycle until the 45 s
+   fallback bound expired or the daemon sync and adapter bind windows aligned.
+
+The failure is intermittent because clearing it needs the two adapters bound
+in the same moment (so the echo succeeds) or a fresh sync grant landing
+before the daemon's restart decision; many fallbacks show a few seconds of
+this churn and recover, and others reuse a still-bound session from the
+previous relay use. The 45 s bound is crossed only when the bind, sync and
+restart phases keep missing the freshly bound adapter for the whole window
+(r3 idx 34: 45,460 ms). A transiently degraded adapter also restarts the
+grant/sync cycle after an ordinary connection loss; with the two fixes below
+that path stays bounded by the next controller sync (nominal 5 s; the daemon
+forces an early sync on the degraded transition), well inside the 45 s
+fallback bound.
+
+The fix has two parts:
+
+- `contracts.relay.RouteError` types route refusals (`PayloadTooLarge`,
+  `SenderUnbound`, `SenderExpired`, `DestinationUnbound`,
+  `DestinationExpired`), and `relay.route_destination_unavailable` matches the
+  two destination variants, so the server's branch is on the error variant,
+  not on message text; `server.xsh` renders the same rejection strings.
+  `server.xsh` answers those Send failures with the non-closing `notify()`
+  (a `Rejected` frame that the adapter treats as an advisory drop while
+  bound), keeping the sender's own binding and connection; the duplicate
+  path for an ownerless target already used `notify`. Sender-side, quota,
+  framing, bind and protocol errors still use the closing `reject()`.
+- The native adapter and the XSH loop force an immediate state-file dump on
+  `BindAck` and on `relay_fail`, so the daemon's health step samples a bind or
+  failure within one tick instead of up to a tick or 5 s late.
+
+Security properties are unchanged: the duplicate-bind still-owner contract
+(`tests/relay/hardening.xsh::duplicate_bind_is_rejected_and_owner_keeps_binding`),
+the single-use grant nonce rejection (`tests/relay/tls_relay.xsh::tls_relay_rejects_reused_grant`),
+sender identity from the authenticated binding, and quota-before-routing remain
+in force. A bound sender's binding now survives a Rejected Send to an absent
+or expired destination rather than being torn down; rejected Sends are still
+not forwarded or charged and are counted in `rejections`, and per-connection
+work stays bounded by the 64 KiB per-tick read cap and the queue bound. No new
+capability, state or trust is added, so the least-privilege relay contract is
+not weakened.
+
+Tests: `tests/relay/session.xsh::destination_unavailable_classifies_send_failures`
+(pure classifier cases for expired destination, expired sender, missing
+destination, missing sender, quota, and frame device mismatches) and
+`tests/relay/tls_relay.xsh::tls_relay_destination_missing_keeps_sender_bound`
+(real loopback TLS: a Send before the peer binds is rejected but the sender
+stays bound, keepalives are accepted, and a later Send delivers once the peer
+binds, with `accepted=2 binds=2 rejections=1 forwarded_frames=2`).
+
 ## Re-measure
 
 Run these on a clean commit in a quiet window on threadripper. `run.sh` refuses a dirty worktree unless `--allow-dirty` is passed, and the matched-MTU stage needs the load gate (`load1 <= cpus / 4.0` before and after). The adapter change requires the n3 image and staged source to be rebuilt, which both drivers do.

@@ -13,6 +13,10 @@ offered-rate sweep (`N6-E-BENCH-002`) reduced receipts in
 [`sweep-full/sweep/summary.md`](../dev/n6/goodput/receipts/sweep-full/sweep/summary.md));
 DERP/Tailscale unpaced saturation receipts in `dev/bench/receipts/`
 (`n6-derp-saturation-unpaced`, `-r2`, `-r3`, `count10000`, `count100000`);
+optimized hybrid relay execution-efficiency baseline (`N6-B-UNIT-005`) in
+`dev/n6/goodput/receipts/opt-baseline/` (summary:
+[`opt-baseline/summary.md`](../dev/n6/goodput/receipts/opt-baseline/summary.md),
+[docs/n6-execution-efficiency.md](n6-execution-efficiency.md));
 generator and drivers: `dev/n6/goodput/`.
 
 ## Why this exists (owner review `82dd243e`, 2026-12-29)
@@ -807,3 +811,9 @@ row (waiting on `N6-B-UNIT-004`) remains.
   the interpreted relay vs the debug-hybrid compiled relay
   (`dev/n6/goodput/receipts/compiled-relay/`); a release compiled relay and
   per-offered-point RTT remain.
+  The optimized hybrid relay
+  execution-efficiency baseline (interpreted vs debug hybrid vs optimized
+  hybrid relay, C/XSH adapters, saturation + 8-rate sweep, 5 repeats;
+  `N6-B-UNIT-005`, measurement-only, no gate claim) is recorded in
+  [docs/n6-execution-efficiency.md](n6-execution-efficiency.md) with receipts
+  under `dev/n6/goodput/receipts/opt-baseline/`.

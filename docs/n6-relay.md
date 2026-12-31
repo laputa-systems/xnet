@@ -172,6 +172,15 @@ destination, missing sender, quota, and frame device mismatches) and
 stays bound, keepalives are accepted, and a later Send delivers once the peer
 binds, with `accepted=2 binds=2 rejections=1 forwarded_frames=2`).
 
+Residual: no relay-to-device liveness probe or stale-owner binding takeover
+was added. The relay already drops a bound connection on TCP EOF, but a
+half-open connection whose peer vanished without FIN/RST stays bound until
+`idle_timeout_ms` (default 120000 ms); the pinned XSH `TcpConnection` exposes
+no keepalive socket option, and the r3 logs show this was not the failure
+path (zero duplicate-owner rejections). A silent half-open loss can still
+hold a device binding for up to that idle timeout; that is bounded and
+independent of the fallback defect.
+
 ## Re-measure
 
 Run these on a clean commit in a quiet window on threadripper. `run.sh` refuses a dirty worktree unless `--allow-dirty` is passed, and the matched-MTU stage needs the load gate (`load1 <= cpus / 4.0` before and after). The adapter change requires the n3 image and staged source to be rebuilt, which both drivers do.

@@ -31,6 +31,17 @@
      while host load was high (threadripper loadavg ~29 at 23:13Z, other
      fleet jobs); cause not isolated — could be load or a slow fallback after
      a fresh identity.
+     - **Follow-up (lane-nat-fallback, 2026-12-31):** same signature as r3
+       idx 34; the mechanism diagnosed from the r3 relay frame logs is
+       recorded in `docs/n6-relay.md` ("NAT rebind fallback:
+       destination-unavailable rejection and grant reuse"): a Send to a
+       not-yet-bound peer during relay fallback was answered with a closing
+       `Rejected` that closed the sender's connection and binding; its
+       reconnect then reused the consumed single-use grant while the daemon
+       restarted the freshly bound adapter. Fixed in the relay
+       (destination-unavailable Send is now a non-closing notification) and
+       adapters (immediate state dump on `BindAck`/failure). This note is
+       added after the receipt was written; the receipt itself is unchanged.
   2. **idx 101 `relay_failure` at 23:13:59Z** — `relay_recovery_ms=90020`,
      `direct_recovery_ms=60380` (bound 90,000 / 60,000 ms). **Operator
      error during wind-down cleanup**: at 23:14Z the staging directory
@@ -49,4 +60,7 @@
 - **Follow-up**: re-run the 4 h qualification profile cleanly on the fixed
   candidate when a host window allows (`xsh dev/n6/soak/run-host.xsh --detach
   --label qualification-r3 --local-tools .work/tools/release-72cf45b24…`), and
-  investigate the idx 95 fallback timeout.
+  investigate the idx 95 fallback timeout. The idx 95 root cause is recorded
+  in `docs/n6-relay.md` ("NAT rebind fallback: destination-unavailable
+  rejection and grant reuse"); a clean qualification run on the fixed tree
+  remains the gate.

@@ -182,6 +182,62 @@ test queue_peeks_batches_and_consumes_prefix {
   assert queue.consume(after, 6) is Err(_)
 }
 
+test destination_unavailable_classifies_send_failures {
+  let grant_key = key(6)?
+  let base = session.open(1000, 1000)?
+  let alpha_token = grant(grant_key, "alpha", 1, 1000, 9000)?
+  let beta_token = grant(grant_key, "beta", 2, 1000, 3000)?
+  let beta_admitted = session.admit(base, grant_key, "relay-a", beta_token, ep("192.0.2.11", 51821), 1500)?
+  assert beta_admitted.binding.expires_ms == 3000
+  let alpha_admitted = session.admit(beta_admitted.core, grant_key, "relay-a", alpha_token, ep("192.0.2.10", 51820), 2000)?
+  assert alpha_admitted.binding.expires_ms == 9000
+  let payload = bytes.from_text("opaque")?
+
+  let expired_destination = session.forward(alpha_admitted.core, "alpha", "beta", payload, 3500)
+  match expired_destination {
+    Ok(_) => fail "send to an expired destination succeeded"
+    Err(failure) => assert relay.route_destination_unavailable(failure)
+  }
+  let expired_sender = session.forward(alpha_admitted.core, "alpha", "beta", payload, 9500)
+  match expired_sender {
+    Ok(_) => fail "send from an expired sender succeeded"
+    Err(failure) => assert relay.route_destination_unavailable(failure) == false
+  }
+
+  let only_alpha = session.admit(base, grant_key, "relay-a", alpha_token, ep("192.0.2.10", 51820), 2000)?
+  let missing_destination = session.forward(only_alpha.core, "alpha", "beta", payload, 2500)
+  match missing_destination {
+    Ok(_) => fail "send to an unbound destination succeeded"
+    Err(failure) => assert relay.route_destination_unavailable(failure)
+  }
+  let missing_sender = session.forward(alpha_admitted.core, "gamma", "beta", payload, 2500)
+  match missing_sender {
+    Ok(_) => fail "send from an unbound sender succeeded"
+    Err(failure) => assert relay.route_destination_unavailable(failure) == false
+  }
+
+  let tiny = session.open(1, 1)?
+  let tiny_beta = session.admit(tiny, grant_key, "relay-a", beta_token, ep("192.0.2.11", 51821), 1500)?
+  let tiny_alpha = session.admit(tiny_beta.core, grant_key, "relay-a", alpha_token, ep("192.0.2.10", 51820), 2000)?
+  let over_quota = session.forward(tiny_alpha.core, "alpha", "beta", payload, 2500)
+  match over_quota {
+    Ok(_) => fail "send over quota succeeded"
+    Err(failure) => assert relay.route_destination_unavailable(failure) == false
+  }
+
+  let send_frame = frame_of(frames.send_frame("alpha", "beta", payload)?)?
+  let unbound_connection = engine.send(alpha_admitted.core, null, send_frame, 2500)
+  match unbound_connection {
+    Ok(_) => fail "send from an unconnected device succeeded"
+    Err(failure) => assert relay.route_destination_unavailable(failure) == false
+  }
+  let mismatched = engine.send(alpha_admitted.core, "beta", send_frame, 2500)
+  match mismatched {
+    Ok(_) => fail "send with a mismatched device succeeded"
+    Err(failure) => assert relay.route_destination_unavailable(failure) == false
+  }
+}
+
 test engine_bind_and_send_effects {
   let grant_key = key(5)?
   let base = session.open(1000, 1000)?

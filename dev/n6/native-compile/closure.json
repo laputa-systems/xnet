@@ -20,8 +20,8 @@
   "pending_entrypoints": [],
   "reachable_modules": [
     {
-      "bytes": 28249,
-      "lines": 928,
+      "bytes": 28355,
+      "lines": 932,
       "path": "src/adapter/loop.xsh"
     },
     {
@@ -75,8 +75,8 @@
       "path": "src/contracts/policy.xsh"
     },
     {
-      "bytes": 12374,
-      "lines": 223,
+      "bytes": 13057,
+      "lines": 241,
       "path": "src/contracts/relay.xsh"
     },
     {
@@ -225,8 +225,8 @@
       "path": "src/relay/relay.xsh"
     },
     {
-      "bytes": 28008,
-      "lines": 647,
+      "bytes": 28856,
+      "lines": 660,
       "path": "src/relay/server.xsh"
     },
     {
@@ -243,13 +243,13 @@
   "schema_version": 1,
   "totals": {
     "all": {
-      "bytes": 923383,
-      "lines": 24025,
+      "bytes": 925020,
+      "lines": 24060,
       "modules": 62
     },
     "reachable": {
-      "bytes": 706786,
-      "lines": 18283,
+      "bytes": 708423,
+      "lines": 18318,
       "modules": 44
     },
     "unreachable": {

@@ -279,8 +279,11 @@ Owner PRs merged along the way: #29 (`7df181e`, framing symlink), #31
      under `dev/n6/soak/receipts/qualification-r3/`), then update
      `docs/acceptance.md` / `docs/n6-daemon.md` / `conformance/cases.json`
      (`N6-E-UNIT-001`). Do not delete `.work/tmp/n6-soak/repo` on
-     threadripper while a soak container is running. Investigate the idx 95
-     NAT fallback timeout (k24, 45 s) under load.
+     threadripper while a soak container is running. Root cause of the idx 95
+     (and r3 idx 34) NAT fallback timeout recorded in `docs/n6-relay.md`
+     ("NAT rebind fallback: destination-unavailable rejection and grant
+     reuse"); fixed in lane-nat-fallback (relay non-closing rejection for an
+     unbound destination plus immediate adapter state dump on BindAck/failure).
 3. **XSH-733 steps 4–5 — upstream, pending.** Steps 1–3d are in XSH master
    (`82c0f8037`). Remaining: closure specialization / runtime trimming and
    the first compiled xnet executables (client **and relay server**).

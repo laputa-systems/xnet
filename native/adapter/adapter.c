@@ -313,6 +313,8 @@ static void relay_fail(Relay *relay, Stats *stats) {
     }
     stats->relay_errors++;
     stats->dirty = 1;
+    /* The daemon samples this state file for relay health each tick. */
+    g_dump = 1;
     relay_clear_transport(relay);
     if (relay->retry_delay_ms <= 0) {
         relay->retry_delay_ms = RELAY_RETRY_MIN_MS;
@@ -398,6 +400,7 @@ static int relay_process_rx(Relay *relay, const RelayConfig *config, Stats *stat
                 stats->relay_connects++;
                 stats->relay_frames_rx++;
                 stats->dirty = 1;
+                g_dump = 1;
             } else if (relay->state == RELAY_BOUND) {
                 stats->relay_frames_rx++;
                 stats->dirty = 1;

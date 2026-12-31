@@ -52,6 +52,29 @@ check_state_eq() {
     fi
 }
 
+wait_state_eq_nohup() {
+    label=$1
+    file=$2
+    key=$3
+    expected=$4
+    i=0
+    value=""
+    while [ "$i" -lt 50 ]; do
+        if [ -f "$file" ]; then
+            value=$(state_get "$file" "$key")
+            if [ "$value" = "$expected" ]; then
+                pass "$label"
+                return 0
+            fi
+        fi
+        i=$((i + 1))
+        sleep 0.02
+    done
+    echo "  $label expected=[$expected] actual=[$value]"
+    fail "$label"
+    return 0
+}
+
 check_state_eventually() {
     label=$1
     pid=$2
@@ -402,6 +425,9 @@ else
     fail "relay_both_bound"
 fi
 sleep 0.3
+# A relay BindAck writes the state file without waiting for HUP or the 5 s dirty timer.
+wait_state_eq_nohup "a1_relay_connects_without_hup" "$w/a1.state" relay_connects 1
+wait_state_eq_nohup "b1_relay_connects_without_hup" "$w/b1.state" relay_connects 1
 refresh_state "$adapter_a1" "$w/a1.state"
 refresh_state "$adapter_b1" "$w/b1.state"
 check_state_eq "a1_relay_connects" "$w/a1.state" relay_connects 1

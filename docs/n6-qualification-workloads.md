@@ -395,6 +395,62 @@ sweep, daemon loopback parity, idle PSS, sizes) is recorded in
 gate is claimed by `N6-B-UNIT-005`; `N6-B-UNIT-004` and `N6-E-BENCH-002`
 stay as recorded below.
 
+## 4. Hybrid-compiled XSH adapter and dual-optimized configuration (`N6-B-UNIT-006`)
+
+Owner/principal steering 2026-12-31T23:26Z: compile the XSH adapter
+(`src/adapter/loop.xsh`) as an optimized hybrid executable and qualify the
+dual-optimized configuration — optimized hybrid relay **and** optimized hybrid
+adapter (`XNET_XSH_ADAPTER_BIN`), with the C adapter control and interpreted
+XSH reference — plus per-function profile-weighted native coverage of the
+adapter hot path for XSH compiler priorities. Measurement-only; no gate claim;
+2 MiB / 5 MiB / ≥95% gates stay as recorded.
+
+- Build: `native-lex package --hybrid /xnet/src/adapter/loop.xsh <outdir>` then
+  `cargo build --locked --offline --release --features native-lex --bin
+  native-program` with `XSH_NATIVE_PROGRAM=<outdir>`. xnet `d21efec3` +
+  XSH `3765de693`: compiled 48 of 77 functions, 2 boundary sites in 2
+  functions, artifact `xnet-adapter-hybrid-optimized` sha256 `528876f0…`
+  63,421,800 B (optimized relay `98c85743…` 65,226,984 B; C adapter `829ad19a…`
+  42,536 B). Receipt `dev/n6/native-compile/receipts/xsh-adapter-hybrid.txt`.
+- Knob: `XNET_XSH_ADAPTER_BIN=<absolute executable>` with `adapter_mode:
+  "xsh"`. The agent/daemon launches `<binary> xnet-adapter --wg-bind …` (same
+  plan tokens; the daemon's `adapter_processes` token matcher and `loop.xsh`'s
+  argv0 skip keep working); unset keeps the default byte-identical. Optional
+  `XNET_XSH_ADAPTER_PROFILE_DIR`/`XNET_XSH_ADAPTER_PROFILE_HZ` pass
+  `XSH_NATIVE_PROFILE`/`_MODE=hybrid`/`_HZ` to the compiled child (one
+  document per device). `run-host.xsh --adapter-bin HOST_PATH` (env
+  `XNET_XSH_ADAPTER_BIN`) stages the binary, records its sha256 in the wrapper
+  (`xsh_adapter_bin`, `xsh_adapter_sha256`), mounts it read-only at
+  `/xnet-adapter-xsh` and sets `XNET_XSH_ADAPTER_BIN=/xnet-adapter-xsh` for
+  `adapter_mode=xsh` stages only; C stages stay on the C adapter.
+  `measure.xsh` validates the env, matches compiled adapters by their
+  `xnet-adapter ` cmdline, records the adapter digest in the receipt
+  environment, and supports `--check`.
+- Profile-weighted coverage: `dev/n6/native-compile/adapter-profile.xsh
+  --profile RAW [--profile RAW …] --out-sites FILE --out-table FILE` converts
+  `xsht-native-profile/1` sampler documents into a ranked per-function table
+  and an `xsht-profile/1` sites document for `native-lex coverage --profile`.
+  The sampler is built into the optimized binary; the traffic run only needs
+  the profile env and a graceful SIGTERM.
+- Commands (when a host is available again):
+  `dev/n6/goodput/run-host.xsh --only relay-c,relay-xsh --repeats 5
+  --duration-ms 2000 --relay-bin <rebuilt>/xnet-relay-optimized
+  [--adapter-bin <...>/xnet-adapter-hybrid-optimized] --receipt-dest
+  dev/n6/goodput/receipts/xsh-adapter/<set>`, the same for
+  `--only sweep-relay-c,sweep-relay-xsh --sweep-rates
+  50,75,100,125,150,175,200,250`, and
+  `dev/n6/native-compile/measure.xsh --mode compiled-candidate --binary
+  <xnet-adapter-hybrid-optimized> --spawn --spawn-arg xnet-adapter --spawn-arg
+  --wg-bind --spawn-arg 127.0.0.1:<p1> … --state <file>` for idle PSS.
+- Status: build and harness complete 2026-12-31T23:33Z–23:38:20Z; the CoS
+  relayed a principal order at 23:39:09Z to stop all threadripper work, so the
+  dual-optimized saturation/sweep, direct paths, idle PSS, netns and traffic
+  profile are **NOT RUN** and no numbers are claimed. Static profile-weighted
+  coverage from the package report: 48/77 functions compiled raw, 0% of the
+  per-datagram loop (all 23 loop procs interpreted; blockers: captured
+  top-level variables and module handles as parameters/results). Details in
+  [n6-execution-efficiency.md](n6-execution-efficiency.md) and the receipt.
+
 ## Boundaries
 
 Lab-only; no production defaults; no live host enrollment/routes/DNS;

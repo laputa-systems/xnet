@@ -28,3 +28,7 @@ XSH is pinned in `sources.lock.json` to `release-72cf45b24b4dbb02ef9ff7f34cef866
 ## Status
 
 N0 (bootstrap, reference locks, threat model, typed boundaries, backend spike, simulator and namespace harness, frozen cases) is in progress. See [docs/roadmap.md](docs/roadmap.md) for milestone gates and authority boundaries.
+
+## License
+
+Xnet is licensed under the [Apache License, Version 2.0](LICENSE). Third-party materials retain their own licenses.

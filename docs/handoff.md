@@ -1,6 +1,91 @@
 # xnet — campaign handoff
 
-## Resume update: compiled relay substitution (2026-12-31)
+## Resume update: daemon-supervised relay loopback (2026-12-31)
+
+On Xnet `acd7dbfe355867949d7bb7e4b6a33b909c20dd5e`,
+`tests/relay/daemon-parity.xsh` passed in an unprivileged, network-none Linux
+container with a 1 GiB limit. It runs the interpreted daemon and relay as a
+control, then the hybrid daemon and relay on loopback port 28754. For each pair it generates local
+identity keys, a validated cached peer map and relay grants; the controller is
+deliberately unreachable. The real daemon reports sync failure, continues from
+the cached state, and supervises the real C adapter in relay mode. A separate
+beta TLS peer binds to the relay. The assertions check the adapter's alpha
+binding, `to-daemon` arriving at the synthetic WireGuard UDP endpoint,
+`from-daemon` arriving back at beta, and rejection of a send to `missing`.
+After clean shutdown the relay log must show the alpha bind, two binds, one
+rejection, two forwarded frames and zero backpressure. Both pairs passed;
+the negative control does not depend on a packet timeout.
+
+The hybrid binaries were built from XSH
+`3765de693b1452436b02618079cadfa9dc3aa82f` and Xnet
+`cf2ce3ae9ad10f813da1aeba3aaa99d444b56f12`. There are no changes under
+`src/` or `native/` between that Xnet revision and `acd7dbfe`. The daemon
+SHA-256 is `ee5f733d9522103e406ad87f32c3b4b98e39f6be60cf9cac522603f29df6ed34`;
+the relay SHA-256 is
+`2bbf0d5fbcd2c14a6c4891e79c42852868384ef84125e3b1c959af7fbaaf6de4`.
+The pinned interpreter and checker are `release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2`
+with SHA-256 `a0a332d49c2f89129bb878865d9ae92c9e448893d992ff4a3bb37f01cc5a5ca1`
+and `3c94380c0c9ec8f32a25b1bce88938febc6a9f2220d483634c6dec9ed5daacee`.
+The scratch C adapter was compiled with Alpine GCC 15.2.0, dynamically linked
+against the host's existing OpenSSL libraries, and has SHA-256
+`289099b2aaae2ac3beff3e991c0857901e93d977c84e30b4dd0116324fe5e8c6`.
+The container's runtime `libssl.so.3` and `libcrypto.so.3` SHA-256 values are
+`8209a47c8a56c45ff5499e34b4e4a583520eb920ed3da76650bd3185ffe1b31c` and
+`aafc347fdec4462d6162b962b30d82f07f84ecd1e771bac783be8d89a940b11d`.
+The checked-in test CA, server certificate and key have SHA-256 values
+`268963af3c1ef1f22e519e0917c15a261e1135cd2cf105facbc8964351163862`,
+`d9e47d68a5f5cbaababe86689d5b8eb4f78a42233f7ccdcc3e99e9b33c0a9654`, and
+`098b9adf12609c650333dd770d723fb67b4b1efa318260e154dbc2953b01df8d`,
+respectively. The test generates fresh identity keys and uses a test-only relay
+grant key; these are local fixtures, not enrolled or production credentials.
+
+The first two runs timed out waiting for the relay's alpha frame line while
+the process was still running. That was a test-oracle error: redirected frame
+logs are buffered. The corrected test waits for the adapter's persisted
+`relay_connects=1` and checks the relay log after exit. A subsequent admission
+attempt timed out before the container started; the corrected two-way test and
+then the test including the missing-peer negative control both passed.
+Those runs used port 28753. The test was then moved to 28754 to avoid the
+existing relay-launch test's port; a concurrent `-j 2` run of both test files
+passed all four tests with the hybrid candidates supplied.
+The first full-tree check under a 1 GiB container cap exited 137. A 2 GiB
+retry revealed that the bind mount exposed a scratch Stuff policy checkout
+under `.work`, so discovery included 856 unrelated files and failed. Masking
+`.work` in the container produced a clean 233-file check and a suite result of
+453 passed, 0 failed, 1 skipped; the skip is this opt-in adapter test without
+its binary. The separate loopback run above supplied all binaries and passed.
+
+Replay from the Xnet worktree, with the two debug candidates available at the
+paths shown below. This uses the existing host compiler and libraries; verify
+their availability first. The pinned image already contains the shared
+libraries used at runtime.
+
+```sh
+tools=/home/josh/repos/laputa-systems/xnet/.work/tools/release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2
+candidate=/home/josh/repos/laputa-systems/xsh/.work/wt/cos-733/.work/tmp
+mkdir -p .work/tmp/daemon-parity/test
+~/usr/bin/agent-admit --class agent --memory-max 1G --wait 120s -- \
+  cc -O2 -Wall -Wextra -o .work/tmp/daemon-parity/xnet-adapter native/adapter/adapter.c -lssl -lcrypto
+~/usr/bin/agent-admit --class agent --memory-max 1G --wait 1200s -- \
+  docker run --rm --network none --memory 1g --memory-swap 1g --cpus 1 \
+  --cap-drop ALL --security-opt no-new-privileges --user "$(id -u):$(id -g)" \
+  -v "$PWD:/xnet:ro" -v "$PWD/.work/tmp/daemon-parity/test:/scratch" \
+  -v "$PWD/.work/tmp/daemon-parity/xnet-adapter:/adapter:ro" -v "$tools:/tools:ro" \
+  -v "$candidate/xnet-daemon-bin:/daemon:ro" -v "$candidate/xnet-relay-bin:/relay:ro" \
+  -w /xnet -e PATH=/tools:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin -e TMPDIR=/scratch \
+  -e XNET_TEST_ADAPTER_BIN=/adapter -e XNET_TEST_DAEMON_BIN=/daemon -e XNET_TEST_RELAY_BIN=/relay \
+  --entrypoint /tools/xsht oci.17166969.xyz/xsh/test@sha256:b95d844cc19c1534c80a0ee1908537fca29b9f972cf1dce8d36491669491d80f \
+  test -j 2 tests/relay/launch.xsh tests/relay/daemon-parity.xsh
+```
+
+This proves daemon-supervised adapter transport over loopback with synthetic
+cached state. It does not prove live controller enrollment or sync, kernel
+WireGuard, network-namespace qualification, throughput, release provenance or
+the static-musl requirement. The adapter in this run is dynamically linked and
+the hybrid executables retain interpreter paths; none is a release artifact.
+`N6-B-UNIT-004` and all existing qualification and owner gates remain open.
+
+## Earlier resume update: compiled relay substitution (2026-12-31)
 
 `XNET_RELAY_BIN` selects an absolute executable path in the netns and goodput relay launch
 sites; unset retains the interpreter and invalid selections fail closed. The
@@ -32,7 +117,8 @@ with networking disabled, all capabilities dropped and a 1 GiB memory limit.
 The daemon's separate unprivileged test, against an unreachable controller,
 observed one failed sync with 1,000 ms backoff and clean exit in both modes;
 it did not connect to the relay. The relay clients in the TLS test were
-interpreted. These observations do not prove both binaries interoperate.
+interpreted. Those observations alone did not prove the binaries interoperate;
+the later cached-state loopback proof is recorded above.
 
 The separate `dev/n6/goodput/relay-launch-client.xsh` test client was also
 packaged with the same XSH revision: 78/99 functions compiled, with 7 boundary
@@ -42,8 +128,8 @@ unoptimized, unstripped x86-64 static PIE is 184,792,360 bytes, SHA-256
 In the same unprivileged network-none image, all four combinations of
 interpreted or hybrid test client and interpreted or hybrid relay passed the
 duplicate-bind and `still-owner` forwarding assertions with matching client
-output and relay summary. This is a test client, not the daemon: the daemon
-and relay have still not been shown to interoperate. A supplied client without
+output and relay summary. This is a test client, not the daemon; the later
+daemon-supervised cached-state proof is recorded above. A supplied client without
 a relay override is tested against the interpreted relay; a deliberately
 failing client makes the test fail.
 

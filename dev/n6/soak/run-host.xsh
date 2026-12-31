@@ -142,7 +142,6 @@ proc docker_script(options: Options, name: Str, image_id: Str, commit: Str, sour
   let duration = if options.duration_set { options.duration_s } else if options.smoke { 600 } else { 14400 }
   let gate_profile = if options.smoke { "smoke" } else { "qualification" }
   var script = "set -eu\n"
-  script = script + "sudo -n docker rm -f '" + name + "' >/dev/null 2>&1 || true\n"
   if mode == "detach" {
     script = script + "sudo -n docker run -d --name '" + name + "' --privileged --network none"
   } else {
@@ -185,9 +184,9 @@ proc prepare_remote(options: Options, root: Str, commit: Str) -> Result[Str, Str
     + "xshtsha=$(sha256sum '" + options.tools + "/xsht' | cut -d' ' -f1)\n"
     + "if [ \"$xshsha\" != '" + XSH_SHA_LINUX_X86_64 + "' ]; then printf 'xsh sha256 mismatch: %s\\n' \"$xshsha\" >&2; exit 3; fi\n"
     + "if [ \"$xshtsha\" != '" + XSHT_SHA_LINUX_X86_64 + "' ]; then printf 'xsht sha256 mismatch: %s\\n' \"$xshtsha\" >&2; exit 3; fi\n"
-    + "sudo -n rm -rf '" + options.stage + "/repo' '" + options.stage + "/out' 2>/dev/null || true\n"
-    + "rm -rf '" + options.stage + "/repo' '" + options.stage + "/out' 2>/dev/null || true\n"
-    + "mkdir -p '" + options.stage + "/repo' '" + options.stage + "/out'\n"
+    + "mkdir -p '" + options.stage + "'\n"
+    + "mkdir '" + options.stage + "/repo'\n"
+    + "mkdir '" + options.stage + "/out'\n"
     + "uname -srm\n"
     + "cat /proc/loadavg\n"
   let prepared = ssh_run(options.host, prep, 30000)
@@ -285,7 +284,7 @@ proc run_host() -> Result[Unit, Str] {
     host: env.get("XNET_HOST") ?? "threadripper",
     image: env.get("XNET_N3_IMAGE") ?? "xnet-netns:alpine3.25-n3",
     tools: env.get("XNET_TOOLS_DIR") ?? "/home/josh/repos/laputa-systems/xnet/.work/tools/" + TOOL_PIN,
-    stage: env.get("XNET_STAGE") ?? "/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-soak",
+    stage: env.get("XNET_STAGE") ?? "",
     local_tools: env.get("XNET_LOCAL_TOOLS_DIR") ?? local_tools_default,
     receipt_dest: "",
     label: "",
@@ -379,6 +378,20 @@ proc run_host() -> Result[Unit, Str] {
   let dest = if options.dest_set { options.receipt_dest } else { default_dest }
   let epoch = sh("date +%s", 5000).stdout.trim()
   let name = if options.name_set { options.name } else { "xnet-soak-" + label + "-" + epoch }
+  if !rx"^[A-Za-z0-9][A-Za-z0-9_.-]*$".matches(name) {
+    return Err("invalid container name")
+  }
+  if options.stage.is_empty() {
+    if options.collect and !options.name_set {
+      return Err("--collect requires --name or an explicit stage")
+    }
+    options.stage = "/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-soak/" + name
+  }
+  for path in [options.stage, dest] {
+    guard rx"^[A-Za-z0-9_./ +@-]+$".matches(path) else {
+      return Err("unsupported stage or receipt path")
+    }
+  }
 
   if !exists(options.local_tools + "/xsh") {
     let common = sh("cd '" + root + "' && cd \"$(git rev-parse --git-common-dir)\" 2>/dev/null && dirname \"$(pwd)\"", 5000).stdout.trim()
@@ -400,8 +413,8 @@ proc run_host() -> Result[Unit, Str] {
     let code = collect(options, root, dest)
     if code != 0 { return Err("collect failed") }
     if options.remove and options.name_set {
-      let rm = ssh_run(options.host, "sudo -n docker rm -f '" + options.name + "' >/dev/null 2>&1 || true\n", 30000)
-      if rm.exit != 0 { eprint f"remove failed: {rm.stderr.trim()}" }
+      let rm = ssh_run(options.host, "sudo -n docker rm '" + options.name + "'\n", 30000)
+      return Err(f"remove failed: {rm.stderr.trim()}") when rm.exit != 0
     }
     return Ok(())
   }
@@ -435,8 +448,8 @@ proc run_host() -> Result[Unit, Str] {
     if launched.exit != 0 {
       return Err(f"detached soak launch failed (exit {launched.exit})")
     }
-    print f"resume-status: xsh dev/n6/soak/run-host.xsh --status --name {name}"
-    print f"resume-collect: xsh dev/n6/soak/run-host.xsh --collect --name {name}"
+    print f"resume-status: xsh dev/n6/soak/run-host.xsh --status --name {name} --stage '{options.stage}' --dest '{dest}'"
+    print f"resume-collect: xsh dev/n6/soak/run-host.xsh --collect --name {name} --stage '{options.stage}' --dest '{dest}'"
     if options.wait {
       var waited = 0
       let duration_s = if options.duration_set { options.duration_s } else if options.smoke { 600 } else { 14400 }
@@ -459,10 +472,6 @@ proc run_host() -> Result[Unit, Str] {
   if !run_result.stderr.trim().is_empty() { eprint $run_result.stderr.trim() }
   let code = collect(options, root, dest)
   if code != 0 { return Err("collect failed") }
-  if options.remove {
-    let rm = ssh_run(options.host, "sudo -n docker rm -f '" + name + "' >/dev/null 2>&1 || true\n", 30000)
-    if rm.exit != 0 { eprint f"remove failed: {rm.stderr.trim()}" }
-  }
   if run_result.exit != 0 {
     return Err(f"soak container exited {run_result.exit}")
   }

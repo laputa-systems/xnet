@@ -182,7 +182,7 @@ D=.work/tools/release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2
 
 # monitor and collect (raw files appear under the remote stage /out/raw live)
 "$D/xsh" dev/n6/soak/run-host.xsh --status --name <name>
-"$D/xsh" dev/n6/soak/run-host.xsh --collect --name <name> --remove
+"$D/xsh" dev/n6/soak/run-host.xsh --collect --name <name> --label <label> --remove
 
 # longer multi-day soak (gate remains the 4 h minimum; receipt records 48 h)
 "$D/xsh" dev/n6/soak/run-host.xsh --duration 172800 --detach --label soak-48h \
@@ -191,6 +191,14 @@ D=.work/tools/release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2
 # re-render a collected or interrupted raw directory
 "$D/xsh" dev/n6/soak/run.xsh render --raw <dest>/raw --out <dest>/n6-daemon-soak.txt [--partial]
 ```
+
+Each launch reserves `.work/tmp/n6-soak/<name>/repo` and `out` on the host.
+A reused directory fails preparation. Keep both directories intact until
+collection finishes. For a custom `--stage` repeat that path on status and
+collection. Use the printed resume commands to preserve the receipt destination.
+Stage and receipt paths accept ASCII letters, digits, spaces and `_./+@-`.
+For older runs specify the original shared stage explicitly. Collection without
+a name requires an explicit stage. Removal refuses a running container.
 
 `--partial` renders a killed/unfinished run as FAIL from the raw files
 collected so far; `--collect` copies `/out` (`n6-daemon-soak.txt`,

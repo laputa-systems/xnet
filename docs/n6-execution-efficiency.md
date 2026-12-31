@@ -56,6 +56,19 @@ generator: `ee91281c0a528ca644c09fb0c78944f9c7be3cf1e3c2fcab905fd2e78205e886`
 `release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2` (Linux xsh `a0a332d4…`,
 xsht `3c94380c…`).
 
+The measurements in this document were taken on the pre-`RouteError` builds
+(xnet `cf2ce3ae`): debug relay `2bbf0d5f…`, optimized relay `721aab4a…`,
+adapter `289099b2…`. PR #52 (xnet `48864c2`) changed
+`src/contracts/relay.xsh`, `src/relay/server.xsh`, `src/adapter/loop.xsh`
+and `native/adapter/adapter.c`; the debug and optimized relays and the adapter
+were rebuilt from `48864c2` and XSH `3765de693` (debug `323dfd7b…`,
+185,789,656 B; optimized `98c85743…`, 65,226,984 B; adapter `829ad19a…`,
+42,536 B; receipt
+`dev/n6/native-compile/receipts/compiled-relay-rebuild-48864c2.txt`), with
+quick loopback checks passing. Re-measurement of the execution-efficiency
+baseline on the rebuilt optimized binary is pending; the numbers below remain
+valid only for the earlier binaries.
+
 ## Method (relay execution efficiency)
 
 `dev/n6/goodput/run-host.xsh` staged the worktree at `3ed976e` to threadripper

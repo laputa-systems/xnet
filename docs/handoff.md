@@ -34,6 +34,29 @@ observed one failed sync with 1,000 ms backoff and clean exit in both modes;
 it did not connect to the relay. The relay clients in the TLS test were
 interpreted. These observations do not prove both binaries interoperate.
 
+The separate `dev/n6/goodput/relay-launch-client.xsh` test client was also
+packaged with the same XSH revision: 78/99 functions compiled, with 7 boundary
+sites in 5 functions; its TLS client operations remain interpreted. The
+unoptimized, unstripped x86-64 static PIE is 184,792,360 bytes, SHA-256
+`55533cc26c2a285f6e81c7b7d3bb92d82e9cb19852c2626d52809369684194d6`.
+In the same unprivileged network-none image, all four combinations of
+interpreted or hybrid test client and interpreted or hybrid relay passed the
+duplicate-bind and `still-owner` forwarding assertions with matching client
+output and relay summary. This is a test client, not the daemon: the daemon
+and relay have still not been shown to interoperate. A supplied client without
+a relay override is tested against the interpreted relay; a deliberately
+failing client makes the test fail.
+
+For the test client, the offline build used one job, `CARGO_PROFILE_DEV_DEBUG=0`
+and `CARGO_INCREMENTAL=0` in an isolated copy of the XSH source and target,
+with the registry mounted read-only. After the setup below, package
+`/xnet/dev/n6/goodput/relay-launch-client.xsh` into a fresh directory and build
+`native-program` with that directory as `XSH_NATIVE_PROGRAM`. The initial
+packaging attempt lacked its output directory; an unprivileged Cargo attempt
+also found an empty rustup home, and another encountered a registry file it
+could not read. A corrected 1 GiB build was killed while compiling XSH; the
+9 GiB retry succeeded. No existing candidate binary or shared target was changed.
+
 To reproduce the hybrid build, use the XSH checkout at the revision above and
 Xnet at `cf2ce3ae9ad10f813da1aeba3aaa99d444b56f12`, mounted as `/work` and
 `/xnet` in the Linux test environment. With cached Cargo dependencies and
@@ -51,6 +74,11 @@ cp /work/.work/target/debug/native-program /work/.work/tmp/xnet-daemon-bin
 /work/.work/target/debug/native-lex package --hybrid /xnet/src/relay/relay.xsh /work/.work/tmp/xnet-relay
 XSH_NATIVE_PROGRAM=/work/.work/tmp/xnet-relay cargo build --locked --offline --jobs 1 --features native-lex --bin native-program
 cp /work/.work/target/debug/native-program /work/.work/tmp/xnet-relay-bin
+
+mkdir -p /work/.work/tmp/xnet-test-client
+/work/.work/target/debug/native-lex package --hybrid /xnet/dev/n6/goodput/relay-launch-client.xsh /work/.work/tmp/xnet-test-client
+CARGO_INCREMENTAL=0 XSH_NATIVE_PROGRAM=/work/.work/tmp/xnet-test-client cargo build --locked --offline --jobs 1 --features native-lex --bin native-program
+cp /work/.work/target/debug/native-program /work/.work/tmp/xnet-test-client-bin
 ```
 
 This is debug scratch evidence, not a deployment or qualification receipt;

@@ -50,3 +50,37 @@
   candidate when a host window allows (`xsh dev/n6/soak/run-host.xsh --detach
   --label qualification-r3 --local-tools .work/tools/release-72cf45b24…`), and
   investigate the idx 95 fallback timeout.
+
+## Event 95 recovery trace
+
+Event 95 started 11,480 seconds after the recorded start. The 45-second
+fallback deadline was at 11,525 seconds. Both daemon PIDs stayed alive and
+their ticks advanced. The counters below combine both peers.
+
+| Elapsed seconds | Adapter restarts | Adapter exits | Relay degraded events | Running adapters | Echo |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 11484 | 326 | 0 | 340 | 2 | 0 |
+| 11501 | 334 | 0 | 347 | 0 | 0 |
+| 11517 | 339 | 0 | 352 | 0 | 0 |
+| 11534 | 340 | 0 | 354 | 1 | 0 |
+| 11550 | 340 | 0 | 354 | 2 | 1 |
+
+The daemons scheduled 13 adapter restarts in the 33 seconds between the
+first and third samples. At `4c9c390`, `src/node/daemon.xsh` emits
+`kind=adapter-restart` after stopping an unhealthy relay adapter and
+scheduling a retry. Both peers reported relay ready at 11501 and 11517,
+but neither had a running adapter. The fallback check in
+`tests/netns/n3.sh` also requires running adapters and a successful echo.
+
+The same combination of ready relay status and two absent adapters occurs
+at 716 and 732 seconds during the successful relay failure event 6.
+The trace establishes repeated retries during event 95. It cannot tell
+which underlying relay error triggered them or whether a particular
+backoff change would have prevented the timeout.
+
+Reproduce from this directory with the original samples.
+
+```sh
+jaq -c 'select((.t >= 11484 and .t <= 11550) or (.t >= 700 and .t <= 748)) |
+  [.t,.ev_arestart,.ev_aexit,.ev_rdegraded,.a_arun,.b_arun,.echo,.a_relay,.b_relay]' raw/samples.jsonl
+```

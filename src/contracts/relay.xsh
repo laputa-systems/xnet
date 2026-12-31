@@ -183,18 +183,36 @@ export pure unbind(table: RelayTable, device: Str) -> RelayTable {
   RelayTable(bindings: table.bindings.remove(device), nonces: table.nonces)
 }
 
+## Why a route check refused an opaque payload: the payload bound, the
+## sender's own binding, or the destination's binding. Destination variants
+## tell a relay that the sender's session is still valid.
+export error RouteError = PayloadTooLarge(limit: Int, received: Int) | SenderUnbound | SenderExpired | DestinationUnbound | DestinationExpired
+
 ## Resolves an active destination binding for an opaque payload. `from` is the
 ## relay's authenticated connection identity established by `bind` (never a
 ## value taken from the payload); `to` is the destination device named by the
 ## frame. The relay checks size, both bindings and expiry, and never parses or
 ## decrypts the payload.
-export pure route(table: RelayTable, from: Str, to: Str, payload: Bytes, now_ms: Int) -> Result[Binding, Error] {
-  if payload.len() > wire.RELAY_BYTES { return Err(xerr.XnetError.Bounds(limit: wire.RELAY_BYTES, received: payload.len())) }
-  guard let source = table.bindings.get(from) else { return Err(xerr.XnetError.Denied("sender has no relay binding")) }
-  if source.bound_ms > now_ms or source.expires_ms <= now_ms { return Err(xerr.XnetError.Denied("sender binding expired")) }
-  guard let target = table.bindings.get(to) else { return Err(xerr.XnetError.Denied("destination has no relay binding")) }
-  if target.bound_ms > now_ms or target.expires_ms <= now_ms { return Err(xerr.XnetError.Denied("destination binding expired")) }
+export pure route(table: RelayTable, from: Str, to: Str, payload: Bytes, now_ms: Int) -> Result[Binding, RouteError] {
+  if payload.len() > wire.RELAY_BYTES {
+    return Err(RouteError.PayloadTooLarge(limit: wire.RELAY_BYTES, received: payload.len()))
+  }
+  guard let source = table.bindings.get(from) else { return Err(RouteError.SenderUnbound()) }
+  if source.bound_ms > now_ms or source.expires_ms <= now_ms { return Err(RouteError.SenderExpired()) }
+  guard let target = table.bindings.get(to) else { return Err(RouteError.DestinationUnbound()) }
+  if target.bound_ms > now_ms or target.expires_ms <= now_ms { return Err(RouteError.DestinationExpired()) }
   Ok(target)
+}
+
+## Whether a route failure is only the destination binding being absent or
+## expired. The sender's own binding is valid in that case, so a relay can
+## report the rejection without tearing the sender's session down.
+export pure route_destination_unavailable(failure: Error) -> Bool {
+  match failure {
+    RouteError.DestinationUnbound => true
+    RouteError.DestinationExpired => true
+    else => false
+  }
 }
 
 ## Fresh quota state, full at `now_ms`.

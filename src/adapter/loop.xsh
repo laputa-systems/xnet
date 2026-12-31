@@ -335,6 +335,7 @@ match unix.signal_setup(["INT", "TERM", "HUP"]) {
 var counters = model.zero_counters()
 var live_path = model.PathState(mode: active_mode, peer: underlay_peer)
 var dirty = false
+var force_dump = false
 var relay_backoff = model.backoff_start()
 var stopping = false
 var dump_requested = false
@@ -431,6 +432,7 @@ proc relay_fail() {
   }
   counters = {...counters, relay_errors: counters.relay_errors + 1}
   dirty = true
+  force_dump = true
   if let conn = session.conn { let _ = conn.close() }
   session = RelaySession(
     conn: null, phase: .Idle, rx: empty_bytes, tx: empty_bytes, tx_off: 0, tx_kind: "",
@@ -570,6 +572,7 @@ proc relay_process_rx() -> Int {
         relay_backoff = model.backoff_bound()
         counters = {...counters, relay_connects: counters.relay_connects + 1}
         dirty = true
+        force_dump = true
       } else if decision.action == .Deliver {
         match wg_sock.send_to(frame.payload, wg_upstream.host, wg_upstream.port) {
           Ok(sent) => {
@@ -886,12 +889,13 @@ while !stopping {
     }
   }
   let write_now = mono_ms()
-  if dump_requested or (dirty and write_now - last_write_ms >= model.STATE_WRITE_MS) {
+  if dump_requested or force_dump or (dirty and write_now - last_write_ms >= model.STATE_WRITE_MS) {
     if dump_state() {
       dirty = false
       last_write_ms = mono_ms()
     }
     dump_requested = false
+    force_dump = false
   }
   let wg_n = drain_wg_nonblocking()
   let under_n = drain_underlay_nonblocking()

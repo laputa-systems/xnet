@@ -21,7 +21,10 @@
 ##! routing charges the sender's quota and counts its charged bytes, even when
 ##! backpressure drops the frame: a full target queue yields a non-closing
 ##! Rejected notification to the sender while counting the drop, and the sender
-##! connection stays open. Each tick drains up to `SEND_BUDGET_BYTES` per
+##! connection stays open. A Send whose destination has no live binding is
+##! answered with a non-closing Rejected notification too: the sender's own
+##! binding and connection stay intact while the peer is binding. Each tick
+##! drains up to `SEND_BUDGET_BYTES` per
 ##! connection from its outbound queue, coalescing queued frames into batched
 ##! TLS writes, and polls for writability only on connections with queued
 ##! output so an idle relay does not busy-loop.
@@ -94,6 +97,11 @@ type ConnState = {
 ## Maps a relay failure to bounded rejection text.
 export pure rejection_reason(failure: Error) -> Str {
   match failure {
+    relay.RouteError.PayloadTooLarge { limit, received } => f"relay bound {limit} exceeded with {received}"
+    relay.RouteError.SenderUnbound => "sender has no relay binding"
+    relay.RouteError.SenderExpired => "sender binding expired"
+    relay.RouteError.DestinationUnbound => "destination has no relay binding"
+    relay.RouteError.DestinationExpired => "destination binding expired"
     xerr.XnetError.Denied { reason } => reason
     xerr.XnetError.Invalid { message } => message
     xerr.XnetError.Unsupported { message } => message
@@ -494,7 +502,12 @@ proc run_relay(
                     match engine.send(core, states[idx].device, frame, now_ms) {
                       Err(failure) => {
                         let reason = rejection_reason(failure)
-                        states[idx] = reject(states[idx], reply_device(states[idx], frame.device), reason, config.queue_limit_bytes)
+                        let reply = reply_device(states[idx], frame.device)
+                        states[idx] = if relay.route_destination_unavailable(failure) {
+                          notify(states[idx], reply, reason, config.queue_limit_bytes)
+                        } else {
+                          reject(states[idx], reply, reason, config.queue_limit_bytes)
+                        }
                         rejections += 1
                         if log_headers { note(f"relay frame kind=Send device={offered_device} peer={offered_peer} payload_bytes={payload_bytes} result=Rejected reason={reason}") }
                       }

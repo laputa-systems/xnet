@@ -463,6 +463,65 @@ test tls_relay_backpressure_drops_consume_quota {
   assert results[1] == "beta" and results[2] == "alpha"
 }
 
+test tls_relay_destination_missing_keeps_sender_bound {
+  let grant_key = key(20)?
+  let ca = p"tests/relay/fixtures/ca.pem"
+  let listener = net.listen("127.0.0.1", 0)?
+  let gate = net.listen("127.0.0.1", 0)?
+  let bound = net.listen("127.0.0.1", 0)?
+  defer {
+    let _ = listener.close()
+    let _ = gate.close()
+    let _ = bound.close()
+  }
+  let port = listener.port
+  let gate_port = gate.port
+  let bound_port = bound.port
+  let cfg = make_config(grant_key, 2000, 2, 4096, 100000, 100000)
+  let before = bytes.from_text("before-peer-binds")
+  let payload = bytes.from_text("after-peer-binds")
+  let reply = bytes.from_text("peer-bound")
+  let charged = payload.len() + reply.len() + 2 * session.CHARGE_OVERHEAD
+  let results = [0, 1, 2] |> par-map(jobs: 3) { |slot|
+    if slot == 0 {
+      serve_expect(listener, cfg, 2, 1, 2, charged, 0)
+    } else if slot == 1 {
+      let conn = client.connect_tls("127.0.0.1", port, "localhost", ca, 3s)?
+      let token = grant(grant_key, "alpha", 1, 1000, 5000)?
+      assert client.bind(conn, "alpha", token, 3s)? == "alpha"
+      client.send_payload(conn, "alpha", "beta", before, 3s)?
+      let frame = client.recv_frame(conn, 3s)?
+      assert is_rejected(frame.kind)
+      assert frames.rejected_text(frame)? == "destination has no relay binding"
+      client.keepalive(conn, "alpha", 3s)?
+      let gate_conn = net.connect("127.0.0.1", gate_port, timeout: 2s)?
+      let _ = gate_conn.close()
+      let bound_conn = bound.accept(timeout: 3s)?
+      let _ = bound_conn.close()
+      client.send_payload(conn, "alpha", "beta", payload, 3s)?
+      let got = client.recv_deliver(conn, 3s)?
+      assert got.from == "beta" and got.to == "alpha" and got.payload == reply
+      let _ = conn.close()
+      "alpha"
+    } else {
+      let gate_conn = gate.accept(timeout: 3s)?
+      let _ = gate_conn.close()
+      let conn = client.connect_tls("127.0.0.1", port, "localhost", ca, 3s)?
+      let token = grant(grant_key, "beta", 2, 1000, 5000)?
+      assert client.bind(conn, "beta", token, 3s)? == "beta"
+      let bound_conn = net.connect("127.0.0.1", bound_port, timeout: 2s)?
+      let _ = bound_conn.close()
+      let got = client.recv_deliver(conn, 3s)?
+      assert got.from == "alpha" and got.to == "beta" and got.payload == payload
+      client.send_payload(conn, "beta", "alpha", reply, 3s)?
+      let _ = conn.close()
+      "beta"
+    }
+  }
+  assert results[0].starts_with("server 2/2/1/2/")
+  assert results[1] == "alpha" and results[2] == "beta"
+}
+
 test tls_relay_rejects_endpoint_outside_bound {
   let grant_key = key(18)?
   let ca = p"tests/relay/fixtures/ca.pem"

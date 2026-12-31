@@ -2560,13 +2560,15 @@ lab3_collect_receipt() {
     echo "case=N6-F-UNIT-002"
     echo "date=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
     echo "xnet-commit=${XNET_VM_XNET_COMMIT:-$(git -C "$repo" rev-parse HEAD 2>/dev/null || printf unknown)}"
-    echo "laputa-commit=$LAPUTA_COMMIT (PR laputa#300 64c2ae9a generation rollback enabler + bfdb7a99 image pin 285fb1c)"
+    echo "laputa-commit=$LAPUTA_COMMIT"
     echo "profile=$PROFILE arch=$ARCH accel=kvm host=$HOST qemu=$qemu_version"
-    echo "kernel=$(sed -n 's/^XNET_CHECK boot PASS .*kernel=\([^ ]*\).*/\1/p' "$RUN/console-alpha-A.log" 2>/dev/null | head -1) (both generations share the installed stubx64/vmlinuz pair; gen-2 bundle vmlinuz ea6ad39a)"
+    awk '/^XNET_CHECK boot PASS / {
+      for (i = 4; i <= NF; i++) if ($i ~ /^kernel=./) { print $i; exit }
+    }' "$RUN/console-alpha-A.log" || return 1
     echo "gen1-id=$GEN1_ID gen2-id=$GEN2_ID"
     echo "gen1-disk=$DISK bytes=$disk_bytes sha256=$disk_sha"
     echo "gen2-bundle=$BUNDLE bytes=$bundle_bytes sha256=$bundle_sha"
-    echo "xnet-daemon-gen1=sha256=$GEN1_DAEMON (xnet 0.1.0-1 artifact e591136c) xnet-daemon-gen2=sha256=$GEN2_DAEMON (xnet 0.1.0-2 artifact 1bf71ef3)"
+    echo "xnet-daemon-gen1=sha256=$GEN1_DAEMON xnet-daemon-gen2=sha256=$GEN2_DAEMON"
     echo "boot=x86_64 OVMF firmware boot (-M q35,accel=kvm -vga none -cpu host -smp $SMP -m $MEMORY; launcher=$LAUNCH_MODE budget=$MEMORY_MAX${LAUNCHER_NOTE:+ $LAUNCHER_NOTE}): gen-1 installed disk as qcow2 backing (overlay $RUN/overlay-alpha.qcow2, one overlay across boots A-F) with persistent OVMF vars $RUN/vars-alpha.fd (no snapshot=on); proof disk /dev/vdb readonly; gen-2 bundle ext4 /dev/vdc readonly; SMBIOS laputa.cmdline-extra carries LAPUTA_PROOF_DISK=/dev/vdb LAPUTA_PROOF_PROGRAM=rollback-drill.xsh LAPUTA_GENERATION_BUNDLE_DISK=/dev/vdc and the boot's LAPUTA_GENERATION_PROOF action; display=$DISPLAY_MODE"
     echo "boot-actions=A:activate B:report C:report D:activate E:confirm,rollback F:confirm"
     echo "lan=dgram,id=net1 point-to-point Ethernet over UDP 127.0.0.1:$LAN_PORT_A<->$LAN_PORT_B (alpha nic1 mac 52:54:00:12:34:02, beta nic1 mac 52:54:00:12:34:03; connectionless so the link survives alpha quit/relaunch while beta stays up)"

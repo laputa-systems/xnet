@@ -1,0 +1,66 @@
+== xnet N6-B-UNIT-004 compiled relay qualification gate measurement ==
+case=N6-B-UNIT-004
+qualification_claim=false
+measurement_only=true
+date=2026-12-31T20:54:41Z
+mode=compiled-relay
+binary=/relay-bin
+binary_sha256=2bbf0d5fbcd2c14a6c4891e79c42852868384ef84125e3b1c959af7fbaaf6de4 binary_bytes=185766144
+xsh_runtime=/xsh xsh_sha256=a0a332d49c2f89129bb878865d9ae92c9e448893d992ff4a3bb37f01cc5a5ca1
+target=x86_64-linux-musl
+source_commit=cf2ce3ae9ad10f813da1aeba3aaa99d444b56f12
+host=25349ce63946 sysname=Linux kernel=7.3.9-0-stable machine=x86_64
+kernel_version=#1-Alpine SMP PREEMPT_DYNAMIC 2026-12-17 08:40:30
+loadavg=9.96 9.34 10.93
+manifest=dev/n6/native-compile/closure.json
+manifest_present=true
+manifest_sha256=af2951017e0c4a28adbc33f4da374d9ad521d17e83285f100b0308ef4c39205a
+manifest_reachable_modules=44 manifest_reachable_lines=18283 manifest_reachable_bytes=706786
+src_tree_files=62 src_tree_lines=24025 src_tree_bytes=923383
+target_size_bytes=2097152
+target_idle_memory_bytes=5242880
+--- size ---
+size_note=compiled relay binary against the PROPOSED 2,097,152 B relay size target (docs/n6-qualification-workloads.md (e)); this relay size gate is not frozen pending owner confirmation; all supplied pieces are counted
+gate_size_note=GATE relay_size and GATE size are the PROPOSED relay binary size gate against 2097152 B (docs/n6-qualification-workloads.md (e)); never frozen; their PASS/FAIL/UNRUN states compare against the proposal only
+size_component name=compiled_relay_binary path=/relay-bin bytes=185766144 sha256=2bbf0d5fbcd2c14a6c4891e79c42852868384ef84125e3b1c959af7fbaaf6de4
+size_total_bytes=185766144 target_bytes=2097152 ratio_to_target=88.58x gap_bytes=183668992 status=OVER-TARGET
+relay_interpreted_size_reference=unrecorded (no standalone interpreted relay executable; the interpreted relay runs under the pinned xsh runtime)
+target_compare kind=relay_size bytes=185766144 target_bytes=2097152 ratio_to_target=88.58x gap_bytes=183668992 status=OVER-TARGET proposed=true
+target_compare kind=size bytes=185766144 target_bytes=2097152 ratio_to_target=88.58x gap_bytes=183668992 status=OVER-TARGET proposed=true
+--- idle memory ---
+memory_measured=true reason=none
+memory_metric=Pss method=/proc/<pid>/smaps_rollup (Pss, Private_Clean, Private_Dirty) + /proc/<pid>/status (VmRSS, VmHWM)
+memory_note=Linux primary metric is Pss from /proc/<pid>/smaps_rollup; Private_Clean+Private_Dirty and VmRSS/VmHWM are recorded; PSS splits pages shared with another process mapping the same executable inode, so measure the interpreted runtime from a distinct copy or --pid via a non-XSH driver
+memory_pid=15 spawned=true command=/relay-bin --config /scratch/relay/relay.json --stop-file /scratch/relay/relay.stop
+memory_spawn_env=XSH_MODULE_PATH= XSH_PREPARED_CACHE=off
+settle_ms=1500 samples_requested=5 interval_ms=500
+memory_sample index=1 pss_kB=78780 private_kB=78776 rss_kB=78792 hwm_kB=82460
+memory_sample index=2 pss_kB=78780 private_kB=78776 rss_kB=78792 hwm_kB=82460
+memory_sample index=3 pss_kB=78780 private_kB=78776 rss_kB=78792 hwm_kB=82460
+memory_sample index=4 pss_kB=78780 private_kB=78776 rss_kB=78792 hwm_kB=82460
+memory_sample index=5 pss_kB=78780 private_kB=78776 rss_kB=78792 hwm_kB=82460
+memory_samples_bytes=80670720,80670720,80670720,80670720,80670720
+memory_rss_samples_bytes=80683008,80683008,80683008,80683008,80683008
+memory_private_samples_bytes=80666624,80666624,80666624,80666624,80666624
+memory_hwm_peak_bytes=84439040
+memory_median_bytes=80670720 memory_last_bytes=80670720
+target_compare process=compiled_xnet_relay metric=Pss bytes=80670720 target_bytes=5242880 ratio_to_target=15.39x gap_bytes=75427840 status=OVER-TARGET samples=5
+--- relay throughput ---
+relay_throughput_receipt=dev/n6/goodput/receipts/compiled-relay/throughput-summary.txt session=relay-qual-2026-12-31
+relay_throughput_gate=FAIL reason=comparison-failed missing=none
+relay_throughput_note=per adapter c and xsh: GATE relay_throughput requires compiled sustainable Mbps at <=1% loss >= interpreted same-session (and > 0), compiled relay process CPU ms/GiB below interpreted, and no total userspace CPU ms/GiB regression when both optional totals are present; missing keys stay UNRUN
+target_compare kind=relay_throughput adapter=c sustainable_mbps_loss1_compiled=150.000 sustainable_mbps_loss1_interpreted=200.000 sustainable_ratio=0.750 saturation_mbps_compiled=29.910 saturation_mbps_interpreted=105.130 saturation_ratio=0.285 relay_cpu_ms_per_gib_compiled=293208.049 relay_cpu_ms_per_gib_interpreted=75579.008 relay_cpu_ratio=3.879 total_userspace_cpu_ms_per_gib_compiled=841056.274 total_userspace_cpu_ms_per_gib_interpreted=325644.434 total_userspace_cpu_ratio=2.583 status=FAIL detail=compiled-sustainable-below-interpreted
+target_compare kind=relay_throughput adapter=xsh sustainable_mbps_loss1_compiled=125.000 sustainable_mbps_loss1_interpreted=200.000 sustainable_ratio=0.625 saturation_mbps_compiled=24.370 saturation_mbps_interpreted=98.770 saturation_ratio=0.247 relay_cpu_ms_per_gib_compiled=341978.348 relay_cpu_ms_per_gib_interpreted=76745.610 relay_cpu_ratio=4.456 total_userspace_cpu_ms_per_gib_compiled=1572015.358 total_userspace_cpu_ms_per_gib_interpreted=469391.374 total_userspace_cpu_ratio=3.349 status=FAIL detail=compiled-sustainable-below-interpreted
+--- relay functional ---
+relay_functional_receipt=dev/n6/native-compile/receipts/compiled-relay-functional-summary.txt sections=n3-direct-relay,n3-relay-zero-plaintext,n3-outage-expiry,n3-impairment,n3-discovery-migration,n3-daemon,n3-bench sections_count=7 failures=0 unrun=n3-soak,n6-adapter-xsh expected_missing=absent relay_sha256=2bbf0d5fbcd2c14a6c4891e79c42852868384ef84125e3b1c959af7fbaaf6de4 relay_sha256_match=true
+relay_functional_gate=UNRUN reason=partial-coverage
+target_compare kind=relay_functional status=UNRUN failures=0 sections=7 unrun=n3-soak,n6-adapter-xsh
+relay_functional_note=GATE relay_functional requires relay_functional_sections non-empty, relay_functional_failures=0, no relay_functional_unrun or missing relay_functional_expected sections, and a matching relay_functional_relay_sha256 when present; unrun coverage stays UNRUN
+--- gates ---
+GATE relay_size=FAIL (proposed; relay size target 2097152 B not frozen)
+GATE size=FAIL (proposed; same comparison as relay_size; not frozen)
+GATE idle_memory=FAIL
+GATE relay_throughput=FAIL
+GATE relay_functional=UNRUN
+GATE native_compile=FAIL
+overall=FAIL

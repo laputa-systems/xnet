@@ -214,13 +214,33 @@ Pinned consumer revisions surveyed on 2026-12-29:
   packaged xnet daemon, its durable `/var/lib/xnet` state (enrolment persisted)
   and the narrow firewall rules. Run on the x86_64 `qemu-workstation` installed
   disk: `dev/n6/vm/run.sh lab3-run` (driver and lab steps in
-  [dev/n6/vm/README.md](../vm/README.md)); the same drill passed on the
+  [dev/n6/vm/README.md](../dev/n6/vm/README.md)); the same drill passed on the
   `qemu-maintained` x86_64 rollback pair (`laputa-vm-rollback-maintained.txt`,
   gen-1 `fc107de3…` ↔ gen-2 `a9bbdaa9…`, 73 PASS / 0 FAIL + 7/7 host); the
   proof-disk setup removes its own
   `/usr/lib/laputa` copy at the end of each boot so laputa's saved-file check
   passes, and the LAN between alpha and beta is a connectionless QEMU `dgram`
   netdev so it survives alpha's quit/relaunch while beta stays up.
+
+### Maintained images with system XSH, 2026-12-31
+
+The [installed rollback receipt](../dev/n6/consumers/receipts/laputa-vm-rollback-maintained-system-xsh.txt)
+records the x86_64 KVM run on threadripper with the package recipes from
+[Laputa #296](https://github.com/laputa-systems/laputa/pull/296) and
+[#300](https://github.com/laputa-systems/laputa/pull/300). Both images use
+`/usr/bin/xsh`. All 73 guest and seven host checks passed. Alpha ran generations
+1, 2, 1, 1, 2, 1 on one persistent overlay while beta stayed up. This covers
+automatic fallback and an explicit rollback after confirmation.
+
+For `lab3-all`, use the installed generation IDs from the receipt and supply
+both independent system XSH digests. Laputa derives each installed ID from
+the hashes of `generation.json` and `vmlinuz`. Supplying the manifest IDs
+instead failed the identity check on the first attempt.
+
+Two complete runs passed. On the first, boot F took 43,554 ms to reach a
+direct path. On the repeat, boot D took 42,352 ms to report a direct path
+and another 25,816 ms for UDP and TCP echo to pass on attempt 12. The
+rollback checks establish eventual recovery. Latency remains an open concern.
 
 ## What runs entirely in this repository / lab, and what needs consumers
 

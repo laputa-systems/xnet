@@ -349,6 +349,7 @@ type SweepReceipt = {
 
 var bin_path = "/bin/goodput"
 var xsh_bin = "/xsh"
+var relay_bin = ""
 var work = "/tmp/xnet-goodput"
 var lib_path = ""
 var phase = "direct"
@@ -406,10 +407,16 @@ proc read_text_opt(path_text: Str) -> Str {
   }
 }
 
+proc child_env() -> Map[Bytes] {
+  var values: Map[Bytes] = {PATH: bytes.from_text(DEFAULT_PATH), XSH_MODULE_PATH: bytes.from_text("/xnet/src"), XNET_ROOT: bytes.from_text(REPO), XNET_XSH: bytes.from_text(xsh_bin)}
+  if !relay_bin.is_empty() { values["XNET_RELAY_BIN"] = bytes.from_text(relay_bin) }
+  values
+}
+
 proc run_capture(script: Str, timeout_ms: Int) -> ProcOut {
   let command = process.command_argv(
     "/bin/sh", ["/bin/sh", "-c", script], cwd: fp"/", timeout: time.millis(timeout_ms),
-    env: {PATH: DEFAULT_PATH, XSH_MODULE_PATH: "/xnet/src"},
+    env: child_env(),
   )
   match process.capture(command) {
     Ok(result) => {
@@ -452,7 +459,7 @@ proc spawn_shell(script: Str, log_path: Str) -> Int {
   let _ = fp"{log_path}".write("", mode: 0o600)
   let command = process.command_argv(
     "/bin/sh", ["sh", "-c", script], cwd: fp"/",
-    env: {PATH: DEFAULT_PATH, XSH_MODULE_PATH: "/xnet/src"},
+    env: child_env(),
     detach: true, new_session: true, ignore_hup: true,
     stdout: fp"{log_path}", stderr: fp"{log_path}", stdout_append: true, stderr_append: true,
   )
@@ -849,7 +856,9 @@ proc write_relay_config(grant_key: Str) {
 
 proc start_relay() {
   let _ = must_sh(f"rm -f {relay_stop}", 5000, "relay-stop-rm")
-  let script = f"exec ip netns exec svc {xsh_bin} {REPO}/src/relay/relay.xsh --config {relay_conf} --stop-file {relay_stop}"
+  let selection = must_sh(f"sh {REPO}/tests/netns/relay-launch.sh --check", 10000, "relay-selection").trim()
+  print f"relay-selection: {selection}"
+  let script = f"exec ip netns exec svc sh {REPO}/tests/netns/relay-launch.sh --config {relay_conf} --stop-file {relay_stop}"
   relay_pid = spawn_shell(script, relay_log)
   var attempts = 0
   while attempts < 200 {
@@ -1871,6 +1880,12 @@ proc run_ceiling_phase() {
 proc main() {
   bin_path = env.get("XNET_GOODPUT_BIN") ?? bin_path
   xsh_bin = env.get("XNET_XSH_BIN") ?? xsh_bin
+  if let Ok(selected) = e"XNET_RELAY_BIN" {
+    if selected.is_empty() { die("XNET_RELAY_BIN must name an executable file") }
+    relay_bin = selected
+    let selection = must_sh(f"sh {REPO}/tests/netns/relay-launch.sh --check", 10000, "relay-selection").trim()
+    print f"relay-selection: {selection}"
+  }
   work = env.get("XNET_WORK") ?? work
   phase = env.get("XNET_PHASE") ?? phase
   adapter_mode = env.get("XNET_ADAPTER_MODE") ?? adapter_mode

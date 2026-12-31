@@ -1,0 +1,140 @@
+== xnet compiled/hybrid relay rebuild for the RouteError fix ==
+case=N6-B-UNIT-004
+qualification_claim=false
+measurement_only=true
+kind=rebuild-provenance-and-quick-checks
+date=2026-12-31T22:58Z..2026-12-31T23:03Z
+xnet_commit=48864c280868186f7e6e67400af0a0de4d5fda38
+xnet_subject=Merge pull request #52 from laputa-systems/lane-nat-fallback
+xsh_commit=3765de693b1452436b02618079cadfa9dc3aa82f
+xsh_subject=Merge pull request #1847 from laputa-systems/feat/native-kit-consumer
+xsh_note=cos-733 XSH worktree at 3765de693 unchanged; pinned pair release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2 (xsh sha256 a0a332d49c2f89129bb878865d9ae92c9e448893d992ff4a3bb37f01cc5a5ca1; xsht sha256 3c94380c0c9ec8f32a25b1bce88938febc6a9f2220d483634c6dec9ed5daacee)
+native_lex=/home/josh/repos/laputa-systems/xsh/.work/wt/cos-733/.work/target/debug/native-lex sha256=378bb1d239d45c63ba008331f4da1250c2b9525fb7baa8cbcfd99dd1c793a26d bytes=190290024
+host=threadripper (Linux 7.3.9-0-stable #1-Alpine SMP PREEMPT_DYNAMIC 2026-12-17 08:40:30 x86_64)
+container=oci.17166969.xyz/xsh/test@sha256:b95d844cc19c1534c80a0ee1908537fca29b9f972cf1dce8d36491669491d80f (rustc 1.102.0-nightly (5b7b37aef 2026-11-08), cargo 1.102.0-nightly (c07ac2c4d 2026-11-06))
+xnet_source=/home/josh/repos/laputa-systems/xnet/.work/tmp/relay-rebuild-src (git worktree at 48864c2)
+
+source_digests:
+  src/contracts/relay.xsh sha256=cb491a8afcba259ff76bb8abcf6c294001b714d8bf7482b2849f32643fb05106 bytes=13057 (contains RouteError and route_destination_unavailable)
+  src/relay/server.xsh sha256=60e429cf95c33bfa9d7f3ef38f1f984eb1360cdeadac75dcd71306d970d3a88c bytes=28856
+  src/adapter/loop.xsh sha256=d6ceb8e93bf9a2b8fc3d562b9bce7d4e502d767ce150932211dc3410c752c1ee bytes=28355
+  native/adapter/adapter.c sha256=35e34f93b0c78677b6025138b899c96807da850e3ce26bade1f92de1d92890c4 bytes=43026
+
+what_changed_since_earlier_binaries:
+  earlier binaries were built from xnet cf2ce3ae9ad10f813da1aeba3aaa99d444b56f12 + XSH 3765de693:
+    debug relay sha256=2bbf0d5fbcd2c14a6c4891e79c42852868384ef84125e3b1c959af7fbaaf6de4 bytes=185766144
+    optimized relay sha256=721aab4a346dab1b024901fba7519eeb95b8972d829f1ecdbd10bb9c2631b446 bytes=65208240
+    C adapter sha256=289099b2aaae2ac3beff3e991c0857901e93d977c84e30b4dd0116324fe5e8c6 bytes=42536
+  xnet 48864c2 (PR #52) changed and these builds include:
+    src/contracts/relay.xsh (RouteError variants PayloadTooLarge, SenderUnbound, SenderExpired, DestinationUnbound, DestinationExpired; route returns Result[Binding, RouteError]; route_destination_unavailable classifier)
+    src/relay/server.xsh (destination-unavailable Send failure answers with the non-closing Rejected notify while keeping the sender binding and connection)
+    src/adapter/loop.xsh (immediate state-file dump on BindAck and relay_fail)
+    native/adapter/adapter.c (g_dump on relay_fail and BindAck)
+  the earlier binaries predate all of the above, so the pre-rebuild compiled-relay receipts are stale for this source.
+
+build_commands:
+  adapter=(cd xnet 48864c2 worktree && cc -O2 -Wall -Wextra -o /home/josh/repos/laputa-systems/xnet/.work/tmp/relay-rebuild/xnet-adapter native/adapter/adapter.c -lssl -lcrypto) on threadripper host (Alpine GCC 15.2.0, host OpenSSL; dynamically linked musl)
+  package=(docker run --rm --network none --memory 2g -v cos-733:/work -v xnet-48864c2:/xnet:ro -w /work -e XSH_MODULE_PATH=/xnet/src <test image> sh -c "/work/.work/target/debug/native-lex package --hybrid /xnet/src/relay/relay.xsh /work/.work/tmp/relay-rebuild/relay-debug") and the same for relay-optimized
+  package_result=compiled: 114 of 131 functions; boundaries: 10 sites in 8 functions (earlier cf2ce3ae relay package: 113 of 130 functions)
+  optimized=(agent-admit --class agent --memory-max 9G --wait 120s -- docker run --rm --network none --memory 9g -v cos-733:/work -v xnet-48864c2:/xnet:ro -w /work -e XSH_MODULE_PATH=/xnet/src -e XSH_NATIVE_PROGRAM=/work/.work/tmp/relay-rebuild/relay-optimized -e CARGO_HOME=/work/.work/tmp/optimized/cargo -e CARGO_TARGET_DIR=/work/.work/tmp/optimized/target -e CARGO_PROFILE_RELEASE_DEBUG=0 <test image> sh -c "cd /work && cargo build --locked --offline --jobs 4 --release --features native-lex --bin native-program")
+  debug=(nice -n 5 docker run --rm --name xnet-relay-rebuild-debug --network none --memory 4g --cpus 2 -v cos-733:/work -v xnet-48864c2:/xnet:ro -w /work -e XSH_MODULE_PATH=/xnet/src -e XSH_NATIVE_PROGRAM=/work/.work/tmp/relay-rebuild/relay-debug -e CARGO_HOME=/work/.work/tmp/optimized/cargo -e CARGO_TARGET_DIR=/work/.work/target -e CARGO_PROFILE_DEV_DEBUG=0 <test image> sh -c "cd /work && cargo build --locked --offline --jobs 2 --features native-lex --bin native-program")
+  timings=optimized: start 22:59:53Z, cargo `Finished release profile [optimized] target(s) in 3m 02s` (log closed 23:02:51Z; agent-admit peak 2 MiB of 9216 MiB reserved); debug: start 22:59:57Z, cargo `Finished dev profile [unoptimized] target(s) in 2m 00s` (log closed 23:01:59Z; debug dependency crates recompiled because target/debug/deps was absent). All heavy compiles finished 23:02:51Z, before the r4 quiet window. C adapter built 22:58:49Z.
+
+artifacts:
+  debug_relay=/home/josh/repos/laputa-systems/xnet/.work/tmp/relay-rebuild/xnet-relay-debug (copy at /home/josh/repos/laputa-systems/xsh/.work/wt/cos-733/.work/tmp/relay-rebuild/xnet-relay-debug)
+    sha256=323dfd7be2602e66f4681b3cf830bb6c0f84f7938c3cb293dce08e18f8a6297e bytes=185789656
+    file=ELF 64-bit LSB pie executable, x86-64, static-pie linked, not stripped
+  optimized_relay=/home/josh/repos/laputa-systems/xnet/.work/tmp/relay-rebuild/xnet-relay-optimized (copy at /home/josh/repos/laputa-systems/xsh/.work/wt/cos-733/.work/tmp/relay-rebuild/xnet-relay-optimized)
+    sha256=98c85743239a08606ca078fe7e72c60b0dd39f36b30bd55c20a8cabdc8dafa03 bytes=65226984
+    file=ELF 64-bit LSB pie executable, x86-64, static-pie linked, not stripped
+  c_adapter=/home/josh/repos/laputa-systems/xnet/.work/tmp/relay-rebuild/xnet-adapter
+    sha256=829ad19a36b6373f7ee76095023fa7633cfdee0cf5f9dfff012b6c542448198c bytes=42536
+    file=ELF 64-bit LSB pie executable, x86-64, dynamically linked, interpreter /lib/ld-musl-x86_64.so.1, BuildID[sha1]=26b4ffc61dd7378c622c2f0d35da10092b255f13, with debug_info, not stripped
+
+quick_checks:
+  note=light functional checks only; no throughput/sweep/idle-memory benchmarks were run (host kept quiet for the r4 soak). Both runs used the unprivileged container `oci.17166969.xyz/xsh/test@sha256:b95d844cc19c1534c80a0ee1908537fca29b9f972cf1dce8d36491669491d80f` with `--network none --memory 1g --memory-swap 1g --cpus 1 --cap-drop ALL --security-opt no-new-privileges --user 1000:1000`, `/xnet:ro` = xnet 48864c2 worktree, `/tools:ro` = pinned pair, `/scratch` fresh writable dir, `XNET_TEST_ADAPTER_BIN=/adapter` (rebuilt C adapter), `XNET_TEST_DAEMON_BIN=/daemon` (existing debug daemon sha256 ee5f733d9522103e406ad87f32c3b4b98e39f6be60cf9cac522603f29df6ed34, unchanged release daemon path), `XNET_TEST_RELAY_BIN=/relay` (rebuilt relay), `XNET_TEST_CLIENT_BIN=/client` (existing debug hybrid test client sha256 55533cc26c2a285f6e81c7b7d3bb92d82e9cb19852c2626d52809369684194d6; relay-launch-client.xsh unchanged in the rebuilt range), entrypoint `/tools/xsht test -j 2 tests/relay/launch.xsh tests/relay/daemon-parity.xsh tests/relay/session.xsh tests/relay/tls_relay.xsh tests/relay/hardening.xsh`.
+  debug_run=2026-12-31T23:02:38Z..23:02:43Z XNET_TEST_RELAY_BIN=/relay (xnet-relay-debug) -> PASS 32 passed; 0 failed; 0 skipped
+  optimized_run=2026-12-31T23:03:33Z..23:03:37Z XNET_TEST_RELAY_BIN=/relay (xnet-relay-optimized) -> PASS 32 passed; 0 failed; 0 skipped
+  covered=launch.xsh::loopback_modes_match (interpreted relay + interpreted client, interpreted relay + hybrid client, rebuilt relay + interpreted client, rebuilt relay + hybrid client with /client), launch.xsh::selection_rejects_invalid_and_execs_selected, launch.xsh::selected_process_receives_signal; daemon-parity.xsh::daemon_relay_loopback_parity (interpreted control plus hybrid daemon/relay/adapter case) PASS with both rebuilt relays; hardening.xsh::duplicate_bind_is_rejected_and_owner_keeps_binding PASS; tls_relay.xsh::tls_relay_rejects_reused_grant PASS; tls_relay.xsh::tls_relay_destination_missing_keeps_sender_bound PASS; session.xsh::destination_unavailable_classifies_send_failures PASS; all other relay session/tls/hardening tests PASS.
+
+----- debug rebuilt relay run output (2026-12-31T23:02:38Z..23:02:43Z) -----
+running 32 tests
+tests/relay/hardening.xsh::bind_denials_use_one_uniform_text ... ok 55ms
+tests/relay/launch.xsh::loopback_modes_match ... ok 1.8s
+tests/relay/session.xsh::admission_and_binding_lifetimes ... ok 2ms
+tests/relay/tls_relay.xsh::tls_relay_backpressure_drops_consume_quota ... ok 5ms
+tests/relay/hardening.xsh::connection_cap_sheds_excess_connections ... ok 2ms
+tests/relay/launch.xsh::selected_process_receives_signal ... ok 20ms
+tests/relay/session.xsh::bounded_queue_refuses_backpressure ... ok 0ms
+tests/relay/tls_relay.xsh::tls_relay_burst_drains_under_default_bound ... ok 295ms
+tests/relay/hardening.xsh::duplicate_bind_is_rejected_and_owner_keeps_binding ... ok 66ms
+tests/relay/launch.xsh::selection_rejects_invalid_and_execs_selected ... ok 140ms
+tests/relay/session.xsh::destination_unavailable_classifies_send_failures ... ok 1ms
+tests/relay/tls_relay.xsh::tls_relay_destination_missing_keeps_sender_bound ... ok 58ms
+tests/relay/daemon-parity.xsh::daemon_relay_loopback_parity ... ok 2.6s
+tests/relay/session.xsh::engine_bind_and_send_effects ... ok 2ms
+tests/relay/tls_relay.xsh::tls_relay_enforces_backpressure ... ok 4ms
+tests/relay/hardening.xsh::stalled_handshake_does_not_block_other_clients ... ok 254ms
+tests/relay/session.xsh::queue_peeks_batches_and_consumes_prefix ... ok 0ms
+tests/relay/tls_relay.xsh::tls_relay_enforces_quota ... ok 3ms
+tests/relay/session.xsh::routing_is_opaque_bounded_and_charges_quota ... ok 1ms
+tests/relay/tls_relay.xsh::tls_relay_keepalive_is_accepted_for_bound_device ... ok 1ms
+tests/relay/tls_relay.xsh::tls_relay_paced_bench_burst_delivers_under_bench_quota ... ok 246ms
+tests/relay/tls_relay.xsh::tls_relay_rejects_endpoint_outside_bound ... ok 0ms
+tests/relay/tls_relay.xsh::tls_relay_rejects_expired_grant ... ok 2ms
+tests/relay/tls_relay.xsh::tls_relay_rejects_oversized_declared_frame ... ok 1ms
+tests/relay/tls_relay.xsh::tls_relay_rejects_reused_grant ... ok 2ms
+tests/relay/tls_relay.xsh::tls_relay_rejects_tampered_grant ... ok 1ms
+tests/relay/tls_relay.xsh::tls_relay_rejects_trailing_bytes ... ok 1ms
+tests/relay/tls_relay.xsh::tls_relay_rejects_unbound_sender ... ok 1ms
+tests/relay/tls_relay.xsh::tls_relay_requires_verified_server_certificate ... ok 1ms
+tests/relay/tls_relay.xsh::tls_relay_round_trips_opaque_payloads ... ok 2ms
+tests/relay/tls_relay.xsh::tls_relay_two_connections_drain_independently ... ok 107ms
+tests/relay/hardening.xsh::unauthenticated_and_idle_connections_time_out ... ok 2.4s
+test result: ok. 32 passed; 0 failed; 0 skipped
+
+----- optimized rebuilt relay run output (2026-12-31T23:03:33Z..23:03:37Z) -----
+running 32 tests
+tests/relay/hardening.xsh::bind_denials_use_one_uniform_text ... ok 55ms
+tests/relay/launch.xsh::loopback_modes_match ... ok 1.2s
+tests/relay/session.xsh::admission_and_binding_lifetimes ... ok 1ms
+tests/relay/tls_relay.xsh::tls_relay_backpressure_drops_consume_quota ... ok 5ms
+tests/relay/hardening.xsh::connection_cap_sheds_excess_connections ... ok 3ms
+tests/relay/launch.xsh::selected_process_receives_signal ... ok 20ms
+tests/relay/session.xsh::bounded_queue_refuses_backpressure ... ok 0ms
+tests/relay/tls_relay.xsh::tls_relay_burst_drains_under_default_bound ... ok 320ms
+tests/relay/hardening.xsh::duplicate_bind_is_rejected_and_owner_keeps_binding ... ok 56ms
+tests/relay/launch.xsh::selection_rejects_invalid_and_execs_selected ... ok 99ms
+tests/relay/session.xsh::destination_unavailable_classifies_send_failures ... ok 1ms
+tests/relay/daemon-parity.xsh::daemon_relay_loopback_parity ... ok 1.7s
+tests/relay/tls_relay.xsh::tls_relay_destination_missing_keeps_sender_bound ... ok 4ms
+tests/relay/session.xsh::engine_bind_and_send_effects ... ok 2ms
+tests/relay/tls_relay.xsh::tls_relay_enforces_backpressure ... ok 3ms
+tests/relay/hardening.xsh::stalled_handshake_does_not_block_other_clients ... ok 254ms
+tests/relay/session.xsh::queue_peeks_batches_and_consumes_prefix ... ok 0ms
+tests/relay/tls_relay.xsh::tls_relay_enforces_quota ... ok 4ms
+tests/relay/session.xsh::routing_is_opaque_bounded_and_charges_quota ... ok 1ms
+tests/relay/tls_relay.xsh::tls_relay_keepalive_is_accepted_for_bound_device ... ok 2ms
+tests/relay/tls_relay.xsh::tls_relay_paced_bench_burst_delivers_under_bench_quota ... ok 220ms
+tests/relay/tls_relay.xsh::tls_relay_rejects_endpoint_outside_bound ... ok 0ms
+tests/relay/tls_relay.xsh::tls_relay_rejects_expired_grant ... ok 2ms
+tests/relay/tls_relay.xsh::tls_relay_rejects_oversized_declared_frame ... ok 1ms
+tests/relay/tls_relay.xsh::tls_relay_rejects_reused_grant ... ok 3ms
+tests/relay/tls_relay.xsh::tls_relay_rejects_tampered_grant ... ok 46ms
+tests/relay/tls_relay.xsh::tls_relay_rejects_trailing_bytes ... ok 2ms
+tests/relay/tls_relay.xsh::tls_relay_rejects_unbound_sender ... ok 1ms
+tests/relay/tls_relay.xsh::tls_relay_requires_verified_server_certificate ... ok 1ms
+tests/relay/tls_relay.xsh::tls_relay_round_trips_opaque_payloads ... ok 3ms
+tests/relay/tls_relay.xsh::tls_relay_two_connections_drain_independently ... ok 102ms
+tests/relay/hardening.xsh::unauthenticated_and_idle_connections_time_out ... ok 2.4s
+test result: ok. 32 passed; 0 failed; 0 skipped
+
+pending:
+  throughput, idle-memory, and netns (n3) parity receipts for the rebuilt binaries (debug relay 323dfd7b…, optimized relay 98c85743…, adapter 829ad19a…) are PENDING re-measurement in a later quiet-window lane. The earlier receipts remain valid only for the earlier binaries:
+    dev/n6/native-compile/receipts/compiled-relay-x86_64-linux-musl.txt (debug relay 2bbf0d5f…, adapter 289099b2…, xnet cf2ce3ae)
+    dev/n6/native-compile/receipts/compiled-relay-functional-summary.txt (debug relay 2bbf0d5f…)
+    dev/n6/goodput/receipts/compiled-relay/ (debug relay 2bbf0d5f…, adapter 289099b2…)
+    dev/n6/native-compile/receipts/optimized-hybrid-idle.txt (relay 2bbf0d5f…/721aab4a…, daemon ee5f733d…/910ba25f…, adapter 289099b2…)
+    dev/n6/native-compile/receipts/optimized-hybrid-parity.txt (relay 2bbf0d5f…/721aab4a…, daemon ee5f733d…/910ba25f…, adapter 289099b2…)
+    dev/n6/goodput/receipts/opt-baseline/ (relay 2bbf0d5f…/721aab4a…, daemon ee5f733d…/910ba25f…, adapter 289099b2…)
+  no throughput/sweep benchmark was run in this rebuild lane; the rebuilt relay was not run through tests/netns n3 parity or the soak.

@@ -1183,7 +1183,7 @@ lab_main() {
 # Inputs (env): XNET_VM_DISK, XNET_VM_KERNEL, XNET_VM_PROFILE (qemu-maintained
 # default; qemu-workstation for stage 2b), XNET_LAPUTA_DIR, XNET_VM_WORK,
 # XNET_VM_RECEIPT, XNET_VM_TIMEOUT (1200), XNET_VM_ADAPTER /
-# XNET_VM_XSH_AARCH64 (provisional lab install payload only), XNET_VM_LAB_INSTALL
+# XNET_VM_XSH_SHA256 (installed system runtime digest), XNET_VM_LAB_INSTALL
 # (auto|packaged|provisional), XNET_VM_LAN_PORT, XNET_VM_MEMORY, XNET_VM_SMP,
 # XNET_VM_DISK_FORMAT (raw), XNET_VM_DISK_SHA256, XNET_VM_LAPUTA_COMMIT.
 
@@ -1247,7 +1247,6 @@ lab2_init() {
     auto | packaged | provisional) ;;
     *) lab_die "XNET_VM_LAB_INSTALL must be auto, packaged or provisional" ;;
   esac
-  XSH_AARCH64=${XNET_VM_XSH_AARCH64:-$XSH_G}
   MEMORY=${XNET_VM_MEMORY:-1536M}
   SMP=${XNET_VM_SMP:-2}
   if [ "$PROFILE" = qemu-workstation ]; then
@@ -1359,7 +1358,8 @@ XNET_SSH_KEY=/tmp/xnet-lab/ssh/id_ed25519
 XNET_SERVER_HOST=$ssh_host
 XNET_MARKER=$marker
 XNET_DNS_NAME=svc.mesh.xnet
-XNET_XSH=/usr/lib/xnet/bin/xsh
+XNET_XSH=/usr/bin/xsh
+XNET_SYSTEM_XSH_SHA256=${XNET_VM_XSH_SHA256:-}
 XNET_SRC=/usr/lib/xnet/src
 XNET_LAB_DIR=/tmp/xnet-lab
 XNET_STATE=/var/lib/xnet
@@ -1373,7 +1373,18 @@ EOF
   chmod 600 "$out"
 }
 
+lab_system_xsh_digest() {
+  case "$1" in *[!0-9a-f]*|'') lab_die "$2 must be a lowercase SHA-256 digest" ;; esac
+  [ "${#1}" -eq 64 ] || lab_die "$2 must be a lowercase SHA-256 digest"
+}
+
+lab_system_xsh_receipt() {
+  [ -n "$3" ] || return 1
+  grep "^XNET_CHECK $2 PASS " "$1" | grep -F -q " xsh_sha256=$3 "
+}
+
 lab2_stage() {
+  lab_system_xsh_digest "${XNET_VM_XSH_SHA256:-}" XNET_VM_XSH_SHA256
   lab_need "$XSH_D" "darwin xsh pin at $XSH_D (run dev/acquire)"
   lab_need_file "$DISK" "installed laputa disk ($PROFILE)"
   lab_need_file "$KERNEL" "installed kernel ($PROFILE)"
@@ -1382,10 +1393,9 @@ lab2_stage() {
   lab_need_file "$here/guest/stage2-drill.xsh" "stage-2 guest drill script"
   stage_provisional=0
   if [ "$LAB_INSTALL" = provisional ]; then
-    lab_need "$XSH_AARCH64" "aarch64 xsh pin for provisional lab install"
     lab_need "$ADAPTER" "aarch64 xnet-adapter for provisional lab install"
     stage_provisional=1
-  elif [ "$LAB_INSTALL" = auto ] && [ -x "$XSH_AARCH64" ] && [ -x "$ADAPTER" ]; then
+  elif [ "$LAB_INSTALL" = auto ] && [ -x "$ADAPTER" ]; then
     stage_provisional=1
   fi
   lab_stop_controller 2>/dev/null || true
@@ -1466,9 +1476,8 @@ EOF
     fi
     if [ "$stage_provisional" = 1 ]; then
       mkdir -p "$P/payload/package"
-      cp "$XSH_AARCH64" "$P/payload/package/xsh"
       cp "$ADAPTER" "$P/payload/package/xnet-adapter"
-      chmod 755 "$P/payload/package/xsh" "$P/payload/package/xnet-adapter"
+      chmod 755 "$P/payload/package/xnet-adapter"
       git -C "$repo" archive HEAD src | tar -x -C "$P/payload/package"
     fi
     img=$LAB/proof-$role.img
@@ -1607,6 +1616,7 @@ lab2_wait_console() { # file pattern label timeout-seconds; returns 1 on drill f
 }
 
 lab2_run() {
+  lab_system_xsh_digest "${XNET_VM_XSH_SHA256:-}" XNET_VM_XSH_SHA256
   lab_need "$XSH_D" "darwin xsh pin at $XSH_D (run dev/acquire)"
   lab_need_file "$DISK"
   lab_need_file "$KERNEL"
@@ -1732,6 +1742,11 @@ lab2_run() {
   lab_stop_controller 2>/dev/null || true
   lab2_cleanup_cgroups
   lab2_collect_receipt "$rebooted"
+  [ "$rebooted" = 1 ] || return 1
+  lab_system_xsh_receipt "$RUN/console-alpha.log" package "$XNET_VM_XSH_SHA256" || return 1
+  lab_system_xsh_receipt "$RUN/console-alpha-boot2.log" package "$XNET_VM_XSH_SHA256" || return 1
+  lab_system_xsh_receipt "$RUN/console-beta.log" peer-package "$XNET_VM_XSH_SHA256" || return 1
+  lab_system_xsh_receipt "$RUN/console-beta-boot2.log" peer-package "$XNET_VM_XSH_SHA256" || return 1
 }
 
 lab2_collect_receipt() {
@@ -1813,7 +1828,7 @@ lab2_collect_receipt() {
       echo "proof=laputa CI hook (04-workstation-proof.boot): LAPUTA_PROOF_DISK=/dev/vda LAPUTA_PROOF_PROGRAM=stage2-drill.xsh -> /run/laputa-proof/setup.xsh (stage2-setup.xsh) stages the drill and lab inputs to /tmp/xnet-lab and /usr/lib/laputa/stage2-drill.xsh ONLY; the xnet daemon is started by the image xinit service xnet (never by the hook or the drill)"
     fi
     if [ "$PROFILE" = qemu-workstation ]; then
-      echo "lab_steps=boot 1 lab writes /etc/xnet/agent.json (package ships /etc/xnet without config), lab CA /etc/xnet/ca.pem and stages the one-time invite; each boot the lab sets net.ipv6.conf.{all,default}.disable_ipv6=0 at runtime (laputa-net ships 1 and qemu-workstation omits laputa-net-ipv6; xnet's wg0 fd00::/128 addresses need IPv6; remove when laputa composes laputa-net-ipv6 into qemu-workstation/qemu-developer); eth1 static lab address 10.99.1.11/12 via rtnetlink (guest/labnet.xsh); /run/xnet created if absent; lab marker/fingerprint UDP servers inside 52840-52903; beta (workstation image has no oxish server) runs the lab-staged x86_64 oxish-server/oxish-keygen/oxish-session from the pinned ssh-build release (oxish 0.2.0, release-14ef69a2, archive sha256 b051a4da080c5b238faa0d62cff1c2feed1a47eb1625834012b54b7048710b6a, staged in /tmp/xnet-lab/bin then /tmp/xnet-ssh/bin): login-mode oxish-server on 100.64.0.2:22 as root with lab accounts/passwd/group files and a lab host key persisted under /var/tmp/xnet-lab, Git-mode oxish-server on 100.64.0.2:2222 as the unprivileged laputa account; alpha runs the installed /usr/lib/xnet/bin/xsh ssh module and /usr/bin/ssh (oxish-client) and git OUT to beta over the mesh with beta's served host-key fingerprint pinned in known_hosts; desktop session checked from the guest (compositor tinyland process + /run/user/1000/tinyland-wayland-0.sock + wayland-0 + Tinyland control socket window list); alpha starts laputa's qemu-workstation-proof.xsh on boot 1 (staged from the laputa tree in guest/workstation-proof.xsh) and the host types LAPUTA! at LAPUTA_WORKSTATION_READY; lab controller/relay/certs/DNS/echo tools on host loopback and proof disk; qcow2 overlays + host quit/relaunch for the reboot. NOT done: /etc/nftables.conf never edited, daemon never started by the drill, installed disk image never written"
+      echo "lab_steps=boot 1 lab writes /etc/xnet/agent.json (package ships /etc/xnet without config), lab CA /etc/xnet/ca.pem and stages the one-time invite; each boot the lab sets net.ipv6.conf.{all,default}.disable_ipv6=0 at runtime (laputa-net ships 1 and qemu-workstation omits laputa-net-ipv6; xnet's wg0 fd00::/128 addresses need IPv6; remove when laputa composes laputa-net-ipv6 into qemu-workstation/qemu-developer); eth1 static lab address 10.99.1.11/12 via rtnetlink (guest/labnet.xsh); /run/xnet created if absent; lab marker/fingerprint UDP servers inside 52840-52903; beta (workstation image has no oxish server) runs the lab-staged x86_64 oxish-server/oxish-keygen/oxish-session from the pinned ssh-build release (oxish 0.2.0, release-14ef69a2, archive sha256 b051a4da080c5b238faa0d62cff1c2feed1a47eb1625834012b54b7048710b6a, staged in /tmp/xnet-lab/bin then /tmp/xnet-ssh/bin): login-mode oxish-server on 100.64.0.2:22 as root with lab accounts/passwd/group files and a lab host key persisted under /var/tmp/xnet-lab, Git-mode oxish-server on 100.64.0.2:2222 as the unprivileged laputa account; alpha runs the installed /usr/bin/xsh ssh module and /usr/bin/ssh (oxish-client) and git OUT to beta over the mesh with beta's served host-key fingerprint pinned in known_hosts; desktop session checked from the guest (compositor tinyland process + /run/user/1000/tinyland-wayland-0.sock + wayland-0 + Tinyland control socket window list); alpha starts laputa's qemu-workstation-proof.xsh on boot 1 (staged from the laputa tree in guest/workstation-proof.xsh) and the host types LAPUTA! at LAPUTA_WORKSTATION_READY; lab controller/relay/certs/DNS/echo tools on host loopback and proof disk; qcow2 overlays + host quit/relaunch for the reboot. NOT done: /etc/nftables.conf never edited, daemon never started by the drill, installed disk image never written"
       echo "qualification_caveat=workstation profile (x86_64 OVMF boot on threadripper KVM+virgl); IPv6 enabled at runtime by the lab because qemu-workstation omits laputa-net-ipv6 (laputa profile follow-up); 4G guest memory is the profile bundle value (qemu-workstation inherits qemu-tinyland-browser 4096M; -m 12G hangs this kernel in early boot on threadripper); 2x12G launcher admission was refused in the shared 32G experimental cgroup tree, so each VM runs with --memory-max 5500M; beta's oxish server binaries, host key and lab accounts are lab-staged (the installed workstation image ships oxish-client and git only)"
     else
     case "$unit_patch" in
@@ -1868,6 +1883,7 @@ lab2_collect_receipt() {
 }
 
 lab2_remote_run() { # lab2-command
+  if [ -n "${XNET_VM_XSH_SHA256:-}" ]; then lab_system_xsh_digest "$XNET_VM_XSH_SHA256" XNET_VM_XSH_SHA256; fi
   l2r_cmd=$1
   l2r_host=$HOST
   l2r_root=${XNET_VM_REMOTE_WORK:-/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-vm-2b}
@@ -1887,7 +1903,7 @@ lab2_remote_run() { # lab2-command
   l2r_receipt=$l2r_root/receipts/$(basename "$RECEIPT")
   l2r_xnet_commit=${XNET_VM_XNET_COMMIT:-$(git -C "$repo" rev-parse HEAD 2>/dev/null || printf unknown)}
   l2r_disk_sha=${XNET_VM_DISK_SHA256:-}
-  l2r_env="XNET_VM_PROFILE=$PROFILE XNET_VM_ARCH=$ARCH XNET_VM_HOST=$HOST XNET_LAPUTA_DIR=$LAPUTA XNET_VM_DISK=$DISK XNET_VM_KERNEL=$KERNEL XNET_VM_WORK=$l2r_work XNET_VM_RECEIPT=$l2r_receipt XNET_VM_LAPUTA_COMMIT=$LAPUTA_COMMIT XNET_VM_XNET_COMMIT=$l2r_xnet_commit XNET_VM_XNET_PKG=$XNET_PKG XNET_VM_DISK_SHA256=$l2r_disk_sha XNET_VM_MEMORY=$MEMORY XNET_VM_SMP=$SMP XNET_VM_MEMORY_MAX=${XNET_VM_MEMORY_MAX:-} XNET_VM_LAUNCHER=$LAUNCHER XNET_QEMU_DISPLAY=$DISPLAY_MODE XNET_VM_TIMEOUT=$LAB_TIMEOUT XNET_VM_OXISH_ARCHIVE=${XNET_VM_OXISH_ARCHIVE:-}"
+  l2r_env="XNET_VM_XSH_SHA256=${XNET_VM_XSH_SHA256:-} XNET_VM_PROFILE=$PROFILE XNET_VM_ARCH=$ARCH XNET_VM_HOST=$HOST XNET_LAPUTA_DIR=$LAPUTA XNET_VM_DISK=$DISK XNET_VM_KERNEL=$KERNEL XNET_VM_WORK=$l2r_work XNET_VM_RECEIPT=$l2r_receipt XNET_VM_LAPUTA_COMMIT=$LAPUTA_COMMIT XNET_VM_XNET_COMMIT=$l2r_xnet_commit XNET_VM_XNET_PKG=$XNET_PKG XNET_VM_DISK_SHA256=$l2r_disk_sha XNET_VM_MEMORY=$MEMORY XNET_VM_SMP=$SMP XNET_VM_MEMORY_MAX=${XNET_VM_MEMORY_MAX:-} XNET_VM_LAUNCHER=$LAUNCHER XNET_QEMU_DISPLAY=$DISPLAY_MODE XNET_VM_TIMEOUT=$LAB_TIMEOUT XNET_VM_OXISH_ARCHIVE=${XNET_VM_OXISH_ARCHIVE:-}"
   set +e
   # shellcheck disable=SC2029
   ssh "$l2r_host" "cd '$l2r_stage/repo' && env $l2r_env sh dev/n6/vm/run.sh $l2r_cmd"
@@ -2113,7 +2129,9 @@ XNET_PEER_LAN_IP=$peer_lan
 XNET_UNDERLAY_PORT=$UNDERLAY_PORT
 XNET_PROBE_PORT=$PROBE_PORT
 XNET_MARKER=$marker
-XNET_XSH=/usr/lib/xnet/bin/xsh
+XNET_XSH=/usr/bin/xsh
+XNET_SYSTEM_XSH_GEN1_SHA256=${XNET_VM_ROLLBACK_GEN1_XSH_SHA256:-}
+XNET_SYSTEM_XSH_GEN2_SHA256=${XNET_VM_ROLLBACK_GEN2_XSH_SHA256:-}
 XNET_SRC=/usr/lib/xnet/src
 XNET_LAB_DIR=/tmp/xnet-lab
 XNET_STATE=/var/lib/xnet
@@ -2131,6 +2149,8 @@ EOF
 }
 
 lab3_stage() {
+  lab_system_xsh_digest "${XNET_VM_ROLLBACK_GEN1_XSH_SHA256:-}" XNET_VM_ROLLBACK_GEN1_XSH_SHA256
+  lab_system_xsh_digest "${XNET_VM_ROLLBACK_GEN2_XSH_SHA256:-}" XNET_VM_ROLLBACK_GEN2_XSH_SHA256
   lab_need "$XSH_D" "darwin xsh pin at $XSH_D (run dev/acquire)"
   lab_need_file "$DISK" "rollback gen-1 installed disk ($PROFILE)"
   lab_need_file "$BUNDLE" "rollback gen-2 bundle disk ($PROFILE)"
@@ -2311,6 +2331,8 @@ lab3_boot_alpha() { # letter index action timeout
 }
 
 lab3_run() {
+  lab_system_xsh_digest "${XNET_VM_ROLLBACK_GEN1_XSH_SHA256:-}" XNET_VM_ROLLBACK_GEN1_XSH_SHA256
+  lab_system_xsh_digest "${XNET_VM_ROLLBACK_GEN2_XSH_SHA256:-}" XNET_VM_ROLLBACK_GEN2_XSH_SHA256
   lab_need "$XSH_D" "darwin xsh pin at $XSH_D (run dev/acquire)"
   lab_need_file "$DISK" "rollback gen-1 installed disk ($PROFILE)"
   lab_need_file "$BUNDLE" "rollback gen-2 bundle disk ($PROFILE)"
@@ -2422,7 +2444,7 @@ lab3_run() {
   lab_stop_relay 2>/dev/null || true
   lab_stop_controller 2>/dev/null || true
   lab3_cleanup_cgroups
-  lab3_collect_receipt "$l3_ok" "$l3_failed_boot"
+  lab3_collect_receipt "$l3_ok" "$l3_failed_boot" || return 1
   [ "$l3_ok" = 1 ]
 }
 
@@ -2505,6 +2527,11 @@ lab3_host_boot_check() { # letter console
   esac
   l3h_gen=1
   case "$l3h_l" in B | E) l3h_gen=2 ;; esac
+  l3h_xsh=${XNET_VM_ROLLBACK_GEN1_XSH_SHA256:-}
+  if [ "$l3h_gen" = 2 ]; then l3h_xsh=${XNET_VM_ROLLBACK_GEN2_XSH_SHA256:-}; fi
+  if ! lab_system_xsh_receipt "$l3h_log" package "$l3h_xsh"; then
+    if [ -z "$l3_missing" ]; then l3_missing=system-xsh; else l3_missing="$l3_missing,system-xsh"; fi
+  fi
   if [ -z "$l3_missing" ]; then
     echo "XNET_CHECK host-generation-$l3h_l PASS boot=$l3h_l letter=$l3h_l running_gen=$l3h_gen host_markers=all"
     return 0
@@ -2567,6 +2594,9 @@ lab3_collect_receipt() {
     lab3_expect "$RUN/console-beta.log" "XNET_CHECK peer-echo-servers PASS" peer-echo-servers
     lab3_expect "$RUN/console-beta.log" "XNET_CHECK peer-wait-alpha-done PASS" peer-wait-alpha-done
     lab3_expect "$RUN/console-beta.log" "XNET_GUEST_CHECKS_BOOT1_DONE" beta-drill-done
+    if ! lab_system_xsh_receipt "$RUN/console-beta.log" peer-package "${XNET_VM_ROLLBACK_GEN1_XSH_SHA256:-}"; then
+      if [ -z "$l3_missing" ]; then l3_missing=system-xsh; else l3_missing="$l3_missing,system-xsh"; fi
+    fi
     if [ -z "$l3_missing" ]; then
       host_pass=$((host_pass + 1))
       echo "XNET_CHECK host-beta PASS role=beta markers=all"
@@ -2601,9 +2631,12 @@ lab3_collect_receipt() {
     esac
   } >"$RECEIPT"
   lab_log "rollback receipt written: $RECEIPT (drill pass=$pass_total fail=$fail_total host pass=$host_pass fail=$host_fail ok=$l3r_ok failed_boot=${l3r_failed:-none})"
+  [ "$host_fail" -eq 0 ]
 }
 
 lab3_remote_run() { # lab3-command
+  if [ -n "${XNET_VM_ROLLBACK_GEN1_XSH_SHA256:-}" ]; then lab_system_xsh_digest "$XNET_VM_ROLLBACK_GEN1_XSH_SHA256" XNET_VM_ROLLBACK_GEN1_XSH_SHA256; fi
+  if [ -n "${XNET_VM_ROLLBACK_GEN2_XSH_SHA256:-}" ]; then lab_system_xsh_digest "$XNET_VM_ROLLBACK_GEN2_XSH_SHA256" XNET_VM_ROLLBACK_GEN2_XSH_SHA256; fi
   l3r_cmd=$1
   l3r_host=$HOST
   l3r_root=${XNET_VM_REMOTE_WORK:-/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-vm-rollback}
@@ -2622,7 +2655,7 @@ lab3_remote_run() { # lab3-command
   l3r_work=${XNET_VM_WORK:-$l3r_root/work}
   l3r_receipt=$l3r_root/receipts/$(basename "$RECEIPT")
   l3r_xnet_commit=${XNET_VM_XNET_COMMIT:-$(git -C "$repo" rev-parse HEAD 2>/dev/null || printf unknown)}
-  l3r_env="XNET_VM_PROFILE=$PROFILE XNET_VM_ARCH=$ARCH XNET_VM_HOST=$HOST XNET_LAPUTA_ARTIFACTS=$ARTIFACTS XNET_VM_DISK=$DISK XNET_VM_ROLLBACK_BUNDLE=$BUNDLE XNET_VM_ROLLBACK_GEN1_ID=$GEN1_ID XNET_VM_ROLLBACK_GEN2_ID=$GEN2_ID XNET_VM_ROLLBACK_GEN1_SHA256=$GEN1_SHA256 XNET_VM_ROLLBACK_BUNDLE_SHA256=$BUNDLE_SHA256 XNET_VM_ROLLBACK_GEN1_DAEMON=$GEN1_DAEMON XNET_VM_ROLLBACK_GEN2_DAEMON=$GEN2_DAEMON XNET_VM_WORK=$l3r_work XNET_VM_RECEIPT=$l3r_receipt XNET_VM_LAPUTA_COMMIT=$LAPUTA_COMMIT XNET_VM_XNET_COMMIT=$l3r_xnet_commit XNET_VM_MEMORY=$MEMORY XNET_VM_SMP=$SMP XNET_VM_MEMORY_MAX=${XNET_VM_MEMORY_MAX:-} XNET_VM_LAUNCHER=$LAUNCHER XNET_QEMU_DISPLAY=$DISPLAY_MODE XNET_VM_TIMEOUT=$LAB_TIMEOUT"
+  l3r_env="XNET_VM_ROLLBACK_GEN1_XSH_SHA256=${XNET_VM_ROLLBACK_GEN1_XSH_SHA256:-} XNET_VM_ROLLBACK_GEN2_XSH_SHA256=${XNET_VM_ROLLBACK_GEN2_XSH_SHA256:-} XNET_VM_PROFILE=$PROFILE XNET_VM_ARCH=$ARCH XNET_VM_HOST=$HOST XNET_LAPUTA_ARTIFACTS=$ARTIFACTS XNET_VM_DISK=$DISK XNET_VM_ROLLBACK_BUNDLE=$BUNDLE XNET_VM_ROLLBACK_GEN1_ID=$GEN1_ID XNET_VM_ROLLBACK_GEN2_ID=$GEN2_ID XNET_VM_ROLLBACK_GEN1_SHA256=$GEN1_SHA256 XNET_VM_ROLLBACK_BUNDLE_SHA256=$BUNDLE_SHA256 XNET_VM_ROLLBACK_GEN1_DAEMON=$GEN1_DAEMON XNET_VM_ROLLBACK_GEN2_DAEMON=$GEN2_DAEMON XNET_VM_WORK=$l3r_work XNET_VM_RECEIPT=$l3r_receipt XNET_VM_LAPUTA_COMMIT=$LAPUTA_COMMIT XNET_VM_XNET_COMMIT=$l3r_xnet_commit XNET_VM_MEMORY=$MEMORY XNET_VM_SMP=$SMP XNET_VM_MEMORY_MAX=${XNET_VM_MEMORY_MAX:-} XNET_VM_LAUNCHER=$LAUNCHER XNET_QEMU_DISPLAY=$DISPLAY_MODE XNET_VM_TIMEOUT=$LAB_TIMEOUT"
   set +e
   # shellcheck disable=SC2029
   ssh "$l3r_host" "cd '$l3r_stage/repo' && env $l3r_env sh dev/n6/vm/run.sh $l3r_cmd"

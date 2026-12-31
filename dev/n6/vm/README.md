@@ -1,5 +1,17 @@
 # N6-F-UNIT-003 — installed Laputa Desktop VM integration
 
+The revised installed-package drills use `/usr/bin/xsh`. For stage 2 set
+`XNET_VM_XSH_SHA256` to the system executable digest from the verified seed
+used to build the image. For rollback set `XNET_VM_ROLLBACK_GEN1_XSH_SHA256`
+and `XNET_VM_ROLLBACK_GEN2_XSH_SHA256` to the corresponding verified seed
+executable digests for the two generations. The drills check the digest and
+the supervised daemon's executable on each boot. A seed manifest alone does not
+prove which seed built an image; establish that separately from its build.
+The revised package still requires installed-image qualification. Workstation
+qualification remains pending the Workstation package integration in Laputa
+#286; maintained-profile results do not qualify Workstation. The records below
+describe earlier images and retain their original evidence.
+
 Design and harness skeleton for running xnet in a real installed VM (not the
 netns harness). Case `N6-F-UNIT-003` from
 [docs/n5-n6-plan.md](../../../docs/n5-n6-plan.md) section 2.

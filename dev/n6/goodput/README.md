@@ -128,16 +128,39 @@ repeats < 5 or fewer than 5 rate points, i.e. below the plan's 5 repeats and
 Summarize with `xsh dev/n6/goodput/sweep-summary.xsh [--dir DIR] [--out
 PATH]` (run automatically by `run-host.xsh --only sweep`): it groups points
 per path and offered rate across repeats and writes `summary.md` with median
-delivered goodput, loss %, RTT p50/p95 and CPU per GiB per rate, the knee
-shape and the sustainable operating points `sustainable_mbps_loss1` (highest
-offered rate whose median loss over repeats is ≤ 1%) and
-`sustainable_mbps_loss01` (≤ 0.1%).
+delivered goodput, loss %, sink arrival window median (`sink_elapsed_ms`),
+RTT p50/p95 and CPU per GiB per rate, the knee shape and the sustainable
+operating points `sustainable_mbps_loss1` (highest offered rate whose median
+loss over repeats is ≤ 1%) and `sustainable_mbps_loss01` (≤ 0.1%). Both are
+loss-only thresholds: when socket buffers absorb the excess, packets queue
+and drain after the blast, the arrival window stretches past `duration_ms`
+and the delivered median falls below the offered rate; such sustainable
+points are annotated `loss-only` with the median window and delivered median.
 
 Reduced sweep receipts (2026-12-30, 3 repeats, 5 offered-rate points per path,
 `reduced=true`, host contended — see wrappers) are in
 `dev/n6/goodput/receipts/sweep/` with `summary.md`; numbers and caveats are
 in [`docs/n6-goodput.md`](../../docs/n6-goodput.md) section "Sustainable
 low-loss throughput (offered-rate sweep) — measured".
+
+Full sweep receipts (2026-12-31, 5 repeats, 2 s points, 9 offered points per
+path for kernel WG and direct C/XSH and 8 for relay C/XSH, `reduced=false`)
+are in `dev/n6/goodput/receipts/sweep-full/sweep/` with `summary.md`; same
+doc section:
+
+```sh
+D=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2
+PATH="$D:$PATH" "$D/xsh" dev/n6/goodput/run-host.xsh \
+  --only sweep-kernel-wg,sweep-direct-c,sweep-direct-xsh --repeats 5 --duration-ms 2000 \
+  --sweep-rates 250,500,750,1000,1500,2500,3500,4500,5500 \
+  --receipt-dest dev/n6/goodput/receipts/sweep-full \
+  --stage /home/josh/repos/laputa-systems/xnet/.work/tmp/n6-goodput-full --max-wait-secs 1500
+PATH="$D:$PATH" "$D/xsh" dev/n6/goodput/run-host.xsh \
+  --only sweep-relay-c,sweep-relay-xsh --repeats 5 --duration-ms 2000 \
+  --sweep-rates 50,75,100,125,150,175,200,250 \
+  --receipt-dest dev/n6/goodput/receipts/sweep-full \
+  --stage /home/josh/repos/laputa-systems/xnet/.work/tmp/n6-goodput-full-relay --max-wait-secs 1500
+```
 
 Host driver (stages the worktree, verifies the pinned xsh digest, waits for
 the quiet window `load1 <= cpus/4` with up to 10 minutes of polling, runs the
@@ -196,10 +219,13 @@ Receipts land in `dev/n6/goodput/receipts/` (quiet-host confirmation run in
 - `direct-xsh.json` / `.txt` — kernel WireGuard baseline + xnet direct XSH adapter
 - `relay-c.json` / `.txt` — xnet relay C adapter
 - `relay-xsh.json` / `.txt` — xnet relay XSH adapter
-- `sweep/` — offered-rate sweep receipts for `N6-E-BENCH-002`
-  (`sweep-kernel-wg`, `sweep-direct-c`, `sweep-direct-xsh`, `sweep-relay-c`,
-  `sweep-relay-xsh` `.json`/`.txt`, plus `sweep/summary.md` from
-  `sweep-summary.xsh`)
+- `sweep/` — reduced offered-rate sweep receipts for `N6-E-BENCH-002`
+  (3 repeats, 5 points per path, `reduced=true`; `sweep-kernel-wg`,
+  `sweep-direct-c`, `sweep-direct-xsh`, `sweep-relay-c`, `sweep-relay-xsh`
+  `.json`/`.txt`, plus `sweep/summary.md` from `sweep-summary.xsh`)
+- `sweep-full/sweep/` — full offered-rate sweep receipts for
+  `N6-E-BENCH-002` (5 repeats, 9 points kernel/direct and 8 relay,
+  `reduced=false`; same file names plus `summary.md`)
 - `goodput-summary.md` — summary table and conclusions
 
 All receipts carry `qualification_claim=false`; lab-only single-host

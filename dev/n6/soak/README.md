@@ -196,7 +196,7 @@ Each launch reserves `.work/tmp/n6-soak/<name>/repo` and `out` on the host.
 A reused directory fails preparation. Keep both directories intact until
 collection finishes. For a custom `--stage` repeat that path on status and
 collection. Use the printed resume commands to preserve the receipt destination.
-Stage and receipt paths accept ASCII letters, digits, spaces and `_./+@-`.
+Stage and receipt paths accept ASCII letters, digits, spaces and `_./+@-`. Prefix a leading dash with `./`.
 For older runs specify the original shared stage explicitly. Collection without
 a name requires an explicit stage. Removal refuses a running container.
 

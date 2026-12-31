@@ -388,7 +388,7 @@ proc run_host() -> Result[Unit, Str] {
     options.stage = "/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-soak/" + name
   }
   for path in [options.stage, dest] {
-    guard rx"^[A-Za-z0-9_./ +@-]+$".matches(path) else {
+    guard !path.starts_with("-") and rx"^[A-Za-z0-9_./ +@-]+$".matches(path) else {
       return Err("unsupported stage or receipt path")
     }
   }

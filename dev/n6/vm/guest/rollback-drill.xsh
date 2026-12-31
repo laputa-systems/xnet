@@ -39,7 +39,7 @@ use time
 const DEFAULT_LAB_DIR = "/tmp/xnet-lab"
 const DEFAULT_PERSIST_DIR = "/var/tmp/xnet-lab"
 const PROOF_LAB_ENV = "/run/laputa-proof/payload/lab.env"
-const DEFAULT_XSH = "/usr/lib/xnet/bin/xsh"
+const DEFAULT_XSH = "/usr/bin/xsh"
 const DEFAULT_SRC = "/usr/lib/xnet/src"
 const DEFAULT_CONFIG = "/etc/xnet/agent.json"
 const DEFAULT_STATE = "/var/lib/xnet"
@@ -618,7 +618,7 @@ proc check_net() -> Bool {
 proc check_package_pin(check_id: Str, want_gen: Int) -> Bool {
   let letter = boot_letter(boot)
   let required = [
-    "/usr/lib/xnet/bin/xsh",
+    "/usr/bin/xsh",
     "/usr/lib/xnet/bin/xnet-adapter",
     "/usr/lib/xnet/src/node/daemon.xsh",
     PACKAGE_UNIT,
@@ -635,7 +635,12 @@ proc check_package_pin(check_id: Str, want_gen: Int) -> Bool {
     check_fail(check_id, f"reason=package-layout-missing boot={boot} letter={letter} install={install_mode} missing={short_token(missing)} etc_xnet={short_token(etc_kind)} var_lib_xnet={short_token(state_kind)}")
     return false
   }
-  let xsh_sha = file_sha256("/usr/lib/xnet/bin/xsh")
+  let xsh_sha = file_sha256("/usr/bin/xsh")
+  let expected_xsh = if want_gen == 2 { setting("XNET_SYSTEM_XSH_GEN2_SHA256", "") } else { setting("XNET_SYSTEM_XSH_GEN1_SHA256", "") }
+  if xsh_path != DEFAULT_XSH or expected_xsh.byte_len() != 64 or xsh_sha != expected_xsh {
+    check_fail(check_id, f"reason=system-xsh-pin-mismatch boot={boot} expected={expected_xsh} actual={xsh_sha}")
+    return false
+  }
   let adapter_sha = file_sha256("/usr/lib/xnet/bin/xnet-adapter")
   let daemon_sha = file_sha256("/usr/lib/xnet/src/node/daemon.xsh")
   let unit_sha = file_sha256(PACKAGE_UNIT)
@@ -798,12 +803,14 @@ proc check_daemon_sync(check_id: Str, want_boot: Int, timeout_ms: Int) -> Bool {
         let cmd_ok = cmdline.find("/usr/lib/xnet/src/node/daemon.xsh") != null
           and cmdline.find("/etc/xnet/agent.json") != null
         let env_ok = environ.find("XSH_MODULE_PATH=/usr/lib/xnet/src") != null
-        if cgroup_ok and cmd_ok {
+        let executable = fp"/proc/{status.pid}/exe".readlink()
+        let exe_ok = match executable { Ok(exe) => exe.display() == DEFAULT_XSH, Err(_) => false }
+        if cgroup_ok and cmd_ok and exe_ok {
           check_pass(check_id, f"boot={boot} letter={letter} want_boot={want_boot} generation={status.generation} peers={status.peers} active={status.active} pid={status.pid} supervisor=xinit cgroup={xinit.cgroup} module_path={bool_word(env_ok)} sync={status.sync_outcome} path={status.path}")
           return true
         }
         let elapsed = time.now() - started
-        check_fail(check_id, f"reason=daemon-not-xinit-supervised boot={boot} letter={letter} want_boot={want_boot} state={status.state} pid={status.pid} xinit_pid={xinit.pid} xinit_state={short_token(xinit.state)} cgroup_ok={bool_word(cgroup_ok)} cmdline_ok={bool_word(cmd_ok)} elapsed_ms={elapsed}")
+        check_fail(check_id, f"reason=daemon-not-xinit-supervised boot={boot} letter={letter} want_boot={want_boot} state={status.state} pid={status.pid} xinit_pid={xinit.pid} xinit_state={short_token(xinit.state)} cgroup_ok={bool_word(cgroup_ok)} cmdline_ok={bool_word(cmd_ok)} exe_ok={bool_word(exe_ok)} elapsed_ms={elapsed}")
         return false
       }
     }

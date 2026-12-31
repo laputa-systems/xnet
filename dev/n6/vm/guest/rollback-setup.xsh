@@ -134,7 +134,7 @@ proc read_boot_counter() -> Result[Int, Error] {
 
 proc package_present() -> Result[Bool, Error] {
   let required = [
-    "/usr/lib/xnet/bin/xsh",
+    "/usr/bin/xsh",
     "/usr/lib/xnet/bin/xnet-adapter",
     "/usr/lib/xnet/src/node/daemon.xsh",
     UNIT_PATH,

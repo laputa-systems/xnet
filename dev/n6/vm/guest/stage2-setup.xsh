@@ -86,7 +86,6 @@ const REQUIRED_ENTRIES: List[RequiredEntry] = [
 ]
 
 const PROVISIONAL_ENTRIES: List[RequiredEntry] = [
-  RequiredEntry(path: "package/xsh", kind: "file"),
   RequiredEntry(path: "package/xnet-adapter", kind: "file"),
   RequiredEntry(path: "package/src", kind: "dir"),
 ]
@@ -99,7 +98,7 @@ export let service = {
   name: "xnet",
   kind: "longrun",
   command: process.command_argv(
-    p"/usr/lib/xnet/bin/xsh",
+    p"/usr/bin/xsh",
     [
       "xsh",
       "/usr/lib/xnet/src/node/daemon.xsh",
@@ -160,7 +159,7 @@ proc apply_lab_modes(lab: Path) -> Result[Int, Error] {
     if entry.kind == "file" {
       files += 1
       let mode = if relative.starts_with("bin/") or relative.starts_with("tools/")
-        or relative == "package/xsh" or relative == "package/xnet-adapter" {
+        or relative == "package/xnet-adapter" {
         0o755
       } else {
         0o600
@@ -204,7 +203,7 @@ proc read_boot_counter() -> Result[Int, Error] {
 
 proc package_present() -> Result[Bool, Error] {
   let required = [
-    "/usr/lib/xnet/bin/xsh",
+    "/usr/bin/xsh",
     "/usr/lib/xnet/bin/xnet-adapter",
     "/usr/lib/xnet/src/node/daemon.xsh",
     "/usr/lib/xinit/services/xnet.xsh",
@@ -220,7 +219,6 @@ proc install_provisional() -> Result[Unit, Error] {
   let pkg = fp"{LAB_DIR}/package"
   let _ = ensure_dir_tracked(PACKAGE_ROOT, 0o755)?
   let _ = ensure_dir_tracked(f"{PACKAGE_ROOT}/bin", 0o755)?
-  let _ = fs.install(pkg / "xsh", fp"{PACKAGE_ROOT}/bin/xsh", mode: 0o755, parents: true, overwrite: true)?
   let _ = fs.install(pkg / "xnet-adapter", fp"{PACKAGE_ROOT}/bin/xnet-adapter", mode: 0o755, parents: true, overwrite: true)?
   let src_dest = fp"{PACKAGE_ROOT}/src"
   let src_kind = src_dest.kind()?

@@ -24,7 +24,9 @@ test incorrectly expected 11 forwarded bytes; after correcting its accounting
 to include the frame, both modes passed. Test inputs are the checked-in TLS
 fixtures and `dev/n6/goodput/relay-launch-client.xsh`; reproduce with
 `XNET_TEST_RELAY_BIN=/path/to/candidate xsht test tests/relay/launch.xsh`
-inside an unprivileged container with the pinned XSH tool pair. The tested image was
+inside an unprivileged container with the pinned XSH tool pair. Supplying
+`XNET_TEST_CLIENT_BIN` also tests that client against the interpreted relay,
+and against the compiled relay when both variables are set. The tested image was
 `oci.17166969.xyz/xsh/test@sha256:b95d844cc19c1534c80a0ee1908537fca29b9f972cf1dce8d36491669491d80f`,
 with networking disabled, all capabilities dropped and a 1 GiB memory limit.
 The daemon's separate unprivileged test, against an unreachable controller,

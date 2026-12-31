@@ -8,11 +8,10 @@ type Output = {code: Int, stdout: Str, stderr: Str}
 
 proc run_host(ctx: TestCtx, stage: Path, relay: Str, stub_dir: Path) -> Result[Output, Error] {
   let root = path.absolute(p".")?.display()
-  let xsh = ctx.xsh_bin.display()
   let driver = f"{root}/dev/n6/goodput/run-host.xsh"
   let envs: Map[Bytes] = {PATH: bytes.from_text(f"{stub_dir}:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin")}
-  let command = process.command_argv(xsh, ["xsh", driver, "--allow-dirty", "--host", "test",
-    "--tools", ctx.xsh_bin.parent().display(), "--bin", xsh, "--stage", stage.display(), "--relay-bin", relay],
+  let command = process.command_argv(ctx.xsh_bin, ["xsh", driver, "--allow-dirty", "--host", "test",
+    "--tools", ctx.xsh_bin.parent(), "--bin", ctx.xsh_bin, "--stage", stage, "--relay-bin", relay],
     env: envs, timeout: 20s)
   let out = process.capture(command)?
   Ok(Output(code: out.status.exit_code() ?? -1, stdout: out.stdout.utf8() ?? "", stderr: out.stderr.utf8() ?? ""))
@@ -23,13 +22,13 @@ test stage_refuses_invalid_and_existing_paths { |ctx| {
   let stub_dir = fp"{dir}/bin"
   let existing = fp"{dir}/existing"
   let fresh = fp"{dir}/new"
-  dir.mkdir()?
-  stub_dir.mkdir()?
-  existing.mkdir()?
-  fp"{existing}/repo".mkdir()?
-  fp"{existing}/repo/keep".write("sentinel", mode: 0o600)?
+  dir.mkdir()
+  stub_dir.mkdir()
+  existing.mkdir()
+  fp"{existing}/repo".mkdir()
+  fp"{existing}/repo/keep".write("sentinel", mode: 0o600)
   let noexec = fp"{dir}/noexec"
-  noexec.write("nonexecutable", mode: 0o600)?
+  noexec.write("nonexecutable", mode: 0o600)
   let link = fp"{dir}/symlink"
   let linked = run.status ln -s $noexec $link
   assert linked.ok
@@ -49,8 +48,8 @@ if "rustup run stable" in script {
   exit output.status.exit_code() ?? 1
 } else { exit 2 }
 """
-  stub.write(f"#!{ctx.xsh_bin}\n" + source, mode: 0o755)?
-  stub.chmod(0o755)?
+  stub.write(f"#!{ctx.xsh_bin}\n" + source, mode: 0o755)
+  stub.chmod(0o755)
   for bad in [f"{dir}/missing", noexec.display(), link.display()] {
     let out = run_host(ctx, fresh, bad, stub_dir)?
     assert out.code != 0 and "invalid relay binary" in out.stderr

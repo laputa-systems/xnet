@@ -8,8 +8,9 @@ curves (owner steering 2026-12-30T18:32Z) are in
 [docs/n6-goodput.md](n6-goodput.md): `src/relay/relay.xsh` is already a
 closure entrypoint (step-3a hybrid 106/130 compiled, strict 79/130); planned
 case `N6-B-UNIT-004` covers the compiled `xnet-relay` gates, and
-`N6-E-BENCH-002` (implemented) has the offered-rate sweep tooling and a
-reduced sweep measured (`dev/n6/goodput/receipts/sweep/`).
+`N6-E-BENCH-002` (implemented) has the offered-rate sweep tooling and
+reduced (`dev/n6/goodput/receipts/sweep/`) and full
+(`dev/n6/goodput/receipts/sweep-full/sweep/`) sweeps measured.
 
 ## Diagnosis
 

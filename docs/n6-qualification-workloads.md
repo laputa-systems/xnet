@@ -212,17 +212,19 @@ runs, sweep phases in `measure.xsh` (`sweep-baseline`, `sweep-direct`,
 path with the existing load gate) and `sweep-summary.xsh` (medians per
 offered rate, knee shape, `sustainable_mbps_loss1` / `sustainable_mbps_loss01`).
 The reduced sweep (3 repeats, 5 offered-rate points per path, 2 s per point;
-`reduced=true`) covers kernel WG direct, xnet direct C/XSH and relay C/XSH;
-`summary.md` in `dev/n6/goodput/receipts/sweep/` carries the numbers and
-caveats. Remaining: full 5-repeat/full-point sweep (5–8 points per path)
-and the compiled relay row (once `N6-B-UNIT-004` exists); DERP paced
+`reduced=true`) and the full sweep (2026-12-31: 5 repeats, 9 points for
+kernel WG and direct C/XSH, 8 for relay C/XSH, 2 s per point; `reduced=false`)
+cover kernel WG direct, xnet direct C/XSH and relay C/XSH; `summary.md` in
+`dev/n6/goodput/receipts/sweep/` and
+`dev/n6/goodput/receipts/sweep-full/sweep/` carries the numbers and caveats.
+Remaining: the compiled relay row (once `N6-B-UNIT-004` exists); DERP paced
 reference optional.
 
 ## Boundaries
 
 Lab-only; no production defaults; no live host enrollment/routes/DNS;
 `qualification_claim=false` in every sweep receipt and in
-`receipts/sweep/summary.md`; `N6-B-UNIT-004` stays `planned`;
-`N6-E-BENCH-002` is `implemented` on the reduced sweep receipts with the
-full sweep and compiled-relay row open; no compiled-relay throughput or size
-numbers are claimed before receipts exist.
+`receipts/sweep/summary.md` and `receipts/sweep-full/sweep/summary.md`;
+`N6-B-UNIT-004` stays `planned`; `N6-E-BENCH-002` is `implemented` with the
+reduced and full sweeps recorded and the compiled-relay row open; no
+compiled-relay throughput or size numbers are claimed before receipts exist.

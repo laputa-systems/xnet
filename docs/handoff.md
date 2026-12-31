@@ -81,9 +81,39 @@ mkdir -p .work/tmp/daemon-parity/test
 This proves daemon-supervised adapter transport over loopback with synthetic
 cached state. It does not prove live controller enrollment or sync, kernel
 WireGuard, network-namespace qualification, throughput, release provenance or
-the static-musl requirement. The adapter in this run is dynamically linked and
-the hybrid executables retain interpreter paths; none is a release artifact.
+the static-musl requirement for the full distribution. The C adapter links
+OpenSSL dynamically. Each hybrid executable embeds the XSH runtime to
+interpret functions outside its compiled subset. All three are test builds.
 `N6-B-UNIT-004` and all existing qualification and owner gates remain open.
+
+### Hybrid executable footprint
+
+At Xnet `3ed976e`, the four tests above also passed with stripped copies of
+the two unoptimized executables. The adapter digest was unchanged. Both
+original executables and their stripped
+copies are x86-64 static PIE with no ELF interpreter or needed libraries.
+The daemon's code alone exceeds the 2 MiB client target. These figures
+measure the debug build and exclude the separate adapter.
+
+| Bytes | Daemon | Relay |
+| --- | ---: | ---: |
+| Original file | 192,455,512 | 185,766,144 |
+| Stripped file | 117,059,368 | 110,961,064 |
+| `.text` | 84,979,672 | 81,813,272 |
+| `.rodata` | 6,075,324 | 3,631,676 |
+| `.rela.dyn` | 8,081,544 | 7,959,048 |
+| `.eh_frame` | 8,239,372 | 8,148,676 |
+| `.gcc_except_table` | 3,024,028 | 2,901,384 |
+
+Rows below the file sizes are selected sections. To reproduce with LLVM
+23.1.7, run `llvm-strip --strip-all -o stripped/NAME NAME` in the candidate
+directory after creating `stripped`, substituting each executable name.
+Inspect the copies with `wc -c`, `llvm-size -A` and `llvm-readelf -l -d`.
+Point `candidate` at the stripped directory for the same loopback command.
+The stripped daemon SHA-256 was
+`0cfeeab3e19b668f353b5cd76d17abcb2c3dbc4671d4d3160fe344d9140cd05c`
+and the relay SHA-256 was
+`138fc0d5656976e0275ebab207d19728d0c14ef467ee971a2e4c49f818938d61`.
 
 ## Earlier resume update: compiled relay substitution (2026-12-31)
 

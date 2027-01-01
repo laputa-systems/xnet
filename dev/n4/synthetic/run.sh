@@ -32,10 +32,10 @@ fi
 
 host=${XNET_HOST:-threadripper}
 stage=${XNET_STAGE:-/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-n4-e}
-tools=${XNET_TOOLS_DIR:-/home/josh/repos/laputa-systems/xnet/.work/tools/release-8303f25fb8bbb90a7e740ec895511c4a959f67ad}
+tools=${XNET_TOOLS_DIR:-/home/josh/repos/laputa-systems/xnet/.work/tools/release-9dd90cb10f2abd04420fc06fe99a5418b279f99a}
 image=${XNET_N4_IMAGE:-xnet-netns:alpine3.25-n3}
-xsh_sha=bd0871b64f165c83db5c4ca4f4af838ede26d2018e5605d4c44f3caff44c90de
-xsht_sha=4218a57b2674ce5481bb60469dbd300ffdb4d07b5f82afd78a7442f15435d631
+xsh_sha=e5aba37fe0a5d0673f47422f4be63c1d586c615d1b9896cdec93ffca3526fc69
+xsht_sha=2d792c24f6213603713b0e3f559c3d6ebbf08319abf22b21ca78345808d8ebc9
 
 log() { printf '%s\n' "$*"; }
 

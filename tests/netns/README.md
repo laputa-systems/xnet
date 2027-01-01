@@ -34,11 +34,11 @@ with the pinned `xsh` and kept out of `xsht test` discovery.
   `curl=8.24.0-r0`, `openssl=3.5.10-r0`, `openssl-dev=3.5.10-r0`,
   `openssl-libs-static=3.5.10-r0`, `build-base=0.5-r4`
 - Pinned x86_64 xsh mounted read-only at `/xsh`:
-  `/home/josh/repos/laputa-systems/xnet/.work/tools/release-8303f25fb8bbb90a7e740ec895511c4a959f67ad/xsh`,
-  SHA-256 `bd0871b64f165c83db5c4ca4f4af838ede26d2018e5605d4c44f3caff44c90de`
+  `/home/josh/repos/laputa-systems/xnet/.work/tools/release-9dd90cb10f2abd04420fc06fe99a5418b279f99a/xsh`,
+  SHA-256 `e5aba37fe0a5d0673f47422f4be63c1d586c615d1b9896cdec93ffca3526fc69`
   (checked by `run-host.sh` and `run-n1.sh` before the container starts)
 - Pinned x86_64 xsht mounted read-only at `/xsht` by `run-n1.sh` (same release,
-  SHA-256 `4218a57b2674ce5481bb60469dbd300ffdb4d07b5f82afd78a7442f15435d631`);
+  SHA-256 `2d792c24f6213603713b0e3f559c3d6ebbf08319abf22b21ca78345808d8ebc9`);
   `n1.sh` validates generated fixtures with `/xsh` running
   `tests/n1/validate_config`
 - Host kernel must provide the kernel WireGuard module (`/sys/module/wireguard`

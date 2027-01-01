@@ -15,7 +15,7 @@ step 3a+3b probe on XSH master `4c2e1a856` (`xsh#1836` merged 2026-12-30
 13:20:18Z; released as `release-72cf45b24…`, 56 commits after `4c2e1a856`)
 and the combined 3a–3d probe on XSH master `82c0f8037` (3c `xsh#1842` and 3d
 `xsh#1841` merged 2026-12-30; measurement-only; the steps ship in the pin
-`release-8303f25fb…`); M0 asks
+`release-9dd90cb10…` (M3, via `8303f25fb`); M0 asks
 refreshed for the elevated XSH-733 lane (owner review `82dd243e`,
 2026-12-29 ~20:09Z); compiled relay server scoped as a first-class
 qualification workload (`N6-B-UNIT-004`) and sustainable low-loss throughput
@@ -30,7 +30,8 @@ time `370ea606…`; current committed manifest `e96fcd7a…`, 44 modules /
 before); steps 3a+3b+3c+3d all merged into XSH master
 (`82c0f8037` at 2026-12-30 21:17:38Z; 3a `xsh#1833` 12:54Z, 3b `xsh#1836`
 13:20Z, 3d `xsh#1841` 18:31Z, 3c `xsh#1842` 21:17Z) and shipped in the
-pinned `release-8303f25fb…` (329 commits after `82c0f8037`); combined 3a–3d
+pinned `release-9dd90cb10…` (M3; 39 commits after `8303f25fb`, which is 329
+commits after `82c0f8037`); combined 3a–3d
 probe recorded in `receipts/m0b-hybrid-probe-step3c.txt` on the closure of
 `2f511d1` (manifest `22e1d882…`):
 hybrid 1,560/1,824 (85.5%), strict 902/1,824 (49.5%), union 684/822 compiled
@@ -499,6 +500,32 @@ Surveyed the local XSH checkout at `34d13701b43f9850420efc98e68b0f87bec74565`
   `xsh#1896` (`3895b17f7`).
 - Like `release-72cf45b24`, the release ships `xsh`/`xsht` only (no
   `native-lex` binary).
+
+#### 2.4.5 Pinned M3 `release-9dd90cb10` (2027-01-01)
+
+- `release-9dd90cb10f2abd04420fc06fe99a5418b279f99a` (M3; target `master`,
+  commit `9dd90cb10`, published 2027-01-01T06:45:49Z, 19 assets) supersedes
+  `release-8303f25fb` as the xnet pin. It is 39 commits after `8303f25fb`
+  (329 after `82c0f8037`) and carries XSH-733 steps 3a–3d plus:
+  `xsh#1899` `feat(darwin): add Hypervisor.framework capability module
+  (XSH-759)` (module `darwin.hv`, native-lex admission `60f6a7ac0`/`bda358f71`),
+  `xsh#1900` `feat(native): store independently verified cached executable
+  bytes` (verified byte cache `bee130827`/`2bf2c6c4d`), `xsh#1908`
+  `fix(darwin): accept Unsupported from hv_vm_create in the test` (the
+  accept-either fix that unblocks the Darwin job), `xsh#1905` find ctime-year
+  test fix and `xsh#1904`/`xsh#1901` docs tickets.
+- No portable release was published for M3 — only `portable-8303f25fb…`
+  exists; portable references were left as they are.
+- Translation/admission for the relay and adapter closures are unchanged
+  since `82c0f8037` (the pinned `xsh`/`xsht` binaries differ; no probe was
+  re-run), so the 2.4.3 numbers stand as the latest probe. M3 ships
+  `xsh`/`xsht` only (no `native-lex`).
+- Verification under the pinned M3 pair: `dev/check-lock.xsh` `lock-ok
+  inputs=7 references=9 devtools=1`, `dev/check-runtime.xsh` exit 0,
+  darwin `xsht check .` 236 files clean, `xsht test` 458 passed / 3 failed /
+  1 skipped on this macOS host (the three failures are the pre-existing
+  Linux-host assumptions in `tests/relay/launch.xsh` (2) and
+  `tests/relay/stage-host.xsh`); closure manifest `e96fcd7a…` unchanged.
 
 ## 3. Reachable-closure manifest (xnet deliverable)
 
@@ -1144,8 +1171,8 @@ afterthought.
 - **Admission status (2026-12-31)**: XSH-733 steps 1–2 manifest check ok
   (`xnet-closure ok` on `370ea606…`; current committed manifest `e96fcd7a…`
   after PR #56); 3a+3b+3c+3d all merged into XSH master `82c0f8037` (3c
-  `xsh#1842` 21:17:38Z); pinned release `release-8303f25fb…` carries
-  3a+3b+3c+3d (329 commits after `82c0f8037`); combined 3a–3d probe on the
+  `xsh#1842` 21:17:38Z); pinned release `release-9dd90cb10…` (M3) carries
+  3a+3b+3c+3d (39 commits after `8303f25fb`, 329 after `82c0f8037`); combined 3a–3d probe on the
   closure of `2f511d1` (manifest `22e1d882…`): hybrid 1,560/1,824 (85.5%),
   strict 902/1,824 (49.5%), union 684/822 compiled / 138 interpreted,
   boundaries 206 sites in 116 functions, relay 113/130 (receipt

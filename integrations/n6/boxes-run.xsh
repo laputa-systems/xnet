@@ -287,7 +287,7 @@ proc box_enroll_and_refresh(work: Str, invite_host: Str) -> ProcOut {
 }
 
 proc run_all() -> Result[Unit, Error] {
-  xsh_bin = env.get("XSH_BIN") ?? "/home/josh/repos/laputa-systems/xnet/.work/tools/release-8303f25fb8bbb90a7e740ec895511c4a959f67ad/xsh"
+  xsh_bin = env.get("XSH_BIN") ?? "/home/josh/repos/laputa-systems/xnet/.work/tools/release-9dd90cb10f2abd04420fc06fe99a5418b279f99a/xsh"
   xnet_root = env.get("XNET_ROOT") ?? "/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-consumers-boxes/repo"
   boxes_repo = env.get("BOXES_REPO") ?? "/home/josh/repos/boxes"
   boxes_data = env.get("BOXES_DATA") ?? "/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-consumers-boxes/boxes-data"

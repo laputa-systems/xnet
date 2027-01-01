@@ -65,7 +65,7 @@ The crate builds offline with the pinned stable Rust toolchain on the Linux
 host (rustc 1.99.1; artifacts under `.work/tmp`, never `~`):
 
 ```sh
-D=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2
+D=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-8303f25fb8bbb90a7e740ec895511c4a959f67ad
 "$D/xsh" dev/n6/goodput/build.xsh
 # target: /home/josh/repos/laputa-systems/xnet/.work/tmp/n6-goodput-target/release/goodput
 ```
@@ -149,7 +149,7 @@ are in `dev/n6/goodput/receipts/sweep-full/sweep/` with `summary.md`; same
 doc section:
 
 ```sh
-D=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2
+D=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-8303f25fb8bbb90a7e740ec895511c4a959f67ad
 PATH="$D:$PATH" "$D/xsh" dev/n6/goodput/run-host.xsh \
   --only sweep-kernel-wg,sweep-direct-c,sweep-direct-xsh --repeats 5 --duration-ms 2000 \
   --sweep-rates 250,500,750,1000,1500,2500,3500,4500,5500 \
@@ -167,7 +167,7 @@ the quiet window `load1 <= cpus/4` with up to 10 minutes of polling, runs the
 container, copies raw `.json` plus a wrapper `.txt` receipt per stage):
 
 ```sh
-D=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2
+D=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-8303f25fb8bbb90a7e740ec895511c4a959f67ad
 "$D/xsh" dev/n6/goodput/run-host.xsh
 # individual stages: --only ceiling|direct-c|direct-xsh|relay-c|relay-xsh
 # knobs: --repeats 5 --duration-ms 2000 --rtt-repeats 3 --max-wait-secs 600

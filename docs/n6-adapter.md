@@ -15,13 +15,14 @@ The measured parity numbers are in [Parity benches](#parity-benches).
 Status by milestone (`docs/n5-n6-plan.md` §5.4): **A0** done; **A1** done (the
 temporary `wait_event` fallback on `release-34d13701…`, then swapped to XSH-728
 `net.wait_any`); **A2** in progress — the loop uses `net.wait_any` and the pin
-now carries it: `release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2` (2026-12-30,
-contains XSH master `4c2e1a856` = XSH-733 3a+3b) is pinned; the
+now carries it: `release-8303f25fb8bbb90a7e740ec895511c4a959f67ad` (2027-01-01,
+commit `8303f25fb`, 329 commits after XSH master `82c0f8037` = XSH-733
+3a+3b+3c+3d) is pinned; the
 `n6-adapter-xsh` netns section (7 PASS), check/test (204 files clean, 432
 passed) and the relay/direct/matched-MTU benches were measured under the
 previous pinned `release-74558946` pair (below), and the suite re-checks clean
 under the new pair (`dev/check-runtime.xsh`/`dev/check-lock.xsh` pass, `xsht
-check .` 226 files clean, `xsht test` 443 passed — the repository grew since);
+check .` 236 files clean, `xsht test` 458 passed / 3 failed / 1 skipped — the repository grew since; the three failures are pre-existing on main under the previous pin on this host);
 **A3** unblocked-but-deferred pending native
 compilation (CoS decision 2026-12-29 13:18Z, below; `native/adapter/` stays the
 default); **A4** blocked on XSH-729 (unmeasured).
@@ -33,7 +34,8 @@ XSH-728 is pinned, switch `wait_event` (the one readiness helper) to
 `release-7455894643bc47e87b0b9a108772652d0dbc5203` (published 12:09:46Z,
 carries `1ecebe825`; the earlier-planned `release-554579b72` never got a tag)
 landed in `sources.lock.json` and the script defaults (the pin then moved to
-`release-72cf45b24…` on 2026-12-30, which contains it). Measurements below
+`release-72cf45b24…` on 2026-12-30 and to `release-8303f25fb…` on 2027-01-01,
+which contain it). Measurements below
 are under the pinned pair (the earlier `1ecebe825` local-build row stays for
 history). The interpreted CPU per MiB (≈20–55× the C
 adapter) is expected and recorded as the case for native compilation

@@ -304,6 +304,13 @@ Owner PRs merged along the way: #29 (`7df181e`, framing symlink), #31
      after 4 h, then update `docs/acceptance.md` / `docs/n6-daemon.md` /
      `conformance/cases.json` (`N6-E-UNIT-001`). The 45 s fallback bound stays
      unchanged.
+   - **Release-window runbook (pre-staged 2027-01-01)**:
+     [n6-release-window-runbook.md](n6-release-window-runbook.md) — exact
+     commands in order for the window: tools onto threadripper, rebuild the
+     goodput generator + hybrid relay/XSH adapter/C adapter from the XSH
+     `cos-733` cache, start r4, then the dual-optimized adapter bench
+     (`XNET_XSH_ADAPTER_BIN`), adapter idle PSS, the traffic sampler profile
+     and the rebuilt-artifact requalification; ends with host tidy-up.
 
 3. **XSH-733 steps 4–5 — upstream, pending.** Steps 1–3d are in XSH master
    (`82c0f8037`). Remaining: closure specialization / runtime trimming and

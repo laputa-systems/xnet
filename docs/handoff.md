@@ -319,52 +319,27 @@ Owner PRs merged along the way: #29 (`7df181e`, framing symlink), #31
      `xsht test` under the new darwin pair; commit, PR, merge.
    - Playbook: `git show a6d821e` and `git show 05694a3` (previous pin bumps,
      PR #20 and PR #35).
-2. **4-hour qualification soak — r3 partial (stopped for the host), root
-   cause of the NAT fallback timeout fixed in #52; clean r4 re-run pending
-   (needs threadripper).** The passing 4 h receipt is the pre-#37 one
-   (`dev/n6/soak/receipts/n6-daemon-soak.txt`, 14,403 s, 115 events, 0
-   failures); the fixed-candidate smoke is
-   `dev/n6/soak/receipts/nat-lifecycle-smoke/` (3,609 s, 104 events, 0
-   failures, 26 fresh NAT identities). Two 4 h attempts since, neither a PASS:
-   - `qualification-r2-partial` (`dev/n6/soak/receipts/qualification-r2-partial/`,
-     xnet `4c9c390`, container `xnet-soak-qualification-r2-1798660226`, lifted
-     by the owner at 23:26:33Z 2026-12-30 after 3 h 36 m; `--partial` render
-     `N6_SOAK FAIL duration_s=0 events=106 failures=2`): idx 95 `nat_rebind`
-     `stage=fallback mapping=k24 reason=timeout-nat-fallback` (46,330 ms) and
-     idx 101 `relay_failure` from operator cleanup deleting the staging repo
-     mid-run.
-   - `qualification-r3` (`dev/n6/soak/receipts/qualification-r3/`, xnet
-     `3ed976e`, container `xnet-soak-qualification-r3-1798746421`, started
-     19:47:03Z, stopped at 23:39:17Z for the host after 3 h 52 m; `--partial`
-     render `N6_SOAK FAIL duration_s=0 events=117 failures=1 pss_final_kb=11696
-     rss_max_kb=39996 fd_max=9 cpu_ms_per_s_mean=20`): 117 events (29
-     suspend_resume, 30 nat_rebind, 29 controller_outage, 29 relay_failure;
-     `k1..k30`), 116 ok, 1 failed — idx 34 `nat_rebind` at 20:56:48Z
-     `stage=fallback mapping=k9 reason=timeout-nat-fallback` (45,460 ms), the
-     same signature as r2 idx 95. Root cause fixed in PR #52 (`48864c2`, see
-     `docs/n6-relay.md` "NAT rebind fallback: destination-unavailable
-     rejection and grant reuse"): the relay closed the sender connection on a
-     destination-unbound Send; destination-unavailable Sends now get the
-     non-closing notification, and both adapters dump state on
-     `relay_fail`/`BindAck`. Residual (unchanged): no relay→client keepalive;
-     a half-open binding can hold a device until `idle_timeout_ms` (120 s).
-   - **No soak is running; threadripper is currently reserved by the
-     principal** (no xnet containers or processes there as of 23:40Z).
-   - Resume (once threadripper is released): clean 4 h run on main
-     (`48864c2` or later) from a clean worktree:
-     `xsh dev/n6/soak/run-host.xsh --detach --label qualification-r4
-     --local-tools .work/tools/release-9dd90cb10…`; collect with
-     `--collect --name <container> --dest <worktree>/dev/n6/soak/receipts/qualification-r4`
-     after 4 h, then update `docs/acceptance.md` / `docs/n6-daemon.md` /
-     `conformance/cases.json` (`N6-E-UNIT-001`). The 45 s fallback bound stays
-     unchanged.
-   - **Release-window runbook (pre-staged 2027-01-01)**:
-     [n6-release-window-runbook.md](n6-release-window-runbook.md) — exact
-     commands in order for the window: tools onto threadripper, rebuild the
-     goodput generator + hybrid relay/XSH adapter/C adapter from the XSH
-     `cos-733` cache, start r4, then the dual-optimized adapter bench
-     (`XNET_XSH_ADAPTER_BIN`), adapter idle PSS, the traffic sampler profile
-     and the rebuilt-artifact requalification; ends with host tidy-up.
+2. **4-hour qualification soak — PASS on the fixed tree (`qualification-r4`,
+   2027-01-01).** `dev/n6/soak/receipts/qualification-r4/` (xnet `7154e6e`,
+   XSH M3 pin, container `xnet-soak-qualification-r4-1798814961`, 14:49:46Z to
+   18:50:10Z, 14,424 s, loadavg 19.35 → 6.50): `N6_SOAK PASS duration_s=14424
+   events=122 failures=0 pss_final_kb=10284 rss_max_kb=39224 fd_max=9
+   cpu_ms_per_s_mean=25`; 122 events (30 suspend_resume, 31 nat_rebind, 31
+   controller_outage, 30 relay_failure) all ok, recovery p50/p95/max
+   controller_outage 16,600/30,070/30,570 ms, nat_rebind
+   9,260/12,790/24,600 ms, relay_failure 4,220/10,310/11,650 ms,
+   suspend_resume 3,110/4,130/7,840 ms; pss_peak 20,564 kB, adapter_pss_peak
+   4,404 kB. Residual unchanged: no relay→client keepalive; a half-open
+   binding can hold a device until `idle_timeout_ms` (120 s). 45 s fallback
+   bound unchanged. Earlier attempts: `qualification-r3` (stopped for the
+   host at 3 h 52 m, 117 events, 1 failed: idx 34 NAT fallback timeout k9,
+   root cause fixed in #52 `48864c2`), `qualification-r2-partial` (lifted at
+   3 h 36 m, 106 events, 2 failed), and the pre-#37 passing receipt
+   `dev/n6/soak/receipts/n6-daemon-soak.txt` (14,403 s, 115 events, 0
+   failures). No soak is running; threadripper is released again for the
+   window.
+   - The release-window runbook [n6-release-window-runbook.md](n6-release-window-runbook.md)
+     is the record of the 2027-01-01 window (steps 0–3).
 
 3. **XSH-733 steps 4–5 — upstream, pending.** Steps 1–3d are in XSH master
    (`82c0f8037`). Remaining: closure specialization / runtime trimming and

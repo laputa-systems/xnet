@@ -314,8 +314,8 @@ run.
    Qualifying the relay remains open; synchronize with the XSH captain, run
    `measure.xsh --mode compiled-candidate --binary PATH` on the client, then
    the same for `xnet-relay` and the relay compiled path. Steps 1–2 manifest
-   check is ok (`xnet-closure ok` on `370ea606…`; live manifest `22e1d882…`
-   after PR #37); 3a+3b merged (`release-72cf45b24…` pinned), 3d
+   check is ok (`xnet-closure ok` on `370ea606…`; live manifest `e96fcd7a…`
+   after PR #55, `eb45e164…` after PR #52, `22e1d882…` after PR #37); 3a+3b merged (`release-72cf45b24…` pinned), 3d
    (`xsh#1841`) merged 18:31Z, 3c (`xsh#1842`) merged 21:17:38Z → XSH master
    `82c0f8037`; combined 3a–3d probe measured on the current closure: hybrid
    1,560/1,824 (85.5%), union 684/822 compiled / 138 interpreted, relay

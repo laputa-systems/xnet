@@ -6,25 +6,30 @@ into one pass: preconditions, rebuild the hybrid binaries, launch the clean
 4 h qualification soak `r4`, then the dual-optimized XSH adapter bench and
 the traffic sampler profile. Every command was checked on sentry against
 `--help`/source where possible; host-dependent values are marked *verify*.
-Sentry-side `--help`/usage checks with the pinned `release-8303f25fb…` pair:
+Sentry-side `--help`/usage checks with the pinned `release-9dd90cb10…` (M3) pair:
 `dev/n6/soak/run-host.xsh --help`, `dev/n6/goodput/run-host.xsh --help`,
 `dev/n6/goodput/measure.xsh --help`, `dev/n6/native-compile/adapter-profile.xsh
 --help`, plus the source reads for the env names and digests quoted below.
 
-State this runbook assumes (2027-01-01 01:40Z): main `1519c65`, XSH pin
-`release-8303f25fb8bbb90a7e740ec895511c4a959f67ad` (19 assets), closure
-manifest `e96fcd7a…` (44 / 18,396 lines / 711,976 B). `src/` and `native/`
-are identical between `d21efec` (the source the rebuilt binaries were built
-from, sha256 `98c85743…` relay, `528876f0…` adapter, `829ad19a…` C adapter)
-and `1519c65`: `git diff d21efec..1519c65 --stat -- src native` is empty, so
-a rebuild from the same cache should reproduce those digests (record what
-you actually get; cargo is not promised bit-reproducible).
+State this runbook assumes (2027-01-01 07:20Z, XSH M3 pin): main `2d4f285`,
+XSH pin `release-9dd90cb10f2abd04420fc06fe99a5418b279f99a` (M3, 19 assets,
+published 2027-01-01T06:45:49Z; 39 commits after `8303f25fb`), closure
+manifest `e96fcd7a…` (44 / 18,396 lines / 711,976 B; unchanged by the pin
+bumps). The relay and adapter closures are unchanged since `d21efec` (the
+source the rebuilt binaries were built from, sha256 `98c85743…` relay,
+`528876f0…` adapter, `829ad19a…` C adapter): `git diff d21efec..2d4f285
+--stat -- src/relay src/adapter src/contracts native` is empty; the only
+`src/` change since is `src/node/{agentlib,apply,lib}.xsh` (PR #55 adapter
+launch knob, outside the relay/adapter closures), and the closure manifest
+still matches. A rebuild from the same cache should therefore reproduce
+those digests (record what you actually get; cargo is not promised
+bit-reproducible; the daemon hybrid binaries are not rebuilt here).
 
 ## Threadripper preconditions (checked read-only 01:38Z)
 
 - `~/repos/laputa-systems/xnet/.work/tmp` empty; `.work/tools` holds only
-  the old `release-72cf45b24…` — **copy the new pin's x86_64 xsh/xsht**
-  (step 0).
+  the old `release-72cf45b24…` — **copy the M3 pin's x86_64 xsh/xsht**
+  (step 0; 32,149,608 B `e5aba37f…` xsh, 48,425,704 B `2d792c24…` xsht).
 - xnet clone at `83f862a` (staging is done from sentry by the host drivers;
   only the direct builds need a source tree on the host — step 1 uses
   `git fetch` + a worktree).
@@ -45,13 +50,13 @@ you actually get; cargo is not promised bit-reproducible).
 ## Environment (sentry, from the clean main checkout `~/repos/laputa-systems/xnet`)
 
 ```sh
-D=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-8303f25fb8bbb90a7e740ec895511c4a959f67ad
-PIN=release-8303f25fb8bbb90a7e740ec895511c4a959f67ad
+D=/Users/josh/repos/laputa-systems/xnet/.work/tools/release-9dd90cb10f2abd04420fc06fe99a5418b279f99a
+PIN=release-9dd90cb10f2abd04420fc06fe99a5418b279f99a
 T=/home/josh/repos/laputa-systems/xnet
 COS=/home/josh/repos/laputa-systems/xsh/.work/wt/cos-733
 TESTIMG=oci.17166969.xyz/xsh/test@sha256:b95d844cc19c1534c80a0ee1908537fca29b9f972cf1dce8d36491669491d80f
-XSH_X86_SHA=bd0871b64f165c83db5c4ca4f4af838ede26d2018e5605d4c44f3caff44c90de
-XSHT_X86_SHA=4218a57b2674ce5481bb60469dbd300ffdb4d07b5f82afd78a7442f15435d631
+XSH_X86_SHA=e5aba37fe0a5d0673f47422f4be63c1d586c615d1b9896cdec93ffca3526fc69
+XSHT_X86_SHA=2d792c24f6213603713b0e3f559c3d6ebbf08319abf22b21ca78345808d8ebc9
 GOODPUT_SHA=ee91281c0a528ca644c09fb0c78944f9c7be3cf1e3c2fcab905fd2e78205e886
 ```
 

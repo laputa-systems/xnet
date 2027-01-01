@@ -179,14 +179,19 @@ is in git on origin (`laputa-systems/xnet`); `.work/` is disposable.
 
 ## Current state
 
-- **Main**: `13a62d8` (`Merge pull request #56 from laputa-systems/lane-manifest-fix`),
+- **Main**: `2d4f285` (`Merge pull request #58 from laputa-systems/lane-win-runbook`),
   working tree clean.
-- **XSH pin**: `release-8303f25fb8bbb90a7e740ec895511c4a959f67ad` (commit
-  `8303f25fb`; published 2027-01-01T00:17:47Z, 19 assets; carries XSH-733
-  steps 3a+3b+3c+3d, 329 commits after XSH master `82c0f8037`).
+- **XSH pin**: `release-9dd90cb10f2abd04420fc06fe99a5418b279f99a` (M3; commit
+  `9dd90cb10`; published 2027-01-01T06:45:49Z, 19 assets; 39 commits after
+  `8303f25fb`, the first release with `aarch64-apple-darwin` assets since
+  `release-72cf45b24`, which is 329 commits after XSH master `82c0f8037`
+  where XSH-733 steps 3a+3b+3c+3d merged; M3 adds `xsh#1899` `darwin.hv`,
+  `xsh#1900` verified executable-byte cache, `xsh#1908` Darwin
+  `hv_vm_create` test fix and `xsh#1905` find ctime-year fix; no portable
+  release for M3 — only `portable-8303f25fb…` exists).
   `sources.lock.json` (6 xsh/xsht inputs), script pin defaults and docs are
   on that pin; tools cached under
-  `.work/tools/release-8303f25fb8bbb90a7e740ec895511c4a959f67ad/`.
+  `.work/tools/release-9dd90cb10f2abd04420fc06fe99a5418b279f99a/`.
 - **Closure manifest**: `dev/n6/native-compile/closure.json` SHA-256
   `e96fcd7a04effb0fa417e20ea4b249f3ff446ef233db94ad5770f2adef7f30dd`
   (44 reachable modules, 18,396 lines, 711,976 B; totals 62 / 24,138 /
@@ -202,13 +207,13 @@ is in git on origin (`laputa-systems/xnet`); `.work/` is disposable.
   Planned: `N6-B-UNIT-002` (native compilation), `N5-E-BENCH-002` (unpaced
   saturation), `N7-A-REVIEW-001`, `N7-E-NETNS-001`, `N7-E-NEG-001`,
   `N7-E-REVIEW-001` (N7 owner-gated).
-- **Last checks** (pinned pair above, on lane-xsh-pin-cca95 over main `13a62d8`):
+- **Last checks** (M3 pinned pair above, on lane-xsh-pin-m3 over main `2d4f285`):
   `xsht check .` clean (236 files), `xsht test` 458 passed / 3 failed / 1
   skipped (the three failures — two in `tests/relay/launch.xsh`, one in
-  `tests/relay/stage-host.xsh` — reproduce identically on main `13a62d8` with
-  the previous `release-72cf45b24` pair on this host; they assume a Linux
-  host), `dev/check-lock.xsh` `lock-ok inputs=7 references=9 devtools=1`,
-  `dev/check-runtime.xsh` exit 0, `closure-check.xsh --check` ok.
+  `tests/relay/stage-host.xsh` — are the pre-existing macOS-host failures;
+  they assume a Linux host), `dev/check-lock.xsh` `lock-ok inputs=7
+  references=9 devtools=1`, `dev/check-runtime.xsh` exit 0,
+  `closure-check.xsh --check` ok.
 
 ## What shipped (recent, 2026-12-30 UTC)
 
@@ -233,8 +238,13 @@ Owner PRs merged along the way: #29 (`7df181e`, framing symlink), #31
 ## In-flight / blocked (resume here, in order)
 
 1. **XSH pin bump to the 3c release — RESOLVED (2027-01-01, lane-xsh-pin-cca95):
-   pin is `release-8303f25fb8bbb90a7e740ec895511c4a959f67ad` (commit
-   `8303f25fb`, published 2027-01-01T00:17:47Z, 19 assets incl. `aarch64-apple-darwin`,
+   pin is `release-9dd90cb10f2abd04420fc06fe99a5418b279f99a` (M3; commit
+   `9dd90cb10`, published 2027-01-01T06:45:49Z, 19 assets incl. `aarch64-apple-darwin`,
+   39 commits after `8303f25fb` = 329 commits after `82c0f8037`, carries
+   XSH-733 3a–3d plus the Darwin test fixes and M3's `darwin.hv`,
+   verified-byte cache and Darwin test fix). The previous step was
+   `release-8303f25fb8bbb90a7e740ec895511c4a959f67ad` (commit `8303f25fb`,
+   published 2027-01-01T00:17:47Z, 19 assets incl. `aarch64-apple-darwin`,
    329 commits after `82c0f8037`, carries XSH-733 3a–3d plus the Darwin test
    fixes). `release-cca95d9c2` carried 3a–3d on Linux only (its Darwin job
    failed at `Test Darwin target`: 17,772 passed / 7 failed — six raw-byte
@@ -299,7 +309,7 @@ Owner PRs merged along the way: #29 (`7df181e`, framing symlink), #31
    - Resume (once threadripper is released): clean 4 h run on main
      (`48864c2` or later) from a clean worktree:
      `xsh dev/n6/soak/run-host.xsh --detach --label qualification-r4
-     --local-tools .work/tools/release-72cf45b24…`; collect with
+     --local-tools .work/tools/release-9dd90cb10…`; collect with
      `--collect --name <container> --dest <worktree>/dev/n6/soak/receipts/qualification-r4`
      after 4 h, then update `docs/acceptance.md` / `docs/n6-daemon.md` /
      `conformance/cases.json` (`N6-E-UNIT-001`). The 45 s fallback bound stays
@@ -367,8 +377,8 @@ Owner PRs merged along the way: #29 (`7df181e`, framing symlink), #31
 
 ## How to resume
 
-1. `git fetch origin && git log --oneline -5` (expect `13a62d8` or later).
-2. `xsht` pair: `.work/tools/release-8303f25fb8bbb90a7e740ec895511c4a959f67ad/`;
+1. `git fetch origin && git log --oneline -5` (expect `2d4f285` or later).
+2. `xsht` pair: `.work/tools/release-9dd90cb10f2abd04420fc06fe99a5418b279f99a/`;
    `xsht check .` → clean (236 files), `xsht test` → 458 passed / 3 failed /
    1 skipped on macOS (3 pre-existing Linux-host test failures).
 3. Work the In-flight list in order: (1) XSH pin bump — resolved, see item 1;

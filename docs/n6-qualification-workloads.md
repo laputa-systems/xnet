@@ -315,9 +315,11 @@ run.
    `measure.xsh --mode compiled-candidate --binary PATH` on the client, then
    the same for `xnet-relay` and the relay compiled path. Steps 1–2 manifest
    check is ok (`xnet-closure ok` on `370ea606…`; live manifest `e96fcd7a…`
-   after PR #55, `eb45e164…` after PR #52, `22e1d882…` after PR #37); 3a+3b merged (`release-72cf45b24…` pinned), 3d
-   (`xsh#1841`) merged 18:31Z, 3c (`xsh#1842`) merged 21:17:38Z → XSH master
-   `82c0f8037`; combined 3a–3d probe measured on the current closure: hybrid
+   after PR #56); 3a+3b+3c+3d all merged into XSH master `82c0f8037` (3d
+   `xsh#1841` 18:31Z, 3c `xsh#1842` 21:17:38Z) and shipped in the pinned
+   `release-8303f25fb…` (published 2027-01-01T00:17:47Z, 19 assets, 329
+   commits after `82c0f8037`); combined 3a–3d probe measured on the closure
+   of `2f511d1` (`22e1d882…`): hybrid
    1,560/1,824 (85.5%), union 684/822 compiled / 138 interpreted, relay
    113/130 (`m0b-hybrid-probe-step3c.txt`); steps 4–5 pending as of
    2026-12-30.

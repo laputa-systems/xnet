@@ -164,13 +164,13 @@ see its `NOTES.md`. A clean 4 h qualification re-run is pending.
 
 ## Commands
 
-Pinned tools: `.work/tools/release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2/{xsh,xsht}`
-(xsh SHA-256 `a0a332d4…` x86_64 Linux, `3c94380c…` xsht verified on
+Pinned tools: `.work/tools/release-8303f25fb8bbb90a7e740ec895511c4a959f67ad/{xsh,xsht}`
+(xsh SHA-256 `bd0871b6…` x86_64 Linux, `4218a57b…` xsht verified on
 threadripper). Image: `xnet-netns:alpine3.25-n3`. Run from the repository root
 with the pinned host `xsh`:
 
 ```sh
-D=.work/tools/release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2
+D=.work/tools/release-8303f25fb8bbb90a7e740ec895511c4a959f67ad
 
 # smoke profile: 600 s, 10-18 s event gaps, gate-profile=smoke, receipts under
 # dev/n6/soak/receipts/smoke/ (harness validation, not the qualification gate)

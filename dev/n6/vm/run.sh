@@ -645,7 +645,7 @@ lab_init_params() {
   LAPUTA=$(CDPATH='' cd -- "$LAPUTA" 2>/dev/null && pwd || printf '%s' "$LAPUTA")
   DISK=$LAPUTA/target/laputa-installer-aarch64-qemu/laputa-target.img
   KERNEL=$LAPUTA/target/laputa/qemu-maintained/current/vmlinuz
-  REL=release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2
+  REL=release-8303f25fb8bbb90a7e740ec895511c4a959f67ad
   TOOLS=$main_root/.work/tools/$REL
   XSH_D=$TOOLS/xsh
   XSH_G=$TOOLS/xsh-$REL-aarch64-linux-musl

@@ -191,18 +191,23 @@ Mbps optimized relay + interpreted XSH adapter vs 150.76 interpreted and
 369.92 C adapter), so the XSH adapter itself is compiled as an optimized hybrid
 executable and the dual-optimized configuration (compiled XSH adapter +
 optimized hybrid relay, C adapter control) is qualified. Measurement-only, no
-gate claim; this section records the build and the profile-weighted coverage
-that exist and marks every unmeasured item **NOT RUN**.
+gate claim; this section records the build, the profile and the measured
+dual-optimized results (2027-01-01 release window).
 
-**Status: build complete before the threadripper stop order; all throughput and
-memory measurements NOT RUN.** The CoS relayed a principal order at
-2026-12-31T23:39:09Z to stop all threadripper work immediately (the host is
-needed elsewhere). The optimized adapter build had finished at 23:38:20Z
-(before the order); its one running functional goodput container was killed
-(exit 137); dual-optimized saturation/sweep, direct paths, idle PSS, netns
-`n6-adapter-xsh`, and the traffic sampler profile were not started. No numbers
-are reported for them. Full provenance and package report:
-`dev/n6/native-compile/receipts/xsh-adapter-hybrid.txt`.
+**Status (2027-01-01 release window): measured.** The build landed before the
+2026-12-31T23:39:09Z stop order (provenance and package report:
+`dev/n6/native-compile/receipts/xsh-adapter-hybrid.txt`); threadripper was
+released on 2027-01-01 and the optimized hybrid relay and XSH adapter were
+rebuilt at main `7154e6e` (XSH M3 pin; receipt
+`dev/n6/native-compile/receipts/compiled-relay-adapter-rebuild-7154e6e.txt`:
+relay `527d28cc…` 65,226,856 B, adapter `55aecd1e…` 63,421,800 B, C adapter
+`829ad19a…`), and the dual-optimized saturation, sweep, idle PSS and traffic
+sampler profile were measured (receipt
+`dev/n6/native-compile/receipts/xsh-adapter-hybrid-measured.txt`; summary
+`dev/n6/goodput/receipts/xsh-adapter/summary.md`). Numbers below. The compiled
+XSH adapter improves relay saturation 1.36× over interpreted and moves the
+sustainable ≤1% point from 200 to ≥250 Mbps, but idle PSS is larger than
+interpreted and the hot path is still interpreted (profile below).
 
 ### Build (done)
 
@@ -229,12 +234,13 @@ are reported for them. Full provenance and package report:
 
 ### Profile-weighted native coverage of the adapter hot path
 
-- **Measured samples for a traffic run: NOT MEASURED.** The only sampler
-  document obtained is the compiled adapter's `xnet-adapter --help` run
-  (`XSH_NATIVE_PROFILE`, 23:38:40Z): 15,689 B, mode hybrid, 77 functions (48
-  compiled / 29 interpreted), 0 periodic samples, 1 interpreted→native
-  boundary call into compiled `usage` (4,088 ns), allocations 1,138 events /
-  160,008 B. Saved as `dev/n6/native-compile/receipts/xsh-adapter-help-profile.json`.
+- **Measured samples for a traffic run: measured 2027-01-01** (relay-xsh
+  saturation with the compiled adapter and sampler at 1 kHz; see "Traffic
+  sampler profile" below; `dev/n6/goodput/receipts/xsh-adapter/sampler/`).
+  Earlier, the compiled adapter's `xnet-adapter --help` sampler document
+  (`XSH_NATIVE_PROFILE`, 23:38:40Z: 15,689 B, mode hybrid, 77 functions, 0
+  periodic samples, 1 interpreted→native boundary call into compiled `usage`
+  4,088 ns) is kept as `dev/n6/native-compile/receipts/xsh-adapter-help-profile.json`.
 - **Static coverage from the package report and source (measured build
   facts, not time-weighted):** raw function coverage is 48/77 = 62.3%, but
   **0% of the per-datagram hot path is compiled**: every one of the 23
@@ -249,10 +255,14 @@ are reported for them. Full provenance and package report:
   `positions_has`, `same_peer`, and looplib `encode_send`, `decode_stream`,
   `frame_decision`, `state_text`, `mode_text`, `parse_path_text`, `encode_bind`,
   `backoff_bound`) are called from interpreted loop procs, so each call
-  crosses an interpreted→native boundary. Expectation (estimate, not
-  measured): compiled share of exclusive hot-path time ≈ 0 and a small
-  boundary overhead against the interpreted XSH adapter; no speedup is claimed
-  until measured.
+  crosses an interpreted→native boundary. Measured outcome (2027-01-01):
+  the loop procs remain interpreted (97.8% of sampler samples unattributed),
+  all 353 attributed samples are in the compiled helpers, and the compiled
+  adapter is nevertheless **1.36× the interpreted adapter at relay
+  saturation** (275.92 vs 203.49 Mbps) with −24.5% adapter CPU — the compiled
+  helpers (`name_ok`, `encode_relay`, `decode_relay`, `decode_stream`,
+  `encode_send`) replace enough per-frame interpreted work to matter, while
+  the boundary still costs ~2.4–2.9 µs per call.
 - **Weighting method:** the XSH sampler is compiled into every native-program
   (`XSH_NATIVE_PROFILE=<path>`, `XSH_NATIVE_PROFILE_MODE=hybrid`,
   `XSH_NATIVE_PROFILE_HZ` ≤ 10,000; SIGPROF sampling with frame-pointer
@@ -261,7 +271,9 @@ are reported for them. Full provenance and package report:
   into a ranked per-function table and an `xsht-profile/1` sites document for
   `native-lex coverage --profile`. A traffic run needs only the env knob
   (`XNET_XSH_ADAPTER_PROFILE_DIR`, `XNET_XSH_ADAPTER_PROFILE_HZ`) and a
-  graceful SIGTERM (wired into `measure.xsh`), but did not run.
+  graceful SIGTERM (wired into `measure.xsh`); it ran 2027-01-01 via a
+  direct in-container `measure.xsh` invocation (the `run-host.xsh` driver
+  does not forward the sampler env).
   `native-lex coverage` currently ranks with strict (non-hybrid) translate (41
   of 77 covered vs 48 hybrid), so a `--hybrid` mode is a tooling priority.
 - **Profile-weighted blockers / top interpreter-boundary functions for XSH
@@ -279,22 +291,91 @@ are reported for them. Full provenance and package report:
      `an error that leaves a function without a Result` (3), `method base64` /
      `base64_decode` (2), `ExprModuleCall[fs.open_root]`/FsRoot params (2).
 
-### NOT RUN (blocked on threadripper availability)
+### Measured (2027-01-01 release window; rebuilt optimized relay `527d28cc…`)
 
-| Configuration (rebuilt optimized relay `98c85743…`) | Adapter | Saturation Mbps | ≤1% point | RTT p50/p95 | Adapter CPU ms/GiB | Relay CPU ms/GiB | Container CPU | Idle PSS | Load flags |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| relay-c control | C `829ad19a…` | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN (earlier baseline only) | NOT RUN |
-| relay-xsh reference (interpreted) | interpreted `loop.xsh` | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN (earlier baseline only) | NOT RUN |
-| relay-xsh dual-optimized | compiled `528876f0…` | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN | NOT RUN |
+Saturation (4×1200 B×2000 ms, 5 repeats, median; receipts under
+`dev/n6/goodput/receipts/xsh-adapter/{c-adapter,compiled-xsh-adapter}/`):
 
-Also not run: `sweep-relay-c` / `sweep-relay-xsh` at 50–250 Mbps, direct paths
-with the compiled adapter, compiled-adapter idle PSS (3 samples via
-`dev/n6/native-compile/measure.xsh --mode compiled-candidate --spawn`), netns
-`n6-adapter-xsh` with the knob, and the traffic sampler profile. The functional
-goodput relay check with the compiled adapter was killed by the stop order
-before completing. The earlier baseline numbers (interpreted XSH adapter with
-optimized relay, C adapter control) remain in the opt-baseline receipts below.
+| Configuration | Adapter | Saturation Mbps | RTT p50/p95 µs | Adapter CPU ms/GiB | Relay CPU ms/GiB | Container ms/GiB | load1 before→after |
+| --- | --- | ---: | --- | ---: | ---: | ---: | --- |
+| relay-c control | C `829ad19a…` | **375.77** (365.4–380.0) | 166.4/413.0 | 3,066 | 20,425 | 103,694 | 6.74→6.86 (uncontended) |
+| relay-xsh reference | interpreted `loop.xsh` | 203.49 (191.3–211.8) | 411.5/1,367.4 | 71,855 | 35,868 | 257,914 | 6.86→8.38 |
+| relay-c control (compiled set) | C `829ad19a…` | 348.56 (335.5–361.4) | 197.1/649.5 | 3,252 | 21,920 | 109,663 | 7.50→11.10 |
+| relay-xsh dual-optimized | **compiled `55aecd1e…`** | **275.92** (262.6–288.1) | 426.7/1,018.0 | **54,282** | **27,741** | 187,386 | 7.62→10.02 |
 
+- **Compiled vs interpreted XSH adapter: 275.92 vs 203.49 Mbps = +35.6% (1.36×)**;
+  adapter CPU 71,855 → 54,282 ms/GiB (−24.5%), relay CPU 35,868 → 27,741
+  ms/GiB (−22.7%); RTT p50 412 → 427 µs, p95 1,367 → 1,018 µs.
+- **73.4% of the C adapter control** at saturation (interpreted: 54.1%). The C
+  control itself differs 7.3% between the two sets (host load: uncontended in
+  the first, load1 7.5→11.1 in the second), so sub-10% differences are noise.
+- Sustainable sweep (8 rates 50–250 Mbps, 5 repeats, `reduced=false`):
+  `sweep-relay-c` ≥250 Mbps ≤1% in both sets; `sweep-relay-xsh` interpreted
+  **200 Mbps** (250 → 9.787% loss, 225.81 delivered), compiled **≥250 Mbps**
+  (250 → 0.587% loss, 248.94 delivered; ≤0.1% 200 Mbps 0.058%). The compiled
+  adapter moves the relay-XSH sustainable ≤1% point to the top of the bracket,
+  matching the C-adapter relay path. Per-point tables in
+  `dev/n6/goodput/receipts/xsh-adapter/{c-adapter,compiled-xsh-adapter}/sweep/summary.md`.
+- Idle PSS (Linux, 3 samples; receipts `dev/n6/native-compile/receipts/xsh-adapter-idle-*.txt`):
+  compiled XSH adapter **35,405,824 B** (34,576 kB; VmHWM 37,616 kB) —
+  **larger than interpreted 21,743,616 B (+62.8%)** and C 1,085,440 B; 6.75×
+  the 5 MiB target (interpreted 4.15×). The static PIE image (63,421,800 B,
+  30.2× the 2 MiB proposal) dominates.
+- Not re-run in this window: direct paths with the compiled adapter
+  (`direct-xsh`), netns `n6-adapter-xsh` with the compiled adapter, full
+  rebuilt-relay n3 parity (separate receipt under
+  `tests/netns/receipts/compiled-relay-rebuild/`).
+- All stages except the first `c-adapter/relay-c` recorded
+  `uncontended=false` (shared host; load1 before ≤8 in most); record the
+  wrappers' `load1 before→after` with any reuse of these numbers.
+
+### Traffic sampler profile (measured 2027-01-01; relay-xsh, compiled adapter)
+
+- Run: `dev/n6/goodput/receipts/xsh-adapter/sampler/profile-receipt.json`
+  (container, `XNET_PHASE=relay`, compiled adapter + sampler
+  `XNET_XSH_ADAPTER_PROFILE_DIR=/scratch`, `_HZ=1000`): sink median 182.37
+  Mbps under the sampler and host load 8.88→6.44 (a profiling run, not a
+  throughput claim); relay forwarded 213,298 frames, backpressure 0.
+  Documents `sampler/alpha.json` + `sampler/beta.json` → converted with
+  `dev/n6/native-compile/adapter-profile.xsh` into
+  `sampler/profile-table.txt` / `profile-table.json` / `profile-sites.json`.
+- **Samples**: 16,384 captured (400 dropped) → **353 attributed (2.2%),
+  16,031 unattributed (97.8%)**. All 353 attributed samples are in **compiled**
+  functions (compiled share of attributed samples = 100%); the unattributed
+  remainder is the interpreted loop (interpreter frames cannot be unwound into
+  functions). Top attributed functions: `identity.name_ok` 163 samples
+  (46.2%; 853,200 calls; 20.5 MB alloc), `wire.encode_relay` 72 (20.4%;
+  213,300 calls; 618.6 MB alloc), `wire.decode_relay` 35 (9.9%; 213,300 calls;
+  73.4 MB alloc), `looplib.decode_stream` 34 (9.6%; 217,740 calls; boundary
+  525.9 ms), `looplib.encode_send` 16 (4.5%; 213,298 calls; boundary
+  610.5 ms), `wire.relay_name_field/value/shape_ok/relay_kind` 7 each,
+  `wire.relay_code` 4, `loop.positions_has` 1 (17,404 calls; boundary
+  1.5 ms).
+- **Boundary cost**: interpreted→compiled `encode_send` 213,298 calls /
+  610.5 ms and `decode_stream` 217,740 calls / 525.9 ms — ≈1.14 s of the
+  ~11.5 s run (~10%), ~2.4–2.9 µs per boundary call; `state_text` 36 calls /
+  0.27 ms, `parse_endpoint_or_exit` 8 calls / 0.15 ms; native→interpreted
+  `identity.bytes_text` 8 calls / 0.10 ms.
+- **Profile-weighted native coverage**: raw function coverage is 48/77
+  (62.3%), but by samples the interpreted loop still dominates (97.8%
+  unattributed) and the compiled helpers on the path are a small attributed
+  share (2.2%), reached through per-frame boundary calls. `encode_relay`
+  allocates ~2.9 kB per call (618.6 MB over 213,300 calls).
+- **XSH compiler priorities (from measured profile + static blockers)**:
+  1. **Compile the loop procs**: captured mutable top-level variables
+     (`counters`, `session`, `live_path`, `dirty`, `stopping`, `relay_config`,
+     `path_file_arg`, `idle_rounds`, `started_ns`, `underlay_sock`, `euid`) —
+     the single largest unlock (blocks 11 of 23 loop procs directly).
+  2. **Module handles as parameters/results** (`UdpSocket.recv_from`/`send_to`,
+     `net.wait_any`, `TcpConnection.recv`/`send_some`/`send`/`tls_connect`,
+     `net.connect`, `TcpListener.close`, `fs.open_root`/FsRoot).
+  3. **Boundary overhead**: interpreted→compiled calls cost ~2.4–2.9 µs each
+     on the hot `encode_send`/`decode_stream` path (~10% of wall); inline or
+     fuse compiled helpers into compiled callers once the callers compile.
+  4. Allocation in `wire.encode_relay` (2.9 kB/call) and `identity.name_ok`
+     (`name_ok` is 46% of attributed samples).
+  5. `native-lex coverage --hybrid` so coverage output matches hybrid
+     admission (still strict translate: 41/77 vs 48 hybrid).
 
 ## Caveats
 
@@ -317,9 +398,12 @@ optimized relay, C adapter control) remain in the opt-baseline receipts below.
 - Daemon-side execution efficiency (CPU per tick, probe RTT, n3-daemon sync
   time) is not measured: no netns daemon substitution knob exists yet; the
   daemon results here are functional parity (PASS) and idle PSS.
-- The compiled artifact is the relay (and daemon for parity/PSS); the adapters
-  remain interpreted (XSH loop) or native C, so relay-xsh numbers are bounded
-  by the interpreted XSH adapter.
+- In the 2026-12-31 baseline the adapters were interpreted (XSH loop) or
+  native C, so its relay-xsh numbers were bounded by the interpreted XSH
+  adapter; the 2027-01-01 "Measured" section above adds the compiled XSH
+  adapter (dual-optimized) configuration. Binaries rebuilt for that window
+  differ slightly from the earlier build (`527d28cc…` / `55aecd1e…` vs
+  `98c85743…` / `528876f0…`; same closures, package outdir path differs).
 - Sweep rates 50–250 Mbps bracket the relay knee; the C/XSH relay saturation
   goodput is measured separately.
 - Stage load caveats: interpreted sweep-relay-xsh ran at load1 3.72→11.68

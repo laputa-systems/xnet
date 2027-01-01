@@ -1,0 +1,51 @@
+== xnet N6-B-UNIT-002 native-compilation gate measurement ==
+case=N6-B-UNIT-002
+qualification_claim=false
+measurement_only=true
+date=2027-01-01T19:39:08Z
+mode=compiled-candidate
+target=host
+source_commit=7154e6e1feb18fff4e08ea3223ba21a232749e49
+host=threadripper sysname=Linux kernel=7.3.9-0-stable machine=x86_64
+kernel_version=#1-Alpine SMP PREEMPT_DYNAMIC 2026-12-17 08:40:30
+loadavg=13.39 11.23 10.31
+manifest=dev/n6/native-compile/closure.json
+manifest_present=true
+manifest_sha256=e96fcd7a04effb0fa417e20ea4b249f3ff446ef233db94ad5770f2adef7f30dd
+manifest_reachable_modules=44 manifest_reachable_lines=18396 manifest_reachable_bytes=711976
+src_tree_files=62 src_tree_lines=24138 src_tree_bytes=928573
+target_size_bytes=2097152
+target_idle_memory_bytes=5242880
+target_throughput_percent=95.00
+interpreted_closure_reference_bytes=52277612
+--- size ---
+size_note=all supplied shipped pieces are counted; assets are listed individually
+size_component name=compiled_binary path=/home/josh/repos/laputa-systems/xnet/.work/tmp/win-bin/xnet-adapter-optimized bytes=63421800 sha256=55aecd1e89fa4d71be98e2c7f9571cdea47f6b8d7658e4b0db89d39fffb170e6
+size_total_bytes=63421800 target_bytes=2097152 ratio_to_target=30.24x gap_bytes=61324648 status=OVER-TARGET
+size_vs_interpreted_bytes=52277612 ratio_to_interpreted=1.21x
+target_compare kind=size bytes=63421800 target_bytes=2097152 ratio_to_target=30.24x gap_bytes=61324648 status=OVER-TARGET
+--- idle memory ---
+memory_measured=true reason=none
+memory_metric=Pss method=/proc/<pid>/smaps_rollup (Pss, Private_Clean, Private_Dirty) + /proc/<pid>/status (VmRSS, VmHWM)
+memory_note=Linux primary metric is Pss from /proc/<pid>/smaps_rollup; Private_Clean+Private_Dirty and VmRSS/VmHWM are recorded; PSS splits pages shared with another process mapping the same executable inode, so measure the interpreted runtime from a distinct copy or --pid via a non-XSH driver
+memory_pid=4117853 spawned=true command=/home/josh/repos/laputa-systems/xnet/.work/tmp/win-bin/xnet-adapter-optimized xnet-adapter --wg-bind 127.0.0.1:52840 --wg-upstream 127.0.0.1:51820 --underlay-bind 127.0.0.1:52841 --underlay-peer 127.0.0.1:52842 --state /tmp/xnet-adapter-idle.state
+memory_spawn_env=XSH_MODULE_PATH= XSH_PREPARED_CACHE=off
+settle_ms=1000 samples_requested=3 interval_ms=1000
+memory_sample index=1 pss_kB=34576 private_kB=34572 rss_kB=34588 hwm_kB=37616
+memory_sample index=2 pss_kB=34576 private_kB=34572 rss_kB=34588 hwm_kB=37616
+memory_sample index=3 pss_kB=34576 private_kB=34572 rss_kB=34588 hwm_kB=37616
+memory_samples_bytes=35405824,35405824,35405824
+memory_rss_samples_bytes=35418112,35418112,35418112
+memory_private_samples_bytes=35401728,35401728,35401728
+memory_hwm_peak_bytes=38518784
+memory_median_bytes=35405824 memory_last_bytes=35405824
+target_compare process=compiled_xnet_daemon metric=Pss bytes=35405824 target_bytes=5242880 ratio_to_target=6.75x gap_bytes=30162944 status=OVER-TARGET samples=3
+--- direct throughput ---
+throughput_receipt=none receipt_gate=UNRUN unpaced_measurement=absent worst_workload= worst_sink_ratio_percent= status=UNRUN reason=no-throughput-receipt-supplied
+target_compare kind=direct_throughput target_percent=95.00 status=UNRUN receipt_gate=UNRUN unpaced_measurement=absent
+--- gates ---
+GATE size=FAIL
+GATE idle_memory=FAIL
+GATE direct_throughput=UNRUN
+GATE native_compile=FAIL
+overall=FAIL

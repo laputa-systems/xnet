@@ -1,0 +1,124 @@
+== environment ==
+source-commit: 7154e6e1feb18fff4e08ea3223ba21a232749e49
+xnet-commit: 09fcdc447e1e1ece82fea1f2d3e6cf29d6d0ace3
+xnet-image-id: sha256:02080a6f67cefd37a41d6d60884484529161fe3dea4dc739a85e0c3715ce8e4d
+xnet-root: /xnet
+base-image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+kernel: Linux 7.3.9-0-stable x86_64
+alpine-release: 3.25.1
+host-netns: net:[4026532906]
+host-links: lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> ;
+apk-iproute2: iproute2
+apk-iproute2-tc: iproute2-tc
+apk-wireguard-tools: wireguard-tools
+apk-nftables: nftables
+apk-tcpdump: tcpdump
+apk-openssl: openssl
+apk-build-base: build-base
+iproute2-version: ip utility, iproute2-7.3.0
+tc-version: tc utility, iproute2-7.3.0
+wg-version: wireguard-tools v1.0.20260223 - https://git.zx2c4.com/wireguard-tools/
+nft-version: nftables v1.1.7 (Commodore Bullmoose #8)
+tcpdump-version: tcpdump version 4.99.7
+openssl-version: OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)
+xsh-version: xsh 0.0.1 (9dd90cb10f2abd04420fc06fe99a5418b279f99a)
+xsh-sha256: e5aba37fe0a5d0673f47422f4be63c1d586c615d1b9896cdec93ffca3526fc69
+wireguard-module: loaded
+== section: n3-relay-zero-plaintext ==
+relay-mode=compiled relay-bin=/xnet-relay sha256=527d28ccc883f8cb0eeace389566ab64741ac32c9dbc51bbeb8742b1049f6d20
+$ ip -n hub link add br0 type bridge
+$ ip -n hub link set br0 type bridge stp_state 0 forward_delay 0
+$ ip -n hub link set p-a master br0
+$ ip -n hub link set p-b master br0
+$ ip -n hub link set p-s master br0
+topology: hub bridge; a=10.99.1.1/24 b=10.99.1.2/24 svc=10.99.1.3/24
+staging repository copy for native builds: /xnet -> /tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/build-repo
+adapter-binary: /tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/build-repo/native/adapter/xnet-adapter bytes=20398240
+ca: /tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/certs/ca.pem ca-sha256=mntq19zmt6GcB8XzSoviVcRzZDqM8Ol2lQTCKJ7kp+Q=
+certificate: name=ctrl san=DNS:ctrl chain=/tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/certs/chain.pem
+certificate: name=relay-a san=DNS:relay-a chain=/tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/certs/chain-relay-a.pem
+relay-config: /tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/relay/relay.json relay=relay-a
+relay-selection: relay-mode=compiled relay-bin=/xnet-relay sha256=527d28ccc883f8cb0eeace389566ab64741ac32c9dbc51bbeb8742b1049f6d20
+relay-ready: relay listening=0.0.0.0:443 relay=relay-a
+relay-started: pid=1901 entry=relay-mode=compiled relay-bin=/xnet-relay sha256=527d28ccc883f8cb0eeace389566ab64741ac32c9dbc51bbeb8742b1049f6d20
+controller-config: /tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/ctrl/controller.json lease_ms=120000 db=/tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/ctrl/registry.sqlite relay=relay-a
+$ ip netns exec svc /xsh /xnet/src/control/controller.xsh serve --config /tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/ctrl/controller.json --stop-file /tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/ctrl/stop --ready-file /tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/ctrl/ready &
+controller-started: pid=1917 ready=/tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/ctrl/ready log=
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/ctrl/controller.json --device alpha --ttl-ms 120000 --name inv-alpha-1 --out /tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/invite-alpha.bin
+invitation id=inv-alpha-1 expires_ms=1798832612046
+invitation: device=alpha out=/tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/invite-alpha.bin mode=600 bytes=90
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/ctrl/controller.json --device beta --ttl-ms 120000 --name inv-beta-2 --out /tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/invite-beta.bin
+invitation id=inv-beta-2 expires_ms=1798832612143
+invitation: device=beta out=/tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/invite-beta.bin mode=600 bytes=89
+agent-perms: config=/tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/config/alpha.json mode=600 state_dir=/tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/state/alpha mode=700
+$ env XNET_AGENT_PATH=/tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/config/alpha.json /xsh /xnet/tests/netns/validate_agent
+agent-ok device=alpha interface=wg0 controller=ctrl
+agent-config: device=alpha path=/tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/config/alpha.json
+agent-perms: config=/tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/config/beta.json mode=600 state_dir=/tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/state/beta mode=700
+$ env XNET_AGENT_PATH=/tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/config/beta.json /xsh /xnet/tests/netns/validate_agent
+agent-ok device=beta interface=wg0 controller=ctrl
+agent-config: device=beta path=/tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/config/beta.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/config/alpha.json --invitation /tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/invite-alpha.bin
+enrolled device=alpha v4=100.64.0.1 v6=fd00::1
+enrolled-addresses: device=alpha v4=100.64.0.1 v6=fd00::1
+enroll: device=alpha ns=a
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/config/beta.json --invitation /tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/invite-beta.bin
+enrolled device=beta v4=100.64.0.2 v6=fd00::2
+enrolled-addresses: device=beta v4=100.64.0.2 v6=fd00::2
+enroll: device=beta ns=b
+$ /xsh /xnet/src/control/controller.xsh policy-set --config /tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/ctrl/controller.json --policy /tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/policy-all.json
+policy rules=1 stored=true
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/config/alpha.json
+sync device=alpha generation=2 peers=1 active=1
+sync: device=alpha generation=2
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/config/beta.json
+sync device=beta generation=2 peers=1 active=1
+sync: device=beta generation=2
+adapter-mode: alpha mode=relay state=/tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/state/alpha/adapter-beta.state
+adapter-mode: beta mode=relay state=/tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/state/beta/adapter-alpha.state
+force-relay-nft: direct UDP 52840/51820 between a and b dropped; relay TLS 443 allowed
+marker-base: XNET-N3-RELAY-PLAINTEXT-MARKER-8e314115f8af62a6
+markers: udp=XNET-N3-RELAY-PLAINTEXT-MARKER-8e314115f8af62a6-udp tcp=XNET-N3-RELAY-PLAINTEXT-MARKER-8e314115f8af62a6-tcp http=XNET-N3-RELAY-PLAINTEXT-MARKER-8e314115f8af62a6-http
+$ ip netns exec a tcpdump -i eth0 -n -U -w /tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/zp-a-eth0.pcap  &
+capture-started: a/eth0 pid=2223
+$ ip netns exec b tcpdump -i eth0 -n -U -w /tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/zp-b-eth0.pcap  &
+capture-started: b/eth0 pid=2228
+$ ip netns exec svc tcpdump -i eth0 -n -U -w /tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/zp-svc-eth0.pcap  &
+capture-started: svc/eth0 pid=2233
+$ ip netns exec a tcpdump -i wg0 -n -U -w /tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/zp-a-wg0.pcap  &
+capture-started: a/wg0 pid=2238
+$ ip netns exec b tcpdump -i wg0 -n -U -w /tmp/xnet-n3-n3-relay-zero-plaintext.NkKLFa/zp-b-wg0.pcap  &
+capture-started: b/wg0 pid=2243
+$ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9851 6000 &
+probe-server-ready: ready 100.64.0.2 9851;
+$ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9851 XNET-N3-RELAY-PLAINTEXT-MARKER-8e314115f8af62a6-udp 6000
+ready 100.64.0.1 36669
+reply 51 match=yes
+udp-echo: a -> b delivered payload bytes=51
+probe-server-done: ready 100.64.0.2 9851;echoed 51;
+$ ip netns exec b /xsh /xnet/tests/n1/probe tcp-server 100.64.0.2 9852 6000 &
+probe-server-ready: ready 100.64.0.2 9852;
+$ ip netns exec a /xsh /xnet/tests/n1/probe tcp-client 100.64.0.1 100.64.0.2 9852 XNET-N3-RELAY-PLAINTEXT-MARKER-8e314115f8af62a6-tcp 6000
+reply 51 match=yes
+tcp-echo: a -> b delivered payload bytes=51
+probe-server-done: ready 100.64.0.2 9852;echoed 51;
+http-server-ready: ready 100.64.0.2 9853;
+$ ip netns exec a curl --noproxy * --max-time 8 -fsS http://100.64.0.2:9853/index.html?m=XNET-N3-RELAY-PLAINTEXT-MARKER-8e314115f8af62a6-http
+xnet-n1-http XNET-N3-RELAY-PLAINTEXT-MARKER-8e314115f8af62a6-http
+capture-ended: a-eth0 bytes=6724
+capture-ended: b-eth0 bytes=6456
+capture-ended: svc-eth0 bytes=13500
+capture-ended: a-wg0 bytes=2206
+capture-ended: b-wg0 bytes=2206
+marker-present: a-wg0 marker=XNET-N3-RELAY-PLAINTEXT-MARKER-8e314115f8af62a6-udp
+marker-present: a-wg0 marker=XNET-N3-RELAY-PLAINTEXT-MARKER-8e314115f8af62a6-tcp
+marker-present: a-wg0 marker=XNET-N3-RELAY-PLAINTEXT-MARKER-8e314115f8af62a6-http
+marker-present: b-wg0 marker=XNET-N3-RELAY-PLAINTEXT-MARKER-8e314115f8af62a6-udp
+marker-present: b-wg0 marker=XNET-N3-RELAY-PLAINTEXT-MARKER-8e314115f8af62a6-tcp
+marker-present: b-wg0 marker=XNET-N3-RELAY-PLAINTEXT-MARKER-8e314115f8af62a6-http
+relay-link-capture: svc-tcp443=63 bytes=13500
+marker-absent: a-eth0 marker=XNET-N3-RELAY-PLAINTEXT-MARKER-8e314115f8af62a6
+marker-absent: b-eth0 marker=XNET-N3-RELAY-PLAINTEXT-MARKER-8e314115f8af62a6
+marker-absent: svc-eth0 marker=XNET-N3-RELAY-PLAINTEXT-MARKER-8e314115f8af62a6
+PASS: N3-E-RELAY-003 zero plaintext: markers present on inner wg0 and absent on underlay and relay-link captures
+PASS: N3-E-RELAY-003 zero plaintext qualification passed

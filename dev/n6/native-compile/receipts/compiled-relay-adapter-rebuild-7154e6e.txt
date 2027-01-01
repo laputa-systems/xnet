@@ -1,0 +1,61 @@
+== xnet compiled/hybrid relay and XSH adapter rebuild at main 7154e6e (XSH M3 pin) ==
+case=N6-B-UNIT-004, N6-B-UNIT-006
+qualification_claim=false
+measurement_only=true
+kind=rebuild-provenance
+date=2027-01-01T14:37Z..2027-01-01T14:49Z
+xnet_commit=7154e6e1feb18fff4e08ea3223ba21a232749e49
+xnet_subject=Merge pull request #59 from laputa-systems/lane-xsh-pin-m3
+xnet_note=main 7154e6e carries the XSH M3 pin release-9dd90cb10f2abd04420fc06fe99a5418b279f99a (PR #59); src/relay, src/adapter, src/contracts and native/ are identical to d21efec (git diff d21efec..7154e6e --stat -- src/relay src/adapter src/contracts native is empty), so the closures are unchanged since the 48864c2 rebuild.
+xsh_commit=3765de693b1452436b02618079cadfa9dc3aa82f
+xsh_subject=Merge pull request #1847 from laputa-systems/feat/native-kit-consumer
+xsh_note=cos-733 XSH worktree at 3765de693 unchanged (the hybrid compiler revision used for all hybrid builds); pinned runtime/checker now M3 release-9dd90cb10f2abd04420fc06fe99a5418b279f99a on threadripper .work/tools (xsh sha256 e5aba37fe0a5d0673f47422f4be63c1d586c615d1b9896cdec93ffca3526fc69 32149608 B; xsht sha256 2d792c24f6213603713b0e3f559c3d6ebbf08319abf22b21ca78345808d8ebc9 48425704 B)
+native_lex=/home/josh/repos/laputa-systems/xsh/.work/wt/cos-733/.work/target/debug/native-lex sha256=378bb1d239d45c63ba008331f4da1250c2b9525fb7baa8cbcfd99dd1c793a26d bytes=190290024
+host=threadripper (Linux 7.3.9-0-stable x86_64; host load 2-46 during the window from other lanes)
+container=oci.17166969.xyz/xsh/test@sha256:b95d844cc19c1534c80a0ee1908537fca29b9f972cf1dce8d36491669491d80f (rustc 1.102.0-nightly (5b7b37aef 2026-11-08), cargo 1.102.0-nightly (c07ac2c4d 2026-11-06))
+xnet_source=/home/josh/repos/laputa-systems/xnet/.work/tmp/win-src (git worktree, detached at origin/main 7154e6e, fetched 14:37Z)
+out_dir=/home/josh/repos/laputa-systems/xnet/.work/tmp/win-bin (also mirrored at /home/josh/repos/laputa-systems/xsh/.work/wt/cos-733/.work/tmp/win-bin)
+
+source_digests:
+  src/contracts/relay.xsh sha256=cb491a8afcba259ff76bb8abcf6c294001b714d8bf7482b2849f32643fb05106 bytes=13057
+  src/relay/server.xsh sha256=60e429cf95c33bfa9d7f3ef38f1f984eb1360cdeadac75dcd71306d970d3a88c bytes=28856
+  src/adapter/loop.xsh sha256=d6ceb8e93bf9a2b8fc3d562b9bce7d4e502d767ce150932211dc3410c752c1ee bytes=28355
+  src/adapter/looplib.xsh sha256=d60fb6ab15fc953b384e79851f0998929393c94794705552b0f812a2f769d2bb bytes=11368
+  native/adapter/adapter.c sha256=35e34f93b0c78677b6025138b899c96807da850e3ce26bade1f92de1d92890c4 bytes=43026
+
+goodput_generator:
+  command=(PATH=.work/tools/release-9dd90cb10...:$PATH .work/tools/release-9dd90cb10.../xsh dev/n6/goodput/build.xsh) from the sentry checkout at 7154e6e
+  binary_sha256=ee91281c0a528ca644c09fb0c78944f9c7be3cf1e3c2fcab905fd2e78205e886 binary_bytes=808784 (matches earlier builds)
+  path=/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-goodput-target/release/goodput
+  rustc=rustc 1.99.1 (58cf8f9c3 2026-10-13) cargo=cargo 1.99.1 (5f94df478 2026-08-27) cargo_lock_sha256=d7969f1854ae8f0db451c09ff573ff389949d00e6c7f31f8eb9ff9ae9f950392
+
+builds:
+  relay_package=(nice -n 5 docker run --rm --network none --memory 2g -v /home/josh/repos/laputa-systems/xsh/.work/wt/cos-733:/work -v /home/josh/repos/laputa-systems/xnet/.work/tmp/win-src:/xnet:ro -w /work -e XSH_MODULE_PATH=/xnet/src <test image> sh -c "rm -rf /work/.work/tmp/win-bin/relay-opt && mkdir -p /work/.work/tmp/win-bin/relay-opt && /work/.work/target/debug/native-lex package --hybrid /xnet/src/relay/relay.xsh /work/.work/tmp/win-bin/relay-opt")
+  relay_package_result=compiled: 114 of 131 functions; boundaries: 10 sites in 8 functions
+  relay_build=(agent-admit --class agent --memory-max 9G --wait 120s -- docker run --rm --network none --memory 9g -v cos-733:/work -v win-src:/xnet:ro -w /work -e XSH_MODULE_PATH=/xnet/src -e XSH_NATIVE_PROGRAM=/work/.work/tmp/win-bin/relay-opt -e CARGO_HOME=/work/.work/tmp/optimized/cargo -e CARGO_TARGET_DIR=/work/.work/tmp/optimized/target -e CARGO_PROFILE_RELEASE_DEBUG=0 <test image> sh -c "cd /work && cargo build --locked --offline --jobs 4 --release --features native-lex --bin native-program")
+  relay_build_log=Finished `release` profile [optimized] target(s) in 5m 32s (started ~14:38:40Z, finished ~14:44:10Z; agent-admit peak 2 MiB of 9216 MiB reserved)
+  adapter_package=(same pattern, entrypoint /xnet/src/adapter/loop.xsh -> /work/.work/tmp/win-bin/adapter-opt)
+  adapter_package_result=compiled: 48 of 77 functions; boundaries: 2 sites in 2 functions
+  adapter_build=(same pattern, XSH_NATIVE_PROGRAM=/work/.work/tmp/win-bin/adapter-opt)
+  adapter_build_log=Finished `release` profile [optimized] target(s) in 5m 00s (started ~14:44:10Z, finished ~14:49:16Z)
+  c_adapter_build=(cd win-src && cc -O2 -Wall -Wextra -o win-bin/xnet-adapter native/adapter/adapter.c -lssl -lcrypto) on threadripper host (Alpine GCC, host OpenSSL; dynamically linked musl)
+
+artifacts:
+  relay_optimized=/home/josh/repos/laputa-systems/xnet/.work/tmp/win-bin/xnet-relay-optimized
+    sha256=527d28ccc883f8cb0eeace389566ab64741ac32c9dbc51bbeb8742b1049f6d20 bytes=65226856
+    file=ELF 64-bit LSB pie executable, x86-64, static-pie linked, not stripped
+  adapter_optimized=/home/josh/repos/laputa-systems/xnet/.work/tmp/win-bin/xnet-adapter-optimized
+    sha256=55aecd1e89fa4d71be98e2c7f9571cdea47f6b8d7658e4b0db89d39fffb170e6 bytes=63421800
+    file=ELF 64-bit LSB pie executable, x86-64, static-pie linked, not stripped
+  c_adapter=/home/josh/repos/laputa-systems/xnet/.work/tmp/win-bin/xnet-adapter
+    sha256=829ad19a36b6373f7ee76095023fa7633cfdee0cf5f9dfff012b6c542448198c bytes=42536
+    file=ELF 64-bit LSB pie executable, x86-64, dynamically linked musl against host OpenSSL (built with host cc; same digest as 48864c2)
+
+digest_note:
+  earlier rebuild at d21efec (receipt compiled-relay-rebuild-48864c2.txt): relay optimized sha256 98c85743... 65226984 B; adapter optimized 528876f0... 63421800 B; C adapter 829ad19a... 42536 B.
+  the C adapter digest is identical; the relay and adapter binaries differ only slightly (relay 128 B smaller) although the closures and source digests are unchanged; the package outdir path differs (/work/.work/tmp/win-bin/relay-opt vs /work/.work/tmp/relay-rebuild/relay-optimized), which the embedded package/image metadata records; the build is not bit-reproducible.
+  these digests are the ones the 2027-01-01 window receipts ran with.
+
+status:
+  r4 soak launched 2027-01-01T14:49:39Z from main 7154e6e (container xnet-soak-qualification-r4-1798814961, xnet-netns:alpine3.25-n3 rebuilt image id sha256:8f5354a1ac476589bbb64be54735da2b5bd7e3cfa2146472cd610bbc958117c6, host load 20.72 at launch; qualification profile, 4 h).
+  dual-optimized adapter bench, idle PSS, traffic sampler profile and rebuilt-artifact requalification run after r4 exits (quiet host) and are recorded under dev/n6/goodput/receipts/xsh-adapter/ and dev/n6/native-compile/receipts/xsh-adapter-hybrid*.txt.

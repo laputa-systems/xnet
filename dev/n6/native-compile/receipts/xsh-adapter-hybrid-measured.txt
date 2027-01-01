@@ -1,0 +1,51 @@
+== xnet N6-B-UNIT-006 hybrid-compiled XSH adapter: measured dual-optimized bench, idle PSS, sampler profile, rebuilt-relay n3 parity ==
+case=N6-B-UNIT-006
+qualification_claim=false
+measurement_only=true
+kind=bench-and-profile
+date=2027-01-01T19:08Z..2027-01-01T19:43Z
+xnet_commit=7154e6e1feb18fff4e08ea3223ba21a232749e49 (main; XSH M3 pin release-9dd90cb10f2abd04420fc06fe99a5418b279f99a)
+xnet_note=bench worktree at main 7154e6e + this receipt commit; XSH compiler revision 3765de693 (cos-733 worktree, unchanged)
+host=threadripper (Linux 7.3.9-0-stable x86_64; shared host, load recorded per stage)
+image=xnet-netns:alpine3.25-n3 id sha256:8f5354a1ac476589bbb64be54735da2b5bd7e3cfa2146472cd610bbc958117c6 (rebuilt at 7154e6e)
+pinned_tools=xsh e5aba37fe0a5d0673f47422f4be63c1d586c615d1b9896cdec93ffca3526fc69 32149608 B; xsht 2d792c24f6213603713b0e3f559c3d6ebbf08319abf22b21ca78345808d8ebc9 48425704 B
+goodput=ee91281c0a528ca644c09fb0c78944f9c7be3cf1e3c2fcab905fd2e78205e886 808784 B
+binaries (rebuilt 2027-01-01, receipt compiled-relay-adapter-rebuild-7154e6e.txt):
+  relay_optimized sha256=527d28ccc883f8cb0eeace389566ab64741ac32c9dbc51bbeb8742b1049f6d20 bytes=65226856 (114/131 functions)
+  adapter_optimized sha256=55aecd1e89fa4d71be98e2c7f9571cdea47f6b8d7658e4b0db89d39fffb170e6 bytes=63421800 (48/77 functions)
+  c_adapter sha256=829ad19a36b6373f7ee76095023fa7633cfdee0cf5f9dfff012b6c542448198c bytes=42536
+workload=saturation 4 flows x 1200 B x 2000 ms x 5 repeats uncapped blast; sweep 50,75,100,125,150,175,200,250 Mbps x 5 repeats x 2000 ms; RTT 64 B echo x 500 at 1 ms; CPU/GiB from schedstat + getrusage + cgroup normalized to sink-delivered GiB; load gate 8.0
+
+saturation (median of 5; receipts dev/n6/goodput/receipts/xsh-adapter/{c-adapter,compiled-xsh-adapter}/relay-*.json):
+  c-adapter/relay-c.json      adapter=c(829ad19a)  sink_mbps=375.77 range=365.4-380.0 rtt_p50_us=166.4 rtt_p95_us=413.0 adapter_total_cpu_ms_per_gib=3066 relay_cpu_ms_per_gib=20425 container_ms_per_gib=103694 load1=6.74->6.86 quiet=true uncontended=true
+  c-adapter/relay-xsh.json    adapter=xsh(interpreted) sink_mbps=203.49 range=191.3-211.8 rtt_p50_us=411.5 rtt_p95_us=1367.4 adapter_total_cpu_ms_per_gib=71855 relay_cpu_ms_per_gib=35868 container_ms_per_gib=257914 load1=6.86->8.38 quiet=true uncontended=false
+  compiled-xsh-adapter/relay-c.json   adapter=c(829ad19a) sink_mbps=348.56 range=335.5-361.4 rtt_p50_us=197.1 rtt_p95_us=649.5 adapter_total_cpu_ms_per_gib=3252 relay_cpu_ms_per_gib=21920 container_ms_per_gib=109663 load1=7.50->11.10 quiet=true uncontended=false
+  compiled-xsh-adapter/relay-xsh.json adapter=xsh(55aecd1e, compiled) sink_mbps=275.92 range=262.6-288.1 rtt_p50_us=426.7 rtt_p95_us=1018.0 adapter_total_cpu_ms_per_gib=54282 relay_cpu_ms_per_gib=27741 container_ms_per_gib=187386 load1=7.62->10.02 quiet=true uncontended=false
+  compiled_vs_interpreted=275.92/203.49=1.356x (+35.6%); adapter CPU -24.5%; relay CPU -22.7%; vs C control 275.92/375.77=73.4% (interpreted 54.1%)
+  c_control_drift=375.77 vs 348.56 (-7.3%) between sets (first set uncontended, second load1 7.5->11.1) -> sub-10% differences are noise
+
+sweep (5 repeats, reduced=false; receipts .../sweep/summary.md):
+  c-adapter sweep-relay-c        sustainable_loss1>=250 Mbps (0.000% all points) loss01>=250 load1=7.28->13.14 uncontended=false
+  c-adapter sweep-relay-xsh      sustainable_loss1=200 Mbps (0.029%; 250 -> 9.787% loss, 225.81 delivered) loss01=200 load1=8.00->12.74
+  compiled-xsh-adapter sweep-relay-c   sustainable_loss1>=250 Mbps (0.000%) loss01>=250 load1=7.99->9.00
+  compiled-xsh-adapter sweep-relay-xsh sustainable_loss1>=250 Mbps (0.587%; 250 delivered 248.94) loss01=200 Mbps (0.058%) load1=7.14->15.56
+
+idle_pss (Linux Pss, 3 samples each, dev/n6/native-compile/receipts/xsh-adapter-idle-*.txt):
+  compiled=35405824 B (34576 kB; hwm 37616 kB) -> 6.75x of 5242880 B target FAIL
+  interpreted=21743616 B (21234 kB; hwm 32708 kB) -> 4.15x FAIL
+  c_adapter=1085440 B (1060 kB; hwm 2112 kB) -> 0.21x PASS
+  note=compiled adapter idle PSS is 62.8% larger than interpreted (63.4 MB static PIE image dominates)
+
+traffic_sampler (dev/n6/goodput/receipts/xsh-adapter/sampler/: alpha.json, beta.json raw 1 kHz XSH_NATIVE_PROFILE documents; profile-receipt.json; converted profile-table.txt/.json, profile-sites.json):
+  run=relay-xsh saturation, compiled adapter + optimized relay, XNET_XSH_ADAPTER_PROFILE_DIR=/scratch, XNET_XSH_ADAPTER_PROFILE_HZ=1000; sink median 182.37 Mbps under sampler and load 8.88->6.44 (profiling run only, not a throughput claim); RTT p50/p95 402.9/1666.2 us; relay forwarded_frames=213298 backpressure=0
+  samples=16384 attributed=353 unattributed=16031 dropped=400; functions=77 compiled=48 interpreted=29
+  attributed_by_function: identity.name_ok 163 (46.18%; 853200 calls; 20480016 B alloc) | wire.encode_relay 72 (20.40%; 213300 calls; 618558732 B alloc) | wire.decode_relay 35 (9.92%; 213300 calls; 73375200 B alloc) | looplib.decode_stream 34 (9.63%; 217740 calls; boundary 217740 calls / 525889801 ns) | looplib.encode_send 16 (4.53%; 213298 calls; boundary 213298 calls / 610531145 ns) | wire.relay_name_field 7 | wire.relay_name_value 7 | wire.relay_shape_ok 7 | wire.relay_kind 7 | wire.relay_code 4 | loop.positions_has 1 (17404 calls; boundary 1485738 ns)
+  compiled_share_of_attributed=100% (353/353); interpreted_samples=0 attributed (the 16031 unattributed samples are the interpreted loop frames)
+  boundary_cost: encode_send 610.5 ms + decode_stream 525.9 ms over ~11.5 s run (~10% of wall; 2.4-2.9 us per boundary call); state_text 36 calls/0.27 ms; parse_endpoint_or_exit 8 calls/0.15 ms; native->interpreted identity.bytes_text 8 calls/0.10 ms
+  compiler_priorities: (1) captured mutable top-level variables (blocks 11 of 23 loop procs directly), (2) module handles as params/results (UdpSocket.recv_from/send_to, net.wait_any, TcpConnection.*, net.connect, TcpListener.close, fs.open_root/FsRoot), (3) interpreted->compiled boundary cost for encode_send/decode_stream, (4) allocation in wire.encode_relay (2.9 kB/call) and identity.name_ok, (5) native-lex coverage --hybrid (strict 41/77 vs hybrid 48/77)
+
+rebuilt_relay_n3_parity (tests/netns/receipts/compiled-relay-rebuild/; run-n3.sh --relay-bin win-bin/xnet-relay-2optimized, stage win-n3-stage, 7154e6e):
+  ALL 7 SECTIONS PASSED: n3-direct-relay n3-relay-zero-plaintext n3-outage-expiry n3-impairment n3-discovery-migration n3-daemon n3-bench; every receipt logs relay-selection relay-mode=compiled sha256=527d28cc...
+  n3-bench: relay RTT p50=208.2 p95=569.9 us (500/500); blast 2000x1200 B offered 167.29 Mbps sink 169.41 Mbps; relay summary accepted=2 binds=2 rejections=0 forwarded_frames=3004 backpressure=0
+
+not_rerun: direct-xsh/sweep-direct-xsh with the compiled adapter; netns n6-adapter-xsh with the knob; compiled-relay gate receipt with same-session interpreted-relay reference (cross-session only: interpreted relay 150.76/169.40 Mbps vs optimized relay 375.77 Mbps C-adapter in this window, different sessions/images -> not a same-session gate)

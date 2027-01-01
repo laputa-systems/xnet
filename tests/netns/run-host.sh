@@ -6,8 +6,8 @@ set -eu
 
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 root=$(CDPATH='' cd -- "$here/../.." && pwd)
-xsh_path=${XNET_XSH:-/home/josh/repos/laputa-systems/xnet/.work/tools/release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2/xsh}
-xsh_sha=a0a332d49c2f89129bb878865d9ae92c9e448893d992ff4a3bb37f01cc5a5ca1
+xsh_path=${XNET_XSH:-/home/josh/repos/laputa-systems/xnet/.work/tools/release-8303f25fb8bbb90a7e740ec895511c4a959f67ad/xsh}
+xsh_sha=bd0871b64f165c83db5c4ca4f4af838ede26d2018e5605d4c44f3caff44c90de
 image=${XNET_NETNS_IMAGE:-xnet-netns:alpine3.25-n0}
 base="alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e"
 

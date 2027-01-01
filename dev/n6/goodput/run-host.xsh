@@ -53,7 +53,7 @@ use env
 use process
 use time
 
-const XSH_SHA_LINUX_X86_64 = "a0a332d49c2f89129bb878865d9ae92c9e448893d992ff4a3bb37f01cc5a5ca1"
+const XSH_SHA_LINUX_X86_64 = "bd0871b64f165c83db5c4ca4f4af838ede26d2018e5605d4c44f3caff44c90de"
 
 type ProcOut = {exit: Int, stdout: Str, stderr: Str}
 
@@ -363,7 +363,7 @@ proc run_host() -> Result[Unit, Str] {
   let options = Options(
     host: env.get("XNET_HOST") ?? "threadripper",
     image: env.get("XNET_N6_IMAGE") ?? env.get("XNET_N3_IMAGE") ?? "xnet-netns:alpine3.25-n3",
-    tools: env.get("XNET_TOOLS_DIR") ?? "/home/josh/repos/laputa-systems/xnet/.work/tools/release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2",
+    tools: env.get("XNET_TOOLS_DIR") ?? "/home/josh/repos/laputa-systems/xnet/.work/tools/release-8303f25fb8bbb90a7e740ec895511c4a959f67ad",
     stage: env.get("XNET_STAGE") ?? "/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-goodput",
     bin: env.get("XNET_GOODPUT_BIN_REMOTE") ?? "/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-goodput-target/release/goodput",
     relay_bin: e"XNET_RELAY_BIN" ?? null,

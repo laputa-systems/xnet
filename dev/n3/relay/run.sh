@@ -8,7 +8,7 @@ here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 repo=$(CDPATH='' cd -- "$here/../../.." && pwd)
 host=${XNET_HOST:-threadripper}
 stage=${XNET_STAGE:-/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-n3-d-relay}
-linux_tools=${XSH_LINUX_DIR:-/home/josh/repos/laputa-systems/xnet/.work/tools/release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2}
+linux_tools=${XSH_LINUX_DIR:-/home/josh/repos/laputa-systems/xnet/.work/tools/release-8303f25fb8bbb90a7e740ec895511c4a959f67ad}
 image="alpine@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e"
 source_commit=$(git -C "$repo" rev-parse HEAD 2>/dev/null || printf unknown)
 
@@ -23,8 +23,8 @@ tar --no-xattrs -cf - -C "$repo" xsht-config.ini | ssh -o BatchMode=yes "$host" 
 ssh -o BatchMode=yes "$host" "set -eu
   xsh_sha=\$(sha256sum '$linux_tools/xsh' | cut -d' ' -f1)
   xsht_sha=\$(sha256sum '$linux_tools/xsht' | cut -d' ' -f1)
-  [ \"\$xsh_sha\" = a0a332d49c2f89129bb878865d9ae92c9e448893d992ff4a3bb37f01cc5a5ca1 ]
-  [ \"\$xsht_sha\" = 3c94380c0c9ec8f32a25b1bce88938febc6a9f2220d483634c6dec9ed5daacee ]
+  [ \"\$xsh_sha\" = bd0871b64f165c83db5c4ca4f4af838ede26d2018e5605d4c44f3caff44c90de ]
+  [ \"\$xsht_sha\" = 4218a57b2674ce5481bb60469dbd300ffdb4d07b5f82afd78a7442f15435d631 ]
   cp '$linux_tools/xsh' '$linux_tools/xsht' '$stage/bin/'
   chmod 755 '$stage/bin/xsh' '$stage/bin/xsht'
 "

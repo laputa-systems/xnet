@@ -30,9 +30,9 @@ use env
 use process
 use time
 
-const XSH_SHA_LINUX_X86_64 = "a0a332d49c2f89129bb878865d9ae92c9e448893d992ff4a3bb37f01cc5a5ca1"
-const XSHT_SHA_LINUX_X86_64 = "3c94380c0c9ec8f32a25b1bce88938febc6a9f2220d483634c6dec9ed5daacee"
-const TOOL_PIN = "release-72cf45b24b4dbb02ef9ff7f34cef86637dbacdd2"
+const XSH_SHA_LINUX_X86_64 = "bd0871b64f165c83db5c4ca4f4af838ede26d2018e5605d4c44f3caff44c90de"
+const XSHT_SHA_LINUX_X86_64 = "4218a57b2674ce5481bb60469dbd300ffdb4d07b5f82afd78a7442f15435d631"
+const TOOL_PIN = "release-8303f25fb8bbb90a7e740ec895511c4a959f67ad"
 
 type ProcOut = {exit: Int, stdout: Str, stderr: Str}
 

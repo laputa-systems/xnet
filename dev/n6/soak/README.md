@@ -160,7 +160,10 @@ idx 101 relay failure caused by staging cleanup mid-run); see its `NOTES.md`.
 `receipts/qualification-r3/` — a qualification attempt on `3ed976e` stopped
 at 3 h 52 m for the host (117 events, 1 failed: idx 34 NAT fallback timeout
 k9, the same signature as r2 idx 95), root cause fixed in PR #52 (`48864c2`);
-see its `NOTES.md`. A clean 4 h qualification re-run is pending.
+see its `NOTES.md`. `receipts/qualification-r4/` — the clean 4 h
+qualification on the fixed tree (`7154e6e`, XSH M3 pin): **PASS** (`N6_SOAK
+PASS duration_s=14424 events=122 failures=0 pss_final_kb=10284
+rss_max_kb=39224 fd_max=9 cpu_ms_per_s_mean=25`); see its `NOTES.md`.
 
 ## Commands
 

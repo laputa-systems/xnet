@@ -1,0 +1,19 @@
+== xnet rebuilt optimized relay: n3 netns parity requalification (main 7154e6e, XSH M3 pin) ==
+case=N6-B-004, N6-B-UNIT-004
+qualification_claim=false
+measurement_only=true
+kind=requalification-netns-parity
+date=2027-01-01T19:04Z..2027-01-01T19:43Z
+xnet_commit=7154e6e1feb18fff4e08ea3223ba21a232749e49
+relay_bin=/home/josh/repos/laputa-systems/xnet/.work/tmp/win-bin/xnet-relay-optimized
+relay_sha256=527d28ccc883f8cb0eeace389566ab64741ac32c9dbc51bbeb8742b1049f6d20 relay_bytes=65226856
+relay_note=rebuilt 2027-01-01 from xnet 7154e6e + XSH compiler 3765de693 (optimized hybrid, 114/131 functions); see compiled-relay-adapter-rebuild-7154e6e.txt
+host=threadripper Linux 7.3.9-0-stable x86_64
+image=xnet-netns:alpine3.25-n3 sha256:8f5354a1ac476589bbb64be54735da2b5bd7e3cfa2146472cd610bbc958117c6
+tools=release-9dd90cb10... (xsh e5aba37f... 32149608 B, xsht 2d792c24... 48425704 B)
+command=(XNET_STAGE=/home/josh/repos/laputa-systems/xnet/.work/tmp/win-n3-stage XNET_RECEIPT_DEST=<worktree>/tests/netns/receipts/compiled-relay-rebuild sh tests/netns/run-n3.sh --relay-bin /home/josh/repos/laputa-systems/xnet/.work/tmp/win-bin/xnet-relay-optimized n3-direct-relay n3-relay-zero-plaintext n3-outage-expiry n3-impairment n3-discovery-migration n3-daemon n3-bench)
+result=ALL N3 SECTIONS PASSED: n3-direct-relay n3-relay-zero-plaintext n3-outage-expiry n3-impairment n3-discovery-migration n3-daemon n3-bench (run-n3 exit=0)
+relay_selection=every section receipt logs `relay-selection relay-mode=compiled relay-bin=/xnet-relay sha256=527d28cc...`
+receipts=tests/netns/receipts/compiled-relay-rebuild/ (n3-direct-relay.txt, n3-zero-plaintext.txt, n3-outage.txt, n3-impairment.txt, n3-discovery-migration.txt, n3-daemon.txt, n3-bench.{txt,json,md}, n3-loopback-selftest.json)
+n3_bench=relay RTT p50=208.2 us p95=569.9 us (500/500); UDP blast sent=2000 x 1200 B offered 167.29 Mbps sink 169.41 Mbps (elapsed 114 ms); relay summary accepted=2 binds=2 rejections=0 forwarded_frames=3004 forwarded_bytes=2704464 backpressure=0; adapter_mode=c
+note=this requalifies the rebuilt optimized relay on functional parity (netns sections); the earlier compiled-relay gate receipt (compiled-relay-x86_64-linux-musl.txt, debug hybrid 2bbf0d5f...) is superseded by these receipts plus the measured optimized-relay/C-adapter and dual-optimized numbers in xsh-adapter-hybrid-measured.txt. A same-session interpreted-vs-compiled relay gate receipt was not re-run in this window.

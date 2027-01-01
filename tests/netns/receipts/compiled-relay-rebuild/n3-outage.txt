@@ -1,0 +1,276 @@
+== environment ==
+source-commit: 7154e6e1feb18fff4e08ea3223ba21a232749e49
+xnet-commit: 09fcdc447e1e1ece82fea1f2d3e6cf29d6d0ace3
+xnet-image-id: sha256:02080a6f67cefd37a41d6d60884484529161fe3dea4dc739a85e0c3715ce8e4d
+xnet-root: /xnet
+base-image: alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+kernel: Linux 7.3.9-0-stable x86_64
+alpine-release: 3.25.1
+host-netns: net:[4026532906]
+host-links: lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> ;
+apk-iproute2: iproute2
+apk-iproute2-tc: iproute2-tc
+apk-wireguard-tools: wireguard-tools
+apk-nftables: nftables
+apk-tcpdump: tcpdump
+apk-openssl: openssl
+apk-build-base: build-base
+iproute2-version: ip utility, iproute2-7.3.0
+tc-version: tc utility, iproute2-7.3.0
+wg-version: wireguard-tools v1.0.20260223 - https://git.zx2c4.com/wireguard-tools/
+nft-version: nftables v1.1.7 (Commodore Bullmoose #8)
+tcpdump-version: tcpdump version 4.99.7
+openssl-version: OpenSSL 3.5.10 1 Dec 2026 (Library: OpenSSL 3.5.10 1 Dec 2026)
+xsh-version: xsh 0.0.1 (9dd90cb10f2abd04420fc06fe99a5418b279f99a)
+xsh-sha256: e5aba37fe0a5d0673f47422f4be63c1d586c615d1b9896cdec93ffca3526fc69
+wireguard-module: loaded
+== section: n3-outage-expiry ==
+relay-mode=compiled relay-bin=/xnet-relay sha256=527d28ccc883f8cb0eeace389566ab64741ac32c9dbc51bbeb8742b1049f6d20
+$ ip -n hub link add br0 type bridge
+$ ip -n hub link set br0 type bridge stp_state 0 forward_delay 0
+$ ip -n hub link set p-a master br0
+$ ip -n hub link set p-b master br0
+$ ip -n hub link set p-s master br0
+topology: hub bridge; a=10.99.1.1/24 b=10.99.1.2/24 svc=10.99.1.3/24
+staging repository copy for native builds: /xnet -> /tmp/xnet-n3-n3-outage-expiry.oHJgCl/build-repo
+adapter-binary: /tmp/xnet-n3-n3-outage-expiry.oHJgCl/build-repo/native/adapter/xnet-adapter bytes=20398240
+ca: /tmp/xnet-n3-n3-outage-expiry.oHJgCl/certs/ca.pem ca-sha256=kGDPSdoRclSpbkVC6orxxBx2A90g/e3c81UE7p9+aNs=
+certificate: name=ctrl san=DNS:ctrl chain=/tmp/xnet-n3-n3-outage-expiry.oHJgCl/certs/chain.pem
+certificate: name=relay-a san=DNS:relay-a chain=/tmp/xnet-n3-n3-outage-expiry.oHJgCl/certs/chain-relay-a.pem
+relay-config: /tmp/xnet-n3-n3-outage-expiry.oHJgCl/relay/relay.json relay=relay-a
+relay-selection: relay-mode=compiled relay-bin=/xnet-relay sha256=527d28ccc883f8cb0eeace389566ab64741ac32c9dbc51bbeb8742b1049f6d20
+relay-ready: relay listening=0.0.0.0:443 relay=relay-a
+relay-started: pid=2516 entry=relay-mode=compiled relay-bin=/xnet-relay sha256=527d28ccc883f8cb0eeace389566ab64741ac32c9dbc51bbeb8742b1049f6d20
+controller-config: /tmp/xnet-n3-n3-outage-expiry.oHJgCl/ctrl/controller.json lease_ms=60000 db=/tmp/xnet-n3-n3-outage-expiry.oHJgCl/ctrl/registry.sqlite relay=relay-a
+$ ip netns exec svc /xsh /xnet/src/control/controller.xsh serve --config /tmp/xnet-n3-n3-outage-expiry.oHJgCl/ctrl/controller.json --stop-file /tmp/xnet-n3-n3-outage-expiry.oHJgCl/ctrl/stop --ready-file /tmp/xnet-n3-n3-outage-expiry.oHJgCl/ctrl/ready &
+controller-started: pid=2532 ready=/tmp/xnet-n3-n3-outage-expiry.oHJgCl/ctrl/ready log=
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-outage-expiry.oHJgCl/ctrl/controller.json --device alpha --ttl-ms 120000 --name inv-alpha-1 --out /tmp/xnet-n3-n3-outage-expiry.oHJgCl/invite-alpha.bin
+invitation id=inv-alpha-1 expires_ms=1798832619736
+invitation: device=alpha out=/tmp/xnet-n3-n3-outage-expiry.oHJgCl/invite-alpha.bin mode=600 bytes=90
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-outage-expiry.oHJgCl/ctrl/controller.json --device beta --ttl-ms 120000 --name inv-beta-2 --out /tmp/xnet-n3-n3-outage-expiry.oHJgCl/invite-beta.bin
+invitation id=inv-beta-2 expires_ms=1798832619758
+invitation: device=beta out=/tmp/xnet-n3-n3-outage-expiry.oHJgCl/invite-beta.bin mode=600 bytes=89
+agent-perms: config=/tmp/xnet-n3-n3-outage-expiry.oHJgCl/config/alpha.json mode=600 state_dir=/tmp/xnet-n3-n3-outage-expiry.oHJgCl/state/alpha mode=700
+$ env XNET_AGENT_PATH=/tmp/xnet-n3-n3-outage-expiry.oHJgCl/config/alpha.json /xsh /xnet/tests/netns/validate_agent
+agent-ok device=alpha interface=wg0 controller=ctrl
+agent-config: device=alpha path=/tmp/xnet-n3-n3-outage-expiry.oHJgCl/config/alpha.json
+agent-perms: config=/tmp/xnet-n3-n3-outage-expiry.oHJgCl/config/beta.json mode=600 state_dir=/tmp/xnet-n3-n3-outage-expiry.oHJgCl/state/beta mode=700
+$ env XNET_AGENT_PATH=/tmp/xnet-n3-n3-outage-expiry.oHJgCl/config/beta.json /xsh /xnet/tests/netns/validate_agent
+agent-ok device=beta interface=wg0 controller=ctrl
+agent-config: device=beta path=/tmp/xnet-n3-n3-outage-expiry.oHJgCl/config/beta.json
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-outage-expiry.oHJgCl/config/alpha.json --invitation /tmp/xnet-n3-n3-outage-expiry.oHJgCl/invite-alpha.bin
+enrolled device=alpha v4=100.64.0.1 v6=fd00::1
+enrolled-addresses: device=alpha v4=100.64.0.1 v6=fd00::1
+enroll: device=alpha ns=a
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-outage-expiry.oHJgCl/config/beta.json --invitation /tmp/xnet-n3-n3-outage-expiry.oHJgCl/invite-beta.bin
+enrolled device=beta v4=100.64.0.2 v6=fd00::2
+enrolled-addresses: device=beta v4=100.64.0.2 v6=fd00::2
+enroll: device=beta ns=b
+$ /xsh /xnet/src/control/controller.xsh policy-set --config /tmp/xnet-n3-n3-outage-expiry.oHJgCl/ctrl/controller.json --policy /tmp/xnet-n3-n3-outage-expiry.oHJgCl/policy-all.json
+policy rules=1 stored=true
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-outage-expiry.oHJgCl/config/alpha.json
+sync device=alpha generation=2 peers=1 active=1
+sync: device=alpha generation=2
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-outage-expiry.oHJgCl/config/beta.json
+sync device=beta generation=2 peers=1 active=1
+sync: device=beta generation=2
+adapter-mode: alpha mode=direct state=/tmp/xnet-n3-n3-outage-expiry.oHJgCl/state/alpha/adapter-beta.state
+adapter-mode: beta mode=direct state=/tmp/xnet-n3-n3-outage-expiry.oHJgCl/state/beta/adapter-alpha.state
+$ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9861 5000 &
+probe-server-ready: ready 100.64.0.2 9861;
+$ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9861 XNET-N3-OUTAGE-DIRECT-BASELINE 5000
+ready 100.64.0.1 47589
+reply 30 match=yes
+udp-echo: a -> b delivered payload bytes=30
+probe-server-done: ready 100.64.0.2 9861;echoed 30;
+-- N3-E-NEG-001: relay stopped; direct traffic unaffected --
+relay-stop: touched stop file /tmp/xnet-n3-n3-outage-expiry.oHJgCl/relay.stop
+relay-stopped: pid=2516 log=relay listening=0.0.0.0:443 relay=relay-a;relay summary accepted=0 binds=0 rejections=0 forwarded_frames=0 forwarded_bytes=0 backpressure=0;
+$ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9862 5000 &
+probe-server-ready: ready 100.64.0.2 9862;
+$ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9862 XNET-N3-OUTAGE-DIRECT-RELAY-DOWN 5000
+ready 100.64.0.1 51894
+reply 32 match=yes
+udp-echo: a -> b delivered payload bytes=32
+probe-server-done: ready 100.64.0.2 9862;echoed 32;
+$ ip netns exec b /xsh /xnet/tests/n1/probe tcp-server 100.64.0.2 9863 5000 &
+probe-server-ready: ready 100.64.0.2 9863;
+$ ip netns exec a /xsh /xnet/tests/n1/probe tcp-client 100.64.0.1 100.64.0.2 9863 XNET-N3-OUTAGE-DIRECT-RELAY-DOWN-TCP 5000
+reply 36 match=yes
+tcp-echo: a -> b delivered payload bytes=36
+probe-server-done: ready 100.64.0.2 9863;echoed 36;
+adapter-mode: alpha mode=direct state=/tmp/xnet-n3-n3-outage-expiry.oHJgCl/state/alpha/adapter-beta.state
+PASS: N3-E-NEG-001 outage: relay stopped and direct path traffic was unaffected
+relay-selection: relay-mode=compiled relay-bin=/xnet-relay sha256=527d28ccc883f8cb0eeace389566ab64741ac32c9dbc51bbeb8742b1049f6d20
+relay-ready: relay listening=0.0.0.0:443 relay=relay-a
+relay-started: pid=2971 entry=relay-mode=compiled relay-bin=/xnet-relay sha256=527d28ccc883f8cb0eeace389566ab64741ac32c9dbc51bbeb8742b1049f6d20
+-- N3-E-NEG-001: relay-only traffic fails while relay is stopped --
+agent-underlay: device=alpha peers={}
+agent-underlay: device=beta peers={}
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-outage-expiry.oHJgCl/config/alpha.json
+sync device=alpha generation=2 peers=1 active=1
+sync: device=alpha generation=2
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-outage-expiry.oHJgCl/config/beta.json
+sync device=beta generation=2 peers=1 active=1
+sync: device=beta generation=2
+adapter-mode: alpha mode=relay state=/tmp/xnet-n3-n3-outage-expiry.oHJgCl/state/alpha/adapter-beta.state
+adapter-mode: beta mode=relay state=/tmp/xnet-n3-n3-outage-expiry.oHJgCl/state/beta/adapter-alpha.state
+$ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9864 6000 &
+probe-server-ready: ready 100.64.0.2 9864;
+$ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9864 XNET-N3-OUTAGE-RELAY-BASELINE 6000
+ready 100.64.0.1 42845
+reply 29 match=yes
+udp-echo: a -> b delivered payload bytes=29
+probe-server-done: ready 100.64.0.2 9864;echoed 29;
+relay-stop: touched stop file /tmp/xnet-n3-n3-outage-expiry.oHJgCl/relay.stop
+relay-stopped: pid=2971 log=relay listening=0.0.0.0:443 relay=relay-a;relay frame kind=Bind device=alpha grant_bytes=79 result=BindAck;relay frame kind=Bind device=beta grant_bytes=78 result=BindAck;relay frame kind=Send device=alpha peer=beta payload_bytes=96 result=Deliver;relay frame kind=Deliver device=alpha peer=beta payload_bytes=96 result=Queued;relay frame kind=Send device=beta peer=alpha payload_bytes=96 result=Deliver;relay frame kind=Deliver device=beta peer=alpha payload_bytes=96 result=Queued;relay summary accepted=2 binds=2 rejections=0 forwarded_frames=2 forwarded_bytes=224 backpressure=0;
+$ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9865 2000 &
+probe-server-ready: ready 100.64.0.2 9865;
+denied-udp-probe: outage-relay-only-udp exit=3 output=ready 100.64.0.1 46417;err: net-timeout: recv_from: no datagram arrived in time;executable: /xsh;at /xnet/tests/n1/probe:52:13-52:50
+PASS: denied-udp: outage-relay-only-udp to 100.64.0.2:9865 dropped (no reply)
+$ ip netns exec b /xsh /xnet/tests/n1/probe tcp-server 100.64.0.2 9866 2000 &
+probe-server-ready: ready 100.64.0.2 9866;
+denied-tcp-probe: outage-relay-only-tcp exit=3 output=err: net-connect-timeout: net.connect: 100.64.0.2:9866: timed out;executable: /xsh;at /xnet/tests/n1/probe:88:14-88:77
+PASS: denied-tcp: outage-relay-only-tcp to 100.64.0.2:9866 dropped (no reply)
+PASS: N3-E-NEG-001 outage: relay-only traffic failed after relay stop
+relay-selection: relay-mode=compiled relay-bin=/xnet-relay sha256=527d28ccc883f8cb0eeace389566ab64741ac32c9dbc51bbeb8742b1049f6d20
+relay-ready: relay listening=0.0.0.0:443 relay=relay-a
+relay-started: pid=3271 entry=relay-mode=compiled relay-bin=/xnet-relay sha256=527d28ccc883f8cb0eeace389566ab64741ac32c9dbc51bbeb8742b1049f6d20
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-outage-expiry.oHJgCl/config/alpha.json
+sync device=alpha generation=2 peers=1 active=1
+sync: device=alpha generation=2
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-outage-expiry.oHJgCl/config/beta.json
+sync device=beta generation=2 peers=1 active=1
+sync: device=beta generation=2
+adapter-mode: alpha mode=relay state=/tmp/xnet-n3-n3-outage-expiry.oHJgCl/state/alpha/adapter-beta.state
+adapter-mode: beta mode=relay state=/tmp/xnet-n3-n3-outage-expiry.oHJgCl/state/beta/adapter-alpha.state
+$ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9867 8000 &
+probe-server-ready: ready 100.64.0.2 9867;
+$ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9867 XNET-N3-OUTAGE-RELAY-RESTORED 8000
+ready 100.64.0.1 42331
+reply 29 match=yes
+udp-echo: a -> b delivered payload bytes=29
+probe-server-done: ready 100.64.0.2 9867;echoed 29;
+outage-relay-restored-state: alpha=from_wg_pkts=2;from_wg_bytes=192;from_underlay_pkts=2;from_underlay_bytes=192;drops=2;oversized=0;relay_connects=2;relay_errors=5;relay_frames_tx=4;relay_frames_rx=4;mode=relay;peer=; beta=from_wg_pkts=2;from_wg_bytes=192;from_underlay_pkts=2;from_underlay_bytes=192;drops=0;oversized=0;relay_connects=2;relay_errors=5;relay_frames_tx=4;relay_frames_rx=4;mode=relay;peer=;
+-- N3-E-NEG-001: controller outage bound by lease expiry --
+controller-stop: touched stop file /tmp/xnet-n3-n3-outage-expiry.oHJgCl/ctrl/stop
+controller-stopped: pid=2532 log=serving name=ctrl listen=0.0.0.0:8443;
+controller-config: /tmp/xnet-n3-n3-outage-expiry.oHJgCl/ctrl/controller.json lease_ms=12000 db=/tmp/xnet-n3-n3-outage-expiry.oHJgCl/ctrl/registry.sqlite relay=relay-a
+$ ip netns exec svc /xsh /xnet/src/control/controller.xsh serve --config /tmp/xnet-n3-n3-outage-expiry.oHJgCl/ctrl/controller.json --stop-file /tmp/xnet-n3-n3-outage-expiry.oHJgCl/ctrl/stop --ready-file /tmp/xnet-n3-n3-outage-expiry.oHJgCl/ctrl/ready &
+controller-started: pid=3723 ready=/tmp/xnet-n3-n3-outage-expiry.oHJgCl/ctrl/ready log=
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-outage-expiry.oHJgCl/ctrl/controller.json --device alpha --ttl-ms 120000 --name inv-alpha-3 --out /tmp/xnet-n3-n3-outage-expiry.oHJgCl/invite-alpha-short.bin
+invitation id=inv-alpha-3 expires_ms=1798832629480
+invitation: device=alpha out=/tmp/xnet-n3-n3-outage-expiry.oHJgCl/invite-alpha-short.bin mode=600 bytes=90
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-outage-expiry.oHJgCl/ctrl/controller.json --device beta --ttl-ms 120000 --name inv-beta-4 --out /tmp/xnet-n3-n3-outage-expiry.oHJgCl/invite-beta-short.bin
+invitation id=inv-beta-4 expires_ms=1798832629500
+invitation: device=beta out=/tmp/xnet-n3-n3-outage-expiry.oHJgCl/invite-beta-short.bin mode=600 bytes=89
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-outage-expiry.oHJgCl/config/alpha.json --invitation /tmp/xnet-n3-n3-outage-expiry.oHJgCl/invite-alpha-short.bin
+enrolled device=alpha v4=100.64.0.1 v6=fd00::1
+enrolled-addresses: device=alpha v4=100.64.0.1 v6=fd00::1
+enroll: device=alpha ns=a
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-outage-expiry.oHJgCl/config/beta.json --invitation /tmp/xnet-n3-n3-outage-expiry.oHJgCl/invite-beta-short.bin
+enrolled device=beta v4=100.64.0.2 v6=fd00::2
+enrolled-addresses: device=beta v4=100.64.0.2 v6=fd00::2
+enroll: device=beta ns=b
+$ /xsh /xnet/src/control/controller.xsh policy-set --config /tmp/xnet-n3-n3-outage-expiry.oHJgCl/ctrl/controller.json --policy /tmp/xnet-n3-n3-outage-expiry.oHJgCl/policy-all.json
+policy rules=1 stored=true
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-outage-expiry.oHJgCl/config/alpha.json
+sync device=alpha generation=2 peers=1 active=1
+sync: device=alpha generation=2
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-outage-expiry.oHJgCl/config/beta.json
+sync device=beta generation=2 peers=1 active=1
+sync: device=beta generation=2
+$ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9868 4000 &
+probe-server-ready: ready 100.64.0.2 9868;
+$ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9868 XNET-N3-OUTAGE-SHORT-LEASE 4000
+ready 100.64.0.1 34425
+reply 26 match=yes
+udp-echo: a -> b delivered payload bytes=26
+probe-server-done: ready 100.64.0.2 9868;echoed 26;
+controller-stop: touched stop file /tmp/xnet-n3-n3-outage-expiry.oHJgCl/ctrl/stop
+controller-stopped: pid=3723 log=serving name=ctrl listen=0.0.0.0:8443;
+$ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9869 4000 &
+probe-server-ready: ready 100.64.0.2 9869;
+$ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.1 0 100.64.0.2 9869 XNET-N3-OUTAGE-LEASE-PERSISTS 4000
+ready 100.64.0.1 44985
+reply 29 match=yes
+udp-echo: a -> b delivered payload bytes=29
+probe-server-done: ready 100.64.0.2 9869;echoed 29;
+outage: waiting 13s for the 12s lease window to elapse
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-outage-expiry.oHJgCl/config/alpha.json
+sync device=alpha lease-expired
+outage-alpha-sync: exit=0 output=sync device=alpha lease-expired
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-outage-expiry.oHJgCl/config/beta.json
+sync device=beta lease-expired
+outage-beta-sync: exit=0 output=sync device=beta lease-expired
+$ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9870 2000 &
+probe-server-ready: ready 100.64.0.2 9870;
+denied-udp-probe: outage-after-lease exit=3 output=ready 100.64.0.1 54338;err: net-io: send_to: 100.64.0.2:9870: Network unreachable (os error 101);executable: /xsh;at /xnet/tests/n1/probe:51:11-51:53
+PASS: denied-udp: outage-after-lease to 100.64.0.2:9870 dropped (no reply)
+PASS: N3-E-NEG-001 expiry: controller outage bounded by lease expiry; peers/routes/adapters removed and traffic failed
+-- N3-E-NEG-001: restart controller; expired lease stays refused --
+$ ip netns exec svc /xsh /xnet/src/control/controller.xsh serve --config /tmp/xnet-n3-n3-outage-expiry.oHJgCl/ctrl/controller.json --stop-file /tmp/xnet-n3-n3-outage-expiry.oHJgCl/ctrl/stop --ready-file /tmp/xnet-n3-n3-outage-expiry.oHJgCl/ctrl/ready &
+controller-started: pid=3924 ready=/tmp/xnet-n3-n3-outage-expiry.oHJgCl/ctrl/ready log=
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-outage-expiry.oHJgCl/config/alpha.json
+sync device=alpha lease-expired
+outage-alpha-after-restart: exit=0 output=sync device=alpha lease-expired
+$ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.2 9871 2000 &
+probe-server-ready: ready 100.64.0.2 9871;
+denied-udp-probe: outage-after-restart-refused exit=3 output=ready 100.64.0.1 47466;err: net-io: send_to: 100.64.0.2:9871: Network unreachable (os error 101);executable: /xsh;at /xnet/tests/n1/probe:51:11-51:53
+PASS: denied-udp: outage-after-restart-refused to 100.64.0.2:9871 dropped (no reply)
+PASS: N3-E-NEG-001 restart: controller restart did not silently renew an expired lease
+-- N3-E-NEG-001: recover by revoking expired devices and re-enrolling --
+$ /xsh /xnet/src/control/controller.xsh revoke --config /tmp/xnet-n3-n3-outage-expiry.oHJgCl/ctrl/controller.json --device alpha
+revoked device=alpha revoked_at_ms=1798832524523 generation=3
+$ /xsh /xnet/src/control/controller.xsh revoke --config /tmp/xnet-n3-n3-outage-expiry.oHJgCl/ctrl/controller.json --device beta
+revoked device=beta revoked_at_ms=1798832524536 generation=4
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-outage-expiry.oHJgCl/ctrl/controller.json --device alpha --ttl-ms 120000 --name inv-alpha-5 --out /tmp/xnet-n3-n3-outage-expiry.oHJgCl/invite-alpha-reenroll.bin
+invitation id=inv-alpha-5 expires_ms=1798832644552
+invitation: device=alpha out=/tmp/xnet-n3-n3-outage-expiry.oHJgCl/invite-alpha-reenroll.bin mode=600 bytes=90
+$ /xsh /xnet/src/control/controller.xsh invite --config /tmp/xnet-n3-n3-outage-expiry.oHJgCl/ctrl/controller.json --device beta --ttl-ms 120000 --name inv-beta-6 --out /tmp/xnet-n3-n3-outage-expiry.oHJgCl/invite-beta-reenroll.bin
+invitation id=inv-beta-6 expires_ms=1798832644574
+invitation: device=beta out=/tmp/xnet-n3-n3-outage-expiry.oHJgCl/invite-beta-reenroll.bin mode=600 bytes=89
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-outage-expiry.oHJgCl/config/alpha.json --invitation /tmp/xnet-n3-n3-outage-expiry.oHJgCl/invite-alpha-reenroll.bin
+enrolled device=alpha v4=100.64.0.3 v6=fd00::3
+enrolled-addresses: device=alpha v4=100.64.0.3 v6=fd00::3
+enroll: device=alpha ns=a
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh enroll --agent /tmp/xnet-n3-n3-outage-expiry.oHJgCl/config/beta.json --invitation /tmp/xnet-n3-n3-outage-expiry.oHJgCl/invite-beta-reenroll.bin
+enrolled device=beta v4=100.64.0.4 v6=fd00::4
+enrolled-addresses: device=beta v4=100.64.0.4 v6=fd00::4
+enroll: device=beta ns=b
+$ ip netns exec a /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-outage-expiry.oHJgCl/config/alpha.json
+sync device=alpha generation=6 peers=1 active=1
+sync: device=alpha generation=6
+$ ip netns exec b /xsh /xnet/src/node/agent.xsh sync --agent /tmp/xnet-n3-n3-outage-expiry.oHJgCl/config/beta.json
+sync device=beta generation=6 peers=1 active=1
+sync: device=beta generation=6
+outage-reenroll-state: alpha-route=100.64.0.4 dev wg0 src 100.64.0.3 uid 0 ;    cache ; alpha-wg-peers=1 alpha-old-v4-present=0
+$ ip netns exec b /xsh /xnet/tests/n1/probe udp-server 100.64.0.4 9872 8000 &
+probe-server-ready: ready 100.64.0.4 9872;
+$ ip netns exec a /xsh /xnet/tests/n1/probe udp-client 100.64.0.3 0 100.64.0.4 9872 XNET-N3-OUTAGE-RESUMED 8000
+ready 100.64.0.3 58283
+reply 22 match=yes
+udp-echo: a -> b delivered payload bytes=22
+probe-server-done: ready 100.64.0.4 9872;echoed 22;
+$ ip netns exec b /xsh /xnet/tests/n1/probe tcp-server 100.64.0.4 9873 8000 &
+probe-server-ready: ready 100.64.0.4 9873;
+$ ip netns exec a /xsh /xnet/tests/n1/probe tcp-client 100.64.0.3 100.64.0.4 9873 XNET-N3-OUTAGE-RESUMED-TCP 8000
+reply 26 match=yes
+tcp-echo: a -> b delivered payload bytes=26
+probe-server-done: ready 100.64.0.4 9873;echoed 26;
+$ /xsh /xnet/src/control/controller.xsh status --config /tmp/xnet-n3-n3-outage-expiry.oHJgCl/ctrl/controller.json
+generation=6
+device=alpha active=true v4=100.64.0.3 v6=fd00::3 revoked_at_ms=-1 lease_issued_ms=1798832524598 lease_expires_ms=1798832536598
+device=beta active=true v4=100.64.0.4 v6=fd00::4 revoked_at_ms=-1 lease_issued_ms=1798832524655 lease_expires_ms=1798832536655
+invitations=4
+policy_rules=1
+dns_zone=none split_rules=0
+routes=0
+controller-status: generation=6
+device=alpha active=true v4=100.64.0.3 v6=fd00::3 revoked_at_ms=-1 lease_issued_ms=1798832524598 lease_expires_ms=1798832536598
+device=beta active=true v4=100.64.0.4 v6=fd00::4 revoked_at_ms=-1 lease_issued_ms=1798832524655 lease_expires_ms=1798832536655
+invitations=4
+policy_rules=1
+dns_zone=none split_rules=0
+routes=0
+PASS: N3-E-NEG-001 outage/expiry qualification passed (generation 2 -> 6 after re-enrollment; stale self addresses removed)

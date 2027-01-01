@@ -1,5 +1,48 @@
 # xnet — campaign handoff
 
+## Resume update: 2027-01-01 release window (r4 soak PASS; dual-optimized XSH adapter measured)
+
+- **r4 soak PASS** (`qualification-r4`, PR #60, main `b7670c4`; receipt
+  `dev/n6/soak/receipts/qualification-r4/`): `N6_SOAK PASS duration_s=14424
+  events=122 failures=0 pss_final_kb=10284 rss_max_kb=39224 fd_max=9
+  cpu_ms_per_s_mean=25`, xnet `7154e6e`, 14:49:46Z–18:50:10Z, loadavg
+  19.35→6.50; recovery p50/p95/max controller_outage 16,600/30,070/30,570 ms,
+  nat_rebind 9,260/12,790/24,600 ms, relay_failure 4,220/10,310/11,650 ms,
+  suspend_resume 3,110/4,130/7,840 ms. Residual unchanged (no relay→client
+  keepalive; half-open binding up to 120 s idle; 45 s fallback bound).
+- **M3 pin** `release-9dd90cb10…` (PR #59; `sources.lock.json` + scripts).
+- **Rebuilt hybrid binaries at `7154e6e`/XSH `3765de693`**
+  (`dev/n6/native-compile/receipts/compiled-relay-adapter-rebuild-7154e6e.txt`):
+  optimized relay `527d28cc…` 65,226,856 B, optimized XSH adapter
+  `55aecd1e…` 63,421,800 B (48/77 functions), C adapter `829ad19a…` 42,536 B.
+  Slightly different bytes from the earlier `98c85743…`/`528876f0…` rebuild
+  (same closures; package outdir path differs; not bit-reproducible).
+- **Dual-optimized XSH adapter bench** (`dev/n6/goodput/receipts/xsh-adapter/summary.md`,
+  `dev/n6/native-compile/receipts/xsh-adapter-hybrid-measured.txt`):
+  - saturation (median 5): relay-c C control **375.77 Mbps**, relay-xsh
+    interpreted 203.49, **relay-xsh compiled 275.92 Mbps (+35.6% / 1.36×)**;
+    adapter CPU 54,282 vs 71,855 ms/GiB (−24.5%); relay CPU 27,741 vs 35,868;
+    RTT p50 427 vs 412 µs; 73.4% of C control (interpreted 54.1%);
+  - sweep 50–250 Mbps: sweep-relay-c ≥250 Mbps ≤1%; sweep-relay-xsh
+    interpreted ≤1% 200 Mbps (250 → 9.787%), **compiled ≥250 Mbps (250 →
+    0.587%)**, ≤0.1% 200 Mbps;
+  - idle PSS: compiled **35,405,824 B** vs interpreted 21,743,616 B (+62.8%)
+    vs C 1,085,440 B (`dev/n6/native-compile/receipts/xsh-adapter-idle-*.txt`);
+  - traffic sampler (1 kHz): 16,384 samples, 353 attributed (2.2%), **100% of
+    attributed in compiled functions** (name_ok 46.2%, encode_relay 20.4% +
+    618.6 MB alloc, decode_relay 9.9%, decode_stream 9.6%, encode_send 4.5%);
+    16,031 unattributed (interpreted loop); boundary ≈1.14 s (~10% of wall,
+    2.4–2.9 µs/call). Compiler priorities: captured top-level variables;
+    module handles as params/results; boundary cost; allocations;
+    `native-lex coverage --hybrid`.
+  - Not re-run: direct-xsh with the compiled adapter, netns n6-adapter-xsh
+    with the knob; same-session interpreted-relay gate receipt.
+- **Rebuilt-relay n3 parity** (`tests/netns/receipts/compiled-relay-rebuild/`,
+  `compiled-relay-rebuild-n3-7154e6e.txt`): all 7 sections PASS with
+  `--relay-bin` `527d28cc…` (`relay-mode=compiled` logged).
+- Threadripper scratch from the window (`.work/tmp/win-*`, `n6-soak/r4`
+  stage) was removed after the receipts were committed.
+
 ## Resume update: daemon-supervised relay loopback (2026-12-31)
 
 On Xnet `acd7dbfe355867949d7bb7e4b6a33b909c20dd5e`,
@@ -179,8 +222,9 @@ is in git on origin (`laputa-systems/xnet`); `.work/` is disposable.
 
 ## Current state
 
-- **Main**: `2d4f285` (`Merge pull request #58 from laputa-systems/lane-win-runbook`),
-  working tree clean.
+- **Main**: `b7670c4` (`Merge pull request #60 from laputa-systems/lane-soak-r4`;
+  PR #59 M3 pin and #60 r4 soak are merged; this PR adds the dual-optimized
+  bench receipts and docs on top), working tree clean.
 - **XSH pin**: `release-9dd90cb10f2abd04420fc06fe99a5418b279f99a` (M3; commit
   `9dd90cb10`; published 2027-01-01T06:45:49Z, 19 assets; 39 commits after
   `8303f25fb`, the first release with `aarch64-apple-darwin` assets since
@@ -207,7 +251,7 @@ is in git on origin (`laputa-systems/xnet`); `.work/` is disposable.
   Planned: `N6-B-UNIT-002` (native compilation), `N5-E-BENCH-002` (unpaced
   saturation), `N7-A-REVIEW-001`, `N7-E-NETNS-001`, `N7-E-NEG-001`,
   `N7-E-REVIEW-001` (N7 owner-gated).
-- **Last checks** (M3 pinned pair above, on lane-xsh-pin-m3 over main `2d4f285`):
+- **Last checks** (M3 pinned pair above, on lane-xsh-adapter-bench over main `7154e6e`/`b7670c4`):
   `xsht check .` clean (236 files), `xsht test` 458 passed / 3 failed / 1
   skipped (the three failures — two in `tests/relay/launch.xsh`, one in
   `tests/relay/stage-host.xsh` — are the pre-existing macOS-host failures;

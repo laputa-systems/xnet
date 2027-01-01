@@ -78,18 +78,38 @@ selected per process environment, **only with `adapter_mode: "xsh"`**:
   `dev/n6/native-compile/adapter-profile.xsh` converts sampler documents into
   a ranked per-function table and an `xsht-profile/1` sites document for
   `native-lex coverage --profile`.
-- Built artifact (xnet `d21efec3`, XSH `3765de693`): package compiled 48 of 77
-  functions, 2 boundary sites in 2 functions; optimized binary sha256
-  `528876f0a54cfeb6afad9a34a5f18ccadd3f85f2461383dc6f431ca4703a2ccf`, 63,421,800 B
-  (`dev/n6/native-compile/receipts/xsh-adapter-hybrid.txt`). All 23 loop
-  transport procs are interpreted (captured top-level variables and module
-  handles as parameters), so the compiled share of the per-datagram hot path is
-  0% by construction.
-- Status: the optimized hybrid adapter was built 2026-12-31T23:38:20Z; the
-  dual-optimized goodput/sweep/idle-PSS/netns measurements are **NOT RUN**
-  because the CoS relayed a principal order at 23:39:09Z to stop all
-  threadripper work (see [owner-decisions.md](owner-decisions.md)). No
-  throughput or memory numbers are claimed yet.
+- Built artifact: package compiled 48 of 77 functions, 2 boundary sites in 2
+  functions (`dev/n6/native-compile/receipts/xsh-adapter-hybrid.txt`, built
+  2026-12-31T23:38:20Z from xnet `d21efec3`, XSH `3765de693`, sha256
+  `528876f0…`, 63,421,800 B). All 23 loop transport procs are interpreted
+  (captured top-level variables and module handles as parameters), so the
+  compiled share of the per-datagram hot path is 0% by construction.
+- **Measured 2027-01-01 (release window; rebuilt at main `7154e6e`/XSH M3 pin:
+  adapter `55aecd1e…` 63,421,800 B, optimized relay `527d28cc…`
+  65,226,856 B; receipt `compiled-relay-adapter-rebuild-7154e6e.txt`, summary
+  `dev/n6/goodput/receipts/xsh-adapter/summary.md`):**
+  - relay-xsh saturation with the compiled adapter: **275.92 Mbps** (262.6–288.1)
+    vs **203.49 Mbps** interpreted (+35.6% / 1.36×) and 375.77 Mbps C adapter
+    control (73.4% of C; interpreted 54.1%); adapter CPU 54,282 vs 71,855
+    ms/GiB (−24.5%); relay CPU 27,741 vs 35,868 ms/GiB (−22.7%); RTT p50/p95
+    426.7/1,018.0 µs vs 411.5/1,367.4;
+  - sustainable sweep 50–250 Mbps: `sweep-relay-xsh` ≤1% **200 → ≥250 Mbps**
+    (250 Mbps point: 0.587% loss vs 9.787% interpreted; ≤0.1% 200 Mbps
+    0.058%), matching the C-adapter relay path (≥250 Mbps); sweep-relay-c
+    ≥250 Mbps in both sets;
+  - idle PSS: compiled **35,405,824 B** vs interpreted 21,743,616 B (+62.8%:
+    the 63.4 MB static PIE image dominates) vs C 1,085,440 B — 6.75× the
+    5 MiB target;
+  - traffic sampler (1 kHz): 353 attributed samples (2.2% of 16,384), **all in
+    compiled functions** (`identity.name_ok` 46.2%, `wire.encode_relay` 20.4%
+    with 618.6 MB alloc, `wire.decode_relay` 9.9%, `looplib.decode_stream`
+    9.6%, `looplib.encode_send` 4.5%); 97.8% unattributed (interpreted loop);
+    interpreted→compiled boundary `encode_send` 610.5 ms + `decode_stream`
+    525.9 ms over ~11.5 s (~10%, 2.4–2.9 µs/call).
+  - Not re-run: `direct-xsh` with the compiled adapter, netns `n6-adapter-xsh`
+    with the knob. Deferred A3 decision below is unchanged (the C adapter
+    stays the default; the compiled XSH adapter still trails C at saturation
+    and uses more idle PSS than the interpreted loop).
 
 ## Decision (2026-12-29): A3 deferred
 

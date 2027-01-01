@@ -445,14 +445,41 @@ adapter hot path for XSH compiler priorities. Measurement-only; no gate claim;
   `dev/n6/native-compile/measure.xsh --mode compiled-candidate --binary
   <xnet-adapter-hybrid-optimized> --spawn --spawn-arg xnet-adapter --spawn-arg
   --wg-bind --spawn-arg 127.0.0.1:<p1> … --state <file>` for idle PSS.
-- Status: build and harness complete 2026-12-31T23:33Z–23:38:20Z; the CoS
-  relayed a principal order at 23:39:09Z to stop all threadripper work, so the
-  dual-optimized saturation/sweep, direct paths, idle PSS, netns and traffic
-  profile are **NOT RUN** and no numbers are claimed. Static profile-weighted
-  coverage from the package report: 48/77 functions compiled raw, 0% of the
-  per-datagram loop (all 23 loop procs interpreted; blockers: captured
-  top-level variables and module handles as parameters/results). Details in
-  [n6-execution-efficiency.md](n6-execution-efficiency.md) and the receipt.
+- Status: **measured 2027-01-01 (release window).** The build landed
+  2026-12-31T23:33Z–23:38:20Z (before the 23:39:09Z stop order); on
+  2027-01-01 the optimized relay (`527d28cc…` 65,226,856 B) and XSH adapter
+  (`55aecd1e…` 63,421,800 B, 48/77) were rebuilt at `7154e6e` (XSH M3 pin;
+  rebuild receipt `dev/n6/native-compile/receipts/compiled-relay-adapter-rebuild-7154e6e.txt`)
+  and the bench ran (summary `dev/n6/goodput/receipts/xsh-adapter/summary.md`,
+  receipts under `c-adapter/`, `compiled-xsh-adapter/`, `sampler/`):
+  - saturation (5 repeats, median): relay-c C control **375.77 Mbps**,
+    relay-xsh interpreted 203.49 Mbps, **relay-xsh compiled 275.92 Mbps
+    (+35.6% / 1.36×)**; adapter CPU 54,282 vs 71,855 ms/GiB (−24.5%); relay
+    27,741 vs 35,868 ms/GiB; RTT p50 427 vs 412 µs; 73.4% of C control;
+  - sweep 50–250 Mbps: sweep-relay-c ≥250 Mbps ≤1% (both sets);
+    sweep-relay-xsh interpreted ≤1% 200 Mbps (250 → 9.787%), **compiled
+    ≥250 Mbps (250 → 0.587%)**, ≤0.1% 200 Mbps (0.058%);
+  - idle PSS: compiled adapter **35,405,824 B** vs interpreted 21,743,616 B
+    (+62.8%) vs C 1,085,440 B (`dev/n6/native-compile/receipts/xsh-adapter-idle-*.txt`);
+  - traffic sampler (1 kHz, relay-xsh compiled): 16,384 samples, 353
+    attributed (2.2%), **100% of attributed in compiled functions**
+    (`identity.name_ok` 46.2%, `wire.encode_relay` 20.4% + 618.6 MB alloc,
+    `wire.decode_relay` 9.9%, `looplib.decode_stream` 9.6%, `looplib.encode_send`
+    4.5%); 16,031 unattributed (interpreted loop); boundary calls
+    `encode_send` 213,298 / 610.5 ms and `decode_stream` 217,740 / 525.9 ms
+    (~10% of wall, 2.4–2.9 µs/call). XSH compiler priorities: captured
+    top-level variables, module handles as params/results, boundary cost,
+    allocations, `native-lex coverage --hybrid`.
+  - Rebuilt-relay n3 parity (`--relay-bin` `527d28cc…`, receipts
+    `tests/netns/receipts/compiled-relay-rebuild/`, receipt file
+    `dev/n6/native-compile/receipts/compiled-relay-rebuild-n3-7154e6e.txt`):
+    all 7 sections PASS (`n3-direct-relay`, `n3-relay-zero-plaintext`,
+    `n3-outage-expiry`, `n3-impairment`, `n3-discovery-migration`,
+    `n3-daemon`, `n3-bench`; `relay-mode=compiled` logged).
+  - Not re-run: direct-xsh with the compiled adapter, netns `n6-adapter-xsh`
+    with the knob; a same-session interpreted-relay gate receipt. Details in
+    [n6-execution-efficiency.md](n6-execution-efficiency.md),
+    `dev/n6/native-compile/receipts/xsh-adapter-hybrid-measured.txt`.
 
 ## Boundaries
 

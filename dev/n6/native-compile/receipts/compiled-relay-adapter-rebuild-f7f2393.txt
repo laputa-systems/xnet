@@ -1,0 +1,66 @@
+== xnet compiled/hybrid relay and XSH adapter rebuild at main f7f2393 (XSH pin release-07c42cdad) ==
+case=N6-B-UNIT-004, N6-B-UNIT-006
+qualification_claim=false
+measurement_only=true
+kind=rebuild-provenance
+date=2027-01-02T01:42Z..2027-01-02T03:28Z
+xnet_commit=f7f239302d826f0d52f6b302c9665ab1f5260fb4
+xnet_subject=Merge pull request #62 from laputa-systems/lane-xsh-pin-07c4
+xnet_note=main f7f2393 carries the XSH pin release-07c42cdadc5a6ecb4aacf157fa3355d5ab8137fb (PR #62); src/relay, src/adapter, src/contracts and native/ are identical to 7154e6e (git diff empty), so the source digests are unchanged; the compiler (native-lex for 07c42cdad) is what changed
+xsh_commit=07c42cdadc5a6ecb4aacf157fa3355d5ab8137fb
+xsh_subject=Merge pull request #1949 from laputa-systems/fix/xsht-impact-non-utf8-macos-gate
+xsh_note=pinned release tag; compiler from the tag's native kit (run 53221253073)
+native_lex=/home/josh/repos/laputa-systems/xnet/.work/tools/kit-07c42cdad/bin/native-lex sha256=fe309e307fc3eac4922ec07b0fd034ef6935b7b2940fbe07ba6fdf0314b05c0d bytes=44240576
+native_lex_note=extracted from the native-kit artifact xsh-native-kit-07c42cdad…-x86_64-unknown-linux-musl-verification-53221253073-1 (runtime-kit.tar.xz sha256 e69c6ad8d1214082d2f228f9d778c89e20dcee6c9f841b32bbf6892c14494366 111781704 B; descriptor translator_sha256 matches); kit bin/xsh e07ad5dc8707023448278ca7a7a1656e730140a2a97a89854ba70706d14bc2e6 42726768 B; the old cos-733 worktree cache on threadripper was gone (removed by the XSH captain after publishing portable-9dd90cb10), so the kit binary was used
+host=threadripper (Linux 7.3.9-0-stable x86_64; shared host, load 8-50 from other lanes during the window)
+toolchain=rustc 1.102.0-nightly (5b7b37aef 2026-11-08), cargo 1.102.0-nightly (c07ac2c4d 2026-11-06) (xsh worktree rust-toolchain.toml channel nightly-2026-11-09; same toolchain as the release envelope)
+xsh_worktree=/home/josh/repos/laputa-systems/xsh/.work/wt/cos-733-07c4 (detached at tag 07c42cdad; added 2027-01-02 01:46Z)
+xnet_source=/home/josh/repos/laputa-systems/xnet/.work/tmp/win-src (git worktree, detached at origin/main f7f2393)
+out_dir=/home/josh/repos/laputa-systems/xnet/.work/tmp/win-bin
+
+source_digests (unchanged since 7154e6e):
+  src/contracts/relay.xsh sha256=cb491a8afcba259ff76bb8abcf6c294001b714d8bf7482b2849f32643fb05106 bytes=13057
+  src/relay/server.xsh sha256=60e429cf95c33bfa9d7f3ef38f1f984eb1360cdeadac75dcd71306d970d3a88c bytes=28856
+  src/adapter/loop.xsh sha256=d6ceb8e93bf9a2b8fc3d562b9bce7d4e502d767ce150932211dc3410c752c1ee bytes=28355
+  src/adapter/looplib.xsh sha256=d60fb6ab15fc953b384e79851f0998929393c94794705552b0f812a2f769d2bb bytes=11368
+  native/adapter/adapter.c sha256=35e34f93b0c78677b6025138b899c96807da850e3ce26bade1f92de1d92890c4 bytes=43026
+
+goodput_generator:
+  command=dev/n6/goodput/build.xsh failed on the `stable` rustup toolchain (not installed on threadripper at that time); rebuilt from the same staged crate with `rustup run 1.98.0 cargo build --release --offline --locked`
+  binary_sha256=f67350580c88c3c2ab51f4765049de07e93ed5d8ac2c796fb5327a7776bffcf5 binary_bytes=815096
+  previous=ee91281c0a528ca644c09fb0c78944f9c7be3cf1e3c2fcab905fd2e78205e886 808784 B (built with rustc 1.99.1)
+  cargo_lock_sha256=d7969f1854ae8f0db451c09ff573ff389949d00e6c7f31f8eb9ff9ae9f950392 (unchanged)
+  note=`stable` (1.101.0) was installed later only for the goodput driver's toolchain probe; the driver probe records rustc 1.101.0 in wrappers and the binary is the 1.98.0 build above
+
+builds:
+  relay_package=(XSH_MODULE_PATH=win-src/src kit-07c42cdad/bin/native-lex package --hybrid win-src/src/relay/relay.xsh win-bin/relay-opt)
+  relay_package_result=compiled: 119 of 131 functions; boundaries: 7 sites in 7 functions (M3 compiler: 114 of 131, 10 sites in 8 functions)
+  relay_build=(agent-admit --class agent --memory-max 9G -- env XSH_NATIVE_PROGRAM=win-bin/relay-opt CARGO_TARGET_DIR=cos-733-07c4/.work/target-opt CARGO_PROFILE_RELEASE_DEBUG=0 CARGO_HOME=/home/josh/.cargo XSH_SOURCE_REVISION=07c42cdadc5a6ecb4aacf157fa3355d5ab8137fb cargo build --locked --offline --jobs 2 --release --features native-lex --bin native-program)
+  relay_build_log=Finished `release` profile [optimized] target(s) in 6m 36s (started ~02:58Z admitted 03:05Z, finished 03:11Z; copied to win-bin 03:14:39Z)
+  adapter_package=(same pattern, entrypoint win-src/src/adapter/loop.xsh -> win-bin/adapter-opt)
+  adapter_package_result=compiled: 73 of 77 functions; boundaries: 2 sites in 2 functions (M3 compiler: 48 of 77, 2 sites in 2 functions)
+  adapter_build=(same pattern, XSH_NATIVE_PROGRAM=win-bin/adapter-opt, same CARGO_TARGET_DIR target-opt)
+  adapter_build_log=Finished `release` profile [optimized] (started admitted 03:24Z, finished 03:28:13Z)
+  c_adapter_build=(cd win-src && cc -O2 -Wall -Wextra -o win-bin/xnet-adapter native/adapter/adapter.c -lssl -lcrypto) on threadripper host
+
+proof_revision_note:
+  The first build attempt (relay sha256 50d7c78b3ac58077eba3ab06dd59f32825efa32355fa51ef66751bb7691e2f09 65882664 B, built 02:48Z without XSH_SOURCE_REVISION) refused to run: `the program in this executable is damaged: its embedded proof revision does not verify` — the packaged compiled.rs carries EMBEDDED_PROOF_IDENTITY = xsh-native-embedded-v1:07c42cdad… while a binary built without XSH_SOURCE_REVISION has no baked revision (src/version.rs source_revision() is None). Rebuilt with XSH_SOURCE_REVISION=07c42cdadc5a6ecb4aacf157fa3355d5ab8137fb; the binaries below start and run (relay --help, adapter --help, bench receipts).
+  Memory: cargo/rustc for the xsh crate needed ~7 G (OOM-killed at agent-admit reservations of 2 G and 4 G while the shared box was full); the 9 G reservation completed the builds.
+
+artifacts:
+  relay_optimized=/home/josh/repos/laputa-systems/xnet/.work/tmp/win-bin/xnet-relay-optimized
+    sha256=7cbf6f235a8ddbf6e5ce9d51c87e2a8480a460b1bea2b868d7387b22a5c37766 bytes=65870944
+    file=ELF 64-bit LSB pie executable, x86-64, static-pie linked, not stripped
+  adapter_optimized=/home/josh/repos/laputa-systems/xnet/.work/tmp/win-bin/xnet-adapter-optimized
+    sha256=0a721944c9da1bf9fe25bd07c63531b6dbd1227a70a23bf46b631c4aa4e3ab1f bytes=64593344
+    file=ELF 64-bit LSB pie executable, x86-64, static-pie linked, not stripped
+  c_adapter=/home/josh/repos/laputa-systems/xnet/.work/tmp/win-bin/xnet-adapter
+    sha256=829ad19a36b6373f7ee76095023fa7633cfdee0cf5f9dfff012b6c542448198c bytes=42536
+    file=ELF 64-bit LSB pie executable, x86-64, dynamically linked musl against host OpenSSL (same digest as 48864c2/7154e6e)
+
+digest_note:
+  M3-compiler binaries at 7154e6e: relay 527d28cc… 65,226,856 B; adapter 55aecd1e… 63,421,800 B. The 07c42cdad compiler embeds more functions (relay 119 vs 114, adapter 73 vs 48) so the binaries are larger (+0.64 MB relay, +1.17 MB adapter).
+  These are the digests the 2027-01-02 requalification receipts ran with: dev/n6/goodput/receipts/xsh-adapter-07c4/ (saturation, sweep, sampler), dev/n6/native-compile/receipts/xsh-adapter-idle-07c4-*.txt, tests/netns/receipts/compiled-relay-rebuild-07c4/.
+
+status:
+  rebuild ok; requalification receipts recorded under xsh-adapter-07c4 (see dev/n6/goodput/receipts/xsh-adapter-07c4/summary.md); the 4 h soak r4 PASS (b7670c4) was on 7154e6e with identical daemon sources and stays the daemon qualification.

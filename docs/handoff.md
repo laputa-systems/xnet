@@ -1,5 +1,58 @@
 # xnet — campaign handoff
 
+## Resume update: 07c42cdad rebuild + requalification (2027-01-02)
+
+- Rebuilt the optimized hybrid relay, hybrid-compiled XSH adapter and C adapter
+  at main `f7f2393` (XSH pin `release-07c42cdad…`) using the tag's native-kit
+  `native-lex` (`fe309e30…`, run 53221253073; the cos-733 worktree cache on
+  threadripper was gone). Receipt
+  `dev/n6/native-compile/receipts/compiled-relay-adapter-rebuild-f7f2393.txt`:
+  relay `7cbf6f23…` 65,870,944 B (**119/131** functions, M3: 114), adapter
+  `0a721944…` 64,593,344 B (**73/77** functions, M3: 48), C adapter
+  `829ad19a…` 42,536 B (unchanged); goodput generator rebuilt with cargo 1.98.0
+  (`f6735058…` 815,096 B). **Build gotcha**: the optimized binary must be
+  built with `XSH_SOURCE_REVISION=07c42cdad…` or it refuses at startup
+  (`its embedded proof revision does not verify` — the packaged
+  `EMBEDDED_PROOF_IDENTITY` is set but a binary without the env has no baked
+  revision).
+- Requal receipts (measurement-only, `N6-B-UNIT-006` stays `implemented`):
+  `dev/n6/goodput/receipts/xsh-adapter-07c4/summary.md` (+ `c-adapter/`,
+  `compiled-xsh-adapter/`, `sampler/`), idle PSS
+  `dev/n6/native-compile/receipts/xsh-adapter-idle-07c4-*.txt`, rebuilt-relay
+  n3 `tests/netns/receipts/compiled-relay-rebuild-07c4/` and
+  `dev/n6/native-compile/receipts/compiled-relay-rebuild-n3-f7f2393.txt`.
+  - saturation: C control 343.39 (set 1) / 383.73 (set 2), interpreted
+    183.55, **compiled 346.00 Mbps (+88.5% / 1.885×; 90.2% of C)**; adapter
+    CPU 41,370 vs 78,735 ms/GiB; relay CPU 21,699 vs 39,719 ms/GiB; RTT p50
+    374.8 vs 535.4 µs;
+  - sweep: compiled relay-xsh **≥250 Mbps** (0.092% at 250), interpreted
+    175 Mbps (0.406%; 200 → 1.379%, 250 → 14.027%); relay-c ≥250 Mbps;
+  - idle PSS: compiled **29,450,240 B** (5.62× the 5 MiB target, FAIL) vs
+    interpreted 22,274,048 B vs C 1,094,656 B;
+  - sampler (1 kHz): **15,364/16,384 attributed (93.8%)** (was 2.2%), 73/77
+    compiled, compiled share 100%; `wait_event` 66.36%, `relay_flush_tx`
+    6.31% (1.62 GB alloc), `relay_process_rx` 5.65%, `drain_wg_nonblocking`
+    5.42% (42.4 GB alloc), `relay_io_nonblocking` 4.60% (34.0 GB),
+    `drain_underlay_nonblocking` 3.44% (31.3 GB); boundary 1.62M calls/40.1 s
+    (wait_dispatch 22.88 s / 3,560 calls; drain sites 16.2/14.3/5.3 µs per
+    call);
+  - rebuilt-relay n3: **ALL 7 SECTIONS PASSED** (`relay-selection
+    relay-mode=compiled sha256=7cbf6f23…` in every receipt).
+- Docs updated: `docs/n6-execution-efficiency.md` (requal subsection),
+  `docs/n6-adapter.md`, `docs/n6-qualification-workloads.md` §4,
+  `docs/acceptance.md`, `docs/n5-n6-plan.md`, `conformance/cases.json`
+  (`N6-B-UNIT-006` evidence/notes), this handoff.
+- Threadripper: window scratch `win-*` and the fresh kit tools at
+  `.work/tools/kit-07c42cdad` are removed after the receipts; `.work/tools/
+  release-07c42cdad…` kept (2 min to re-copy). The 4 h soak r4 PASS
+  (`b7670c4`, 7154e6e) stands as the daemon qualification (daemon sources
+  identical across the pin bump).
+- Still open/next: the same follow-ups as below (XSH-733 steps 4–5 closure
+  specialization for the ≤2 MiB size and ≤5 MiB idle-PSS gates; per-datagram
+  allocation and drain-site boundary cost as the next compiler asks);
+  `release-f129a622e` is 07c42cdad + #1950 only (pin held at 07c42cdad per
+  CoS 03:02Z; next consolidated release is the bump candidate).
+
 ## Resume update: XSH pin bump to release-07c42cdad (2027-01-02)
 
 - The XSH captain published **`release-07c42cdadc5a6ecb4aacf157fa3355d5ab8137fb`**
@@ -242,10 +295,11 @@ is in git on origin (`laputa-systems/xnet`); `.work/` is disposable.
 
 ## Current state
 
-- **Main**: `077369e` (`Merge pull request #61 from
-  laputa-systems/lane-xsh-adapter-bench`: PR #59 M3 pin, #60 r4 soak PASS and
-  #61 dual-optimized bench are merged; this PR adds the 07c42cdad pin bump on
-  top), working tree clean.
+- **Main**: `f7f2393` (`Merge pull request #62 from
+  laputa-systems/lane-xsh-pin-07c4`: PR #59 M3 pin, #60 r4 soak PASS, #61
+  dual-optimized bench and #62 XSH pin bump to `release-07c42cdad` are
+  merged; this PR adds the 07c42cdad rebuild + requalification receipts and
+  docs on top), working tree clean.
 - **XSH pin**: `release-07c42cdadc5a6ecb4aacf157fa3355d5ab8137fb` (commit
   `07c42cdad`; published 2027-01-02T00:11:20Z, 19 assets incl. both
   `aarch64-apple-darwin`; 168 commits after M3 `9dd90cb10`, which is 39 after

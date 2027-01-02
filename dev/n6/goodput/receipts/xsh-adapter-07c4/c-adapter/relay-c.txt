@@ -1,0 +1,103 @@
+== xnet N6 compiled-generator goodput receipt ==
+case=N5-E-BENCH-002/N6-B-UNIT-003
+stage=relay-c
+phase=relay
+adapter_mode=c
+qualification_claim=false
+measurement_only=true
+date=2027-01-02T03:33:10Z
+source_commit=f7f239302d826f0d52f6b302c9665ab1f5260fb4
+worktree=/Users/josh/repos/laputa-systems/xnet/.work/wt/requal-07c4
+driver_host=sentry
+x86_64_tools=/home/josh/repos/laputa-systems/xnet/.work/tools/release-07c42cdadc5a6ecb4aacf157fa3355d5ab8137fb (mounted read-only at /tools)
+xsh_sha256=f3a93bb7f20b83c7bbf1f38fee2abf1546237dfc807b329f457f4083777a7de6
+image_name=xnet-netns:alpine3.25-n3
+image_inspect=sha256:02080a6f67cefd37a41d6d60884484529161fe3dea4dc739a85e0c3715ce8e4d amd64 linux
+goodput_bin=/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-goodput-target/release/goodput
+goodput_sha256=f67350580c88c3c2ab51f4765049de07e93ed5d8ac2c796fb5327a7776bffcf5
+goodput_rustc=rustc 1.101.0 (4fe83d837 2026-12-22); cargo 1.101.0 (6b5fa4792 2026-12-16)
+cargo_lock_sha256=d7969f1854ae8f0db451c09ff573ff389949d00e6c7f31f8eb9ff9ae9f950392
+remote_host=threadripper
+remote_uname=Linux threadripper 7.3.9-0-stable #1-Alpine SMP PREEMPT_DYNAMIC 2026-12-17 08:40:30 x86_64 Linux
+remote_cpus=32
+load_threshold=8 (cpus/4)
+load_gate=8 gate_source=cpus/4
+remote_loadavg_before=7.77 10.47 10.93 3/1607 2240523
+remote_uptime_before= 03:32:42 up 13 days, 7:17, 0 users, load average: 7.77, 10.47, 10.93
+remote_loadavg_after=10.36 10.83 11.03 6/1619 2246401
+remote_uptime_after= 03:33:10 up 13 days, 7:17, 0 users, load average: 10.36, 10.83, 11.03
+load1_before=7.77 load1_after=10.36
+uncontended=false
+quiet=true
+quiet_legend=quiet is load1_before <= load_gate (host quiet when the stage started); load1_after includes the stage's own CPU; uncontended is load1 <= load_gate before and after
+repeats=5 duration_ms=2000 rtt_repeats=3 flows=4
+docker_command=ssh threadripper set -eu; sudo -n timeout -k 10 900 docker run --rm --privileged --network none --name 'xnet-goodput-relay-c-1798860762293' -e XNET_PHASE='relay' -e XNET_ADAPTER_MODE='c' -e XNET_RECEIPT_DIR=/out -e XNET_RECEIPT_NAME='relay-c.json' -e XNET_GOODPUT_BIN=/bin/goodput -e XNET_XSH_BIN=/xsh -e XSH_MODULE_PATH=/xnet/src -e XNET_IMAGE_ID='sha256:02080a6f67cefd37a41d6d60884484529161fe3dea4dc739a85e0c3715ce8e4d' -e XNET_SOURCE_COMMIT='f7f239302d826f0d52f6b302c9665ab1f5260fb4' -e XNET_GOODPUT_SHA256='f67350580c88c3c2ab51f4765049de07e93ed5d8ac2c796fb5327a7776bffcf5' -e XNET_GOODPUT_RUSTC='rustc 1.101.0 (4fe83d837 2026-12-22); cargo 1.101.0 (6b5fa4792 2026-12-16)' -e XNET_CARGO_LOCK_SHA256='d7969f1854ae8f0db451c09ff573ff389949d00e6c7f31f8eb9ff9ae9f950392' -e XNET_REPEATS='5' -e XNET_RTT_REPEATS='3' -e XNET_DURATION_MS='2000' -e XNET_FLOWS='4' -e XNET_LOAD_GATE='8' -e XNET_NET_BENCH='0' -e XNET_SWEEP_RATES_MBPS='' -v '/home/josh/repos/laputa-systems/xnet/.work/tmp/win-goodput-c/repo:/xnet:ro' -v '/home/josh/repos/laputa-systems/xnet/.work/tmp/win-goodput-c/out:/out' -v '/home/josh/repos/laputa-systems/xnet/.work/tmp/n6-goodput-target/release/goodput:/bin/goodput:ro' -v '/home/josh/repos/laputa-systems/xnet/.work/tools/release-07c42cdadc5a6ecb4aacf157fa3355d5ab8137fb/xsh:/xsh:ro' -e XNET_RELAY_BIN=/xnet-relay -v '/home/josh/repos/laputa-systems/xnet/.work/tmp/win-goodput-c/relay-bin:/xnet-relay:ro' 'xnet-netns:alpine3.25-n3' /xsh /xnet/dev/n6/goodput/measure.xsh;
+receipt_legend=measure lines are per-repeat results; raw-blast/raw-sink/raw-client/raw-server lines are the generator output; the JSON receipt carries the full row set (sink goodput, offered, loss, per-process CPU per GiB, container cgroup CPU per GiB)
+
+----- inside container -----
+relay-selection: relay-mode=compiled relay-bin=/xnet-relay sha256=7cbf6f235a8ddbf6e5ce9d51c87e2a8480a460b1bea2b868d7387b22a5c37766
+== environment ==
+qualification_claim=false
+measurement_only=true
+phase=relay adapter_mode=c repeats=5 rtt_repeats=3 duration_ms=2000 payload_bytes=1200 flows=4 net_bench=false
+source_commit=f7f239302d826f0d52f6b302c9665ab1f5260fb4
+image_id=sha256:02080a6f67cefd37a41d6d60884484529161fe3dea4dc739a85e0c3715ce8e4d
+kernel=Linux 7.3.9-0-stable x86_64
+goodput=/bin/goodput sha256=f67350580c88c3c2ab51f4765049de07e93ed5d8ac2c796fb5327a7776bffcf5
+rmem_max=7500000 cgroup_cpu_stat=true
+loadavg_start=7.77 10.47 10.93 3/1621 22
+load_gate=8
+selftest: result mode=selftest status=PASS blast_sent=19999 sink_unique=19999 sink_seq_gaps=1 sink_duplicates=0 sink_out_of_order=0 echo_received=100
+selftest-paced: paced_selftest=ok target_mbps=50.00 offered_mbps=50.28 rate_actual_mbps=50.28 error_percent=0.57 sent=2609 send_errors=0 window_ms=498.094
+topology: hub bridge; a=10.99.1.1/24 b=10.99.1.2/24 svc=10.99.1.3/24; MTU 1420 on veth/bridge
+adapter-binary: /tmp/xnet-goodput/build-repo/native/adapter/xnet-adapter
+ca: /tmp/xnet-goodput/certs/ca.pem ca-sha256=ZmNuPKS8iFb/t6Geyfrm4bXSGIL10ifT+Tfi4lGHQog=
+certificate: name=ctrl san=DNS:ctrl chain=/tmp/xnet-goodput/certs/ctrl.pem
+certificate: name=relay-a san=DNS:relay-a chain=/tmp/xnet-goodput/certs/relay-a.pem
+relay-config: /tmp/xnet-goodput/relay/relay.json relay=relay-a quota=100000000
+relay-selection: relay-mode=compiled relay-bin=/xnet-relay sha256=7cbf6f235a8ddbf6e5ce9d51c87e2a8480a460b1bea2b868d7387b22a5c37766
+relay-started: pid=119
+controller-config: /tmp/xnet-goodput/ctrl/controller.json lease_ms=600000 relay=true
+controller-started: pid=132 ready=/tmp/xnet-goodput/ctrl/ready
+agent-config: device=alpha netns=a path=/tmp/xnet-goodput/config/alpha.json relay_ca="/tmp/xnet-goodput/certs/ca.pem" adapter_mode=c
+agent-config: device=beta netns=b path=/tmp/xnet-goodput/config/beta.json relay_ca="/tmp/xnet-goodput/certs/ca.pem" adapter_mode=c
+enrolled: alpha=100.64.0.1 beta=100.64.0.2
+policy: allow-all stored
+xnet-adapter-mode=relay adapter_mode=c
+xnet-adapter-state-alpha-pre=from_wg_pkts=0;from_wg_bytes=0;from_underlay_pkts=0;from_underlay_bytes=0;drops=0;oversized=0;relay_connects=1;relay_errors=0;relay_frames_tx=1;relay_frames_rx=1;mode=relay;peer=;
+xnet-adapter-state-beta-pre=from_wg_pkts=0;from_wg_bytes=0;from_underlay_pkts=0;from_underlay_bytes=0;drops=0;oversized=0;relay_connects=1;relay_errors=0;relay_frames_tx=1;relay_frames_rx=1;mode=relay;peer=;
+xnet-path-verified: mode=relay alpha_relay_frames_tx=4 beta_relay_frames_tx=4
+measure path=xnet-relay repeat=1 flows=4 offered_mbps=27487.454796078004 sink_goodput_mbps=342.88000000000005 loss_percent=98.56051705929684 blast_sent=5726848 sink_unique=82437 seq_gaps=5590387 adapter_alpha_cpu_ms_per_gib=1649.8331781441182 adapter_beta_cpu_ms_per_gib=1714.958172018228 generator_cpu_ms_per_gib=84041.8182822257 relay_cpu_ms_per_gib=22131.64375155169 container_cpu_ms_per_gib=110491.72671091929
+  raw-blast=flow0: result mode=blast sent=1434624 bytes=1721548800 elapsed_ms=2000.098 offered_mbps=6885.86 pps=717277.0 send_errors=0 duration_ms=2000 cpu_user_ms=84.009 cpu_sys_ms=1819.186 cpu_ms=1903.195 cpu_ms_per_gib=1187.04 || flow1: result mode=blast sent=1431808 bytes=1718169600 elapsed_ms=2000.024 offered_mbps=6872.59 pps=715895.3 send_errors=0 duration_ms=2000 cpu_user_ms=78.662 cpu_sys_ms=1825.715 cpu_ms=1904.377 cpu_ms_per_gib=1190.11 || flow2: result mode=blast sent=1425792 bytes=1710950400 elapsed_ms=2000.103 offered_mbps=6843.45 pps=712859.2 send_errors=0 duration_ms=2000 cpu_user_ms=84.315 cpu_sys_ms=1817.611 cpu_ms=1901.926 cpu_ms_per_gib=1193.59 || flow3: result mode=blast sent=1434624 bytes=1721548800 elapsed_ms=2000.046 offered_mbps=6886.04 pps=717295.4 send_errors=0 duration_ms=2000 cpu_user_ms=79.915 cpu_sys_ms=1822.959 cpu_ms=1902.874 cpu_ms_per_gib=1186.84
+  raw-sink=flow0: result mode=sink received=21594 unique=21594 requested=0 malformed=0 bytes=25912800 elapsed_ms=2332.888 goodput_mbps=88.86 pps=9256.3 first_seq=0 max_seq=1421924 seq_gaps=1400331 out_of_order=0 duplicates=0 cpu_user_ms=2.686 cpu_sys_ms=28.299 cpu_ms=30.985 cpu_ms_per_gib=1283.92 || flow1: result mode=sink received=20585 unique=20585 requested=0 malformed=0 bytes=24702000 elapsed_ms=2321.396 goodput_mbps=85.13 pps=8867.5 first_seq=0 max_seq=1418606 seq_gaps=1398022 out_of_order=0 duplicates=0 cpu_user_ms=4.288 cpu_sys_ms=26.419 cpu_ms=30.707 cpu_ms_per_gib=1334.77 || flow2: result mode=sink received=20093 unique=20093 requested=0 malformed=0 bytes=24111600 elapsed_ms=2300.526 goodput_mbps=83.85 pps=8734.1 first_seq=0 max_seq=1412051 seq_gaps=1391959 out_of_order=0 duplicates=0 cpu_user_ms=0.000 cpu_sys_ms=30.327 cpu_ms=30.327 cpu_ms_per_gib=1350.53 || flow3: result mode=sink received=20165 unique=20165 requested=0 malformed=0 bytes=24198000 elapsed_ms=2276.332 goodput_mbps=85.04 pps=8858.5 first_seq=0 max_seq=1420239 seq_gaps=1400075 out_of_order=0 duplicates=0 cpu_user_ms=0.000 cpu_sys_ms=38.426 cpu_ms=38.426 cpu_ms_per_gib=1705.08
+measure path=xnet-relay repeat=2 flows=4 offered_mbps=26871.533434992376 sink_goodput_mbps=336.46000000000004 loss_percent=98.54715131631592 blast_sent=5598656 sink_unique=81340 seq_gaps=5487276 adapter_alpha_cpu_ms_per_gib=1716.0860231128595 adapter_beta_cpu_ms_per_gib=1672.083817392017 generator_cpu_ms_per_gib=85322.95002671125 relay_cpu_ms_per_gib=22683.137049094337 container_cpu_ms_per_gib=112397.60621170854
+  raw-blast=flow0: result mode=blast sent=1398592 bytes=1678310400 elapsed_ms=2000.150 offered_mbps=6712.74 pps=699243.7 send_errors=0 duration_ms=2000 cpu_user_ms=83.551 cpu_sys_ms=1817.268 cpu_ms=1900.819 cpu_ms_per_gib=1216.10 || flow1: result mode=blast sent=1399680 bytes=1679616000 elapsed_ms=2000.092 offered_mbps=6718.16 pps=699807.9 send_errors=0 duration_ms=2000 cpu_user_ms=74.527 cpu_sys_ms=1829.888 cpu_ms=1904.415 cpu_ms_per_gib=1217.45 || flow2: result mode=blast sent=1401664 bytes=1681996800 elapsed_ms=2000.135 offered_mbps=6727.53 pps=700784.7 send_errors=0 duration_ms=2000 cpu_user_ms=83.948 cpu_sys_ms=1817.054 cpu_ms=1901.002 cpu_ms_per_gib=1213.55 || flow3: result mode=blast sent=1398720 bytes=1678464000 elapsed_ms=2000.086 offered_mbps=6713.57 pps=699329.8 send_errors=0 duration_ms=2000 cpu_user_ms=62.547 cpu_sys_ms=1840.439 cpu_ms=1902.986 cpu_ms_per_gib=1217.37
+  raw-sink=flow0: result mode=sink received=21147 unique=21147 requested=0 malformed=0 bytes=25376400 elapsed_ms=2346.357 goodput_mbps=86.52 pps=9012.7 first_seq=0 max_seq=1391524 seq_gaps=1370378 out_of_order=0 duplicates=0 cpu_user_ms=1.532 cpu_sys_ms=37.240 cpu_ms=38.772 cpu_ms_per_gib=1640.54 || flow1: result mode=sink received=20274 unique=20274 requested=0 malformed=0 bytes=24328800 elapsed_ms=2333.713 goodput_mbps=83.40 pps=8687.4 first_seq=0 max_seq=1392400 seq_gaps=1372127 out_of_order=0 duplicates=0 cpu_user_ms=0.000 cpu_sys_ms=38.029 cpu_ms=38.029 cpu_ms_per_gib=1678.39 || flow2: result mode=sink received=19643 unique=19643 requested=0 malformed=0 bytes=23571600 elapsed_ms=2312.082 goodput_mbps=81.56 pps=8495.8 first_seq=0 max_seq=1394074 seq_gaps=1374432 out_of_order=1 duplicates=0 cpu_user_ms=0.006 cpu_sys_ms=30.993 cpu_ms=30.999 cpu_ms_per_gib=1412.08 || flow3: result mode=sink received=20276 unique=20276 requested=0 malformed=0 bytes=24331200 elapsed_ms=2290.545 goodput_mbps=84.98 pps=8852.0 first_seq=0 max_seq=1390614 seq_gaps=1370339 out_of_order=0 duplicates=0 cpu_user_ms=0.000 cpu_sys_ms=39.221 cpu_ms=39.221 cpu_ms_per_gib=1730.83
+measure path=xnet-relay repeat=3 flows=4 offered_mbps=27556.772274643736 sink_goodput_mbps=350.37000000000006 loss_percent=98.53864300125963 blast_sent=5741376 sink_unique=83902 seq_gaps=5639684 adapter_alpha_cpu_ms_per_gib=1493.0499805328438 adapter_beta_cpu_ms_per_gib=1642.3549785861283 generator_cpu_ms_per_gib=83003.39418383034 relay_cpu_ms_per_gib=21830.523643933797 container_cpu_ms_per_gib=108782.93904448907
+  raw-blast=flow0: result mode=blast sent=1434304 bytes=1721164800 elapsed_ms=2000.133 offered_mbps=6884.20 pps=717104.5 send_errors=0 duration_ms=2000 cpu_user_ms=70.669 cpu_sys_ms=1835.447 cpu_ms=1906.116 cpu_ms_per_gib=1189.12 || flow1: result mode=blast sent=1435072 bytes=1722086400 elapsed_ms=2000.105 offered_mbps=6887.98 pps=717498.3 send_errors=0 duration_ms=2000 cpu_user_ms=90.847 cpu_sys_ms=1822.265 cpu_ms=1913.112 cpu_ms_per_gib=1192.85 || flow2: result mode=blast sent=1436416 bytes=1723699200 elapsed_ms=2000.070 offered_mbps=6894.56 pps=718183.0 send_errors=0 duration_ms=2000 cpu_user_ms=70.180 cpu_sys_ms=1841.642 cpu_ms=1911.822 cpu_ms_per_gib=1190.93 || flow3: result mode=blast sent=1435584 bytes=1722700800 elapsed_ms=2000.130 offered_mbps=6890.35 pps=717745.3 send_errors=0 duration_ms=2000 cpu_user_ms=71.934 cpu_sys_ms=1838.807 cpu_ms=1910.741 cpu_ms_per_gib=1190.95
+  raw-sink=flow0: result mode=sink received=21443 unique=21443 requested=0 malformed=0 bytes=25731600 elapsed_ms=2319.418 goodput_mbps=88.75 pps=9245.0 first_seq=0 max_seq=1430403 seq_gaps=1408961 out_of_order=0 duplicates=0 cpu_user_ms=1.934 cpu_sys_ms=34.025 cpu_ms=35.959 cpu_ms_per_gib=1500.52 || flow1: result mode=sink received=20623 unique=20623 requested=0 malformed=0 bytes=24747600 elapsed_ms=2307.460 goodput_mbps=85.80 pps=8937.5 first_seq=0 max_seq=1430875 seq_gaps=1410253 out_of_order=0 duplicates=0 cpu_user_ms=0.000 cpu_sys_ms=35.252 cpu_ms=35.252 cpu_ms_per_gib=1529.50 || flow2: result mode=sink received=21005 unique=21005 requested=0 malformed=0 bytes=25206000 elapsed_ms=2297.251 goodput_mbps=87.78 pps=9143.5 first_seq=0 max_seq=1431867 seq_gaps=1410863 out_of_order=0 duplicates=0 cpu_user_ms=1.489 cpu_sys_ms=33.309 cpu_ms=34.798 cpu_ms_per_gib=1482.35 || flow3: result mode=sink received=20831 unique=20831 requested=0 malformed=0 bytes=24997200 elapsed_ms=2271.373 goodput_mbps=88.04 pps=9171.1 first_seq=1 max_seq=1430438 seq_gaps=1409607 out_of_order=0 duplicates=0 cpu_user_ms=2.730 cpu_sys_ms=32.515 cpu_ms=35.245 cpu_ms_per_gib=1513.93
+measure path=xnet-relay repeat=4 flows=4 offered_mbps=28130.194383628557 sink_goodput_mbps=353.99999999999994 loss_percent=98.55613568113569 blast_sent=5860800 sink_unique=84622 seq_gaps=5728450 adapter_alpha_cpu_ms_per_gib=1416.9030553126452 adapter_beta_cpu_ms_per_gib=1617.807219871901 generator_cpu_ms_per_gib=82042.17629072345 relay_cpu_ms_per_gib=21591.91073842106 container_cpu_ms_per_gib=107507.88940846593
+  raw-blast=flow0: result mode=blast sent=1464256 bytes=1757107200 elapsed_ms=2000.072 offered_mbps=7028.17 pps=732101.5 send_errors=0 duration_ms=2000 cpu_user_ms=71.401 cpu_sys_ms=1838.178 cpu_ms=1909.579 cpu_ms_per_gib=1166.92 || flow1: result mode=blast sent=1463936 bytes=1756723200 elapsed_ms=2000.117 offered_mbps=7026.48 pps=731925.2 send_errors=0 duration_ms=2000 cpu_user_ms=64.316 cpu_sys_ms=1845.119 cpu_ms=1909.435 cpu_ms_per_gib=1167.08 || flow2: result mode=blast sent=1463232 bytes=1755878400 elapsed_ms=2000.038 offered_mbps=7023.38 pps=731602.2 send_errors=0 duration_ms=2000 cpu_user_ms=51.933 cpu_sys_ms=1848.711 cpu_ms=1900.644 cpu_ms_per_gib=1162.27 || flow3: result mode=blast sent=1469376 bytes=1763251200 elapsed_ms=2000.035 offered_mbps=7052.88 pps=734675.2 send_errors=0 duration_ms=2000 cpu_user_ms=71.439 cpu_sys_ms=1839.387 cpu_ms=1910.826 cpu_ms_per_gib=1163.61
+  raw-sink=flow0: result mode=sink received=21643 unique=21643 requested=0 malformed=0 bytes=25971600 elapsed_ms=2312.742 goodput_mbps=89.84 pps=9358.2 first_seq=0 max_seq=1452937 seq_gaps=1431295 out_of_order=1 duplicates=0 cpu_user_ms=3.554 cpu_sys_ms=28.377 cpu_ms=31.931 cpu_ms_per_gib=1320.12 || flow1: result mode=sink received=21325 unique=21325 requested=0 malformed=0 bytes=25590000 elapsed_ms=2304.972 goodput_mbps=88.82 pps=9251.7 first_seq=0 max_seq=1452162 seq_gaps=1430838 out_of_order=0 duplicates=0 cpu_user_ms=0.000 cpu_sys_ms=35.453 cpu_ms=35.453 cpu_ms_per_gib=1487.59 || flow2: result mode=sink received=21314 unique=21314 requested=0 malformed=0 bytes=25576800 elapsed_ms=2295.713 goodput_mbps=89.13 pps=9284.3 first_seq=0 max_seq=1451163 seq_gaps=1429850 out_of_order=0 duplicates=0 cpu_user_ms=0.000 cpu_sys_ms=26.587 cpu_ms=26.587 cpu_ms_per_gib=1116.15 || flow3: result mode=sink received=20340 unique=20340 requested=0 malformed=0 bytes=24408000 elapsed_ms=2264.967 goodput_mbps=86.21 pps=8980.3 first_seq=0 max_seq=1456806 seq_gaps=1436467 out_of_order=0 duplicates=0 cpu_user_ms=1.162 cpu_sys_ms=33.313 cpu_ms=34.475 cpu_ms_per_gib=1516.60
+measure path=xnet-relay repeat=5 flows=4 offered_mbps=26966.281672522156 sink_goodput_mbps=343.39 loss_percent=98.53304484769781 blast_sent=5618304 sink_unique=82418 seq_gaps=5479707 adapter_alpha_cpu_ms_per_gib=1487.3634995591578 adapter_beta_cpu_ms_per_gib=1693.640189279041 generator_cpu_ms_per_gib=84459.56719575885 relay_cpu_ms_per_gib=22386.449168547322 container_cpu_ms_per_gib=110923.80253336768
+  raw-blast=flow0: result mode=blast sent=1405824 bytes=1686988800 elapsed_ms=2000.117 offered_mbps=6747.56 pps=702870.7 send_errors=0 duration_ms=2000 cpu_user_ms=95.274 cpu_sys_ms=1816.846 cpu_ms=1912.120 cpu_ms_per_gib=1217.03 || flow1: result mode=blast sent=1409152 bytes=1690982400 elapsed_ms=2000.092 offered_mbps=6763.62 pps=704543.5 send_errors=0 duration_ms=2000 cpu_user_ms=59.008 cpu_sys_ms=1848.522 cpu_ms=1907.530 cpu_ms_per_gib=1211.25 || flow2: result mode=blast sent=1403840 bytes=1684608000 elapsed_ms=2000.072 offered_mbps=6738.19 pps=701894.7 send_errors=0 duration_ms=2000 cpu_user_ms=63.570 cpu_sys_ms=1847.787 cpu_ms=1911.357 cpu_ms_per_gib=1218.27 || flow3: result mode=blast sent=1399488 bytes=1679385600 elapsed_ms=2000.048 offered_mbps=6717.38 pps=699727.1 send_errors=0 duration_ms=2000 cpu_user_ms=75.557 cpu_sys_ms=1837.428 cpu_ms=1912.985 cpu_ms_per_gib=1223.10
+  raw-sink=flow0: result mode=sink received=21377 unique=21377 requested=0 malformed=0 bytes=25652400 elapsed_ms=2329.741 goodput_mbps=88.09 pps=9175.7 first_seq=0 max_seq=1392506 seq_gaps=1371130 out_of_order=0 duplicates=0 cpu_user_ms=3.782 cpu_sys_ms=31.569 cpu_ms=35.351 cpu_ms_per_gib=1479.70 || flow1: result mode=sink received=20573 unique=20573 requested=0 malformed=0 bytes=24687600 elapsed_ms=2314.103 goodput_mbps=85.35 pps=8890.3 first_seq=0 max_seq=1395109 seq_gaps=1374537 out_of_order=0 duplicates=0 cpu_user_ms=8.186 cpu_sys_ms=23.791 cpu_ms=31.977 cpu_ms_per_gib=1390.78 || flow2: result mode=sink received=20496 unique=20496 requested=0 malformed=0 bytes=24595200 elapsed_ms=2301.424 goodput_mbps=85.50 pps=8905.8 first_seq=0 max_seq=1389514 seq_gaps=1369019 out_of_order=0 duplicates=0 cpu_user_ms=0.005 cpu_sys_ms=34.411 cpu_ms=34.416 cpu_ms_per_gib=1502.48 || flow3: result mode=sink received=19972 unique=19972 requested=0 malformed=0 bytes=23966400 elapsed_ms=2270.458 goodput_mbps=84.45 pps=8796.5 first_seq=0 max_seq=1384992 seq_gaps=1365021 out_of_order=0 duplicates=0 cpu_user_ms=0.000 cpu_sys_ms=33.775 cpu_ms=33.775 cpu_ms_per_gib=1513.19
+measure path=xnet-relay workload=rtt64x500 repeat=1 p50_us=217.8 p95_us=352.2 received=500 failed=0
+  raw-client=result mode=echo-client sent=500 received=500 failed=0 bytes_tx=32000 rtt_us_min=165.0 rtt_us_p50=217.8 rtt_us_p95=352.2 rtt_us_max=1028.2 rtt_us_mean=241.2 cpu_ms=2.100
+  raw-server=result mode=echo-server received=500 bytes=32000 cpu_ms=2.065
+measure path=xnet-relay workload=rtt64x500 repeat=2 p50_us=257.8 p95_us=476.3 received=500 failed=0
+  raw-client=result mode=echo-client sent=500 received=500 failed=0 bytes_tx=32000 rtt_us_min=180.0 rtt_us_p50=257.8 rtt_us_p95=476.3 rtt_us_max=2896.2 rtt_us_mean=315.9 cpu_ms=2.602
+  raw-server=result mode=echo-server received=500 bytes=32000 cpu_ms=3.463
+measure path=xnet-relay workload=rtt64x500 repeat=3 p50_us=244.1 p95_us=456.5 received=500 failed=0
+  raw-client=result mode=echo-client sent=500 received=500 failed=0 bytes_tx=32000 rtt_us_min=179.7 rtt_us_p50=244.1 rtt_us_p95=456.5 rtt_us_max=2867.2 rtt_us_mean=301.9 cpu_ms=2.586
+  raw-server=result mode=echo-server received=500 bytes=32000 cpu_ms=3.400
+xnet-adapter-state-alpha-post=from_wg_pkts=416222;from_wg_bytes=524397220;from_underlay_pkts=1504;from_underlay_bytes=192380;drops=0;oversized=0;relay_connects=1;relay_errors=0;relay_frames_tx=416223;relay_frames_rx=1505;mode=relay;peer=;
+xnet-adapter-state-beta-post=from_wg_pkts=1504;from_wg_bytes=192380;from_underlay_pkts=416222;from_underlay_bytes=524397220;drops=0;oversized=0;relay_connects=1;relay_errors=0;relay_frames_tx=1505;relay_frames_rx=416223;mode=relay;peer=;
+relay-summary: relay summary accepted=2 binds=2 rejections=0 forwarded_frames=417726 forwarded_bytes=531273216 backpressure=0
+controller-stopped
+loadavg_end=10.36 10.83 11.03 8/1639 3236
+qualification_claim=false
+RECEIPT: /out/relay-c.json status=ok saturation_rows=5 rtt_rows=3 legacy_rows=0
+
+----- overall -----
+exit=0

@@ -50,7 +50,7 @@
       "path": "src/contracts/error.xsh"
     },
     {
-      "bytes": 11243,
+      "bytes": 11236,
       "lines": 311,
       "path": "src/contracts/identity.xsh"
     },
@@ -243,12 +243,12 @@
   "schema_version": 1,
   "totals": {
     "all": {
-      "bytes": 928573,
+      "bytes": 928566,
       "lines": 24138,
       "modules": 62
     },
     "reachable": {
-      "bytes": 711976,
+      "bytes": 711969,
       "lines": 18396,
       "modules": 44
     },

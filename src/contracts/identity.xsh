@@ -93,7 +93,7 @@ export pure ipv4_bytes(text: Str) -> Result[Bytes, Error] {
   if parts.len() != 4 { return Err(xerr.XnetError.Invalid(f"invalid IPv4 address {text}")) }
   var values: List[Int] = []
   for part in parts {
-    if part.is_empty() or part.byte_len() > 3 { return Err(xerr.XnetError.Invalid(f"invalid IPv4 address {text}")) }
+    if !rx"^[0-9]{1,3}$".matches(part) { return Err(xerr.XnetError.Invalid(f"invalid IPv4 address {text}")) }
     if part.byte_len() > 1 and part.starts_with("0") { return Err(xerr.XnetError.Invalid(f"IPv4 address {text} has a leading zero")) }
     let value = part.parse_int() ?? -1
     if value < 0 or value > 255 { return Err(xerr.XnetError.Invalid(f"invalid IPv4 address {text}")) }

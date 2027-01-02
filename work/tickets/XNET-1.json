@@ -7,7 +7,7 @@
   },
   "title": "Model real NAT mappings in the network simulator, with the donor reachability matrix",
   "priority": "P2",
-  "state": "open",
+  "state": "closed",
   "problem": "The simulator in tests/model/sim.xsh treats a peer's NAT as one fixed kind and one advertised endpoint. It has no mapping table, mapping expiry, inbound filter, port allocation, hairpin or double NAT, so path selection is not tested against the cases that break direct UDP. Address checks on observed endpoints (src/discovery/stun.xsh, src/contracts) are not tested with IPv4-mapped IPv6 and other disguised addresses.",
   "recommendation": "Transfer the protocol model and its fixtures from anomalyco/blood-p2p at 86eaf73502f3d351ded9b5ffea060f25c247b1b5 (MIT; keep the notice). Sources: pkg/p2p_verify/patchbay_fabric_tests.blood (MVRouter: mapping, filtering, expiry, hairpin, double NAT and the nine network profiles), pkg/p2p_verify/patchbay_dst_tests.blood (the 16-cell reachability matrix, six extended cases and mv_router_expiry_delay_and_filters) and pkg/p2p_core/core_tests.blood (address classification cases). Rewrite in XSH as a pure router model with its own tests, then run xnet's own path machine through the matrix. Leave out DTLS, SCTP, TURN, pairing and all cryptography: xnet has its own, and the donor's is unaudited. No Blood dependency.",
   "done_when": [
@@ -22,5 +22,10 @@
     "tests/discovery",
     "src/discovery",
     "src/contracts"
-  ]
+  ],
+  "resolution": "done",
+  "completion": {
+    "revision": "63531d07ede20c40dfa3099082d3cfa3236f6f83",
+    "verified": "Checked 2027-01-02 on Linux x86-64 with XSH 252324ac, not the pinned release-07c42cdad. xsht check passes on 240 files; xsht test gives 476 passed, 1 skipped, 1 failed (tests/relay/stage-host.xsh, which fails the same way without this change on that XSH). The linter of that XSH is newer than the pin: it only warns, mostly in files that were there before, and has no warning left for the new model. tests/model/nat_router_test.xsh holds the mapping, filtering, expiry, hairpin and double-NAT cases and the two faults (a filter that admits strangers, a mapping that never expires). tests/model/nat_matrix_test.xsh runs path.machine through the 16 cells for three seeds: 13 direct, 3 on the relay, as the donor expects. Differences from the donor: the last four network profiles stay on the relay because their round trip is above contracts.path DIRECT_RTT_MS; xnet refuses every IPv4-mapped address, public ones included, and takes private underlay addresses. Fixed on the way: contracts.identity ipv4_bytes accepted spaces, a newline, + and _ inside an octet. Filed from this: XNET-2."
+  }
 }

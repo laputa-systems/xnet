@@ -31,4 +31,4 @@ N0 (bootstrap, reference locks, threat model, typed boundaries, backend spike, s
 
 ## License
 
-Xnet is licensed under the [Apache License, Version 2.0](LICENSE). Third-party materials retain their own licenses.
+Xnet is licensed under the [Apache License, Version 2.0](LICENSE). Third-party materials retain their own licenses; see [third-party notices](docs/third-party-notices.md).

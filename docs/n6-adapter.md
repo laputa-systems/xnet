@@ -113,6 +113,31 @@ selected per process environment, **only with `adapter_mode: "xsh"`**:
     with the knob. Deferred A3 decision below is unchanged (the C adapter
     stays the default; the compiled XSH adapter still trails C at saturation
     and uses more idle PSS than the interpreted loop).
+  - **Re-qualified 2027-01-02 under XSH pin `release-07c42cdad` (main
+    `f7f2393`)** — rebuilt with the tag's native-lex (`fe309e30…`): adapter
+    `0a721944…` 64,593,344 B (**73 of 77** functions compiled; M3: 48/77),
+    relay `7cbf6f23…` 65,870,944 B (119/131); receipt
+    `compiled-relay-adapter-rebuild-f7f2393.txt`, summary
+    `dev/n6/goodput/receipts/xsh-adapter-07c4/summary.md`:
+    - saturation: **346.00 Mbps** compiled (341.1–385.8) vs 183.55 Mbps
+      interpreted (+88.5% / 1.885×), C control 343.39 (set 1) / 383.73 (set 2)
+      → **90.2% of C**; adapter CPU 41,370 vs 78,735 ms/GiB (−47.5%), relay CPU
+      21,699 vs 39,719 ms/GiB; RTT p50/p95 374.8/1,579.7 vs 535.4/1,816.4 µs;
+    - sweep: compiled relay-xsh **≥250 Mbps** ≤1% (0.092% at 250; ≤0.1% 250),
+      interpreted 175 Mbps (0.406%; 200 → 1.379%; 250 → 14.027%); relay-c
+      ≥250 Mbps both sets;
+    - idle PSS: compiled **29,450,240 B** (28.1 MiB; 5.62× the 5 MiB target,
+      FAIL) vs interpreted 22,274,048 B vs C 1,094,656 B
+      (`dev/n6/native-compile/receipts/xsh-adapter-idle-07c4-*.txt`);
+    - traffic sampler (1 kHz): **15,364 of 16,384 attributed (93.8%)** (was
+      2.2%), 73/77 compiled, compiled share of attributed 100%; `wait_event`
+      66.36% (3,560 calls), `relay_flush_tx` 6.31% (377,107 calls, 1.62 GB
+      alloc), `relay_process_rx` 5.65%, `drain_wg_nonblocking` 5.42% (42.4 GB
+      alloc), `relay_io_nonblocking` 4.60% (34.0 GB), `drain_underlay_nonblocking`
+      3.44% (31.3 GB); boundary sites 1.62M calls / 40.1 s (dominated by
+      `wait_dispatch` 22.88 s over 3,560 calls and the three drain sites at
+      16.2/14.3/5.3 µs per call);
+    - rebuilt-relay n3 parity receipts `tests/netns/receipts/compiled-relay-rebuild-07c4/`.
 
 ## Decision (2026-12-29): A3 deferred
 

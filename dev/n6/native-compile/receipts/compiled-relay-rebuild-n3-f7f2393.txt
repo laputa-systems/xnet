@@ -1,0 +1,19 @@
+== xnet rebuilt optimized relay: n3 netns parity requalification (main f7f2393, XSH pin release-07c42cdad) ==
+case=N6-B-004, N6-B-UNIT-004
+qualification_claim=false
+measurement_only=true
+kind=requalification-netns-parity
+date=2027-01-02T04:01Z..2027-01-02T04:05Z
+xnet_commit=f7f239302d826f0d52f6b302c9665ab1f5260fb4
+relay_bin=/home/josh/repos/laputa-systems/xnet/.work/tmp/win-bin/xnet-relay-optimized
+relay_sha256=7cbf6f235a8ddbf6e5ce9d51c87e2a8480a460b1bea2b868d7387b22a5c37766 relay_bytes=65870944
+relay_note=rebuilt 2027-01-02 from xnet f7f2393 + XSH 07c42cdad native-lex fe309e30… (optimized hybrid, 119/131 functions); see compiled-relay-adapter-rebuild-f7f2393.txt
+host=threadripper Linux 7.3.9-0-stable x86_64
+image=xnet-netns:alpine3.25-n3 sha256:02080a6f67cefd37a41d6d60884484529161fe3dea4dc739a85e0c3715ce8e4d
+tools=release-07c42cdad… (xsh f3a93bb7… 32182120 B, xsht d022ec7b… 48603752 B)
+command=(XNET_ALLOW_DIRTY=1 XNET_STAGE=/home/josh/repos/laputa-systems/xnet/.work/tmp/win-n3-stage XNET_RECEIPT_DEST=<worktree>/tests/netns/receipts/compiled-relay-rebuild-07c4 sh tests/netns/run-n3.sh --relay-bin /home/josh/repos/laputa-systems/xnet/.work/tmp/win-bin/xnet-relay-optimized n3-direct-relay n3-relay-zero-plaintext n3-outage-expiry n3-impairment n3-discovery-migration n3-daemon n3-bench)
+result=ALL N3 SECTIONS PASSED: n3-direct-relay n3-relay-zero-plaintext n3-outage-expiry n3-impairment n3-discovery-migration n3-daemon n3-bench (run-n3 exit=0)
+relay_selection=every section receipt logs `relay-selection: relay-mode=compiled relay-bin=/xnet-relay sha256=7cbf6f235a8ddbf6e5ce9d51c87e2a8480a460b1bea2b868d7387b22a5c37766` (10 receipts)
+receipts=tests/netns/receipts/compiled-relay-rebuild-07c4/ (n3-direct-relay.txt, n3-zero-plaintext.txt, n3-outage.txt, n3-impairment.txt, n3-discovery-migration.txt, n3-daemon.txt, n3-bench.{txt,json,md}, n3-loopback-selftest.json)
+n3_bench=relay RTT p50=185.6 us p95=353.9 us (500/500); UDP blast sent=2000 x 1200 B offered 168.65 Mbps sink 170.92 Mbps (elapsed 113 ms); relay summary accepted=2 binds=2 rejections=0 forwarded_frames=3004 forwarded_bytes=2704464 backpressure=0; adapter_mode=c (bench adapter)
+note=this requalifies the 07c42cdad-compiler rebuilt optimized relay on functional parity; paired with the saturation/sweep/sampler requal in dev/n6/goodput/receipts/xsh-adapter-07c4/summary.md and the 2027-01-01 M3-pin receipt compiled-relay-rebuild-n3-7154e6e.txt

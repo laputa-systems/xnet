@@ -377,6 +377,61 @@ Saturation (4×1200 B×2000 ms, 5 repeats, median; receipts under
   5. `native-lex coverage --hybrid` so coverage output matches hybrid
      admission (still strict translate: 41/77 vs 48 hybrid).
 
+### Requalification under XSH pin `release-07c42cdad` (rebuilt 2027-01-02, main `f7f2393`)
+
+After the pin bump to `release-07c42cdad` (PR #62) the relay and XSH adapter
+were rebuilt with the tag's native-lex (`fe309e30…`, kit run 53221253073;
+receipt `dev/n6/native-compile/receipts/compiled-relay-adapter-rebuild-f7f2393.txt`):
+relay `7cbf6f23…` 65,870,944 B (**119/131** functions, M3: 114), adapter
+`0a721944…` 64,593,344 B (**73/77** functions, M3: 48), C adapter `829ad19a…`
+unchanged. Source digests are identical to `7154e6e`. Receipts under
+`dev/n6/goodput/receipts/xsh-adapter-07c4/` (summary `summary.md`), idle PSS
+`dev/n6/native-compile/receipts/xsh-adapter-idle-07c4-*.txt`, rebuilt-relay
+n3 `tests/netns/receipts/compiled-relay-rebuild-07c4/`.
+
+Saturation (same workload; load1 6.8–10.4, gate 8.0):
+
+| Configuration | Adapter | Saturation Mbps | RTT p50/p95 µs | Adapter CPU ms/GiB | Relay CPU ms/GiB | load1 before→after |
+| --- | --- | ---: | --- | ---: | ---: | --- |
+| relay-c control (set 1) | C `829ad19a…` | **343.39** (336.5–354.0) | 217.8/352.2 | 3,181 | 22,132 | 7.77→10.36 |
+| relay-xsh reference | interpreted `loop.xsh` | 183.55 (177.6–190.2) | 535.4/1,816.4 | 78,735 | 39,719 | 6.80→8.49 |
+| relay-c control (set 2) | C `829ad19a…` | **383.73** (339.3–413.3) | 183.3/363.5 | 2,603 | 19,913 | 7.19→7.04 (uncontended) |
+| relay-xsh dual-optimized | **compiled `0a721944…`** | **346.00** (341.1–385.8) | 374.8/1,579.7 | **41,370** | **21,699** | 7.04→9.20 |
+
+- **Compiled vs interpreted XSH adapter: 346.00 vs 183.55 Mbps = +88.5%
+  (1.885×)**; adapter CPU 78,735 → 41,370 ms/GiB (−47.5%), relay CPU 39,719 →
+  21,699 ms/GiB (−45.4%); RTT p50 535 → 375 µs. Under the M3 compiler the
+  paired numbers were 275.92 vs 203.49 Mbps (1.36×).
+- **90.2% of the C control** in the same set (383.73 Mbps; the C control
+  differed 11.7% between sets, so sub-15% differences are noise).
+- Sweep: `sweep-relay-c` ≥250 Mbps ≤1% in both sets; `sweep-relay-xsh`
+  interpreted **175 Mbps** (0.406%; 200 → 1.379%; 250 → 14.027%), ≤0.1% at 150;
+  compiled **≥250 Mbps** (0.092% at 250; ≤0.1% 250; all points ≤0.092%).
+- Idle PSS: compiled **29,450,240 B** (28.1 MiB; 5.62× the 5 MiB target, FAIL;
+  M3 build 35,405,824 B), interpreted 22,274,048 B, C 1,094,656 B. Still
+  larger than interpreted (+32.2%).
+- **Traffic sampler profile** (relay-xsh, compiled adapter, 1 kHz; sink
+  223.21 Mbps median under the sampler, load1 9.03→11.09; documents under
+  `xsh-adapter-07c4/sampler/`): **attributed 15,364 of 16,384 (93.8%)** (was
+  2.2%), 1,020 unattributed, 354 dropped; 73 of 77 functions compiled (4
+  interpreted, ≈0 samples); compiled share of attributed 100%. Top functions:
+  `wait_event` 66.36% (10,195 samples; 3,560 calls), `relay_flush_tx` 6.31%
+  (377,107 calls; 1.62 GB alloc), `relay_process_rx` 5.65% (22,224 calls; 693
+  MB), `drain_wg_nonblocking` 5.42% (458,873 calls; 42.36 GB alloc),
+  `relay_io_nonblocking` 4.60% (459,345 calls; 33.97 GB), `drain_underlay_nonblocking`
+  3.44% (458,832 calls; 31.26 GB), `identity.name_ok` 1.85% (1,088,584 calls),
+  `handle_wg_datagram` 1.50%, `relay_queue_send` 1.39%, `is_timeout` 1.18%
+  (1,373,015 calls; 972 MB), `wire.encode_relay` 0.46% (272,146 calls; 476
+  MB), `wire.decode_relay` 0.32%. Boundary sites: 1,621,872 calls / 40.1 s
+  recorded, dominated by `wait_dispatch` 3,560 calls / 22.88 s (the native
+  event wait, 6.4 ms/call) and the three per-frame `drain_*` sites (each
+  458,832 calls; 7.43 / 6.57 / 2.41 s = 16.2 / 14.3 / 5.3 µs per call,
+  including the socket work); `dump_state` 36 calls / 0.57 s; `mono_ms`
+  238,190 calls / 0.23 s. **Remaining cost after the recursive compiler: per-
+  datagram allocation in the drain/flush path (≈108 GB total over the run)
+  and the drain-site boundary time — allocation reuse and inline/fused
+  boundaries are the next compiler asks.**
+
 ## Caveats
 
 - Development builds, not release artifacts: static PIE, not stripped,

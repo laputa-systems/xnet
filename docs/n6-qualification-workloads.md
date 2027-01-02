@@ -481,6 +481,21 @@ adapter hot path for XSH compiler priorities. Measurement-only; no gate claim;
     with the knob; a same-session interpreted-relay gate receipt. Details in
     [n6-execution-efficiency.md](n6-execution-efficiency.md),
     `dev/n6/native-compile/receipts/xsh-adapter-hybrid-measured.txt`.
+  - **Re-qualified 2027-01-02 under XSH pin `release-07c42cdad` (main
+    `f7f2393`)**: rebuilt relay `7cbf6f23…` 65,870,944 B (119/131) and adapter
+    `0a721944…` 64,593,344 B (73/77) with the tag's native-lex `fe309e30…`
+    (receipt `dev/n6/native-compile/receipts/compiled-relay-adapter-rebuild-f7f2393.txt`);
+    summary `dev/n6/goodput/receipts/xsh-adapter-07c4/summary.md`:
+    saturation relay-c C control 343.39 (set 1) / 383.73 (set 2), interpreted
+    183.55, **compiled 346.00 Mbps (+88.5% / 1.885×; 90.2% of C)**; adapter
+    CPU 41,370 vs 78,735 ms/GiB; sweep relay-xsh compiled **≥250 Mbps**
+    (0.092%), interpreted 175 Mbps (0.406%); idle PSS compiled **29,450,240 B**
+    vs interpreted 22,274,048 B vs C 1,094,656 B
+    (`dev/n6/native-compile/receipts/xsh-adapter-idle-07c4-*.txt`); traffic
+    sampler **attributed 15,364/16,384 (93.8%)**, 73/77 functions compiled,
+    compiled share 100%, top `wait_event` 66.36% then `relay_flush_tx` 6.31%,
+    `relay_process_rx` 5.65%, drain sites 5.42/4.60/3.44% with 42/34/31 GB
+    allocation; rebuilt-relay n3 parity `tests/netns/receipts/compiled-relay-rebuild-07c4/`.
 
 ## Boundaries
 

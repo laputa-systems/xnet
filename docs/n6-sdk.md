@@ -29,7 +29,7 @@ exit evidence and the "Native API" decision; security boundary:
   key agreement uses XSH X25519 (`crypto.x25519_public/shared`), key expansion
   uses `crypto.hkdf_sha256_extract/expand`, and records use ChaCha20-Poly1305
   (`crypto.chacha20poly1305_seal/open`). All primitives are from the pinned XSH
-  release `9dd90cb108bbb90a7e740ec895511c4a959f67ad`.
+  release `07c42cdadc5a6ecb4aacf157fa3355d5ab8137fb`.
 - It is not a general-purpose transport: one reliable stream per session, no
   multiplexed substreams, no connection migration, no congestion control beyond
   a fixed retransmit timer with exponential backoff and a sliding flow-control

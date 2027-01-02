@@ -15,11 +15,13 @@ The measured parity numbers are in [Parity benches](#parity-benches).
 Status by milestone (`docs/n5-n6-plan.md` §5.4): **A0** done; **A1** done (the
 temporary `wait_event` fallback on `release-34d13701…`, then swapped to XSH-728
 `net.wait_any`); **A2** in progress — the loop uses `net.wait_any` and the pin
-now carries it: `release-9dd90cb10f2abd04420fc06fe99a5418b279f99a` (M3,
-2027-01-01, commit `9dd90cb10`, 39 commits after `8303f25fb` — the release
-that is 329 commits after XSH master `82c0f8037` = XSH-733 3a+3b+3c+3d;
-M3 adds `darwin.hv`, the verified executable-byte cache and the Darwin
-test fix) is pinned; the
+now carries it: `release-07c42cdadc5a6ecb4aacf157fa3355d5ab8137fb`
+(2027-01-02, commit `07c42cdad`, 168 commits after M3 `9dd90cb10` = 39
+after `8303f25fb`, which is 329 commits after XSH master `82c0f8037` =
+XSH-733 3a+3b+3c+3d; includes M3's `darwin.hv`, the verified
+executable-byte cache and Darwin test fix, plus XSH-777 recursive
+native-lex, residual frames, XSH-784 stream facts and xsht impact phases) is
+pinned; the
 `n6-adapter-xsh` netns section (7 PASS), check/test (204 files clean, 432
 passed) and the relay/direct/matched-MTU benches were measured under the
 previous pinned `release-74558946` pair (below), and the suite re-checks clean
@@ -37,7 +39,8 @@ XSH-728 is pinned, switch `wait_event` (the one readiness helper) to
 carries `1ecebe825`; the earlier-planned `release-554579b72` never got a tag)
 landed in `sources.lock.json` and the script defaults (the pin then moved to
 `release-72cf45b24…` on 2026-12-30, to `release-8303f25fb…` on 2027-01-01
-and to `release-9dd90cb10…` (M3) on 2027-01-01, which contain it). Measurements below
+`release-9dd90cb10…` (M3) on 2027-01-01 and to `release-07c42cdad…` on
+2027-01-02, which contain it). Measurements below
 are under the pinned pair (the earlier `1ecebe825` local-build row stays for
 history). The interpreted CPU per MiB (≈20–55× the C
 adapter) is expected and recorded as the case for native compilation

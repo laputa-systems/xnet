@@ -167,13 +167,13 @@ rss_max_kb=39224 fd_max=9 cpu_ms_per_s_mean=25`); see its `NOTES.md`.
 
 ## Commands
 
-Pinned tools: `.work/tools/release-9dd90cb10f2abd04420fc06fe99a5418b279f99a/{xsh,xsht}`
-(xsh SHA-256 `e5aba37f…` x86_64 Linux, `2d792c24…` xsht verified on
+Pinned tools: `.work/tools/release-07c42cdadc5a6ecb4aacf157fa3355d5ab8137fb/{xsh,xsht}`
+(xsh SHA-256 `f3a93bb7…` x86_64 Linux, `d022ec7b…` xsht verified on
 threadripper). Image: `xnet-netns:alpine3.25-n3`. Run from the repository root
 with the pinned host `xsh`:
 
 ```sh
-D=.work/tools/release-9dd90cb10f2abd04420fc06fe99a5418b279f99a
+D=.work/tools/release-07c42cdadc5a6ecb4aacf157fa3355d5ab8137fb
 
 # smoke profile: 600 s, 10-18 s event gaps, gate-profile=smoke, receipts under
 # dev/n6/soak/receipts/smoke/ (harness validation, not the qualification gate)

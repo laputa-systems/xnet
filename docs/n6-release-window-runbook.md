@@ -1,5 +1,12 @@
 # Threadripper release-window runbook (pre-staged 2027-01-01)
 
+**Status: executed 2027-01-01 on M3 `release-9dd90cb10…`** (steps 0–3 ran:
+r4 soak PASS, dual-optimized bench, n3 parity; see the handoff and
+`docs/n6-execution-efficiency.md`). The pin has since moved to
+`release-07c42cdad…` (2027-01-02) — substitute that tag and its digests from
+`sources.lock.json` in the step-0/step-1 blocks below when reusing this
+runbook.
+
 Prepared while threadripper is reserved by the principal (read-only checks
 only on the host; nothing was started there). It turns the release window
 into one pass: preconditions, rebuild the hybrid binaries, launch the clean

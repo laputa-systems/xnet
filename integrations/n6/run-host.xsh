@@ -13,7 +13,7 @@
 use env
 use process
 
-const XSH_SHA_LINUX_X86_64 = "e5aba37fe0a5d0673f47422f4be63c1d586c615d1b9896cdec93ffca3526fc69"
+const XSH_SHA_LINUX_X86_64 = "f3a93bb7f20b83c7bbf1f38fee2abf1546237dfc807b329f457f4083777a7de6"
 
 type ProcOut = {exit: Int, stdout: Str, stderr: Str}
 
@@ -62,7 +62,7 @@ proc run_host() -> Result[Unit, Error] {
   var options = Options(
     host: env.get("XNET_HOST") ?? "threadripper",
     image: env.get("XNET_N3_IMAGE") ?? "xnet-netns:alpine3.25-n3",
-    tools: env.get("XNET_TOOLS_DIR") ?? "/home/josh/repos/laputa-systems/xnet/.work/tools/release-9dd90cb10f2abd04420fc06fe99a5418b279f99a",
+    tools: env.get("XNET_TOOLS_DIR") ?? "/home/josh/repos/laputa-systems/xnet/.work/tools/release-07c42cdadc5a6ecb4aacf157fa3355d5ab8137fb",
     stage: env.get("XNET_STAGE") ?? "/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-consumers-e",
     allow_dirty: (env.get("XNET_ALLOW_DIRTY") ?? "") == "1",
   )

@@ -15,7 +15,7 @@
 #   XNET_HOST             ssh host (default threadripper)
 #   XNET_DERP_STAGE       throwaway stage dir on the host
 #                         (default .../xnet/.work/tmp/n3-derp-build-1131238)
-#   XNET_TOOLS_DIR        pinned 9dd90cb10 xsh/xsht directory on the host
+#   XNET_TOOLS_DIR        pinned 07c42cdad xsh/xsht directory on the host
 #   XNET_N3_IMAGE         pinned namespace/qualification image (default xnet-netns:alpine3.25-n3)
 #   XNET_REMEASURE_XNET   1 to re-run tests/netns/n3.sh n3-bench in the same session
 #                         and use its receipt for the side-by-side comparison
@@ -44,7 +44,7 @@ here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 root=$(CDPATH='' cd -- "$here/../.." && pwd)
 host=${XNET_HOST:-threadripper}
 stage=${XNET_DERP_STAGE:-/home/josh/repos/laputa-systems/xnet/.work/tmp/n3-derp-build-1131238}
-tools=${XNET_TOOLS_DIR:-/home/josh/repos/laputa-systems/xnet/.work/tools/release-9dd90cb10f2abd04420fc06fe99a5418b279f99a}
+tools=${XNET_TOOLS_DIR:-/home/josh/repos/laputa-systems/xnet/.work/tools/release-07c42cdadc5a6ecb4aacf157fa3355d5ab8137fb}
 image=${XNET_N3_IMAGE:-xnet-netns:alpine3.25-n3}
 remeasure_xnet=${XNET_REMEASURE_XNET:-0}
 relay_probe=${XNET_RELAY_PROBE:-0}
@@ -66,8 +66,8 @@ ts_commit=b3c6c81757947c70eb17104a2c5403dfbf3580a5
 hs_commit=69349bdcd3f301592a8c364491109876859ac257
 go_ver=1.27.5
 go_sha=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
-xsh_sha=e5aba37fe0a5d0673f47422f4be63c1d586c615d1b9896cdec93ffca3526fc69
-xsht_sha=2d792c24f6213603713b0e3f559c3d6ebbf08319abf22b21ca78345808d8ebc9
+xsh_sha=f3a93bb7f20b83c7bbf1f38fee2abf1546237dfc807b329f457f4083777a7de6
+xsht_sha=d022ec7b3406247d65b1c72214b8228ad1c9b2c10e11ef0e511dec2bbc59f7c0
 
 log() { printf '%s\n' "$*"; }
 fail() { printf 'tailscale_bench_host: %s\n' "$*" >&2; exit 1; }

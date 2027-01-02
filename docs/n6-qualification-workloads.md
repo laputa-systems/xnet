@@ -317,8 +317,9 @@ run.
    check is ok (`xnet-closure ok` on `370ea606…`; live manifest `e96fcd7a…`
    after PR #56); 3a+3b+3c+3d all merged into XSH master `82c0f8037` (3d
    `xsh#1841` 18:31Z, 3c `xsh#1842` 21:17:38Z) and shipped in the pinned
-   `release-9dd90cb10…` (M3, published 2027-01-01T06:45:49Z, 19 assets,
-   39 commits after `8303f25fb` — 329 commits after `82c0f8037`); combined
+   `release-07c42cdad…` (published 2027-01-02T00:11:20Z, 19 assets, 168
+   commits after M3 `9dd90cb10` — 39 after `8303f25fb`, 329 after
+   `82c0f8037`); combined
    3a–3d probe measured on the closure
    of `2f511d1` (`22e1d882…`): hybrid
    1,560/1,824 (85.5%), union 684/822 compiled / 138 interpreted, relay

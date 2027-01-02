@@ -1,5 +1,25 @@
 # xnet — campaign handoff
 
+## Resume update: XSH pin bump to release-07c42cdad (2027-01-02)
+
+- The XSH captain published **`release-07c42cdadc5a6ecb4aacf157fa3355d5ab8137fb`**
+  complete (19 assets; Linux 00:11Z, Darwin 01:31Z) and xnet's pin moved to it:
+  all six xsh/xsht inputs (digests/sizes in `sources.lock.json`, sidecar
+  verified), script pin defaults and digest constants, docs. 168 commits after
+  M3 `9dd90cb10`; includes `xsh#1944` XSH-777 recursive native-lex compilation,
+  `xsh#1948` residual frames (`parse_as`/`emit_lines` on XTS; XTS 1758/1846
+  compiled), `xsh#1946` XSH-784 stream field facts, `xsh#1949` xsht non-UTF-8
+  macOS gate, `xsh#1950` xsht impact phases, `#1936`–`#1947` perf work. No
+  portable release for 07c42cdad (portable references unchanged); releases
+  stay unsigned; native kit run 53221253073 at the tag.
+- Checks under the new darwin pair: `dev/check-lock.xsh` lock-ok, `dev/check-runtime.xsh`
+  exit 0, `xsht check .` 236 files clean, `closure-check.xsh --check` ok
+  (manifest `e96fcd7a…` unchanged), `xsht test` 458 passed / 3 failed / 1 skipped
+  (pre-existing macOS-host failures).
+- The 2027-01-01 release window (r4 PASS, dual-optimized bench) ran on M3
+  `release-9dd90cb10`; the rebuilt hybrid binaries are unaffected (compiler
+  revision `3765de693` unchanged).
+
 ## Resume update: 2027-01-01 release window (r4 soak PASS; dual-optimized XSH adapter measured)
 
 - **r4 soak PASS** (`qualification-r4`, PR #60, main `b7670c4`; receipt
@@ -222,20 +242,25 @@ is in git on origin (`laputa-systems/xnet`); `.work/` is disposable.
 
 ## Current state
 
-- **Main**: `b7670c4` (`Merge pull request #60 from laputa-systems/lane-soak-r4`;
-  PR #59 M3 pin and #60 r4 soak are merged; this PR adds the dual-optimized
-  bench receipts and docs on top), working tree clean.
-- **XSH pin**: `release-9dd90cb10f2abd04420fc06fe99a5418b279f99a` (M3; commit
-  `9dd90cb10`; published 2027-01-01T06:45:49Z, 19 assets; 39 commits after
-  `8303f25fb`, the first release with `aarch64-apple-darwin` assets since
-  `release-72cf45b24`, which is 329 commits after XSH master `82c0f8037`
-  where XSH-733 steps 3a+3b+3c+3d merged; M3 adds `xsh#1899` `darwin.hv`,
-  `xsh#1900` verified executable-byte cache, `xsh#1908` Darwin
-  `hv_vm_create` test fix and `xsh#1905` find ctime-year fix; no portable
-  release for M3 — only `portable-8303f25fb…` exists).
+- **Main**: `077369e` (`Merge pull request #61 from
+  laputa-systems/lane-xsh-adapter-bench`: PR #59 M3 pin, #60 r4 soak PASS and
+  #61 dual-optimized bench are merged; this PR adds the 07c42cdad pin bump on
+  top), working tree clean.
+- **XSH pin**: `release-07c42cdadc5a6ecb4aacf157fa3355d5ab8137fb` (commit
+  `07c42cdad`; published 2027-01-02T00:11:20Z, 19 assets incl. both
+  `aarch64-apple-darwin`; 168 commits after M3 `9dd90cb10`, which is 39 after
+  `8303f25fb` = 329 after XSH master `82c0f8037` where XSH-733 steps
+  3a+3b+3c+3d merged; adds `xsh#1944` XSH-777 recursive native-lex
+  compilation, `xsh#1948` residual frames (`parse_as`/`emit_lines` on XTS;
+  XTS 1758/1846 compiled), `xsh#1946` XSH-784 stream field facts, `xsh#1949`
+  xsht non-UTF-8 macOS gate, `xsh#1950` xsht impact phases and `#1936`–`#1947`
+  perf work; M3's `xsh#1899` `darwin.hv`, `xsh#1900` verified executable-byte
+  cache, `xsh#1908` Darwin `hv_vm_create` test fix and `xsh#1905` find
+  ctime-year fix are included too; no portable release for 07c42cdad — only
+  `portable-8303f25fb…` exists).
   `sources.lock.json` (6 xsh/xsht inputs), script pin defaults and docs are
   on that pin; tools cached under
-  `.work/tools/release-9dd90cb10f2abd04420fc06fe99a5418b279f99a/`.
+  `.work/tools/release-07c42cdadc5a6ecb4aacf157fa3355d5ab8137fb/`.
 - **Closure manifest**: `dev/n6/native-compile/closure.json` SHA-256
   `e96fcd7a04effb0fa417e20ea4b249f3ff446ef233db94ad5770f2adef7f30dd`
   (44 reachable modules, 18,396 lines, 711,976 B; totals 62 / 24,138 /
@@ -397,7 +422,7 @@ Owner PRs merged along the way: #29 (`7df181e`, framing symlink), #31
 ## How to resume
 
 1. `git fetch origin && git log --oneline -5` (expect `2d4f285` or later).
-2. `xsht` pair: `.work/tools/release-9dd90cb10f2abd04420fc06fe99a5418b279f99a/`;
+2. `xsht` pair: `.work/tools/release-07c42cdadc5a6ecb4aacf157fa3355d5ab8137fb/`;
    `xsht check .` → clean (236 files), `xsht test` → 458 passed / 3 failed /
    1 skipped on macOS (3 pre-existing Linux-host test failures).
 3. Work the In-flight list in order: (1) XSH pin bump — resolved, see item 1;

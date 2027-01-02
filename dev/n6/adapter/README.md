@@ -4,8 +4,9 @@ Measured evidence for the XSH adapter transport loop (`src/adapter/loop.xsh`)
 against the native C/OpenSSL `xnet-adapter`. Everything here is lab measurement
 on threadripper (32 vCPU, Alpine 3.25; receipts span XSH `34d13701`, the
 `1ecebe825` local build and the pinned `release-74558946`; current pin is
-`release-9dd90cb10`, which carries `release-72cf45b24` plus XSH master `82c0f8037`
-(XSH-733 3a–3d, 329 commits later); image `xnet-netns:alpine3.25-n3`); `qualification_claim=false`. Design, limits and
+`release-07c42cdad`, which carries M3 `release-9dd90cb10`, `release-72cf45b24`
+plus XSH master `82c0f8037` (XSH-733 3a–3d, 329 commits later); image
+`xnet-netns:alpine3.25-n3`); `qualification_claim=false`. Design, limits and
 the XSH-728 notes are in [docs/n6-adapter.md](../../../docs/n6-adapter.md).
 
 > **Generator-limited (owner review `82dd243e`, 2026-12-29):** every throughput
@@ -44,12 +45,12 @@ the XSH runs used separate receipt names.
 ## Reproduction
 
 From the repository root, on a clean committed tree, with the pinned tools
-directory `/Users/josh/repos/laputa-systems/xnet/.work/tools/release-9dd90cb10f2abd04420fc06fe99a5418b279f99a`
+directory `/Users/josh/repos/laputa-systems/xnet/.work/tools/release-07c42cdadc5a6ecb4aacf157fa3355d5ab8137fb`
 for the drivers and the pinned container image on `threadripper`:
 
 ```sh
 # unit and process tests
-XSH_MODULE_PATH=$PWD/src /Users/josh/repos/laputa-systems/xnet/.work/tools/release-9dd90cb10f2abd04420fc06fe99a5418b279f99a/xsht test tests/adapter -j 1
+XSH_MODULE_PATH=$PWD/src /Users/josh/repos/laputa-systems/xnet/.work/tools/release-07c42cdadc5a6ecb4aacf157fa3355d5ab8137fb/xsht test tests/adapter -j 1
 
 # netns section (daemon-supervised XSH adapters)
 XNET_ADAPTER_MODE=xsh XNET_RECEIPT_DEST=$PWD/dev/n6/adapter/receipts sh tests/netns/run-n3.sh n6-adapter-xsh
@@ -60,7 +61,7 @@ mv dev/n6/adapter/receipts/n6-adapter-xsh.txt dev/n6/adapter/receipts/n6-adapter
 # after the run-n3.sh build for the same tree (the pinned direct runs used
 # sha256:0205a063e504c42430dfa57611244499d75b377b30de3bc5ef90b994c87c7048), and
 # the tools directory holds the pinned x86_64 xsh and xsht.
-export XNET_X86_TOOLS=/home/josh/repos/laputa-systems/xnet/.work/tools/release-9dd90cb10f2abd04420fc06fe99a5418b279f99a
+export XNET_X86_TOOLS=/home/josh/repos/laputa-systems/xnet/.work/tools/release-07c42cdadc5a6ecb4aacf157fa3355d5ab8137fb
 export XNET_X86_IMAGE_SHA=<current xnet-netns:alpine3.25-n3 image id>
 
 # relay bench, C then XSH (the container writes n3-bench.* into

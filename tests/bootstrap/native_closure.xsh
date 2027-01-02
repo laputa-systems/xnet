@@ -119,7 +119,7 @@ test closure_walk_from_single_entry_follows_use_edges { |ctx| {
   assert paths == ["src/contracts/error.xsh", "src/contracts/identity.xsh", "src/contracts/wire.xsh"], shown
   let totals = manifest.get("totals")?.require(Map[Any])?.get("reachable")?.require(Map[Any])?
   assert totals.get("modules")?.require(Int)? == 3
-  assert totals.get("bytes")?.require(Int)? == 530 + 11243 + 9713
+  assert totals.get("bytes")?.require(Int)? == 530 + 11236 + 9713
   assert totals.get("lines")?.require(Int)? == 8 + 311 + 231
   let unreachable = manifest.get("unreachable_modules")?.require(List[Map[Any]])?
   for row in unreachable {

@@ -120,6 +120,29 @@ test mesh_and_host_addresses {
   assert !id.host_address_ok(.V6, "::7f00:1")
 }
 
+# The classification cases of anomalyco/blood-p2p `pkg/p2p_core/core_tests.blood`
+# (see docs/third-party-notices.md). Two outcomes differ on purpose: xnet takes
+# private underlay addresses, because peers may share a LAN, and refuses every
+# IPv4-mapped address, a public one included, because the same host has a plain
+# IPv4 spelling.
+test disguised_and_special_host_addresses {
+  for text in ["172.15.0.1", "172.31.255.255", "172.32.0.1", "8.8.8.8"] { assert id.host_address_ok(.V4, text), text }
+  for text in ["169.254.169.254", "239.1.2.3", "240.0.0.1"] { assert !id.host_address_ok(.V4, text), text }
+  assert id.host_address_ok(.V6, "fd12::1")
+  for text in [
+    "::ffff:a00:5", "::ffff:a9fe:a9fe", "::ffff:e000:1", "::ffff:101:101", "0:0:0:0:0:ffff:7f00:1",
+    "0000:0000::FFFF:7F00:0001", "::ffff:127.0.0.1",
+  ] { assert !id.host_address_ok(.V6, text), text }
+}
+
+test ipv4_syntax_takes_only_plain_decimal_octets {
+  for text in [
+    "127.1", "0177.0.0.1", "0x7f.0.0.1", "2130706433", "::ffff:1.2.3.4", "", "1.2.3.", "1.2.3.4.5", "256.0.0.1",
+    " 1.2.3.4", "1.2.3.4 ", "1. 2.3.4", "1.2.3.4\n", "+1.2.3.4", "1.2.3.-4", "1_0.2.3.4", "1.2.3.\u{664}",
+  ] { assert !id.ipv4_ok(text), f"accepted [{text}]" }
+  assert id.canonical_ipv4("1.2.3.4")? == "1.2.3.4"
+}
+
 test ports_and_endpoints {
   assert id.port_ok(1) and id.port_ok(65535)
   assert !id.port_ok(0) and !id.port_ok(65536)

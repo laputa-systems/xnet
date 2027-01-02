@@ -125,7 +125,7 @@ from the 81,120 B and 90,022 B alpha underlay pcaps).
 | Path | Owner | Mode | Notes |
 | --- | --- | --- | --- |
 | `/usr/lib/xnet/src/` | xnet package | dirs 0755, files 0644 | xnet module tree (`src/`); `XSH_MODULE_PATH=/usr/lib/xnet/src` |
-| `/usr/lib/xnet/bin/xsh` | xnet package | 0755 | pinned XSH runtime `release-9dd90cb10f2abd04420fc06fe99a5418b279f99a`, aarch64 Linux musl, sha256 `83c6d1f7231aafd396cba00176d8bbbf9771d06d98984f9adc76b712c5b627af`, 25,337,800 B; xnet calls `crypto.ed25519_*`/`crypto.x25519_public` from this pin (XSH-720/721) |
+| `/usr/lib/xnet/bin/xsh` | xnet package | 0755 | pinned XSH runtime `release-07c42cdadc5a6ecb4aacf157fa3355d5ab8137fb`, aarch64 Linux musl, sha256 `79651dccb8071d203ce0aebe94ca9b76d809cd94b0dea1ede9de0dce6dcdc594`, 25,407,432 B; xnet calls `crypto.ed25519_*`/`crypto.x25519_public` from this pin (XSH-720/721) |
 | `/usr/lib/xnet/bin/xnet-adapter` | xnet package | 0755 | static aarch64 `xnet-adapter` (N5 build `6f093ade18f60b2eac0ba977c0c716e6b190d1e8c5b1af6884215d5c09806c97`, 19,804,776 B) until `N6-B-UNIT-003` retires it; the receipt records the digest actually installed |
 | `/etc/xnet/` | xnet package | dir 0755 | ships **no** config; the lab writes `/etc/xnet/agent.json` and `/etc/xnet/ca.pem` (lab steps) |
 | `/etc/xnet/ca.pem` | lab (each boot, identical bytes) | 0600 | lab controller/relay CA (`ca_file` and `relay_ca_file` in `agent.json`); it lives under `/etc/xnet` because the packaged unit's `confine.read` covers `/usr`, `/etc`, `/proc`, `/var/lib/xnet` but not `/tmp` |

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Host-side driver for the xnet N4-B qualification harness.
 # Stages the worktree, pinned XD checkout (git archive 5a118420), pinned usr
-# files (0fea5af0) and the pinned XSH 9dd90cb10 Linux x86_64 pair to
+# files (0fea5af0) and the pinned XSH 07c42cdad Linux x86_64 pair to
 # threadripper; runs dev/n4b/inside.sh in the pinned Alpine image with
 # --network none --cap-drop ALL --security-opt no-new-privileges and
 # /xnet,/xd,/usr-stage,/tools read-only plus /out writable; runs the
@@ -33,14 +33,14 @@ fi
 
 host=${XNET_HOST:-threadripper}
 stage=${XNET_STAGE:-/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-n4b-e}
-tools=${XNET_TOOLS_DIR:-/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-n4b-tools/release-9dd90cb10f2abd04420fc06fe99a5418b279f99a}
+tools=${XNET_TOOLS_DIR:-/home/josh/repos/laputa-systems/xnet/.work/tmp/xnet-n4b-tools/release-07c42cdadc5a6ecb4aacf157fa3355d5ab8137fb}
 image=${XNET_N4B_IMAGE:-xnet-netns:alpine3.25-n3}
 xd_repo=${XNET_XD_REPO:-$HOME/repos/laputa-systems/xd}
 usr_repo=${XNET_USR_REPO:-$HOME/repos/usr}
 xd_commit=5a11842052c047b147553ee16e42a96d885f1c93
 usr_commit=0fea5af06949466ee9bc32de5c1f79682e04f90e
-xsh_sha=e5aba37fe0a5d0673f47422f4be63c1d586c615d1b9896cdec93ffca3526fc69
-xsht_sha=2d792c24f6213603713b0e3f559c3d6ebbf08319abf22b21ca78345808d8ebc9
+xsh_sha=f3a93bb7f20b83c7bbf1f38fee2abf1546237dfc807b329f457f4083777a7de6
+xsht_sha=d022ec7b3406247d65b1c72214b8228ad1c9b2c10e11ef0e511dec2bbc59f7c0
 
 log() { printf '%s\n' "$*"; }
 
@@ -67,7 +67,7 @@ log "source-commit: $source"
 log "stage: $stage"
 log "tools: $tools"
 log "harness-image: $image"
-log "pins: xd=$xd_commit usr=$usr_commit xsh=9dd90cb108bbb90a7e740ec895511c4a959f67ad"
+log "pins: xd=$xd_commit usr=$usr_commit xsh=07c42cdadc5a6ecb4aacf157fa3355d5ab8137fb"
 
 ssh -o BatchMode=yes "$host" "sh -s -- '$stage' '$tools' '$xsh_sha' '$xsht_sha'" <<'REMOTE'
 set -eu

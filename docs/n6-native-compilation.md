@@ -15,7 +15,7 @@ step 3a+3b probe on XSH master `4c2e1a856` (`xsh#1836` merged 2026-12-30
 13:20:18Z; released as `release-72cf45b24…`, 56 commits after `4c2e1a856`)
 and the combined 3a–3d probe on XSH master `82c0f8037` (3c `xsh#1842` and 3d
 `xsh#1841` merged 2026-12-30; measurement-only; the steps ship in the pin
-`release-9dd90cb10…` (M3, via `8303f25fb`); M0 asks
+`release-07c42cdad…` (2027-01-02, via M3 `9dd90cb10` and `8303f25fb`); M0 asks
 refreshed for the elevated XSH-733 lane (owner review `82dd243e`,
 2026-12-29 ~20:09Z); compiled relay server scoped as a first-class
 qualification workload (`N6-B-UNIT-004`) and sustainable low-loss throughput
@@ -30,8 +30,8 @@ time `370ea606…`; current committed manifest `e96fcd7a…`, 44 modules /
 before); steps 3a+3b+3c+3d all merged into XSH master
 (`82c0f8037` at 2026-12-30 21:17:38Z; 3a `xsh#1833` 12:54Z, 3b `xsh#1836`
 13:20Z, 3d `xsh#1841` 18:31Z, 3c `xsh#1842` 21:17Z) and shipped in the
-pinned `release-9dd90cb10…` (M3; 39 commits after `8303f25fb`, which is 329
-commits after `82c0f8037`); combined 3a–3d
+pinned `release-07c42cdad…` (168 commits after M3 `9dd90cb10` = 39 after
+`8303f25fb`, 329 after `82c0f8037`; combined
 probe recorded in `receipts/m0b-hybrid-probe-step3c.txt` on the closure of
 `2f511d1` (manifest `22e1d882…`):
 hybrid 1,560/1,824 (85.5%), strict 902/1,824 (49.5%), union 684/822 compiled
@@ -504,8 +504,9 @@ Surveyed the local XSH checkout at `34d13701b43f9850420efc98e68b0f87bec74565`
 #### 2.4.5 Pinned M3 `release-9dd90cb10` (2027-01-01)
 
 - `release-9dd90cb10f2abd04420fc06fe99a5418b279f99a` (M3; target `master`,
-  commit `9dd90cb10`, published 2027-01-01T06:45:49Z, 19 assets) supersedes
-  `release-8303f25fb` as the xnet pin. It is 39 commits after `8303f25fb`
+  commit `9dd90cb10`, published 2027-01-01T06:45:49Z, 19 assets) superseded
+  `release-8303f25fb` as the xnet pin (itself superseded by
+  `release-07c42cdad` in 2.4.6). It is 39 commits after `8303f25fb`
   (329 after `82c0f8037`) and carries XSH-733 steps 3a–3d plus:
   `xsh#1899` `feat(darwin): add Hypervisor.framework capability module
   (XSH-759)` (module `darwin.hv`, native-lex admission `60f6a7ac0`/`bda358f71`),
@@ -526,6 +527,43 @@ Surveyed the local XSH checkout at `34d13701b43f9850420efc98e68b0f87bec74565`
   1 skipped on this macOS host (the three failures are the pre-existing
   Linux-host assumptions in `tests/relay/launch.xsh` (2) and
   `tests/relay/stage-host.xsh`); closure manifest `e96fcd7a…` unchanged.
+
+#### 2.4.6 Pinned `release-07c42cdad` (2027-01-02)
+
+- `release-07c42cdadc5a6ecb4aacf157fa3355d5ab8137fb` (target `master`, commit
+  `07c42cdad`, published 2027-01-02T00:11:20Z; Darwin assets added 01:31Z;
+  19 assets) supersedes M3 `release-9dd90cb10` as the xnet pin. It is **168
+  commits after M3** (39 after `8303f25fb`, 329 after `82c0f8037`) and adds:
+  `xsh#1944` `feat(native-lex): compile recursive functions directly`
+  (XSH-777), `xsh#1948` `perf(native-lex): compile parse_as and emit_lines on
+  XTS` (residual frames; XTS 1758/1846 compiled), `xsh#1946` `fix(eval): prove
+  field facts on temporary stream receivers` (XSH-784), `xsh#1949`
+  `test(xsht): gate the non-UTF-8 path test off macOS`, `xsh#1950`
+  `feat(xsht): report the phases of an impact run`, plus the `#1936`–`#1947`
+  performance merges (image decode, lowered value fits, clone drop RSS,
+  recursive enum share, btreemap iteration, plain return error). Includes M3's
+  `darwin.hv` (`xsh#1899`), verified executable-byte cache (`xsh#1900`),
+  `xsh#1908` Darwin test fix and `xsh#1905`.
+- No portable release exists for 07c42cdad (only `portable-8303f25fb…`);
+  portable references unchanged. Releases stay unsigned; the native kit at
+  the tag is run 53221253073. SHA256SUMS 452 B sha256 `1b9de8c1…`,
+  crabc-sysroot-receipts `8373423b…`.
+- Translation/admission for the relay and adapter closures are unchanged
+  since `82c0f8037` (no probe re-run), so the 2.4.3 numbers stand; the
+  hybrid binaries built in the 2027-01-01 window (XSH compiler revision
+  `3765de693`) are unaffected by the pin change. The release ships
+  `xsh`/`xsht` only (no `native-lex` binary).
+- Verification under the pinned 07c42cdad pair: `dev/check-lock.xsh`
+  `lock-ok inputs=7 references=9 devtools=1`, `dev/check-runtime.xsh` exit 0,
+  darwin `xsht check .` 236 files clean, `xsht test` 458 passed / 3 failed /
+  1 skipped on this macOS host (the three failures are the pre-existing
+  Linux-host assumptions in `tests/relay/launch.xsh` (2) and
+  `tests/relay/stage-host.xsh`); closure manifest `e96fcd7a…` unchanged.
+  All six assets match their published `.sha256` sidecars: xsh darwin
+  `4b0022dd…` 24,577,152 B, xsht darwin `111bdd5d…` 34,753,840 B, xsh linux
+  arm64 `79651dcc…` 25,407,432 B, xsht linux arm64 `4637d893…` 36,482,248 B,
+  xsh linux x86_64 `f3a93bb7…` 32,182,120 B, xsht linux x86_64 `d022ec7b…`
+  48,603,752 B.
 
 ## 3. Reachable-closure manifest (xnet deliverable)
 

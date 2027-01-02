@@ -20,7 +20,7 @@ iterations=${XNET_SOAK_NETNS_ITERATIONS:-3}
 sections=${XNET_SOAK_NETNS_SECTIONS:-n3-discovery-migration n3-impairment n3-outage-expiry}
 receipt=${XNET_SOAK_RECEIPT:-$root/dev/n5/soak/receipts/soak-model.txt}
 raw_receipt=${XNET_SOAK_RAW_RECEIPT:-$root/dev/n5/soak/receipts/soak-model-run.txt}
-tool_pin=release-9dd90cb10f2abd04420fc06fe99a5418b279f99a
+tool_pin=release-07c42cdadc5a6ecb4aacf157fa3355d5ab8137fb
 tools=${XNET_SOAK_TOOLS:-}
 if [ -z "$tools" ]; then
   for candidate in "$root/.work/tools/$tool_pin" "$root/../../tools/$tool_pin" "$HOME/repos/laputa-systems/xnet/.work/tools/$tool_pin"; do
@@ -39,8 +39,8 @@ remote_tools=${XNET_SOAK_REMOTE_TOOLS:-/home/josh/repos/laputa-systems/xnet/.wor
 image=${XNET_SOAK_NETNS_IMAGE:-xnet-netns:alpine3.25-n3}
 allow_dirty=${XNET_SOAK_ALLOW_DIRTY:-0}
 run_note=${XNET_SOAK_NOTE:-}
-xsh_remote_sha=e5aba37fe0a5d0673f47422f4be63c1d586c615d1b9896cdec93ffca3526fc69
-xsht_remote_sha=2d792c24f6213603713b0e3f559c3d6ebbf08319abf22b21ca78345808d8ebc9
+xsh_remote_sha=f3a93bb7f20b83c7bbf1f38fee2abf1546237dfc807b329f457f4083777a7de6
+xsht_remote_sha=d022ec7b3406247d65b1c72214b8228ad1c9b2c10e11ef0e511dec2bbc59f7c0
 
 log() { printf '%s\n' "$*" >&2; }
 

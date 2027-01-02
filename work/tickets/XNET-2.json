@@ -1,0 +1,23 @@
+{
+  "kind": "ticket",
+  "version": 2,
+  "ref": {
+    "repo": "laputa-systems/xnet",
+    "id": "XNET-2"
+  },
+  "title": "Probe the endpoint an authenticated challenge came from",
+  "priority": "P2",
+  "state": "open",
+  "problem": "path.agentlib run_agent answers a verified challenge but does not add its source to the endpoints it probes. When one peer's router picks a port for each destination (strict or symmetric NAT) and the other peer has a public address or an open NAT, only the first peer goes direct; the other probes an advertised port that leads nowhere and stays on the relay. tests/model/nat_matrix_test.xsh shows it in 4 of the 16 matrix cells and in both symmetric-delta cases.",
+  "recommendation": "After verify_auth accepts a challenge, add the observed source to the probe targets, within MAX_CANDIDATES, as the agent already does for an answer. The endpoint still changes only through an answered probe. Turn the one-sided test around so that it expects both sides direct.",
+  "done_when": [
+    "run_agent probes the source of a verified challenge, within MAX_CANDIDATES, and never the source of an unverified one.",
+    "The matrix is direct on both sides in 13 of 16 cells with the agent's own rule.",
+    "The path agent tests cover a peer whose mapped port differs from its advertised candidate."
+  ],
+  "scope": [
+    "src/path",
+    "tests/path",
+    "tests/model"
+  ]
+}

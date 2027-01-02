@@ -48,10 +48,21 @@
   (`b7670c4`, 7154e6e) stands as the daemon qualification (daemon sources
   identical across the pin bump).
 - Still open/next: the same follow-ups as below (XSH-733 steps 4–5 closure
-  specialization for the ≤2 MiB size and ≤5 MiB idle-PSS gates; per-datagram
-  allocation and drain-site boundary cost as the next compiler asks);
+  specialization for the ≤2 MiB size and ≤5 MiB idle-PSS gates);
   `release-f129a622e` is 07c42cdad + #1950 only (pin held at 07c42cdad per
   CoS 03:02Z; next consolidated release is the bump candidate).
+- **Allocation-free networking asks (principal steering 2027-01-02 ~10:30Z).**
+  `docs/xsh-net-alloc-asks.md` (PR #64, main `5ef63a7`) lists the concrete
+  XSH primitives xnet needs with the 07c42cdad sampler evidence (the three
+  drain functions record 107.6 GB cumulative allocation, ~90 GB of it the
+  runtime's per-call 64 KiB receive buffers). The XSH captain filed them as
+  tickets XSH-791..797 in xsh PR #1983: 791 P1 receive without a per-call
+  buffer (`recv_from_into`/`recv_from_view`/`recv_into`), 792 P2 typed
+  `SocketAddr` + `send_to_addr`, 793 P2 `recv_batch`/`send_batch`
+  (recvmmsg/sendmmsg), 794 P2 borrowed `Bytes.view` + `BytesBuf` +
+  `concat_into`/`send_to_parts`, 795 P2 non-allocating would-block,
+  796 P2 var-record field updates, 797 P3 `name_ok`/`mono_ms`. Queued as a
+  lane batch right after the current native-lex/CI work.
 
 ## Resume update: XSH pin bump to release-07c42cdad (2027-01-02)
 
